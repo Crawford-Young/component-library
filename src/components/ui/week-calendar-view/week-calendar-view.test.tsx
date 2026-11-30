@@ -51,6 +51,14 @@ describe('WeekCalendarView', () => {
     expect(screen.getByRole('button', { name: /Mon 4/i })).toBeInTheDocument()
   })
 
+  it('day header name is exactly "Mon 4" from visible text, with no aria-label or hidden children', () => {
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[]} />)
+    const header = screen.getByRole('button', { name: 'Mon 4' })
+    expect(header).not.toHaveAttribute('aria-label')
+    expect(header.querySelector('[aria-hidden]')).toBeNull()
+    expect(header.textContent).toBe('Mon 4')
+  })
+
   it('renders hour labels', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[]} />)
     expect(screen.getAllByText('8am').length).toBeGreaterThan(0)
