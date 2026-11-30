@@ -11,3 +11,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # action v2 refuses Changesets CLI v2; drop this with the CLI 3 migration.
+      - dependency-name: changesets/action
+        update-types: ['version-update:semver-major']
