@@ -901,13 +901,10 @@ export function WeekCalendarView({
                 isExpanded && 'bg-primary/10 ring-1 ring-inset ring-primary/20',
                 isRecurrenceTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
               )}
-              aria-label={`${DAY_LABELS[i]} ${day.getDate()}`}
               onClick={() => setExpandedDayIndex((prev) => (prev === i ? null : i))}
             >
-              <div aria-hidden>{DAY_LABELS[i]}</div>
-              <div className="text-muted-foreground" aria-hidden>
-                {day.getDate()}
-              </div>
+              <div>{DAY_LABELS[i]}</div>{' '}
+              <div className="text-muted-foreground">{day.getDate()}</div>
             </button>
           )
         })}

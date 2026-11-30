@@ -29,9 +29,45 @@ describe('CalendarEventChip', () => {
     expect(screen.getByText('Team standup')).toBeInTheDocument()
   })
 
-  it('chip has aria-label with title and time range', () => {
+  it('trigger name comes from content: no aria-label, starts with title, includes time range', () => {
     render(<CalendarEventChip event={event} style={style} />)
-    expect(screen.getByRole('button', { name: /team standup 9:00–9:30 am/i })).toBeInTheDocument()
+    const btn = screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i })
+    expect(btn).not.toHaveAttribute('aria-label')
+  })
+
+  it('short chip (no visible time) still exposes the time range, sr-only and after visible text', () => {
+    render(<CalendarEventChip event={event} style={{ ...style, height: '3%' }} />)
+    const btn = screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i })
+    expect(btn).not.toHaveAttribute('aria-label')
+    const srRange = Array.from(btn.querySelectorAll('.sr-only')).find((el) =>
+      /9:00–9:30 AM/.test(el.textContent ?? ''),
+    )
+    expect(srRange).toBeTruthy()
+    // sr-only range comes after the visible title in document order
+    const title = screen.getByText('Team standup')
+    expect(
+      title.compareDocumentPosition(srRange as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('expanded chip shows the full time range visibly and in the name', () => {
+    render(<CalendarEventChip event={event} style={style} expanded />)
+    expect(screen.getByText('9:00–9:30 AM', { selector: ':not(.sr-only)' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i }),
+    ).not.toHaveAttribute('aria-label')
+  })
+
+  it('chip with location keeps the time range after the visible location in its name', () => {
+    render(
+      <CalendarEventChip
+        event={{ ...event, location: 'Room 5' }}
+        style={{ ...style, height: '12%' }}
+      />,
+    )
+    expect(
+      screen.getByRole('button', { name: /^team standup\b.*room 5.*9:00–9:30 am/i }),
+    ).toBeInTheDocument()
   })
 
   it('popover opens on click and shows time range', async () => {
@@ -582,9 +618,10 @@ describe('CalendarEventChip', () => {
       expect(screen.queryByText('9:00')).not.toBeInTheDocument()
     })
 
-    it('chip aria-label shows 24h time range when use24h is set', () => {
+    it('chip name contains the 24h time range when use24h is set', () => {
       render(<CalendarEventChip event={event} style={style} use24h />)
-      expect(screen.getByRole('button', { name: /team standup 09:00–09:30/i })).toBeInTheDocument()
+      const btn = screen.getByRole('button', { name: /^team standup\b.*09:00–09:30/i })
+      expect(btn).not.toHaveAttribute('aria-label')
     })
 
     it('popover shows 24h time range when use24h is set', async () => {
@@ -607,7 +644,9 @@ describe('CalendarEventChip', () => {
 
     it('defaults to 12h format when use24h is omitted', () => {
       render(<CalendarEventChip event={event} style={style} />)
-      expect(screen.getByRole('button', { name: /team standup 9:00–9:30 am/i })).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i }),
+      ).toBeInTheDocument()
     })
   })
 
@@ -1277,29 +1316,42 @@ describe('inline complete circle', () => {
   describe('inline streak', () => {
     it('renders flame count next to the time when streak > 0', () => {
       render(<CalendarEventChip event={{ ...event, streak: 4 }} style={style} />)
-      expect(screen.getByLabelText('4-day streak')).toBeInTheDocument()
       expect(screen.getByText('4')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /4-day streak/ })).toBeInTheDocument()
+    })
+
+    it('streak text is sr-only, with no aria-label on any role-less span', () => {
+      const { container } = render(
+        <CalendarEventChip event={{ ...event, streak: 3 }} style={style} />,
+      )
+      expect(screen.getByRole('button', { name: /^team standup\b.*3-day streak/i })).toBeVisible()
+      expect(container.querySelector('[aria-label*="streak"]')).toBeNull()
+      expect(
+        Array.from(container.querySelectorAll('.sr-only')).some((el) =>
+          /3-day streak/.test(el.textContent ?? ''),
+        ),
+      ).toBe(true)
     })
 
     it('renders no streak at 0 or undefined', () => {
       const { rerender } = render(
         <CalendarEventChip event={{ ...event, streak: 0 }} style={style} />,
       )
-      expect(screen.queryByLabelText(/streak/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/streak/)).not.toBeInTheDocument()
       rerender(<CalendarEventChip event={event} style={style} />)
-      expect(screen.queryByLabelText(/streak/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/streak/)).not.toBeInTheDocument()
     })
 
     it('streak hides with the time line on tiny chips (height ≤ 4%)', () => {
       render(
         <CalendarEventChip event={{ ...event, streak: 4 }} style={{ ...style, height: '3%' }} />,
       )
-      expect(screen.queryByLabelText(/streak/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/streak/)).not.toBeInTheDocument()
     })
 
     it('streak renders on the expanded time-range line too', () => {
       render(<CalendarEventChip event={{ ...event, streak: 4 }} style={style} expanded />)
-      expect(screen.getByLabelText('4-day streak')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /4-day streak/ })).toBeInTheDocument()
     })
   })
 })

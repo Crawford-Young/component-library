@@ -285,12 +285,10 @@ function CheckIcon(): React.JSX.Element {
 
 function InlineStreak({ streak }: { readonly streak: number }): React.JSX.Element {
   return (
-    <span
-      aria-label={`${streak}-day streak`}
-      className="ml-1 inline-flex items-center gap-0.5 align-bottom"
-    >
+    <span className="ml-1 inline-flex items-center gap-0.5 align-bottom">
       <Flame className="h-2.5 w-2.5" aria-hidden />
-      <span>{streak}</span>
+      <span aria-hidden>{streak}</span>
+      <span className="sr-only">{`${streak}-day streak`}</span>
     </span>
   )
 }
@@ -412,7 +410,6 @@ export function CalendarEventChip({
               'block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
               onMoveStart !== undefined && !isLocked && 'cursor-grab',
             )}
-            aria-label={`${event.title} ${timeRange}`}
             onClick={() => onClick?.(event)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') onClick?.(event)
@@ -466,6 +463,7 @@ export function CalendarEventChip({
             )}
             {showLocation && <div className="truncate text-[9px]">{event.location}</div>}
             {showDescription && <div className="line-clamp-2 text-[9px]">{event.description}</div>}
+            {!showTimeRange && <span className="sr-only">{`, ${timeRange}`}</span>}
             {!isLocked && (
               <>
                 <div
