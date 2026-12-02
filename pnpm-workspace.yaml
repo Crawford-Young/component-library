@@ -8,3 +8,19 @@ auditConfig:
     # never shipped. Added 2026-10-09 — re-check when braces publishes a patched
     # release (npm view braces version) or a parent drops micromatch>braces.
     - GHSA-vfj7-8cjw-p6xm
+# Override notes. The pins live in package.json `pnpm.overrides` (JSON has no
+# comments), so their reasons live here.
+#   fast-uri 3.1.9: GHSA-w74x-v6f9-j3xg, GHSA-xhq7-xmqj-769h, GHSA-wjr9-j795-jxcr,
+#     GHSA-333x-w4r6-6crp (commitlint > ajv, dev only). Drop once ajv resolves
+#     >=3.1.9 on its own.
+#   @storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript 0.9.1:
+#     0.7.x pulls glob@13 > minimatch@10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4,
+#     glob GHSA-qxr8-q827-836c). No minimatch 10.x patch exists, and every glob
+#     13-15 bundles a pre-11.0.8 minimatch, so overriding minimatch changes only
+#     the lockfile. 0.9 uses tinyglobby instead. Out of Storybook's ^0.7.0 range,
+#     but Storybook only loads this plugin under `reactDocgen:
+#     "react-docgen-typescript"`; .storybook/main.ts keeps the "react-docgen"
+#     default. Drop once @storybook/react-vite depends on >=0.9 (10.6.10 still
+#     pins ^0.7.0) or on the Storybook 11 upgrade (11.0 drops the plugin).
+#   ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
+#     once both resolve >=8.23.0 on their own.
