@@ -21,4 +21,6 @@ auditConfig:
 #     but Storybook only loads this plugin under `reactDocgen:
 #     "react-docgen-typescript"`; .storybook/main.ts keeps the "react-docgen"
 #     default. Drop once @storybook/react-vite depends on >=0.9 (10.6.10 still
-#     pins ^0.7.0).
+#     pins ^0.7.0) or on the Storybook 11 upgrade (11.0 drops the plugin).
+#   ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
+#     once both resolve >=8.23.0 on their own.
