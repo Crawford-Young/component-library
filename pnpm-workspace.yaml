@@ -19,10 +19,13 @@ overrides:
   brace-expansion@5: 5.0.12
   # Same sweep: patched transitive versions (dev-only parents).
   browserslist@4: 4.28.9
+  nanoid@3: 3.3.20
+  source-map-js: 1.2.2
+  js-yaml@3: 3.15.2
+  js-yaml@4: 4.3.2
   # esbuild: one shared 0.28.x for vite, tsup and Storybook (origin predates the
   # available git history; keep the single-version pin).
   esbuild: 0.28.1
-  nanoid@3: 3.3.20
   # fast-uri 3.1.9: GHSA-w74x-v6f9-j3xg, GHSA-xhq7-xmqj-769h, GHSA-wjr9-j795-jxcr,
   # GHSA-333x-w4r6-6crp (commitlint > ajv, dev only). Drop once ajv resolves
   # >=3.1.9 on its own.
@@ -37,17 +40,15 @@ overrides:
   # default. Drop once @storybook/react-vite depends on >=0.9 (10.6.10 still
   # pins ^0.7.0) or on the Storybook 11 upgrade (11.0 drops the plugin).
   '@storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript': 0.9.1
-  # postcss: one copy across autoprefixer, tsup and vite, kept equal to the
-  # devDependency pin (#164, 055fdc0); the built Storybook CSS is unchanged
-  # across bumps and dist CSS never goes through postcss.
+  # postcss: one shared copy across autoprefixer, tsup and vite; the pin is
+  # moved by hand on each bump (#164, 055fdc0). No advisory is recorded for it.
   postcss: 8.5.33
-  source-map-js: 1.2.2
-  js-yaml@3: 3.15.2
-  js-yaml@4: 4.3.2
   # ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
   # once both resolve >=8.23.0 on their own.
   ws: 8.23.1
-  # axe-core 4.11.2: the version @axe-core/playwright injects. Two axe builds in
-  # one page fail with "Result for unknown rule" (a6219f4: the lockfile refresh
-  # moved the a11y addon to 4.14.1 while the runner stayed on 4.11).
+  # axe-core 4.11.2: added (a6219f4) to match the axe build @axe-core/playwright
+  # injected, since two axe builds in one page fail with "Result for unknown
+  # rule". STALE since 5efcca8: the runner now resolves 4.14.1, so this pin no
+  # longer matches it. Value kept unchanged here (#184 is a move only); #188
+  # drops it or moves it to the runner's version.
   '@storybook/addon-a11y>axe-core': 4.11.2
