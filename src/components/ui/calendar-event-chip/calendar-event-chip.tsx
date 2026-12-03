@@ -117,9 +117,12 @@ export interface CalendarEventChipProps {
   readonly onDelete?: (event: CalendarEvent) => void
   readonly onToggleComplete?: (event: CalendarEvent) => void
   readonly onToggleLock?: (event: CalendarEvent) => void
-  /** Accessible name of the lock button while the event is unlocked. Default `"Lock event"`. */
+  /**
+   * The lock button's accessible name while the event is unlocked: the action a press takes.
+   * Default `"Lock event"`. The button carries no `aria-pressed`; the name is the state cue.
+   */
   readonly lockLabel?: string
-  /** Accessible name of the lock button while the event is locked. Default `"Unlock event"`. */
+  /** The lock button's accessible name while the event is locked. Default `"Unlock event"`. */
   readonly unlockLabel?: string
   /**
    * Fires the popover's "Edit activity" action. The action only renders when this is provided
@@ -759,9 +762,10 @@ export function CalendarEventChip({
             </button>
           )}
           {showLock && (
+            // An action button named for what a press does, not a toggle: aria-pressed on top of a
+            // state-dependent name made screen readers announce the state twice (#212).
             <button
               type="button"
-              aria-pressed={isLocked}
               aria-label={isLocked ? unlockLabel : lockLabel}
               className="flex h-3 w-3 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={(e) => {
