@@ -28,7 +28,7 @@ const preview: Preview = {
     backgrounds: { value: '#09090b' },
     // Under Playwright (`navigator.webdriver`) the a11y addon's automatic axe run is off: it
     // collided with `AxeBuilder.analyze()` ("Axe is already running", #226). In a normal browser
-    // the automatic run stays on, and the panel's Rerun button works either way.
+    // the automatic run stays on; in manual mode the panel offers "Run accessibility scan" instead.
     a11y: { manual: typeof navigator !== 'undefined' && navigator.webdriver === true },
   },
   decorators: [
