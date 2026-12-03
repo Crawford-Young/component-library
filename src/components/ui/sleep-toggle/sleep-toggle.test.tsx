@@ -50,4 +50,21 @@ describe('SleepToggle', () => {
     expect(screen.getByRole('switch', { name: 'Quiet hours' })).toBeInTheDocument()
     expect(screen.getByText('Quiet hours')).toBeInTheDocument()
   })
+
+  it('assigns unique IDs across multiple mounted instances and associates each label', () => {
+    const { container } = render(
+      <>
+        <SleepToggle enabled={false} onToggle={vi.fn()} label="Sleep mode A" />
+        <SleepToggle enabled={true} onToggle={vi.fn()} label="Sleep mode B" />
+      </>,
+    )
+    const switchA = screen.getByLabelText('Sleep mode A')
+    const switchB = screen.getByLabelText('Sleep mode B')
+    expect(switchA.id).toBeTruthy()
+    expect(switchB.id).toBeTruthy()
+    expect(switchA.id).not.toBe(switchB.id)
+    const labels = Array.from(container.querySelectorAll('label'))
+    expect(labels[0]).toHaveAttribute('for', switchA.id)
+    expect(labels[1]).toHaveAttribute('for', switchB.id)
+  })
 })

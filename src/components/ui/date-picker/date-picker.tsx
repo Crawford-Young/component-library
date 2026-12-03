@@ -175,6 +175,7 @@ Calendar.displayName = 'Calendar'
 // ─── DatePicker ───────────────────────────────────────────────────────────────
 
 export interface DatePickerTriggerContext {
+  readonly id?: string
   readonly value?: Date
   readonly label: string
   readonly open: boolean
@@ -182,6 +183,7 @@ export interface DatePickerTriggerContext {
 }
 
 interface DatePickerProps {
+  id?: string
   value?: Date
   onValueChange?: (date: Date | undefined) => void
   placeholder?: string
@@ -196,6 +198,7 @@ interface DatePickerProps {
 }
 
 const DatePicker = ({
+  id,
   value,
   onValueChange,
   placeholder = 'Pick a date',
@@ -215,9 +218,11 @@ const DatePicker = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         {renderTrigger !== undefined ? (
-          renderTrigger({ value, label, open, disabled })
+          renderTrigger({ id, value, label, open, disabled })
         ) : (
           <button
+            type="button"
+            id={id}
             disabled={disabled}
             aria-label={label}
             className={cn(
@@ -307,6 +312,7 @@ const DateRangePicker = ({
           renderTrigger({ value, label, open, disabled })
         ) : (
           <button
+            type="button"
             disabled={disabled}
             aria-label={label}
             className={cn(

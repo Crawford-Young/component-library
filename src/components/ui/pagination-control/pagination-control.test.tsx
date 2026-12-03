@@ -115,4 +115,13 @@ describe('PaginationControl', () => {
     )
     expect(screen.getByRole('navigation')).toHaveClass('custom-class')
   })
+
+  it('sets type="button" on every navigation and page button', () => {
+    render(<PaginationControl page={2} totalPages={5} onPageChange={() => {}} />)
+    const buttons = screen.getAllByRole('button')
+    expect(buttons.length).toBe(7)
+    for (const button of buttons) {
+      expect(button).toHaveAttribute('type', 'button')
+    }
+  })
 })

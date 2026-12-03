@@ -31,8 +31,9 @@ export function TokenChip({
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors',
         state === 'normal' && 'border-border bg-surface text-foreground',
-        state === 'low' && 'border-amber-500/40 bg-amber-500/10 text-amber-400',
-        state === 'zero' && 'border-red-500/40 bg-red-500/10 text-red-400',
+        state === 'low' && 'border-warning/40 bg-warning/10 text-warning-text',
+        state === 'zero' &&
+          'border-destructive/40 bg-destructive/10 text-destructive-text dark:text-red-400',
         className,
       )}
     >

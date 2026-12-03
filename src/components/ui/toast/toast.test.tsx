@@ -1,5 +1,5 @@
-import { render } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, render } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { toast, Toaster } from './toast'
 
 describe('Toaster', () => {
@@ -19,6 +19,23 @@ describe('Toaster', () => {
   it('accepts position prop', () => {
     const { container } = render(<Toaster position="top-center" />)
     expect(container).toBeInTheDocument()
+  })
+
+  it('applies toaster and group classes so group-[.toaster]:* theme styles activate', async () => {
+    render(<Toaster className="custom-toaster" />)
+    let id: string | number = ''
+    act(() => {
+      id = toast('Theme check')
+    })
+    const list = await vi.waitFor(() => {
+      const el = document.querySelector('[data-sonner-toaster]')
+      expect(el).toBeTruthy()
+      return el as HTMLElement
+    })
+    expect(list).toHaveClass('toaster', 'group', 'custom-toaster')
+    act(() => {
+      toast.dismiss(id)
+    })
   })
 })
 

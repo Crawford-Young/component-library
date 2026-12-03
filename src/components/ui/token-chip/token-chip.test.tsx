@@ -33,4 +33,16 @@ describe('TokenChip', () => {
     render(<TokenChip balance={1} className="custom" />)
     expect(screen.getByLabelText('Token balance: 1')).toHaveClass('custom')
   })
+
+  it('uses semantic warning-text and destructive-text tokens for low and zero states', () => {
+    const { rerender } = render(<TokenChip balance={10} />)
+    const lowChip = screen.getByLabelText('Token balance: 10')
+    expect(lowChip).toHaveClass('text-warning-text')
+    expect(lowChip).not.toHaveClass('text-amber-400')
+
+    rerender(<TokenChip balance={0} />)
+    const zeroChip = screen.getByLabelText('Token balance: 0')
+    expect(zeroChip).toHaveClass('text-destructive-text', 'dark:text-red-400')
+    expect(zeroChip).not.toHaveClass('text-red-400')
+  })
 })

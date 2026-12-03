@@ -53,22 +53,21 @@ export function ActionConfirmCard({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-card-foreground">{action}</p>
-          {dateTime && (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {dateTime}
-              <span
-                className={cn(
-                  'ml-2 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide',
-                  entityType === 'habit' && 'bg-blue-500/10 text-blue-500',
-                  entityType === 'goal' && 'bg-purple-500/10 text-purple-500',
-                  entityType === 'event' && 'bg-green-500/10 text-green-500',
-                  entityType === 'activity' && 'bg-amber-500/10 text-amber-500',
-                )}
-              >
-                {entityType}
-              </span>
-            </p>
-          )}
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {dateTime}
+            <span
+              className={cn(
+                dateTime && 'ml-2',
+                'rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide',
+                entityType === 'habit' && 'bg-info/10 text-info-text',
+                entityType === 'goal' && 'bg-purple-500/10 text-purple-700 dark:text-purple-400',
+                entityType === 'event' && 'bg-success/5 dark:bg-success/10 text-success-text',
+                entityType === 'activity' && 'bg-warning/10 text-warning-text',
+              )}
+            >
+              {entityType}
+            </span>
+          </p>
           {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
         </div>
 
@@ -78,7 +77,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Confirm"
               onClick={handleConfirm}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-green-500/10 text-green-500 transition-colors hover:bg-green-500/20"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-success/10 text-success-text transition-colors hover:bg-success/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <Check className="h-4 w-4" />
             </button>
@@ -86,17 +85,17 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Deny"
               onClick={handleDenyClick}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500/10 text-red-500 transition-colors hover:bg-red-500/20"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive-text dark:text-red-400 transition-colors hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         ) : state === 'confirmed' ? (
-          <span className="shrink-0 rounded-full bg-green-500/10 px-2 py-1 text-xs font-medium text-green-500">
+          <span className="shrink-0 rounded-full bg-success/5 dark:bg-success/10 px-2 py-1 text-xs font-medium text-success-text">
             Confirmed
           </span>
         ) : (
-          <span className="shrink-0 rounded-full bg-red-500/10 px-2 py-1 text-xs font-medium text-red-500">
+          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive-text dark:text-red-400">
             Declined
           </span>
         )}
@@ -106,6 +105,7 @@ export function ActionConfirmCard({
         <div className="mt-3 space-y-2">
           <input
             type="text"
+            aria-label="Reason for denying"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Why not? (optional)"
@@ -116,7 +116,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Cancel"
               onClick={handleCancel}
-              className="rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               Cancel
             </button>
@@ -124,7 +124,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Send"
               onClick={handleSend}
-              className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               Send
             </button>

@@ -110,4 +110,85 @@ describe('ChatPanel', () => {
     expect(aside).toHaveAttribute('role', 'dialog')
     expect(aside).toHaveStyle({ top: '10px' })
   })
+
+  it('caps panel width to the viewport with max-w-full', () => {
+    render(
+      <ChatPanel open onOpenChange={vi.fn()} title="AI Assistant" data-testid="panel">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    expect(screen.getByTestId('panel')).toHaveClass('w-[380px]', 'max-w-full')
+  })
+
+  it('marks the closed off-screen panel aria-hidden and inert', () => {
+    const { rerender } = render(
+      <ChatPanel open={false} onOpenChange={vi.fn()} title="AI Assistant" data-testid="panel">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    const closedAside = screen.getByTestId('panel')
+    expect(closedAside).toHaveAttribute('aria-hidden', 'true')
+    expect(closedAside.inert).toBe(true)
+
+    rerender(
+      <ChatPanel open onOpenChange={vi.fn()} title="AI Assistant" data-testid="panel">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    const openAside = screen.getByTestId('panel')
+    expect(openAside).toHaveAttribute('aria-hidden', 'false')
+    expect(openAside.inert).toBe(false)
+  })
+
+  it('closes on Escape when open and ignores other keys or Escape when closed', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const { rerender } = render(
+      <ChatPanel open={false} onOpenChange={onOpenChange} title="AI Assistant">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    rerender(
+      <ChatPanel open onOpenChange={onOpenChange} title="AI Assistant">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    await user.keyboard('{Enter}')
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('does not close on a default-prevented Escape event', () => {
+    const onOpenChange = vi.fn()
+    render(
+      <ChatPanel open onOpenChange={onOpenChange} title="AI Assistant">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    event.preventDefault()
+    document.dispatchEvent(event)
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('gives the close button a 36px hit target and focus-visible ring', () => {
+    render(
+      <ChatPanel open onOpenChange={vi.fn()} title="AI Assistant">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    const closeBtn = screen.getByRole('button', { name: 'Close panel' })
+    expect(closeBtn).toHaveClass(
+      'h-9',
+      'w-9',
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring',
+      'focus-visible:ring-offset-2',
+    )
+  })
 })

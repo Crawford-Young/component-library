@@ -106,6 +106,9 @@ const stories = [
   { name: 'TokenChip Low', id: 'ui-tokenchip--low' },
   { name: 'TokenChip Zero', id: 'ui-tokenchip--zero' },
   { name: 'TokenCost', id: 'ui-tokencost--default' },
+  { name: 'ActionConfirmCard Pending', id: 'ui-actionconfirmcard--pending' },
+  { name: 'ActionConfirmCard Goal', id: 'ui-actionconfirmcard--goal' },
+  { name: 'ActionConfirmCard Event', id: 'ui-actionconfirmcard--event' },
   { name: 'ScrollReveal', id: 'motion-scrollreveal--default' },
   { name: 'StaggerReveal', id: 'motion-staggerreveal--default' },
   { name: 'ProgressLine', id: 'feedback-progressline--active' },
@@ -252,6 +255,13 @@ const lightToneStories = [
   { name: 'FeedEventRow Touch', id: 'display-feedeventrow--touch' },
   { name: 'FeedEventRow Interactive', id: 'display-feedeventrow--interactive' },
   { name: 'FeedEventRow EventsPanel', id: 'display-feedeventrow--events-panel' },
+  // ui-2: TokenChip & ActionConfirmCard tone text contrast pinned in the light theme.
+  { name: 'TokenChip Normal', id: 'ui-tokenchip--normal' },
+  { name: 'TokenChip Low', id: 'ui-tokenchip--low' },
+  { name: 'TokenChip Zero', id: 'ui-tokenchip--zero' },
+  { name: 'ActionConfirmCard Pending', id: 'ui-actionconfirmcard--pending' },
+  { name: 'ActionConfirmCard Goal', id: 'ui-actionconfirmcard--goal' },
+  { name: 'ActionConfirmCard Event', id: 'ui-actionconfirmcard--event' },
 ]
 
 for (const { name, id } of lightToneStories) {

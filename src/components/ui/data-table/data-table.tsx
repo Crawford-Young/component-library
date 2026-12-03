@@ -112,6 +112,7 @@ export function DataTable<TData>({
   getRowLabel,
   getRowId,
 }: DataTableProps<TData>): React.JSX.Element {
+  const pageSizeId = React.useId()
   const hasPagination = pagination !== undefined && pagination !== false
   const resolvedPageSize = typeof pagination === 'object' ? (pagination.pageSize ?? 10) : 10
   const pageSizeOptions =
@@ -295,9 +296,9 @@ export function DataTable<TData>({
         <div className="flex items-center justify-center gap-4">
           {pageSizeOptions && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <label htmlFor="page-size-select">Rows per page</label>
+              <label htmlFor={pageSizeId}>Rows per page</label>
               <select
-                id="page-size-select"
+                id={pageSizeId}
                 aria-label="Rows per page"
                 value={pageSize}
                 onChange={(e) => {

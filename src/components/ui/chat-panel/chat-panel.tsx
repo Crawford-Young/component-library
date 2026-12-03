@@ -25,6 +25,24 @@ export function ChatPanel({
   className,
   ...props
 }: ChatPanelProps): React.JSX.Element {
+  const asideRef = React.useRef<HTMLElement>(null)
+
+  React.useEffect(() => {
+    asideRef.current!.inert = !open
+  }, [open])
+
+  React.useEffect(() => {
+    if (!open) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      if (event.key === 'Escape') {
+        onOpenChange(false)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [open, onOpenChange])
+
   return (
     <>
       {modal && open && (
@@ -35,10 +53,12 @@ export function ChatPanel({
         />
       )}
       <aside
+        ref={asideRef}
         aria-label={title}
+        aria-hidden={!open}
         {...props}
         className={cn(
-          'fixed inset-y-0 right-0 z-50 flex w-[380px] flex-col border-l border-border bg-surface shadow-xl',
+          'fixed inset-y-0 right-0 z-50 flex w-[380px] max-w-full flex-col border-l border-border bg-surface shadow-xl',
           'transition-transform duration-300 ease-in-out motion-reduce:transition-none',
           open ? 'translate-x-0' : 'translate-x-full',
           className,
@@ -52,7 +72,7 @@ export function ChatPanel({
               type="button"
               aria-label="Close panel"
               onClick={() => onOpenChange(false)}
-              className="rounded p-1 text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-9 w-9 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <svg
                 aria-hidden="true"

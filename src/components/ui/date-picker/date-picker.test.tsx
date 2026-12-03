@@ -164,6 +164,16 @@ describe('DatePicker', () => {
     await user.click(screen.getByRole('button'))
     expect(screen.getAllByTestId('custom-day').length).toBeGreaterThan(0)
   })
+
+  it('sets type="button" on the default trigger button', () => {
+    render(<DatePicker placeholder="Pick a date" />)
+    expect(screen.getByRole('button', { name: /pick a date/i })).toHaveAttribute('type', 'button')
+  })
+
+  it('forwards id prop to the default trigger button', () => {
+    render(<DatePicker id="start-date" placeholder="Pick a date" />)
+    expect(screen.getByRole('button', { name: /pick a date/i })).toHaveAttribute('id', 'start-date')
+  })
 })
 
 describe('DateRangePicker', () => {
@@ -220,5 +230,10 @@ describe('DateRangePicker', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Pick a date range' }))
     expect(screen.getAllByRole('grid').length).toBeGreaterThan(0)
+  })
+
+  it('sets type="button" on the default trigger button', () => {
+    render(<DateRangePicker placeholder="Pick a range" />)
+    expect(screen.getByRole('button', { name: /pick a range/i })).toHaveAttribute('type', 'button')
   })
 })

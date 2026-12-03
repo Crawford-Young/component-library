@@ -62,6 +62,7 @@ const Combobox = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
+          type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
           disabled={disabled}
