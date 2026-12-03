@@ -531,3 +531,43 @@ describe('AgentNodeRing - axe', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 })
+
+describe('AgentNodeRing haloWidth (#219)', () => {
+  it('sets no halo variable by default, so the 2px fallback applies', () => {
+    render(<AgentNodeRing name="impl" state="needs-you" />)
+    expect(screen.getByRole('button').style.getPropertyValue('--agent-node-halo')).toBe('')
+  })
+
+  it('sets the halo width in px and keeps the consumer style', () => {
+    render(<AgentNodeRing name="impl" state="needs-you" haloWidth={6} style={{ left: 10 }} />)
+    const button = screen.getByRole('button')
+    expect(button.style.getPropertyValue('--agent-node-halo')).toBe('6px')
+    expect(button.style.left).toBe('10px')
+  })
+
+  it('round disc halo reads the variable for width and gap', () => {
+    const { container } = render(<AgentNodeRing name="impl" state="needs-you" haloWidth={6} />)
+    expect(container.querySelector('[data-slot="ring"]')).toHaveClass(
+      'outline-[length:var(--agent-node-halo,2px)]',
+      'outline-offset-[var(--agent-node-halo,2px)]',
+    )
+  })
+
+  it('dense dot halo reads the variable, and the focus outline is untouched', () => {
+    render(<AgentNodeRing name="impl" state="needs-you" size="dense" haloWidth={6} />)
+    const button = screen.getByRole('button')
+    expect(button).toHaveClass(
+      'ring-[length:var(--agent-node-halo,2px)]',
+      'focus-visible:outline-2',
+    )
+    expect(button.style.getPropertyValue('--agent-node-halo')).toBe('6px')
+  })
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 0, -3])(
+    'falls back to the 2px default for haloWidth %s',
+    (haloWidth) => {
+      render(<AgentNodeRing name="impl" state="needs-you" haloWidth={haloWidth} />)
+      expect(screen.getByRole('button').style.getPropertyValue('--agent-node-halo')).toBe('')
+    },
+  )
+})

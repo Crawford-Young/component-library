@@ -11,6 +11,7 @@ const stories = [
   { name: 'NoContext', id: 'display-agentnodering--no-context' },
   { name: 'Dense', id: 'display-agentnodering--dense' },
   { name: 'DenseSelected', id: 'display-agentnodering--dense-selected' },
+  { name: 'ZoomedOut', id: 'display-agentnodering--zoomed-out' },
 ]
 
 const themes = [
@@ -167,3 +168,48 @@ for (const { theme, query, dark } of themes) {
     expect(selectedFocused.outlineOffset).not.toBe(selectedBefore.outlineOffset)
   })
 }
+
+// #219: the needs-you halo keeps a visible on-screen width on a zoomed-out canvas. Reads the
+// computed halo (disc outline / dense ring spread) times the row's scale.
+test('AgentNodeRing ZoomedOut: haloWidth keeps the needs-you halo 2px on screen', async ({
+  page,
+}) => {
+  await open(page, 'display-agentnodering--zoomed-out', '', true)
+  const rows = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-zoom-row]')).map((row) => {
+      const scale = row.getBoundingClientRect().width / row.offsetWidth
+      const halos = Array.from(
+        row.querySelectorAll<HTMLElement>('button[data-state="needs-you"]'),
+      ).map((button) => {
+        const disc = button.querySelector<HTMLElement>('[data-slot="ring"]')
+        const flowPx = disc
+          ? parseFloat(getComputedStyle(disc).outlineWidth)
+          : // dense: the halo is the widest box-shadow spread (the ring-offset shadow is 0px)
+            Math.max(
+              ...Array.from(
+                getComputedStyle(button).boxShadow.matchAll(/0px 0px 0px (\d+(?:\.\d+)?)px/g),
+                (m) => Number(m[1]),
+              ),
+            )
+        return { size: button.dataset['size'] ?? '', flowPx, screenPx: flowPx * scale }
+      })
+      return { row: row.dataset['zoomRow'] ?? '', scale, halos }
+    }),
+  )
+  interface HaloRow {
+    readonly scale: number
+    readonly halos: ReadonlyArray<{ size: string; flowPx: number; screenPx: number }>
+  }
+  const byRow: Record<string, HaloRow> = Object.fromEntries(rows.map((r) => [r.row, r]))
+  expect(byRow['default'].scale).toBeCloseTo(1 / 3, 2)
+  expect(byRow['default'].halos.map((h) => h.size)).toEqual(['root', 'default', 'dense'])
+  for (const h of byRow['default'].halos) {
+    expect(h.flowPx).toBe(2)
+    expect(h.screenPx).toBeLessThan(1)
+  }
+  expect(byRow['compensated'].halos.map((h) => h.size)).toEqual(['root', 'default', 'dense'])
+  for (const h of byRow['compensated'].halos) {
+    expect(h.flowPx).toBeCloseTo(6, 3)
+    expect(h.screenPx).toBeCloseTo(2, 1)
+  }
+})
