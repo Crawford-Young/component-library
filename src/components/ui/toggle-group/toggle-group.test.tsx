@@ -157,8 +157,30 @@ describe('ToggleGroup orientation', () => {
 })
 
 describe('ToggleGroup (multiple)', () => {
-  // #195: Radix 1.2 roles, adopted as the wrapper's contract. Consumers querying `group` must
-  // switch to `radiogroup` (single) or `toolbar` (multiple).
+  it('allows multiple items to be pressed simultaneously', async () => {
+    const user = userEvent.setup()
+    render(
+      <ToggleGroup type="multiple">
+        <ToggleGroupItem value="a" aria-label="A">
+          A
+        </ToggleGroupItem>
+        <ToggleGroupItem value="b" aria-label="B">
+          B
+        </ToggleGroupItem>
+      </ToggleGroup>,
+    )
+    const btnA = screen.getByRole('button', { name: 'A' })
+    const btnB = screen.getByRole('button', { name: 'B' })
+    await user.click(btnA)
+    await user.click(btnB)
+    expect(btnA).toHaveAttribute('data-state', 'on')
+    expect(btnB).toHaveAttribute('data-state', 'on')
+  })
+})
+
+// #195: Radix 1.2 roles, adopted as the wrapper's contract. Consumers querying `group` must
+// switch to `radiogroup` (single) or `toolbar` (multiple).
+describe('ToggleGroup roles (#195)', () => {
   it('type="single" renders a radiogroup of radios', () => {
     render(
       <ToggleGroup type="single" aria-label="Alignment">
@@ -189,24 +211,31 @@ describe('ToggleGroup (multiple)', () => {
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 
-  it('allows multiple items to be pressed simultaneously', async () => {
-    const user = userEvent.setup()
+  it('forwards orientation as aria-orientation', () => {
     render(
-      <ToggleGroup type="multiple">
+      <ToggleGroup type="multiple" orientation="vertical" aria-label="Tools">
         <ToggleGroupItem value="a" aria-label="A">
           A
         </ToggleGroupItem>
-        <ToggleGroupItem value="b" aria-label="B">
-          B
+      </ToggleGroup>,
+    )
+    expect(screen.getByRole('toolbar', { name: 'Tools' })).toHaveAttribute(
+      'aria-orientation',
+      'vertical',
+    )
+  })
+
+  it('omits aria-orientation when no orientation is set', () => {
+    render(
+      <ToggleGroup type="single" aria-label="Tools">
+        <ToggleGroupItem value="a" aria-label="A">
+          A
         </ToggleGroupItem>
       </ToggleGroup>,
     )
-    const btnA = screen.getByRole('button', { name: 'A' })
-    const btnB = screen.getByRole('button', { name: 'B' })
-    await user.click(btnA)
-    await user.click(btnB)
-    expect(btnA).toHaveAttribute('data-state', 'on')
-    expect(btnB).toHaveAttribute('data-state', 'on')
+    expect(screen.getByRole('radiogroup', { name: 'Tools' })).not.toHaveAttribute(
+      'aria-orientation',
+    )
   })
 })
 

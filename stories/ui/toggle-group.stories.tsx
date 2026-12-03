@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react'
 import {
+  Bold,
+  Italic,
+  Underline,
   AlignCenter,
   AlignLeft,
   AlignRight,
@@ -51,7 +54,7 @@ export const TouchRail: Story = {
 
 export const Default: Story = {
   render: () => (
-    <ToggleGroup type="single" defaultValue="center">
+    <ToggleGroup type="single" defaultValue="center" aria-label="Text alignment">
       <ToggleGroupItem value="left" aria-label="Align left">
         <AlignLeft className="h-4 w-4" />
       </ToggleGroupItem>
@@ -60,6 +63,23 @@ export const Default: Story = {
       </ToggleGroupItem>
       <ToggleGroupItem value="right" aria-label="Align right">
         <AlignRight className="h-4 w-4" />
+      </ToggleGroupItem>
+    </ToggleGroup>
+  ),
+}
+
+/** `type="multiple"` renders a `toolbar`; each item is a button with `aria-pressed`. */
+export const Multiple: Story = {
+  render: () => (
+    <ToggleGroup type="multiple" defaultValue={['bold']} aria-label="Text formatting">
+      <ToggleGroupItem value="bold" aria-label="Bold">
+        <Bold className="h-4 w-4" />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="italic" aria-label="Italic">
+        <Italic className="h-4 w-4" />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="underline" aria-label="Underline">
+        <Underline className="h-4 w-4" />
       </ToggleGroupItem>
     </ToggleGroup>
   ),

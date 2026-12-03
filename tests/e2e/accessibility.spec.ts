@@ -42,6 +42,7 @@ const stories = [
   { name: 'FormField', id: 'form-formfield--default' },
   { name: 'Toggle', id: 'inputs-toggle--default' },
   { name: 'ToggleGroup', id: 'inputs-togglegroup--default' },
+  { name: 'ToggleGroup Multiple', id: 'inputs-togglegroup--multiple' },
   { name: 'Command', id: 'menus-command--default' },
   { name: 'Combobox', id: 'menus-combobox--default' },
   { name: 'Toaster', id: 'overlays-toast--default' },

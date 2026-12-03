@@ -30,6 +30,8 @@ const ToggleGroup = React.forwardRef<
       props.orientation === 'vertical' && 'flex-col items-stretch',
       className,
     )}
+    // Radix 1.2 sets only data-orientation; radiogroup and toolbar both take aria-orientation.
+    aria-orientation={props.orientation}
     {...props}
   >
     <ToggleGroupContext.Provider value={{ variant, size }}>{children}</ToggleGroupContext.Provider>
