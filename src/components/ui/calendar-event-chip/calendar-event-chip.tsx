@@ -394,6 +394,8 @@ export function CalendarEventChip({
   const showLock = onToggleLock !== undefined
   const isLocked = event.locked === true
   const showStreak = event.streak !== undefined && event.streak > 0
+  // A blank title would leave the trigger and the dialog unnamed — fall back to "Event".
+  const isUntitled = event.title.trim() === ''
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
 
@@ -447,7 +449,7 @@ export function CalendarEventChip({
                 event.completed && 'line-through',
               )}
             >
-              {event.title}
+              {isUntitled ? <span className="sr-only">Event</span> : event.title}
             </div>
             {showTimeRange && (
               <div className="text-[9px]">
@@ -481,7 +483,7 @@ export function CalendarEventChip({
           </button>
         </PopoverTrigger>
         <PopoverContent
-          aria-label={event.title}
+          aria-label={isUntitled ? 'Event' : event.title}
           className="w-72 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
           side="right"
           align="start"
