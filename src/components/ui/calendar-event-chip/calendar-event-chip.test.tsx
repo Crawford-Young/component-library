@@ -1172,10 +1172,7 @@ describe('inline complete circle', () => {
           unlockLabel="Unfix event"
         />,
       )
-      expect(screen.getByRole('button', { name: 'Unfix event' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      )
+      expect(screen.getByRole('button', { name: 'Unfix event' })).toBeInTheDocument()
     })
 
     it('lock button has no hover-reveal classes (always visible like the checkbox)', () => {
@@ -1185,14 +1182,11 @@ describe('inline complete circle', () => {
       expect(lockBtn.className).not.toContain('pointer-events-none')
     })
 
-    it('aria-pressed reflects locked state', () => {
+    it('names the action, not the state: no aria-pressed in either state (#212)', () => {
       const { rerender } = render(
         <CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />,
       )
-      expect(screen.getByRole('button', { name: 'Lock event' })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      )
+      expect(screen.getByRole('button', { name: 'Lock event' })).not.toHaveAttribute('aria-pressed')
       rerender(
         <CalendarEventChip
           event={{ ...event, locked: true }}
@@ -1200,9 +1194,8 @@ describe('inline complete circle', () => {
           onToggleLock={vi.fn()}
         />,
       )
-      expect(screen.getByRole('button', { name: 'Unlock event' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'Unlock event' })).not.toHaveAttribute(
         'aria-pressed',
-        'true',
       )
     })
 
