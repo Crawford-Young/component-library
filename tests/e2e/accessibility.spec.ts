@@ -227,14 +227,60 @@ for (const { name, id } of lightToneStories) {
   })
 }
 
+// #185: the event popover opens portaled outside #storybook-root and its dialog had no accessible
+// name (axe aria-dialog-name). The loops above never open it, so open it and sweep the dialog in
+// both themes (dark 09090b, light ffffff).
+const openPopoverStories = [
+  { name: 'CalendarEventChip', id: 'data-calendareventchip--default' },
+  { name: 'WeekCalendarView', id: 'data-weekcalendarview--default' },
+]
+const popoverThemes = [
+  { theme: 'dark', hex: '09090b', isDark: true },
+  { theme: 'light', hex: 'ffffff', isDark: false },
+]
+
+// The create popover opens on mount in this story (createRequest set in an effect).
+for (const { theme, hex, isDark } of popoverThemes) {
+  test(`WeekCalendarView open create popover (${theme}) has no axe violations`, async ({
+    page,
+  }) => {
+    await page.goto(
+      `/iframe.html?id=data-weekcalendarview--create-request-reopen&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
+    )
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+      .toBe(isDark)
+    await page.waitForSelector('[role="dialog"]', { timeout: 15_000 })
+
+    const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+
+    expect(results.violations).toEqual([])
+  })
+}
+
+for (const { name, id } of openPopoverStories) {
+  for (const { theme, hex, isDark } of popoverThemes) {
+    test(`${name} open event popover (${theme}) has no axe violations`, async ({ page }) => {
+      await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
+      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+        .toBe(isDark)
+
+      await page.locator('#storybook-root button[aria-haspopup="dialog"]').first().click()
+      await page.waitForSelector('[role="dialog"]', { timeout: 15_000 })
+
+      const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+
+      expect(results.violations).toEqual([])
+    })
+  }
+}
+
 // #138: the chip -> popover list renders its rows in a portal outside #storybook-root, so scan
 // the popper wrapper too, in both themes.
-const popoverThemes = [
-  { theme: 'dark', hex: '09090b' },
-  { theme: 'light', hex: 'ffffff' },
-] as const
-
-for (const { theme, hex } of popoverThemes) {
+for (const { theme, hex, isDark } of popoverThemes) {
   test(`ListRow ChipPopoverListOpen (${theme}) has no axe violations`, async ({ page }) => {
     await page.goto(
       `/iframe.html?id=display-listrow--chip-popover-list-open&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
@@ -242,7 +288,7 @@ for (const { theme, hex } of popoverThemes) {
     await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
     await expect
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
-      .toBe(theme === 'dark')
+      .toBe(isDark)
     await expect(page.getByRole('list', { name: 'Agents needing you' })).toBeVisible()
 
     const results = await new AxeBuilder({ page })
