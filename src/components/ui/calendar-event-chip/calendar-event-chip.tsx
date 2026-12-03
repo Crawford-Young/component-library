@@ -117,6 +117,10 @@ export interface CalendarEventChipProps {
   readonly onDelete?: (event: CalendarEvent) => void
   readonly onToggleComplete?: (event: CalendarEvent) => void
   readonly onToggleLock?: (event: CalendarEvent) => void
+  /** Accessible name of the lock button while the event is unlocked. Default `"Lock event"`. */
+  readonly lockLabel?: string
+  /** Accessible name of the lock button while the event is locked. Default `"Unlock event"`. */
+  readonly unlockLabel?: string
   /**
    * Fires the popover's "Edit activity" action. The action only renders when this is provided
    * AND `event.activityId` is non-null.
@@ -313,6 +317,8 @@ export function CalendarEventChip({
   onDelete,
   onToggleComplete,
   onToggleLock,
+  lockLabel = 'Lock event',
+  unlockLabel = 'Unlock event',
   onEditActivity,
   onDuplicate,
   onMoveStart,
@@ -737,7 +743,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-pressed={isLocked}
-              aria-label={isLocked ? 'Unlock event' : 'Lock event'}
+              aria-label={isLocked ? unlockLabel : lockLabel}
               className="flex h-3 w-3 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={(e) => {
                 e.stopPropagation()

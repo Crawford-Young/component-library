@@ -112,6 +112,7 @@ const stories = [
   { name: 'MagneticButton', id: 'inputs-magneticbutton--default' },
   { name: 'CalendarEventChip AdornmentCluster', id: 'data-calendareventchip--adornment-cluster' },
   { name: 'CalendarEventChip LockedChip', id: 'data-calendareventchip--locked-chip' },
+  { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {
     name: 'CalendarEventChip LockedNoCheckbox',
     id: 'data-calendareventchip--locked-no-checkbox',
