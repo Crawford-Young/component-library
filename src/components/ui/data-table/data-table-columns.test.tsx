@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type ColumnDef, DataTable, type DataTableColumnMeta } from './data-table'
 
 // #217: a pinned first column (sticky during horizontal scroll) and per-column classes.
@@ -25,7 +25,13 @@ const data: Item[] = [
   { name: 'Beta', size: 2 },
 ]
 
-const STICKY = ['sticky', 'left-0', 'bg-background', 'shadow-[inset_-1px_0_0_rgb(var(--border))]']
+const STICKY = [
+  'sticky',
+  'left-0',
+  'bg-background',
+  'shadow-[inset_-1px_0_0_rgb(var(--border))]',
+  '[tr:hover>&]:bg-surface',
+]
 
 const headers = (): HTMLElement[] => screen.getAllByRole('columnheader')
 const firstCells = (): HTMLElement[] =>
@@ -62,7 +68,6 @@ describe('DataTable column meta', () => {
       />,
     )
     for (const el of [...headers(), ...firstCells()]) expect(el).not.toHaveClass('sticky')
-    expect(headers()[1]).not.toHaveClass('sticky')
   })
 
   it('ignores pinned on a column that is not first', () => {
@@ -111,5 +116,78 @@ describe('DataTable column meta', () => {
       .map((b) => b.textContent || b.getAttribute('aria-label'))
     expect(buttons).toEqual(['Expand all', 'Name', 'Size', 'Expand row'])
     for (const b of screen.getAllByRole('button')) expect(b).not.toHaveAttribute('tabindex')
+  })
+})
+
+describe('DataTable pinned column keeps focus visible (#217, WCAG 2.4.11)', () => {
+  const PINNED_RIGHT = 240
+
+  afterEach(() => vi.restoreAllMocks())
+
+  function mockRects(focusedLeft: number): void {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const left = this.hasAttribute('data-pinned') ? 0 : focusedLeft
+      const right = this.hasAttribute('data-pinned') ? PINNED_RIGHT : focusedLeft + 60
+      return {
+        left,
+        right,
+        x: left,
+        y: 0,
+        top: 0,
+        bottom: 0,
+        width: right - left,
+        height: 0,
+      } as DOMRect
+    })
+  }
+
+  function frameOf(): HTMLElement {
+    return screen.getByRole('table').parentElement!
+  }
+
+  it('scrolls back when focus lands under the pinned column', () => {
+    render(<DataTable columns={columns} data={data} />)
+    const frame = frameOf()
+    frame.scrollLeft = 320
+    mockRects(96)
+    within(headers()[1]).getByRole('button').focus()
+    expect(frame.scrollLeft).toBe(320 - (PINNED_RIGHT - 96))
+  })
+
+  it('leaves the scroll alone when focus is already clear of the pinned column', () => {
+    render(<DataTable columns={columns} data={data} />)
+    const frame = frameOf()
+    frame.scrollLeft = 320
+    mockRects(300)
+    within(headers()[1]).getByRole('button').focus()
+    expect(frame.scrollLeft).toBe(320)
+  })
+
+  it('leaves the scroll alone when focus is inside the pinned column', () => {
+    render(<DataTable columns={columns} data={data} />)
+    const frame = frameOf()
+    frame.scrollLeft = 320
+    mockRects(0)
+    within(headers()[0]).getByRole('button').focus()
+    expect(frame.scrollLeft).toBe(320)
+  })
+
+  it('does nothing in a table without a pinned column', () => {
+    render(
+      <DataTable
+        columns={[
+          { accessorKey: 'name', header: 'Name' },
+          { accessorKey: 'size', header: 'Size' },
+        ]}
+        data={data}
+      />,
+    )
+    const frame = frameOf()
+    frame.scrollLeft = 320
+    mockRects(0)
+    within(headers()[1]).getByRole('button').focus()
+    expect(frame.scrollLeft).toBe(320)
   })
 })

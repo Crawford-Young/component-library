@@ -220,6 +220,7 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // #153: tone colours used as TEXT (success / warning) failed contrast in the light theme. The
 // loop above runs dark only, so check every story that sets tone text in light as well.
 const lightToneStories = [
+  { name: 'DataTable PinnedFirstColumn', id: 'data-datatable--pinned-first-column' },
   { name: 'Alert AllVariants', id: 'feedback-alert--all-variants' },
   { name: 'AgentNodeCard AllStates', id: 'display-agentnodecard--all-states' },
   { name: 'StatTile', id: 'display-stattile--default' },

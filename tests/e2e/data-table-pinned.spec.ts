@@ -58,6 +58,20 @@ for (const { theme, query, dark } of THEMES) {
       expect(bg).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$/)
     }
 
+    // WCAG 2.4.11: a control focused while scrolled under the pinned column is scrolled clear.
+    await page.evaluate(() => {
+      document.querySelector('#storybook-root table')!.parentElement!.scrollLeft = 320
+    })
+    await page.getByRole('button', { name: /^Status/ }).focus()
+    await page.keyboard.press('Shift+Tab')
+    const owner = page.getByRole('button', { name: /^Owner/ })
+    await expect(owner).toBeFocused()
+    const visible = await owner.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.left + 2, r.top + r.height / 2))
+    })
+    expect(visible).toBe(true)
+
     // The expander in the pinned cell still works after scrolling.
     await page.getByRole('button', { name: 'Collapse Repo strate' }).click()
     await expect(page.getByRole('button', { name: 'Expand Repo strate' })).toBeVisible()

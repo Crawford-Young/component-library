@@ -28,8 +28,9 @@ import { PaginationControl } from '@/components/ui/pagination-control'
 export type { ColumnDef } from '@tanstack/react-table'
 
 /**
- * What `DataTable` reads from a column def's `meta` (#217). Type the meta with it, e.g.
- * `meta: { pinned: 'left', className: 'w-64' } satisfies DataTableColumnMeta`.
+ * What `DataTable` reads from a column def's `meta` (#217), e.g.
+ * `meta: { pinned: 'left', className: 'w-64' }`. If your app augments TanStack's `ColumnMeta`,
+ * extend this interface there (`interface ColumnMeta<…> extends DataTableColumnMeta`).
  */
 export interface DataTableColumnMeta {
   /**
@@ -42,13 +43,26 @@ export interface DataTableColumnMeta {
 }
 
 /**
- * The divider is an inset shadow, not `border-r`: in a border-collapse table a sticky cell's
- * border stays behind when it scrolls. Pinned cells need an opaque background to cover what scrolls under them. On row hover they
- * take `bg-surface`, which equals the row's `surface-raised/50` over `background` in both themes.
+ * Pinned cells need an opaque background to cover what scrolls under them; on row hover they
+ * take `bg-surface`, which equals the row's `surface-raised/50` over `background` in both
+ * themes. The divider is an inset shadow, not `border-r`: in a border-collapse table a sticky
+ * cell's border stays behind when it scrolls.
  */
-const PINNED_HEAD = 'sticky left-0 z-20 bg-background shadow-[inset_-1px_0_0_rgb(var(--border))]'
-const PINNED_CELL =
-  'sticky left-0 z-10 bg-background shadow-[inset_-1px_0_0_rgb(var(--border))] [tr:hover>&]:bg-surface'
+const PINNED =
+  'sticky left-0 bg-background shadow-[inset_-1px_0_0_rgb(var(--border))] transition-colors duration-150 [tr:hover>&]:bg-surface'
+
+/**
+ * Keeps keyboard focus from landing under the pinned column (WCAG 2.4.11): when a focused
+ * element starts left of the pinned cell's right edge, scroll the frame back by the overlap.
+ */
+function revealFocusBesidePinned(event: React.FocusEvent<HTMLTableElement>): void {
+  const target = event.target
+  const pinned = event.currentTarget.querySelector('[data-pinned]')
+  if (pinned === null || pinned.contains(target)) return
+  const overlap = pinned.getBoundingClientRect().right - target.getBoundingClientRect().left
+  // `Table` always wraps the <table> in its scroll frame.
+  if (overlap > 0) event.currentTarget.parentElement!.scrollLeft -= overlap
+}
 
 function columnMeta(meta: unknown): DataTableColumnMeta {
   return (meta ?? {}) as DataTableColumnMeta
@@ -157,12 +171,13 @@ export function DataTable<TData>({
           {allExpanded ? 'Collapse all' : 'Expand all'}
         </button>
       )}
-      <Table>
+      <Table onFocus={revealFocusBesidePinned}>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
               {headerGroup.headers.map((header, headerIndex) => {
                 const meta = columnMeta(header.column.columnDef.meta)
+                const pinned = headerIndex === 0 && meta.pinned === 'left'
                 const sorted = header.column.getIsSorted()
                 const canSort = header.column.getCanSort()
                 const content = header.isPlaceholder
@@ -171,10 +186,8 @@ export function DataTable<TData>({
                 return (
                   <TableHead
                     key={header.id}
-                    className={cn(
-                      headerIndex === 0 && meta.pinned === 'left' && PINNED_HEAD,
-                      meta.className,
-                    )}
+                    data-pinned={pinned || undefined}
+                    className={cn(meta.className, pinned && cn(PINNED, 'z-20'))}
                     aria-sort={
                       canSort
                         ? sorted === 'asc'
@@ -215,47 +228,49 @@ export function DataTable<TData>({
           {table.getRowModel().rows.length > 0 ? (
             table.getRowModel().rows.map((row) => (
               <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell, index) => (
-                  <TableCell
-                    key={cell.id}
-                    className={cn(
-                      index === 0 &&
-                        columnMeta(cell.column.columnDef.meta).pinned === 'left' &&
-                        PINNED_CELL,
-                      columnMeta(cell.column.columnDef.meta).className,
-                    )}
-                    style={
-                      isTree && index === 0 && row.depth > 0
-                        ? { paddingLeft: `calc(${CELL_PADDING} + ${row.depth} * ${INDENT_STEP})` }
-                        : undefined
-                    }
-                  >
-                    {isTree && index === 0 && (
-                      // Depth is drawn as indent only; this gives it to screen readers
-                      // too (#134). aria-level is invalid on role=table rows.
-                      <span className="sr-only">{`Level ${row.depth + 1}, `}</span>
-                    )}
-                    {isTree && index === 0 && !row.getCanExpand() && (
-                      <span aria-hidden="true" className="mr-1 inline-block size-4 align-middle" />
-                    )}
-                    {isTree && index === 0 && row.getCanExpand() && (
-                      <button
-                        type="button"
-                        onClick={row.getToggleExpandedHandler()}
-                        aria-expanded={row.getIsExpanded()}
-                        aria-label={`${row.getIsExpanded() ? 'Collapse' : 'Expand'} ${getRowLabel?.(row.original) ?? 'row'}`}
-                        className="mr-1 inline-flex rounded align-middle text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {row.getIsExpanded() ? (
-                          <ChevronDown className="size-4" aria-hidden="true" />
-                        ) : (
-                          <ChevronRight className="size-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    )}
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
+                {row.getVisibleCells().map((cell, index) => {
+                  const meta = columnMeta(cell.column.columnDef.meta)
+                  const pinned = index === 0 && meta.pinned === 'left'
+                  return (
+                    <TableCell
+                      key={cell.id}
+                      className={cn(meta.className, pinned && cn(PINNED, 'z-10'))}
+                      style={
+                        isTree && index === 0 && row.depth > 0
+                          ? { paddingLeft: `calc(${CELL_PADDING} + ${row.depth} * ${INDENT_STEP})` }
+                          : undefined
+                      }
+                    >
+                      {isTree && index === 0 && (
+                        // Depth is drawn as indent only; this gives it to screen readers
+                        // too (#134). aria-level is invalid on role=table rows.
+                        <span className="sr-only">{`Level ${row.depth + 1}, `}</span>
+                      )}
+                      {isTree && index === 0 && !row.getCanExpand() && (
+                        <span
+                          aria-hidden="true"
+                          className="mr-1 inline-block size-4 align-middle"
+                        />
+                      )}
+                      {isTree && index === 0 && row.getCanExpand() && (
+                        <button
+                          type="button"
+                          onClick={row.getToggleExpandedHandler()}
+                          aria-expanded={row.getIsExpanded()}
+                          aria-label={`${row.getIsExpanded() ? 'Collapse' : 'Expand'} ${getRowLabel?.(row.original) ?? 'row'}`}
+                          className="mr-1 inline-flex rounded align-middle text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {row.getIsExpanded() ? (
+                            <ChevronDown className="size-4" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="size-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      )}
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  )
+                })}
               </TableRow>
             ))
           ) : (
