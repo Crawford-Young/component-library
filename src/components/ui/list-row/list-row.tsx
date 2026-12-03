@@ -13,10 +13,25 @@ export interface ListRowProps extends React.HTMLAttributes<HTMLDivElement> {
    * its own `ref`, `className` and props; its children become the label.
    */
   readonly asChild?: boolean
+  /** `touch` gives the main hit area a 96px minimum height, larger type and 32px leading icons. */
+  readonly size?: ListRowSize
 }
 
-const mainLayout =
-  'flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground'
+export type ListRowSize = 'default' | 'touch'
+
+const mainLayout = 'flex min-w-0 flex-1 items-center rounded text-left text-foreground'
+
+const sizeClasses: Record<
+  ListRowSize,
+  { readonly main: string; readonly leading: string; readonly meta: string }
+> = {
+  default: { main: 'gap-2 px-2 py-1.5 text-sm', leading: '', meta: 'text-xs' },
+  touch: {
+    main: 'min-h-24 gap-3 px-4 py-3 text-lg',
+    leading: '[&_svg]:size-8 [&_svg]:shrink-0',
+    meta: 'text-base',
+  },
+}
 
 const mainInteractive =
   'transition-colors hover:bg-surface-raised [&:hover_[data-slot=list-row-meta]]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -35,7 +50,11 @@ function hasSlot(node: React.ReactNode): boolean {
  * the row with a `has-[[aria-current=true]]:` class. Wrap rows in `ul`/`li` for list semantics.
  */
 export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
-  ({ leading, meta, action, asChild = false, className, children, ...props }, ref) => {
+  (
+    { leading, meta, action, asChild = false, size = 'default', className, children, ...props },
+    ref,
+  ) => {
+    const sized = sizeClasses[size]
     const child = asChild
       ? (React.Children.only(children) as React.ReactElement<{
           readonly children?: React.ReactNode
@@ -45,7 +64,10 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
     const body = (
       <>
         {hasSlot(leading) && (
-          <span data-slot="list-row-leading" className="flex shrink-0 items-center">
+          <span
+            data-slot="list-row-leading"
+            className={cn('flex shrink-0 items-center', sized.leading)}
+          >
             {leading}
           </span>
         )}
@@ -53,7 +75,7 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
         {hasSlot(meta) && (
           <span
             data-slot="list-row-meta"
-            className="shrink-0 text-xs tabular-nums text-muted-foreground"
+            className={cn('shrink-0 tabular-nums text-muted-foreground', sized.meta)}
           >
             {meta}
           </span>
@@ -64,6 +86,7 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
       <div
         ref={ref}
         data-slot="list-row"
+        data-size={size}
         className={cn('flex items-center gap-1 rounded', className)}
         {...props}
       >
@@ -72,12 +95,12 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
             child,
             {
               'data-slot': 'list-row-main',
-              className: cn(mainLayout, mainInteractive, child.props.className),
+              className: cn(mainLayout, sized.main, mainInteractive, child.props.className),
             } as React.HTMLAttributes<HTMLElement>,
             body,
           )
         ) : (
-          <div data-slot="list-row-main" className={mainLayout}>
+          <div data-slot="list-row-main" className={cn(mainLayout, sized.main)}>
             {body}
           </div>
         )}
