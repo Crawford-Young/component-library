@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { Settings } from 'lucide-react'
+import { Check, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 const meta: Meta<typeof Button> = {
@@ -11,7 +11,7 @@ const meta: Meta<typeof Button> = {
       control: 'select',
       options: ['default', 'destructive', 'outline', 'secondary', 'ghost', 'link'],
     },
-    size: { control: 'select', options: ['default', 'sm', 'lg', 'icon', 'touch'] },
+    size: { control: 'select', options: ['default', 'xs', 'sm', 'lg', 'icon', 'touch'] },
     disabled: { control: 'boolean' },
   },
 }
@@ -26,6 +26,32 @@ export const Secondary: Story = { args: { children: 'Secondary', variant: 'secon
 export const Ghost: Story = { args: { children: 'Ghost', variant: 'ghost' } }
 export const Link: Story = { args: { children: 'Link', variant: 'link' } }
 export const Small: Story = { args: { children: 'Small', size: 'sm' } }
+
+export const ExtraSmall: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`size="xs"` is for in-row actions (e.g. the trailing `action` of a `ListRow`): 28px tall, `text-xs`, 14px icons. 28px is below the 44px touch-target guideline but above the WCAG 2.5.8 (AA) 24px minimum — use it inside dense rows, not as a standalone primary control.',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size="xs">Approve</Button>
+      <Button size="xs" variant="outline">
+        <Check aria-hidden="true" />
+        Done
+      </Button>
+      <Button size="xs" variant="secondary">
+        Open
+      </Button>
+      <Button size="xs" variant="ghost">
+        Dismiss
+      </Button>
+    </div>
+  ),
+}
 export const Large: Story = { args: { children: 'Large', size: 'lg' } }
 export const Disabled: Story = { args: { children: 'Disabled', disabled: true } }
 

@@ -9,26 +9,27 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Display
 
-| Component      | Notes                                                                                                                                                                                                      |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ActivityCard` | Presentational card for tasks / goals / habits — compact spacing, optional actions                                                                                                                         |
-| `Avatar`       | `AvatarImage`, `AvatarFallback` — sm / md / lg                                                                                                                                                             |
-| `Badge`        | default, secondary, destructive, outline, warning, success; `asChild`                                                                                                                                      |
-| `Card`         | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`                                                                                                                          |
-| `Separator`    | Horizontal and vertical orientations                                                                                                                                                                       |
-| `BorderTrace`  | Standalone pending indicator — CSS border-stroke trace, `size` xs/sm/md/lg, `shape` rect/circle, `appearDelayMs` (default 150, `0` disables); `resolved` + `onResolveComplete` play the completion gesture |
-| `BrandSplash`  | App intro / first-paint animation — wordmark split + signal, optional quote, `onComplete`; `handoffName` + `exit="external"` for the splash → app morph                                                    |
-| `Skeleton`     | Loading placeholder — `variant` prop: `shimmer` (default) or `pulse` escape hatch                                                                                                                          |
-| `Spinner`      | **Deprecated** — use `BorderTrace` / `TraceBorder`. sm / md / lg, `role="status"` + `aria-label`                                                                                                           |
-| `SplitText`    | Staggered per-character text reveal — brand cadence (`STAGGER.charMs`), `delayMs` offset, reduced-motion renders plain text                                                                                |
-| `StreakBadge`  | Inline streak pill (flame icon + count), built on `Badge`                                                                                                                                                  |
-| `TraceBorder`  | Wraps a control (e.g. `Button`) to trace its border while `active` — pending state for actions, `appearDelayMs` (default 150, `0` disables); `resolved` + `onResolveComplete` play the completion gesture  |
+| Component      | Notes                                                                                                                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ActivityCard` | Presentational card for tasks / goals / habits — compact spacing, optional actions                                                                                                                                                  |
+| `Avatar`       | `AvatarImage`, `AvatarFallback` — sm / md / lg                                                                                                                                                                                      |
+| `Badge`        | default, secondary, destructive, outline, warning, success; `asChild`                                                                                                                                                               |
+| `Card`         | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`                                                                                                                                                   |
+| `ListRow`      | Compact list row (e.g. in a `PopoverContent`) — `leading` status, label (children), trailing `meta` and `action` slots; `asChild` makes a `<button>`/`<a>` the focusable main hit area, with `action` as its sibling (never nested) |
+| `Separator`    | Horizontal and vertical orientations                                                                                                                                                                                                |
+| `BorderTrace`  | Standalone pending indicator — CSS border-stroke trace, `size` xs/sm/md/lg, `shape` rect/circle, `appearDelayMs` (default 150, `0` disables); `resolved` + `onResolveComplete` play the completion gesture                          |
+| `BrandSplash`  | App intro / first-paint animation — wordmark split + signal, optional quote, `onComplete`; `handoffName` + `exit="external"` for the splash → app morph                                                                             |
+| `Skeleton`     | Loading placeholder — `variant` prop: `shimmer` (default) or `pulse` escape hatch                                                                                                                                                   |
+| `Spinner`      | **Deprecated** — use `BorderTrace` / `TraceBorder`. sm / md / lg, `role="status"` + `aria-label`                                                                                                                                    |
+| `SplitText`    | Staggered per-character text reveal — brand cadence (`STAGGER.charMs`), `delayMs` offset, reduced-motion renders plain text                                                                                                         |
+| `StreakBadge`  | Inline streak pill (flame icon + count), built on `Badge`                                                                                                                                                                           |
+| `TraceBorder`  | Wraps a control (e.g. `Button`) to trace its border while `active` — pending state for actions, `appearDelayMs` (default 150, `0` disables); `resolved` + `onResolveComplete` play the completion gesture                           |
 
 ### Inputs
 
 | Component           | Notes                                                                                                                                                       |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`            | 6 variants × 5 sizes (incl. 96px `touch`), `asChild` via Radix Slot                                                                                         |
+| `Button`            | 6 variants × 6 sizes (incl. 28px `xs` for in-row actions, 96px `touch`), `asChild` via Radix Slot                                                           |
 | `Checkbox`          | Controlled and uncontrolled                                                                                                                                 |
 | `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`                              |
 | `DatePicker`        | Popover + react-day-picker v9 — `renderTrigger` custom trigger slot, `calendarClassNames`/`calendarComponents` pass-through                                 |

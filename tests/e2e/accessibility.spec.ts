@@ -165,6 +165,10 @@ const stories = [
     name: 'InlineStackedBar SameSeriesAcrossRows',
     id: 'display-inlinestackedbar--same-series-across-rows',
   },
+  { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
+  { name: 'ListRow', id: 'display-listrow--default' },
+  { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
+  { name: 'ListRow ChipPopoverListClosed', id: 'display-listrow--chip-popover-list-closed' },
 ]
 
 for (const { name, id } of stories) {
@@ -203,6 +207,10 @@ const lightToneStories = [
   { name: 'StatTile', id: 'display-stattile--default' },
   { name: 'StatTile Worse', id: 'display-stattile--worse' },
   { name: 'StatTile InAGrid', id: 'display-stattile--in-a-grid' },
+  // #138: in-row pieces (muted meta text, xs buttons) pinned in the light theme too.
+  { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
+  { name: 'ListRow', id: 'display-listrow--default' },
+  { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -214,6 +222,33 @@ for (const { name, id } of lightToneStories) {
       .toBe(false)
 
     const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+
+    expect(results.violations).toEqual([])
+  })
+}
+
+// #138: the chip -> popover list renders its rows in a portal outside #storybook-root, so scan
+// the popper wrapper too, in both themes.
+const popoverThemes = [
+  { theme: 'dark', hex: '09090b' },
+  { theme: 'light', hex: 'ffffff' },
+] as const
+
+for (const { theme, hex } of popoverThemes) {
+  test(`ListRow ChipPopoverListOpen (${theme}) has no axe violations`, async ({ page }) => {
+    await page.goto(
+      `/iframe.html?id=display-listrow--chip-popover-list-open&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
+    )
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+      .toBe(theme === 'dark')
+    await expect(page.getByRole('list', { name: 'Agents needing you' })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .include('#storybook-root')
+      .include('[data-radix-popper-content-wrapper]')
+      .analyze()
 
     expect(results.violations).toEqual([])
   })
