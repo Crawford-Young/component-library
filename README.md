@@ -45,7 +45,7 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `TimeInput`         | Scroll-spinner time field — `size` (`sm` / `md`), `use24h` AM/PM toggle                                                                                     |
 | `Textarea`          | Forwarded ref, resizable                                                                                                                                    |
 | `Toggle`            | default / outline × sm / md / lg / touch (icon over label)                                                                                                  |
-| `ToggleGroup`       | single / multiple, `touch` size, vertical rail                                                                                                              |
+| `ToggleGroup`       | single (`radiogroup`) / multiple (`toolbar`), `touch` size, vertical rail                                                                                   |
 
 ### Form
 
