@@ -42,7 +42,7 @@ overrides:
   '@storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript': 0.9.1
   # postcss: one shared copy across autoprefixer, tsup and vite; the pin is
   # moved by hand on each bump (#164, 055fdc0). No advisory is recorded for it.
-  postcss: 8.5.33
+  postcss: 8.5.34
   # ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
   # once both resolve >=8.23.0 on their own.
   ws: 8.23.1

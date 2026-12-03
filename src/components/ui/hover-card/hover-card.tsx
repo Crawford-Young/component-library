@@ -37,6 +37,6 @@ const HoverCardContent = React.forwardRef<
     />
   </HoverCardPrimitive.Portal>
 ))
-HoverCardContent.displayName = HoverCardPrimitive.Content.displayName
+HoverCardContent.displayName = 'HoverCardContent'
 
 export { HoverCard, HoverCardTrigger, HoverCardContent }
