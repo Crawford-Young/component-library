@@ -233,3 +233,81 @@ export const TreeRowsControlled: Story = {
     )
   },
 }
+
+interface WideAuditNode {
+  readonly name: string
+  readonly kind: string
+  readonly children?: WideAuditNode[]
+  readonly owner: string
+  readonly status: string
+  readonly opened: string
+  readonly updated: string
+  readonly cost: string
+  readonly tokens: string
+}
+
+const wideAuditTree: WideAuditNode[] = [
+  {
+    name: 'strate',
+    kind: 'Repo',
+    owner: 'director',
+    status: 'Active',
+    opened: '2026-11-02',
+    updated: '2026-12-03',
+    cost: '$41.20',
+    tokens: '12.4M',
+    children: [
+      {
+        name: 'Audit view',
+        kind: 'Epic',
+        owner: 'repo director',
+        status: 'In review',
+        opened: '2026-11-20',
+        updated: '2026-12-02',
+        cost: '$9.80',
+        tokens: '2.9M',
+      },
+    ],
+  },
+  {
+    name: 'component-library',
+    kind: 'Repo',
+    owner: 'director',
+    status: 'Active',
+    opened: '2026-06-01',
+    updated: '2026-12-03',
+    cost: '$63.05',
+    tokens: '18.7M',
+  },
+]
+
+const wideAuditColumns: ColumnDef<WideAuditNode>[] = [
+  // #217: the Name column stays put while the rest scrolls sideways.
+  { accessorKey: 'name', header: 'Name', meta: { pinned: 'left', className: 'min-w-56' } },
+  ...(['kind', 'owner', 'status', 'opened', 'updated', 'cost', 'tokens'] as const).map(
+    (key): ColumnDef<WideAuditNode> => ({
+      accessorKey: key,
+      header: key[0].toUpperCase() + key.slice(1),
+      meta: { className: 'min-w-40 whitespace-nowrap' },
+    }),
+  ),
+]
+
+/**
+ * A wide tree table in a narrow frame. `meta: { pinned: 'left' }` on the first column keeps
+ * Name (with its expander and level text) visible while the other columns scroll sideways;
+ * `meta.className` sets each column's width.
+ */
+export const PinnedFirstColumn: Story = {
+  render: () => (
+    <div className="max-w-xl">
+      <DataTable
+        columns={wideAuditColumns}
+        data={wideAuditTree}
+        getSubRows={(row: WideAuditNode) => row.children}
+        defaultExpanded={{ '0': true }}
+        getRowLabel={(row: WideAuditNode) => `${row.kind} ${row.name}`}
+      />
+    </div>
+  ),
+}
