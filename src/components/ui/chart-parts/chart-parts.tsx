@@ -2,7 +2,8 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * Internal pieces shared by StackedBarChart and TrendChart. Not exported from the barrel.
+ * Pieces shared by the chart components. Only `ChartLegend` (and its types) is public, through
+ * `./index.ts`; everything else here is internal and stays out of the package barrel.
  */
 
 // Literal class names so Tailwind's scanner sees them; order matches seriesColor.
@@ -21,6 +22,17 @@ export const seriesColor = (index: number): string =>
   `rgb(var(--chart-${(index % SWATCH_CLASSES.length) + 1}))`
 
 export const swatchClass = (index: number): string => SWATCH_CLASSES[index % SWATCH_CLASSES.length]
+
+/** The 1-based `--chart-n` token for a series index, cycling through the palette. */
+export const tokenOf = (index: number): ChartToken =>
+  ((index % SWATCH_CLASSES.length) + 1) as ChartToken
+
+const isToken = (color: number): color is ChartToken =>
+  Number.isInteger(color) && color >= 1 && color <= 6
+
+/** Background class for a 1..6 token; anything else (0, 7, NaN, 1.5) gets a neutral fill. */
+export const tokenClass = (color: number): string =>
+  isToken(color) ? swatchClass(color - 1) : 'bg-muted-foreground'
 
 export const identity = (x: string): string => x
 
@@ -59,19 +71,40 @@ export function ChartTooltipCard({
   )
 }
 
+/** Which `--chart-n` token colours a segment or swatch. The caller picks it so a series keeps its colour across rows. */
+export type ChartToken = 1 | 2 | 3 | 4 | 5 | 6
+
 export interface ChartLegendItem {
+  readonly key: string
+  readonly label: string
+  /** Which `--chart-n` token colours the swatch (1..6); same as `InlineStackedBar`'s `color`. Anything else draws a neutral swatch. */
+  readonly color: ChartToken
+}
+
+export interface ChartLegendProps extends Omit<React.HTMLAttributes<HTMLUListElement>, 'children'> {
+  readonly items: ReadonlyArray<ChartLegendItem>
+}
+
+/** Internal: a legend entry coloured by an arbitrary background class (e.g. TrendChart's bars). */
+export interface ChartLegendSwatchItem {
   readonly key: string
   readonly label: string
   readonly swatch: string
 }
 
-export function ChartLegend({
-  items,
-}: {
-  readonly items: ReadonlyArray<ChartLegendItem>
-}): React.JSX.Element {
-  return (
-    <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground">
+export interface ChartLegendListProps extends React.HTMLAttributes<HTMLUListElement> {
+  readonly items: ReadonlyArray<ChartLegendSwatchItem>
+}
+
+/** Internal legend list over raw swatch classes; the public `ChartLegend` is built on it. */
+export const ChartLegendList = React.forwardRef<HTMLUListElement, ChartLegendListProps>(
+  ({ items, className, ...props }, ref) => (
+    <ul
+      aria-label="Legend"
+      {...props}
+      ref={ref}
+      className={cn('flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground', className)}
+    >
       {items.map((item) => (
         <li key={item.key} className="flex items-center gap-1.5">
           <span
@@ -82,8 +115,24 @@ export function ChartLegend({
         </li>
       ))}
     </ul>
-  )
-}
+  ),
+)
+ChartLegendList.displayName = 'ChartLegendList'
+
+export const ChartLegend = React.forwardRef<HTMLUListElement, ChartLegendProps>(
+  ({ items, ...props }, ref) => (
+    <ChartLegendList
+      {...props}
+      ref={ref}
+      items={items.map((item) => ({
+        key: item.key,
+        label: item.label,
+        swatch: tokenClass(item.color),
+      }))}
+    />
+  ),
+)
+ChartLegend.displayName = 'ChartLegend'
 
 export function ChartSrTable({
   headers,

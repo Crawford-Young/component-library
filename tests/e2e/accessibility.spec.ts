@@ -158,6 +158,11 @@ const stories = [
   { name: 'Sparkbars', id: 'display-sparkbars--default' },
   { name: 'Sparkbars AllZero', id: 'display-sparkbars--all-zero' },
   { name: 'Sparkbars InATableRow', id: 'display-sparkbars--in-a-table-row' },
+  { name: 'Badge Squeezed', id: 'display-badge--squeezed' },
+  { name: 'FilterChip Default', id: 'display-filterchip--default' },
+  { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
+  { name: 'FilterChip Group', id: 'display-filterchip--group' },
+  { name: 'ChartLegend', id: 'display-chartlegend--default' },
   { name: 'InlineStackedBar', id: 'display-inlinestackedbar--default' },
   { name: 'InlineStackedBar WithoutLabel', id: 'display-inlinestackedbar--without-label' },
   { name: 'InlineStackedBar Empty', id: 'display-inlinestackedbar--empty' },
@@ -213,6 +218,11 @@ const lightToneStories = [
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
   { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
+  { name: 'FilterChip Default', id: 'display-filterchip--default' },
+  { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
+  { name: 'FilterChip Group', id: 'display-filterchip--group' },
+  { name: 'ChartLegend', id: 'display-chartlegend--default' },
+  { name: 'Badge Squeezed', id: 'display-badge--squeezed' },
 ]
 
 for (const { name, id } of lightToneStories) {
