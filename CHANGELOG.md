@@ -1,5 +1,20 @@
 # @cy/ui
 
+## 0.41.0
+
+### Minor Changes
+
+- c56ab84: `AgentNodeRing` takes `haloWidth`, the needs-you halo's width and gap in px (default 2, unchanged). On a zoomable canvas, pass `screenPx / zoom` to keep the halo visible when zoomed out. At 1/3 zoom, `haloWidth={6}` keeps it 2px on screen where the default shrinks to about 0.7px. It applies to the `root`, `default` and dense sizes; the dense focus outline is unaffected.
+- 12030aa: `AgentNodeRing` takes `interactive={false}`, which renders the same node as a plain `<div>` instead of a `<button>`: `role="group"` instead of a button, no `aria-pressed`, not in the tab order, identical size and look at every size and state. The name, state, context and detail still read as its text. Click and focus props (`onClick`, `tabIndex`, `disabled`) are rejected by the types on the static variant, and with a literal `interactive` the `ref` is typed per variant (`HTMLButtonElement` or `HTMLDivElement`). A runtime `interactive={flag}` compiles with the props both variants accept and a ref of either element type. `selected` draws the ring and adds "selected" as text on a static node. `ComponentProps` / `ComponentRef` of `AgentNodeRing` resolve to the button variant. Use it for a node with nothing to open.
+- c455037: `DataTable` columns take `meta: { pinned: 'left' }` to keep the first column in place while the table scrolls sideways, with an opaque background and a divider, tree expander and level text included. `meta: { className }` adds classes, such as a width, to a column's header and body cells. The new `DataTableColumnMeta` type describes both. Existing tables are unchanged.
+- 300d4da: `ToggleGroup` now uses `@radix-ui/react-toggle-group` 1.2 and its roles: `type="single"` renders a `radiogroup` (items stay `radio` with `aria-checked`), and `type="multiple"` renders a `toolbar` (items are buttons with `aria-pressed`). Both used to render `role="group"`. If your tests or selectors query the group role (for example `getByRole('group')` on a touch rail), switch to `radiogroup` or `toolbar`.
+
+### Patch Changes
+
+- dcba2b0: Calendar accessibility (#222): `CalendarEventChip` cluster buttons (quick edit, quick delete, mark complete, lock) are 24×24px targets around unchanged 12px icons, so they pass axe `target-size` (WCAG 2.5.8); the title reserves 24/48px idle and 72/96px on hover to match. Below `sm`, and on touch (coarse-pointer) devices at any width, the chip renders no cluster, so a tap anywhere opens the popover, which now also carries the lock action (named by `lockLabel` / `unlockLabel`) when `onToggleLock` is wired. `TimeInput` steppers are at least 24px wide. The `WeekCalendarView` current-time label uses `accent-subtle-foreground` in the light theme (2.53:1 → AA); dark is unchanged.
+- 131f62f: `CalendarEventChip`'s lock button no longer sets `aria-pressed`. It is an action button whose name says what a press does ("Lock event" / "Unlock event", or your `lockLabel` / `unlockLabel`). The pressed state on top of a state-dependent name made screen readers announce the state twice ("Unlock event, toggle button, pressed"). Tests that asserted `aria-pressed` on this button should assert the name instead.
+- 491715c: Overlays no longer animate when the viewer has `prefers-reduced-motion: reduce`. `Popover`, `DropdownMenu`, `ContextMenu`, `Select`, `NavigationMenu`, `HoverCard`, `Dialog`, `AlertDialog`, `Sheet` and `Tooltip` now apply their open/close animations only under `motion-safe:`, and so do `Accordion` and `Collapsible` for their height animation. Before, a `data-[state=…]:animate-in` class outranked `motion-reduce:animate-none` on CSS specificity, and the dialogs and sheet had no reduced-motion rule for animations at all. Nothing changes without a reduced-motion preference.
+
 ## 0.40.0
 
 ### Minor Changes
