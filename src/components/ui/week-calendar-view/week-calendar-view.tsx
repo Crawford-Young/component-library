@@ -1259,6 +1259,7 @@ export function WeekCalendarView({
                     />
                   </PopoverTrigger>
                   <PopoverContent
+                    aria-label="New event"
                     className="w-72 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
                     side="bottom"
                     collisionPadding={8}

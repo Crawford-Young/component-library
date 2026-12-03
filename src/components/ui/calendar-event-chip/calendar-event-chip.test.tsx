@@ -76,6 +76,22 @@ describe('CalendarEventChip', () => {
     expect(screen.getByText('9:00–9:30 AM')).toBeInTheDocument()
   })
 
+  it('popover dialog is named by the event title', async () => {
+    render(<CalendarEventChip event={event} style={style} />)
+    await userEvent.click(screen.getByRole('button', { name: /team standup/i }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+
+  it.each(['', ' '])(
+    'falls back to "Event" for the dialog and trigger names when the title is %j',
+    async (title) => {
+      render(<CalendarEventChip event={{ ...event, title }} style={style} />)
+      const trigger = screen.getByRole('button', { name: /^Event/ })
+      await userEvent.click(trigger)
+      expect(screen.getByRole('dialog', { name: 'Event' })).toBeInTheDocument()
+    },
+  )
+
   it('popover content is capped to available height and scrolls', async () => {
     render(<CalendarEventChip event={event} style={style} />)
     await userEvent.click(screen.getByRole('button', { name: /team standup/i }))
