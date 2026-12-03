@@ -9,12 +9,20 @@
 //
 // Usage: pnpm build && node scripts/check-bundle.mjs   (needs network for npm install)
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-// Consumer client JS for this page measured 186 KB gzip after #214 (493 KB before).
+// Consumer client JS for this page measured 185,575 B gzip after #214 (~500,000 B before).
 const CLIENT_GZIP_BUDGET_BYTES = 230_000
 const NEXT_VERSION = '16.5.0'
 const REACT_VERSION = '19.3.1'
@@ -28,15 +36,19 @@ const FORBIDDEN = {
 
 const repo = process.cwd()
 const work = mkdtempSync(join(tmpdir(), 'ui-bundle-check-'))
-const run = (cmd, args, cwd) =>
-  execFileSync(cmd, args, {
-    cwd,
-    stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1' },
-  }).toString()
+// The fixture's node_modules + .next run to ~700 MB; never leave them behind.
+process.on('exit', () => rmSync(work, { recursive: true, force: true }))
+const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }
+// npm install / next build stream to the log, so a failure shows its own output.
+const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit', env })
+const capture = (cmd, args, cwd) =>
+  execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], env }).toString()
 
-const tarball = run('pnpm', ['pack', '--pack-destination', work], repo).trim().split('\n').pop()
-const peers = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).peerDependencies
+const tarball = capture('pnpm', ['pack', '--pack-destination', work], repo).trim().split('\n').pop()
+const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'))
+// Peers at the ranges this repo develops against (devDependencies), not their open `>=`
+// ranges, so a new major of a peer can't change or break the check on its own.
+const peerVersion = (name) => pkg.devDependencies?.[name] ?? pkg.peerDependencies[name]
 
 const app = join(work, 'app')
 mkdirSync(join(app, 'app'), { recursive: true })
@@ -47,13 +59,13 @@ const files = {
       name: 'ui-bundle-fixture',
       private: true,
       dependencies: {
-        ...Object.fromEntries(Object.keys(peers).map((name) => [name, peers[name]])),
+        ...Object.fromEntries(
+          Object.keys(pkg.peerDependencies).map((name) => [name, peerVersion(name)]),
+        ),
         '@crawfordyoung/ui': `file:${tarball}`,
-        'lucide-react': '*',
         next: NEXT_VERSION,
         react: REACT_VERSION,
         'react-dom': REACT_VERSION,
-        tailwindcss: '^4',
       },
     },
     null,
