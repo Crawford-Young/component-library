@@ -62,7 +62,7 @@ const meta: Meta<typeof LiveFeed> = {
     docs: {
       description: {
         component:
-          'A scrolling log of live items (chat, events), newest at the bottom. While the viewer is at the end it follows new items, jumping to each (never a smooth scroll, which could swallow a scroll-up by the viewer mid-animation). Scrolling up stops following and shows a "Back to live" pill (`backToLiveLabel`, `size="touch"` for a 96px target) that scrolls back to the end (smoothly, or instantly under `prefers-reduced-motion`), resumes following and moves focus to the log. New items are announced politely (`role="log"`); name the log with `aria-label` / `aria-labelledby` (default "Live feed"). `ref`, `className` and other props go on the frame, so size it there; `viewportClassName` styles the scrolling log (padding). `onFollowChange` reports following on/off, e.g. to count unread items into the pill label. Short content sits at the bottom, like a chat.',
+          'A scrolling log of live items (chat, events), newest at the bottom. While the viewer is at the end it follows new items, jumping to each (never a smooth scroll, which could swallow a scroll-up by the viewer mid-animation). Scrolling up stops following and shows a "Back to live" pill (`backToLiveLabel`, `size="touch"` for a 96px target) that scrolls back to the end (smoothly, or instantly under `prefers-reduced-motion`), resumes following and moves focus to the log. New items are announced politely (`role="log"`, `aria-relevant="additions"`); changes inside an item, such as a ticking age, are not re-announced; name the log with `aria-label` / `aria-labelledby` (default "Live feed"). `ref`, `className` and other props go on the frame, so size it there; `viewportProps` go on the scrolling log (`className` merged, e.g. padding; `onScroll` composed with the follow tracking). `onFollowChange` reports following on/off, e.g. to count unread items into the pill label. Short content sits at the bottom, like a chat.',
       },
     },
   },
@@ -73,7 +73,7 @@ type Story = StoryObj<typeof LiveFeed>
 
 export const Default: Story = {
   render: () => (
-    <LiveFeed aria-label="Chat" className={frame} viewportClassName="p-3">
+    <LiveFeed aria-label="Chat" className={frame} viewportProps={{ className: 'p-3' }}>
       <ChatLines items={messages(40)} />
     </LiveFeed>
   ),
@@ -88,7 +88,7 @@ function StreamingDemo({ size }: { readonly size?: 'default' | 'touch' }) {
       className={
         size === 'touch' ? 'h-[28rem] w-96 rounded-md border border-border bg-surface' : frame
       }
-      viewportClassName="p-3"
+      viewportProps={{ className: 'p-3' }}
     >
       <ChatLines items={items} />
     </LiveFeed>
@@ -128,7 +128,7 @@ export const ShortContent: Story = {
     },
   },
   render: () => (
-    <LiveFeed aria-label="Chat" className={frame} viewportClassName="p-3">
+    <LiveFeed aria-label="Chat" className={frame} viewportProps={{ className: 'p-3' }}>
       <ChatLines items={messages(3)} />
     </LiveFeed>
   ),

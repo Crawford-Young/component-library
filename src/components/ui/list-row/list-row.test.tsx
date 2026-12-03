@@ -280,6 +280,22 @@ describe('ListRow', () => {
       expect(leading.className).toContain('[&_svg]:size-8')
     })
 
+    it('treats size={null} (allowed by the variant props) as the default size', () => {
+      const { container } = render(
+        <ListRow size={null} meta="3m">
+          agent-foo
+        </ListRow>,
+      )
+      expect(container.querySelector('[data-slot="list-row"]')).toHaveAttribute(
+        'data-size',
+        'default',
+      )
+      const main = container.querySelector('[data-slot="list-row-main"]')!
+      expect(main.className.split(/\s+/)).toEqual(expect.arrayContaining(['py-1.5', 'text-sm']))
+      const meta = container.querySelector('[data-slot="list-row-meta"]')!
+      expect(meta.className.split(/\s+/)).toContain('text-xs')
+    })
+
     it('size="touch" also applies to the static div main', () => {
       const { container } = render(<ListRow size="touch">agent-foo</ListRow>)
       const main = container.querySelector('[data-slot="list-row-main"]')!

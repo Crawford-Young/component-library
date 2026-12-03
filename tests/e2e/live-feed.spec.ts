@@ -127,6 +127,37 @@ test('LiveFeed ShortContent never shows the pill: nothing scrolls', async ({ pag
   await expect(page.getByRole('button', { name: 'Back to live' })).toBeHidden()
 })
 
+// Ticking ages inside the log were re-announced every second ("49/50/51 seconds ago"). Watch
+// every change a screen reader could see in the Events panel across a new event and several
+// ticks: the only one allowed is the new row being added.
+test('FeedEventRow ages in a LiveFeed are never re-announced', async ({ page }) => {
+  await openStory(page, 'display-feedeventrow--events-panel')
+  const log = page.getByRole('log', { name: 'Events' })
+  await expect(log.locator('time [aria-hidden="true"]').first()).not.toBeEmpty()
+  const before = await log.locator('li').count()
+  await log.evaluate((el) => {
+    const exposed = (node: Node) => {
+      const element = node instanceof Element ? node : node.parentElement
+      return !element?.closest('[aria-hidden="true"]')
+    }
+    const changes: string[] = []
+    ;(window as unknown as { changes: string[] }).changes = changes
+    new MutationObserver((records) => {
+      for (const r of records) {
+        if (!exposed(r.target)) continue
+        if (r.type === 'characterData') changes.push(`text: ${r.target.textContent ?? ''}`)
+        r.addedNodes.forEach((n) => changes.push(`added: ${n.nodeName}`))
+        r.removedNodes.forEach((n) => changes.push(`removed: ${n.nodeName}`))
+      }
+    }).observe(el, { subtree: true, childList: true, characterData: true })
+  })
+  await expect.poll(() => log.locator('li').count(), { timeout: 10_000 }).toBeGreaterThan(before)
+  await page.waitForTimeout(2_000) // two more age ticks
+  const changes = await page.evaluate(() => (window as unknown as { changes: string[] }).changes)
+  expect(changes.length).toBeGreaterThan(0)
+  expect(changes.every((c) => c === 'added: LI')).toBe(true)
+})
+
 // Escaping sr-only (TESTING-TRAPS): an absolutely positioned sr-only node inside a scroller
 // with no positioned ancestor lays out deep in the content and grows a page scrollbar.
 const pageStories = [

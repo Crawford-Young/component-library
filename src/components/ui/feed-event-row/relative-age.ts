@@ -10,18 +10,11 @@ const DAY_MS = 24 * HOUR_MS
 /** Ages under this read as "now". */
 const NOW_MS = 10 * SECOND_MS
 
-export interface RelativeAge {
-  /** Compact visible form, e.g. `3m`. */
-  readonly short: string
-  /** Spoken form, e.g. `3 minutes ago`. */
-  readonly long: string
-}
-
 const units = [
-  { ms: DAY_MS, short: 'd', long: 'day' },
-  { ms: HOUR_MS, short: 'h', long: 'hour' },
-  { ms: MINUTE_MS, short: 'm', long: 'minute' },
-  { ms: SECOND_MS, short: 's', long: 'second' },
+  { ms: DAY_MS, suffix: 'd' },
+  { ms: HOUR_MS, suffix: 'h' },
+  { ms: MINUTE_MS, suffix: 'm' },
+  { ms: SECOND_MS, suffix: 's' },
 ] as const
 
 /** The largest unit that fits; callers handle ages under `NOW_MS`, so seconds always fit. */
@@ -36,12 +29,11 @@ export function bucketAge(ageMs: number): number {
   return Math.floor(ageMs / ms) * ms
 }
 
-/** Formats an age in ms; a negative age (clock skew) reads as now. */
-export function formatRelativeAge(ageMs: number): RelativeAge {
-  if (ageMs < NOW_MS) return { short: 'now', long: 'just now' }
+/** Formats an age in ms compactly (`3m`); a negative age (clock skew) reads as `now`. */
+export function formatRelativeAge(ageMs: number): string {
+  if (ageMs < NOW_MS) return 'now'
   const unit = unitFor(ageMs)
-  const n = Math.floor(ageMs / unit.ms)
-  return { short: `${n}${unit.short}`, long: `${n} ${unit.long}${n === 1 ? '' : 's'} ago` }
+  return `${Math.floor(ageMs / unit.ms)}${unit.suffix}`
 }
 
 /*
@@ -77,12 +69,51 @@ function getServerSnapshot(): null {
   return null
 }
 
-/** Relative age of `timeMs` (epoch ms), refreshed every `AGE_TICK_MS`; `null` until mounted. */
-export function useRelativeAge(timeMs: number | null): RelativeAge | null {
+/** Compact age of `timeMs` (epoch ms), refreshed every `AGE_TICK_MS`; `null` until mounted. */
+export function useRelativeAge(timeMs: number | null): string | null {
   const bucket = React.useSyncExternalStore(
     subscribe,
     () => (now === null || timeMs === null ? null : bucketAge(now - timeMs)),
     getServerSnapshot,
   )
   return bucket === null ? null : formatRelativeAge(bucket)
+}
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+
+/** The viewer's local clock time of `timeMs`, e.g. `at 2:03 PM`, dated when not `nowMs`'s day. */
+export function formatSpokenTime(timeMs: number, nowMs: number): string {
+  const at = new Date(timeMs)
+  const today = new Date(nowMs)
+  const sameDay =
+    at.getFullYear() === today.getFullYear() &&
+    at.getMonth() === today.getMonth() &&
+    at.getDate() === today.getDate()
+  return sameDay ? `at ${timeFormat.format(at)}` : `on ${dateTimeFormat.format(at)}`
+}
+
+/**
+ * The spoken form of `timeMs` for screen readers, fixed once known: unlike the relative age
+ * it never changes after mount, so a live region never re-announces it. `null` on the server
+ * (local time depends on the viewer's timezone) and until the shared clock has a reading.
+ */
+export function useSpokenTime(timeMs: number | null): string | null {
+  const frozen = React.useRef<{ readonly timeMs: number; readonly text: string } | null>(null)
+  return React.useSyncExternalStore(
+    subscribe,
+    () => {
+      if (timeMs === null) return null
+      if (frozen.current?.timeMs === timeMs) return frozen.current.text
+      if (now === null) return null
+      frozen.current = { timeMs, text: formatSpokenTime(timeMs, now) }
+      return frozen.current.text
+    },
+    getServerSnapshot,
+  )
 }

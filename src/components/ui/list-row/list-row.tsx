@@ -1,7 +1,34 @@
 import * as React from 'react'
+import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
-export interface ListRowProps extends React.HTMLAttributes<HTMLDivElement> {
+const listRowMainVariants = cva(
+  'flex min-w-0 flex-1 items-center rounded text-left text-foreground',
+  {
+    variants: {
+      size: {
+        default: 'gap-2 px-2 py-1.5 text-sm',
+        touch: 'min-h-24 gap-3 px-4 py-3 text-lg',
+      },
+    },
+    defaultVariants: { size: 'default' },
+  },
+)
+
+const listRowLeadingVariants = cva('flex shrink-0 items-center', {
+  variants: { size: { default: '', touch: '[&_svg]:size-8 [&_svg]:shrink-0' } },
+  defaultVariants: { size: 'default' },
+})
+
+const listRowMetaVariants = cva('shrink-0 tabular-nums text-muted-foreground', {
+  variants: { size: { default: 'text-xs', touch: 'text-base' } },
+  defaultVariants: { size: 'default' },
+})
+
+export type ListRowSize = NonNullable<VariantProps<typeof listRowMainVariants>['size']>
+
+export interface ListRowProps
+  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof listRowMainVariants> {
   /** Leading status, e.g. a `StatusDot`. `null` / `undefined` / `false` render nothing. */
   readonly leading?: React.ReactNode
   /** Trailing meta text (age, count). Part of the main hit area's accessible name. */
@@ -14,23 +41,7 @@ export interface ListRowProps extends React.HTMLAttributes<HTMLDivElement> {
    */
   readonly asChild?: boolean
   /** `touch` gives the main hit area a 96px minimum height, larger type and 32px leading icons. */
-  readonly size?: ListRowSize
-}
-
-export type ListRowSize = 'default' | 'touch'
-
-const mainLayout = 'flex min-w-0 flex-1 items-center rounded text-left text-foreground'
-
-const sizeClasses: Record<
-  ListRowSize,
-  { readonly main: string; readonly leading: string; readonly meta: string }
-> = {
-  default: { main: 'gap-2 px-2 py-1.5 text-sm', leading: '', meta: 'text-xs' },
-  touch: {
-    main: 'min-h-24 gap-3 px-4 py-3 text-lg',
-    leading: '[&_svg]:size-8 [&_svg]:shrink-0',
-    meta: 'text-base',
-  },
+  readonly size?: ListRowSize | null
 }
 
 const mainInteractive =
@@ -50,11 +61,9 @@ function hasSlot(node: React.ReactNode): boolean {
  * the row with a `has-[[aria-current=true]]:` class. Wrap rows in `ul`/`li` for list semantics.
  */
 export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
-  (
-    { leading, meta, action, asChild = false, size = 'default', className, children, ...props },
-    ref,
-  ) => {
-    const sized = sizeClasses[size]
+  ({ leading, meta, action, asChild = false, size, className, children, ...props }, ref) => {
+    const resolvedSize: ListRowSize = size ?? 'default'
+    const sized = { size: resolvedSize }
     const child = asChild
       ? (React.Children.only(children) as React.ReactElement<{
           readonly children?: React.ReactNode
@@ -64,19 +73,13 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
     const body = (
       <>
         {hasSlot(leading) && (
-          <span
-            data-slot="list-row-leading"
-            className={cn('flex shrink-0 items-center', sized.leading)}
-          >
+          <span data-slot="list-row-leading" className={listRowLeadingVariants(sized)}>
             {leading}
           </span>
         )}
         <span className="min-w-0 flex-1 truncate">{child ? child.props.children : children}</span>
         {hasSlot(meta) && (
-          <span
-            data-slot="list-row-meta"
-            className={cn('shrink-0 tabular-nums text-muted-foreground', sized.meta)}
-          >
+          <span data-slot="list-row-meta" className={listRowMetaVariants(sized)}>
             {meta}
           </span>
         )}
@@ -86,7 +89,7 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
       <div
         ref={ref}
         data-slot="list-row"
-        data-size={size}
+        data-size={resolvedSize}
         className={cn('flex items-center gap-1 rounded', className)}
         {...props}
       >
@@ -95,12 +98,12 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
             child,
             {
               'data-slot': 'list-row-main',
-              className: cn(mainLayout, sized.main, mainInteractive, child.props.className),
+              className: cn(listRowMainVariants(sized), mainInteractive, child.props.className),
             } as React.HTMLAttributes<HTMLElement>,
             body,
           )
         ) : (
-          <div data-slot="list-row-main" className={cn(mainLayout, sized.main)}>
+          <div data-slot="list-row-main" className={listRowMainVariants(sized)}>
             {body}
           </div>
         )}

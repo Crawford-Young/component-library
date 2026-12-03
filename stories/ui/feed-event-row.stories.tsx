@@ -51,7 +51,7 @@ const meta: Meta<typeof FeedEventRow> = {
     docs: {
       description: {
         component:
-          'One discrete event in a feed: kind `icon`, `name`, `detail`, and a relative age from `timestamp` (a `Date` or ISO string) in a `<time dateTime>`. The age shows compact (`3m`) with the spoken form ("3 minutes ago") as screen-reader text, is filled in on the client only (a server render stays stable) and refreshes every second from one shared clock. Built on `ListRow`: `ref`, `className`, `action`, `asChild` (the button/link becomes the hit area, named by name, detail and age) and `size="touch"` (96px rows) work the same. Mark the icon `aria-hidden` when the detail already says what happened. Wrap rows in `ul`/`li`, or stream them into a `LiveFeed`.',
+          'One discrete event in a feed: kind `icon`, `name`, `detail`, and a relative age from `timestamp` (a `Date` or ISO string) in a `<time dateTime>`. The compact age (`3m`) refreshes every second from one shared clock and is `aria-hidden`; screen readers get the fixed local time instead ("at 2:03 PM"), so a live region never re-announces it. Both are filled in on the client only, so a server render stays stable. Built on `ListRow`: `ref`, `className`, `action`, `asChild` (the button/link becomes the hit area, named by name, detail and age) and `size="touch"` (96px rows) work the same. Mark the icon `aria-hidden` when the detail already says what happened. Wrap rows in `ul`/`li`, or stream them into a `LiveFeed`.',
       },
     },
   },
@@ -97,7 +97,7 @@ export const Interactive: Story = {
     docs: {
       description: {
         story:
-          'Each row is a `<button>` (via `asChild`) with an `xs` `Button` action beside it. The row button is named by name, detail and the spoken age.',
+          'Each row is a `<button>` (via `asChild`) with an `xs` `Button` action beside it. The row button is named by name, detail and the local time.',
       },
     },
   },
@@ -160,7 +160,7 @@ export const EventsPanel: Story = {
       <LiveFeed
         aria-label="Events"
         className="h-80 w-96 rounded-md border border-border bg-surface"
-        viewportClassName="p-1"
+        viewportProps={{ className: 'p-1' }}
       >
         <ul className="m-0 list-none p-0">
           {items.map((e) => (
