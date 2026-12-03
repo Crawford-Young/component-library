@@ -311,3 +311,27 @@ export const PinnedFirstColumn: Story = {
     </div>
   ),
 }
+
+/**
+ * #229: an empty wide table in a narrow frame. "No results." sticks to the frame's start, so
+ * it is readable without scrolling sideways, with the first column pinned or not.
+ */
+export const EmptyWide: Story = {
+  render: () => (
+    <div className="max-w-xl">
+      <DataTable columns={wideAuditColumns} data={[]} />
+    </div>
+  ),
+}
+
+/** The same empty table without a pinned first column. */
+export const EmptyWideUnpinned: Story = {
+  render: () => (
+    <div className="max-w-xl">
+      <DataTable
+        columns={wideAuditColumns.map((column) => ({ ...column, meta: { className: 'min-w-40' } }))}
+        data={[]}
+      />
+    </div>
+  ),
+}
