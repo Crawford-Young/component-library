@@ -1149,6 +1149,35 @@ describe('inline complete circle', () => {
       expect(screen.getByRole('button', { name: 'Unlock event' })).toBeInTheDocument()
     })
 
+    it('custom lockLabel / unlockLabel name the button in each state (#207)', async () => {
+      const onToggleLock = vi.fn()
+      const { rerender } = render(
+        <CalendarEventChip
+          event={event}
+          style={style}
+          onToggleLock={onToggleLock}
+          lockLabel="Fix event"
+          unlockLabel="Unfix event"
+        />,
+      )
+      expect(screen.queryByRole('button', { name: 'Lock event' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Fix event' }))
+      expect(onToggleLock).toHaveBeenCalledWith(event)
+      rerender(
+        <CalendarEventChip
+          event={{ ...event, locked: true }}
+          style={style}
+          onToggleLock={onToggleLock}
+          lockLabel="Fix event"
+          unlockLabel="Unfix event"
+        />,
+      )
+      expect(screen.getByRole('button', { name: 'Unfix event' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+    })
+
     it('lock button has no hover-reveal classes (always visible like the checkbox)', () => {
       render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
       const lockBtn = screen.getByRole('button', { name: 'Lock event' })

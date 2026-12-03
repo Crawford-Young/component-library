@@ -207,7 +207,17 @@ export const AdornmentCluster: Story = {
   },
 }
 
-function LockableChipDemo({ event: base }: { readonly event: CalendarEvent }): React.JSX.Element {
+interface LockableChipDemoProps {
+  readonly event: CalendarEvent
+  readonly lockLabel?: string
+  readonly unlockLabel?: string
+}
+
+function LockableChipDemo({
+  event: base,
+  lockLabel,
+  unlockLabel,
+}: LockableChipDemoProps): React.JSX.Element {
   const [locked, setLocked] = React.useState(base.locked ?? false)
   return (
     <div className="relative h-48 w-56 rounded border">
@@ -217,6 +227,8 @@ function LockableChipDemo({ event: base }: { readonly event: CalendarEvent }): R
         onEdit={() => {}}
         onDelete={() => {}}
         onToggleLock={() => setLocked((l) => !l)}
+        lockLabel={lockLabel}
+        unlockLabel={unlockLabel}
       />
     </div>
   )
@@ -239,6 +251,31 @@ export const LockedChip: Story = {
       start: '2026-05-04T09:00:00',
       end: '2026-05-04T10:00:00',
       color: 'red',
+      locked: true,
+    },
+    style: chipStyle,
+  },
+}
+
+export const CustomLockLabels: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'An app that calls the flag something else renames the lock button with `lockLabel` / `unlockLabel` (on `WeekCalendarView` too, which threads them to every chip). Here the button is named "Mark fixed" / "Unmark fixed"; the defaults stay "Lock event" / "Unlock event". Click the icon to toggle and hear the other label.',
+      },
+    },
+  },
+  render: (args) => (
+    <LockableChipDemo event={args.event} lockLabel="Mark fixed" unlockLabel="Unmark fixed" />
+  ),
+  args: {
+    event: {
+      id: '10',
+      title: 'Fixed event',
+      start: '2026-05-04T09:00:00',
+      end: '2026-05-04T10:00:00',
+      color: 'teal',
       locked: true,
     },
     style: chipStyle,
