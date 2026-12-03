@@ -571,3 +571,89 @@ describe('AgentNodeRing haloWidth (#219)', () => {
     },
   )
 })
+
+describe('AgentNodeRing - interactive={false}', () => {
+  const staticRoot = (container: HTMLElement): HTMLElement =>
+    container.querySelector<HTMLElement>('[data-size]') as HTMLElement
+
+  it.each(SIZES)('renders a div that is not a button and not focusable (%s)', (size) => {
+    const { container } = render(<AgentNodeRing interactive={false} name="cloud" size={size} />)
+    const root = staticRoot(container)
+    expect(root.tagName).toBe('DIV')
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(root).not.toHaveAttribute('tabindex')
+    expect(root).not.toHaveAttribute('type')
+    expect(root).not.toHaveAttribute('aria-pressed')
+    expect(root).not.toHaveAttribute('role')
+    expect(root).toHaveAttribute('data-size', size)
+    expect(root).toHaveAttribute('data-state', 'working')
+  })
+
+  it.each(SIZES)('reads name, state, context, charge and cost as text (%s)', (size) => {
+    const { container } = render(
+      <AgentNodeRing
+        interactive={false}
+        name="cloud"
+        size={size}
+        state="needs-you"
+        context={42}
+        charge="x#1"
+        cost="$2"
+      />,
+    )
+    const text = container.textContent ?? ''
+    for (const part of ['cloud', 'needs you', '42%', 'x#1', '$2']) expect(text).toContain(part)
+  })
+
+  it.each(SIZES)('shares every class with the interactive node (%s)', (size) => {
+    const live = render(<AgentNodeRing name="n" size={size} state="needs-you" selected />)
+    const liveClasses = classesOf(screen.getByRole('button'))
+    live.unmount()
+    const { container } = render(
+      <AgentNodeRing interactive={false} name="n" size={size} state="needs-you" selected />,
+    )
+    expect(classesOf(staticRoot(container))).toEqual(liveClasses)
+  })
+
+  it('forwards a div ref, className, style, haloWidth and native props', () => {
+    const ref = createRef<HTMLDivElement>()
+    const { container } = render(
+      <AgentNodeRing
+        interactive={false}
+        ref={ref}
+        name="n"
+        className="custom"
+        haloWidth={6}
+        style={{ color: 'red' }}
+        data-testid="node"
+      />,
+    )
+    const root = staticRoot(container)
+    expect(ref.current).toBe(root)
+    expect(root).toHaveClass('custom')
+    expect(root.style.getPropertyValue('--agent-node-halo')).toBe('6px')
+    expect(root.style.color).toBe('red')
+    expect(screen.getByTestId('node')).toBe(root)
+  })
+
+  it('does not leak the interactive prop to the DOM and treats true as the button', () => {
+    const { container } = render(<AgentNodeRing interactive name="n" />)
+    expect(screen.getByRole('button')).not.toHaveAttribute('interactive')
+    expect(container.querySelector('div[data-size]')).toBeNull()
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = render(
+      <AgentNodeRing interactive={false} name="cloud" state="idle" context={10} />,
+    )
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('rejects button-only props at the type level', () => {
+    // @ts-expect-error onClick has no meaning on a node with nothing to open
+    render(<AgentNodeRing interactive={false} name="n" onClick={vi.fn()} />)
+    // @ts-expect-error a static node is never focusable
+    render(<AgentNodeRing interactive={false} name="n" tabIndex={0} />)
+    expect(fireEvent).toBeDefined()
+  })
+})

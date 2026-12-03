@@ -12,6 +12,8 @@ const stories = [
   { name: 'Dense', id: 'display-agentnodering--dense' },
   { name: 'DenseSelected', id: 'display-agentnodering--dense-selected' },
   { name: 'ZoomedOut', id: 'display-agentnodering--zoomed-out' },
+  { name: 'Static', id: 'display-agentnodering--static' },
+  { name: 'StaticParity', id: 'display-agentnodering--static-parity' },
 ]
 
 const themes = [
@@ -212,4 +214,42 @@ test('AgentNodeRing ZoomedOut: haloWidth keeps the needs-you halo 2px on screen'
     expect(h.flowPx).toBeCloseTo(6, 3)
     expect(h.screenPx).toBeCloseTo(2, 1)
   }
+})
+
+test('AgentNodeRing static nodes match interactive bounding boxes at every size and state', async ({
+  page,
+}) => {
+  await open(page, 'display-agentnodering--static-parity', '', true)
+  const pairs = await page.$$eval('[data-parity]', (rows) =>
+    rows.map((row) => {
+      const box = (el: Element | null) => {
+        const r = el?.getBoundingClientRect()
+        return r ? { width: r.width, height: r.height } : null
+      }
+      return {
+        key: row.getAttribute('data-parity'),
+        live: box(row.querySelector('button')),
+        fixed: box(row.querySelector('div[data-size]')),
+        tabbable: row.querySelector('div[data-size]')?.getAttribute('tabindex') ?? null,
+      }
+    }),
+  )
+  expect(pairs).toHaveLength(12)
+  for (const { live, fixed, tabbable } of pairs) {
+    expect(live).not.toBeNull()
+    expect(fixed).not.toBeNull()
+    expect(Math.abs(live!.width - fixed!.width)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(live!.height - fixed!.height)).toBeLessThanOrEqual(0.5)
+    expect(tabbable).toBeNull()
+  }
+})
+
+test('AgentNodeRing Static is not in the tab order and keeps its name as text', async ({
+  page,
+}) => {
+  await open(page, 'display-agentnodering--static', '', true)
+  expect(await page.locator('#storybook-root button').count()).toBe(0)
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.closest('#storybook-root'))).toBeNull()
+  await expect(page.locator('#storybook-root')).toContainText('director')
 })
