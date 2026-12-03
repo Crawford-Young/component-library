@@ -262,8 +262,13 @@ for (const { name, id } of lightToneStories) {
 async function waitForPopoverSettled(page: Page, selector: string): Promise<void> {
   const popover = page.locator(selector).first()
   await expect(popover).toHaveAttribute('data-state', 'open')
+  // Radix holds inline `animation: none` until the popper is positioned, so an animation list
+  // read before then is empty and the wait would end early.
+  await expect
+    .poll(() => popover.evaluate((el) => (el as HTMLElement).style.animation))
+    .not.toBe('none')
   await popover.evaluate((el) =>
-    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => a))),
   )
 }
 
