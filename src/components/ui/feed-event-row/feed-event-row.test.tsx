@@ -4,10 +4,13 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button'
+import { LiveFeed } from '@/components/ui/live-feed'
 import { FeedEventRow } from './feed-event-row'
 
-const T0 = new Date('2026-12-03T12:00:00Z')
-const THREE_MIN_AGO = new Date(T0.getTime() - 3 * 60_000)
+// Local wall-clock fixtures, so the spoken "at 2:02 PM" holds in any test-runner timezone.
+const T0 = new Date(2026, 11, 3, 14, 5)
+const THREE_MIN_AGO = new Date(2026, 11, 3, 14, 2)
+const SPOKEN_THREE_MIN_AGO = /^at 2:02\sPM$/
 
 beforeEach(() => {
   vi.useRealTimers()
@@ -37,17 +40,26 @@ describe('FeedEventRow', () => {
     expect(time).toHaveTextContent('3m')
   })
 
-  it('shows the compact age visually and the spoken age as screen-reader text', () => {
+  it('hides the ticking compact age from AT and speaks the fixed local time instead', () => {
     const { container } = render(<FeedEventRow name="ada_l" timestamp={THREE_MIN_AGO} />)
     const time = container.querySelector('time')!
     expect(time.querySelector('[aria-hidden="true"]')).toHaveTextContent(/^3m$/)
-    expect(time.querySelector('.sr-only')).toHaveTextContent(/^3 minutes ago$/)
+    expect(time.querySelector('.sr-only')).toHaveTextContent(SPOKEN_THREE_MIN_AGO)
+  })
+
+  it('keeps the spoken time fixed while the visible age ticks', () => {
+    const { container } = render(<FeedEventRow name="ada_l" timestamp={THREE_MIN_AGO} />)
+    act(() => {
+      vi.advanceTimersByTime(10 * 60_000)
+    })
+    const time = container.querySelector('time')!
+    expect(time.querySelector('[aria-hidden="true"]')).toHaveTextContent(/^13m$/)
+    expect(time.querySelector('.sr-only')).toHaveTextContent(SPOKEN_THREE_MIN_AGO)
   })
 
   it('accepts an ISO string timestamp and normalises the dateTime', () => {
     const { container } = render(<FeedEventRow name="raid" timestamp="2026-12-03T07:00:00-05:00" />)
     expect(container.querySelector('time')).toHaveAttribute('datetime', '2026-12-03T12:00:00.000Z')
-    expect(container.querySelector('time')).toHaveTextContent('now')
   })
 
   it('renders no age for an unparseable timestamp instead of throwing', () => {
@@ -70,11 +82,12 @@ describe('FeedEventRow', () => {
     expect(container.querySelector('time')).toHaveTextContent('2m')
   })
 
-  it('server-renders the dateTime with a stable empty age (SSR-safe)', () => {
+  it('server-renders the dateTime with no age and no local time (SSR-safe)', () => {
     const spy = vi.spyOn(Date, 'now')
     const markup = renderToString(<FeedEventRow name="ada_l" timestamp={THREE_MIN_AGO} />)
     expect(markup).toContain(`dateTime="${THREE_MIN_AGO.toISOString()}"`)
     expect(markup).not.toContain('3m')
+    expect(markup).not.toContain(' PM')
     expect(spy).not.toHaveBeenCalled()
     spy.mockRestore()
   })
@@ -101,7 +114,7 @@ describe('FeedEventRow', () => {
     expect(main.className.split(/\s+/)).toContain('min-h-24')
   })
 
-  it('asChild makes a button the hit area, named by name, detail and spoken age', async () => {
+  it('asChild makes a button the hit area, named by name, detail and spoken time', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const onClick = vi.fn()
     render(
@@ -115,7 +128,7 @@ describe('FeedEventRow', () => {
         <button type="button" onClick={onClick} />
       </FeedEventRow>,
     )
-    const main = screen.getByRole('button', { name: 'ada_l followed 3 minutes ago' })
+    const main = screen.getByRole('button', { name: /^ada_l followed at 2:02\sPM$/ })
     expect(main).toHaveAttribute('data-slot', 'list-row-main')
     await user.click(main)
     expect(onClick).toHaveBeenCalledOnce()
@@ -124,5 +137,92 @@ describe('FeedEventRow', () => {
 
   it('has displayName FeedEventRow', () => {
     expect(FeedEventRow.displayName).toBe('FeedEventRow')
+  })
+})
+
+/** Text a screen reader can reach: everything outside `aria-hidden` subtrees. */
+function exposedText(root: Element): string {
+  const clone = root.cloneNode(true) as Element
+  clone.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove())
+  return clone.textContent ?? ''
+}
+
+function exposedMutations(records: readonly MutationRecord[]): readonly MutationRecord[] {
+  return records.filter((r) => {
+    const el = r.target instanceof Element ? r.target : r.target.parentElement
+    return !el?.closest('[aria-hidden="true"]')
+  })
+}
+
+describe('FeedEventRow in a LiveFeed (announcements)', () => {
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value: () => undefined,
+    })
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation(() => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    vi.unstubAllGlobals()
+  })
+
+  function Events({ count }: { readonly count: number }) {
+    return (
+      <LiveFeed aria-label="Events">
+        <ul>
+          {Array.from({ length: count }, (_, i) => (
+            <li key={i}>
+              <FeedEventRow
+                name={`viewer_${i}`}
+                detail="followed"
+                timestamp={new Date(THREE_MIN_AGO.getTime() + i * 1000)}
+              />
+            </li>
+          ))}
+        </ul>
+      </LiveFeed>
+    )
+  }
+
+  it('never changes text a screen reader can reach as the ages tick', () => {
+    render(<Events count={3} />)
+    const log = screen.getByRole('log', { name: 'Events' })
+    const before = exposedText(log)
+    const observer = new MutationObserver(() => undefined)
+    observer.observe(log, { subtree: true, childList: true, characterData: true })
+    act(() => {
+      vi.advanceTimersByTime(2 * 60_000)
+    })
+    // The visible (aria-hidden) ages did tick...
+    expect(log.querySelector('time [aria-hidden="true"]')).toHaveTextContent(/^5m$/)
+    // ...but nothing exposed to AT changed, so the log has nothing to re-announce.
+    expect(exposedMutations(observer.takeRecords())).toEqual([])
+    expect(exposedText(log)).toBe(before)
+    observer.disconnect()
+  })
+
+  it('makes a new event the only addition the log sees', () => {
+    const { rerender } = render(<Events count={3} />)
+    const log = screen.getByRole('log', { name: 'Events' })
+    const observer = new MutationObserver(() => undefined)
+    observer.observe(log, { subtree: true, childList: true, characterData: true })
+    rerender(<Events count={4} />)
+    const records = exposedMutations(observer.takeRecords())
+    observer.disconnect()
+    const added = records.flatMap((r) => Array.from(r.addedNodes))
+    expect(added).toHaveLength(1)
+    expect(added[0]).toHaveTextContent(/^viewer_3 followed/)
+    expect(records.filter((r) => r.type === 'characterData' || r.removedNodes.length > 0)).toEqual(
+      [],
+    )
   })
 })

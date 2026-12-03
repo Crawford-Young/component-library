@@ -2,7 +2,14 @@ import * as React from 'react'
 import { renderToString } from 'react-dom/server'
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGE_TICK_MS, bucketAge, formatRelativeAge, useRelativeAge } from './relative-age'
+import {
+  AGE_TICK_MS,
+  bucketAge,
+  formatRelativeAge,
+  formatSpokenTime,
+  useRelativeAge,
+  useSpokenTime,
+} from './relative-age'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -11,22 +18,22 @@ const DAY = 24 * HOUR
 
 describe('formatRelativeAge', () => {
   it.each([
-    [0, 'now', 'just now'],
-    [9 * SECOND, 'now', 'just now'],
-    [10 * SECOND, '10s', '10 seconds ago'],
-    [59 * SECOND, '59s', '59 seconds ago'],
-    [MINUTE, '1m', '1 minute ago'],
-    [3 * MINUTE + 59 * SECOND, '3m', '3 minutes ago'],
-    [HOUR, '1h', '1 hour ago'],
-    [23 * HOUR + 59 * MINUTE, '23h', '23 hours ago'],
-    [DAY, '1d', '1 day ago'],
-    [12 * DAY, '12d', '12 days ago'],
-  ])('formats %i ms as %s / %s', (ageMs, short, long) => {
-    expect(formatRelativeAge(ageMs)).toEqual({ short, long })
+    [0, 'now'],
+    [9 * SECOND, 'now'],
+    [10 * SECOND, '10s'],
+    [59 * SECOND, '59s'],
+    [MINUTE, '1m'],
+    [3 * MINUTE + 59 * SECOND, '3m'],
+    [HOUR, '1h'],
+    [23 * HOUR + 59 * MINUTE, '23h'],
+    [DAY, '1d'],
+    [12 * DAY, '12d'],
+  ])('formats %i ms as %s', (ageMs, short) => {
+    expect(formatRelativeAge(ageMs)).toBe(short)
   })
 
-  it('treats a future timestamp (clock skew) as just now', () => {
-    expect(formatRelativeAge(-5 * MINUTE)).toEqual({ short: 'now', long: 'just now' })
+  it('treats a future timestamp (clock skew) as now', () => {
+    expect(formatRelativeAge(-5 * MINUTE)).toBe('now')
   })
 })
 
@@ -43,7 +50,7 @@ describe('bucketAge', () => {
 
 function Age({ at }: { readonly at: number | null }): React.JSX.Element {
   const age = useRelativeAge(at)
-  return <span data-testid="age">{age === null ? 'pending' : age.short}</span>
+  return <span data-testid="age">{age ?? 'pending'}</span>
 }
 
 const T0 = new Date('2026-12-03T12:00:00Z').getTime()
@@ -106,5 +113,70 @@ describe('useRelativeAge', () => {
   it('returns null for an unknown time', () => {
     render(<Age at={null} />)
     expect(screen.getByTestId('age')).toHaveTextContent('pending')
+  })
+})
+
+describe('formatSpokenTime', () => {
+  const now = new Date(2026, 11, 3, 14, 5).getTime()
+
+  it('says the local clock time for an event earlier the same local day', () => {
+    expect(formatSpokenTime(new Date(2026, 11, 3, 14, 3).getTime(), now)).toMatch(/^at 2:03\sPM$/)
+  })
+
+  it('adds the date for an event on an earlier local day', () => {
+    expect(formatSpokenTime(new Date(2026, 11, 1, 14, 3).getTime(), now)).toMatch(
+      /^on Dec 1, 2:03\sPM$/,
+    )
+  })
+})
+
+function Spoken({ at }: { readonly at: number | null }): React.JSX.Element {
+  const spoken = useSpokenTime(at)
+  return <span data-testid="spoken">{spoken ?? 'pending'}</span>
+}
+
+describe('useSpokenTime', () => {
+  const MOUNT = new Date(2026, 11, 3, 23, 58)
+  const EVENT = new Date(2026, 11, 3, 23, 57).getTime()
+
+  beforeEach(() => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(MOUNT)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('renders nothing on the server, never reading the clock', () => {
+    const spy = vi.spyOn(Date, 'now')
+    expect(renderToString(<Spoken at={EVENT} />)).toContain('pending')
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
+  it('fills in the spoken time on the client', () => {
+    render(<Spoken at={EVENT} />)
+    expect(screen.getByTestId('spoken')).toHaveTextContent(/^at 11:57\sPM$/)
+  })
+
+  it('never changes after mount, even when the clock crosses midnight', () => {
+    render(<Spoken at={EVENT} />)
+    act(() => {
+      vi.advanceTimersByTime(5 * MINUTE)
+    })
+    expect(screen.getByTestId('spoken')).toHaveTextContent(/^at 11:57\sPM$/)
+  })
+
+  it('recomputes only when the timestamp itself changes', () => {
+    const { rerender } = render(<Spoken at={EVENT} />)
+    rerender(<Spoken at={new Date(2026, 11, 3, 9, 30).getTime()} />)
+    expect(screen.getByTestId('spoken')).toHaveTextContent(/^at 9:30\sAM$/)
+  })
+
+  it('returns null for an unknown time', () => {
+    render(<Spoken at={null} />)
+    expect(screen.getByTestId('spoken')).toHaveTextContent('pending')
   })
 })

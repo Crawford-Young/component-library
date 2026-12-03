@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as barrel from '.'
 import { LiveFeed, isScrolledToEnd } from './live-feed'
 
 /*
@@ -147,6 +148,8 @@ describe('LiveFeed', () => {
     render(<Feed count={2} />)
     const log = screen.getByRole('log', { name: 'Live feed' })
     expect(log).toHaveAttribute('aria-live', 'polite')
+    // Only new items are announced: changed text inside an item (a ticking age) is not.
+    expect(log).toHaveAttribute('aria-relevant', 'additions')
     expect(log).toHaveAttribute('tabindex', '0')
     expect(log).toHaveTextContent('message 1')
   })
@@ -175,10 +178,54 @@ describe('LiveFeed', () => {
   })
 
   it('makes both the frame and the scrolling log positioned, so sr-only text cannot escape', () => {
-    render(<Feed count={1} data-testid="feed" viewportClassName="p-2" />)
+    render(<Feed count={1} data-testid="feed" viewportProps={{ className: 'p-2' }} />)
     expect(screen.getByTestId('feed').className.split(/\s+/)).toContain('relative')
     const logTokens = screen.getByRole('log').className.split(/\s+/)
     expect(logTokens).toEqual(expect.arrayContaining(['relative', 'overflow-y-auto', 'p-2']))
+  })
+
+  describe('viewportProps', () => {
+    it('spreads onto the log, merging className', () => {
+      render(<Feed count={1} viewportProps={{ className: 'p-2', id: 'chat-log', title: 'Chat' }} />)
+      const log = screen.getByRole('log')
+      expect(log).toHaveAttribute('id', 'chat-log')
+      expect(log).toHaveAttribute('title', 'Chat')
+      expect(log.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(['p-2', 'relative', 'overflow-y-auto']),
+      )
+    })
+
+    it("composes the consumer's onScroll with the follow tracking", () => {
+      scrollable()
+      const onScroll = vi.fn()
+      render(<Feed count={20} viewportProps={{ onScroll }} />)
+      userScrollTo(300)
+      expect(onScroll).toHaveBeenCalled()
+      expect(backToLive()).toBeInTheDocument()
+    })
+
+    it("passes the consumer's onKeyDown through", () => {
+      const onKeyDown = vi.fn()
+      render(<Feed count={1} viewportProps={{ onKeyDown }} />)
+      fireEvent.keyDown(screen.getByRole('log'), { key: 'End' })
+      expect(onKeyDown).toHaveBeenCalledOnce()
+    })
+
+    it('lets the consumer override aria-* but never the log role', () => {
+      render(
+        <Feed
+          count={1}
+          aria-label="Chat"
+          viewportProps={{ role: 'region', 'aria-live': 'off', 'aria-label': 'Stream chat' }}
+        />,
+      )
+      const log = screen.getByRole('log', { name: 'Stream chat' })
+      expect(log).toHaveAttribute('aria-live', 'off')
+    })
+  })
+
+  it('exports only the component and its types from the barrel', () => {
+    expect(Object.keys(barrel).sort()).toEqual(['LiveFeed'])
   })
 
   it('jumps instantly to the end on mount', () => {

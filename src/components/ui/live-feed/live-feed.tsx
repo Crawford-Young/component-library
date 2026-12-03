@@ -1,11 +1,12 @@
 import * as React from 'react'
 import { ArrowDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { cn } from '@/lib/utils'
 
 /** How far (px) above the end the log still counts as "at the end". */
-export const LIVE_FEED_END_THRESHOLD_PX = 24
+const END_THRESHOLD_PX = 24
 
 export type LiveFeedSize = 'default' | 'touch'
 
@@ -18,8 +19,12 @@ export interface LiveFeedProps extends React.HTMLAttributes<HTMLDivElement> {
   readonly threshold?: number
   /** Called when the feed stops (`false`) or resumes (`true`) following new items. */
   readonly onFollowChange?: (following: boolean) => void
-  /** Classes for the scrolling log (padding, gap), as `className` sizes the frame. */
-  readonly viewportClassName?: string
+  /**
+   * Props for the scrolling `role="log"` element (padding via `className`, `id`, handlers).
+   * `className` is merged and `onScroll` runs alongside the follow tracking; `aria-*` may be
+   * overridden, `role` may not.
+   */
+  readonly viewportProps?: React.HTMLAttributes<HTMLDivElement>
 }
 
 export interface ScrollMetrics {
@@ -39,18 +44,19 @@ export function isScrolledToEnd(metrics: ScrollMetrics, threshold: number): bool
  * A scrolling log of live items, newest at the bottom. While the viewer is at the end it
  * follows new items, jumping to each; once they scroll up it stops and shows a "Back to live"
  * pill that scrolls back to the end (smoothly, or instantly under `prefers-reduced-motion`)
- * and resumes. New items are announced politely (`role="log"`). `ref`, `className` and other
- * props go on the frame (size it there); `aria-label` / `aria-labelledby` name the log;
- * `viewportClassName` styles the log itself. Short content sits at the bottom, like a chat.
+ * and resumes. New items are announced politely (`role="log"`, `aria-relevant="additions"`:
+ * changes inside an item, such as a ticking age, are not re-announced). `ref`, `className`
+ * and other props go on the frame (size it there); `aria-label` / `aria-labelledby` name the
+ * log; `viewportProps` go on the log itself. Short content sits at the bottom, like a chat.
  */
 export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
   (
     {
       backToLiveLabel = 'Back to live',
       size = 'default',
-      threshold = LIVE_FEED_END_THRESHOLD_PX,
+      threshold = END_THRESHOLD_PX,
       onFollowChange,
-      viewportClassName,
+      viewportProps = {},
       className,
       children,
       'aria-label': ariaLabel,
@@ -59,6 +65,11 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
     },
     ref,
   ) => {
+    const {
+      className: viewportClassName,
+      onScroll: onViewportScroll,
+      ...viewportRest
+    } = viewportProps
     const viewportRef = React.useRef<HTMLDivElement>(null)
     const contentRef = React.useRef<HTMLDivElement>(null)
     const [following, setFollowing] = React.useState(true)
@@ -83,7 +94,7 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
       el.scrollTo({ top: el.scrollHeight, behavior })
     }, [])
 
-    React.useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
       if (followingRef.current) scrollToEnd('instant')
     }, [children, scrollToEnd])
 
@@ -97,7 +108,8 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
       return () => observer.disconnect()
     }, [scrollToEnd])
 
-    const handleScroll = (): void => {
+    const handleScroll = (event: React.UIEvent<HTMLDivElement>): void => {
+      onViewportScroll?.(event)
       const el = viewportRef.current!
       const top = el.scrollTop
       // Only an upward scroll stops following: the smooth Back-to-live scroll passes through
@@ -122,15 +134,17 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
         {...props}
       >
         <div
-          ref={viewportRef}
-          role="log"
           aria-live="polite"
+          aria-relevant="additions"
           aria-label={ariaLabelledBy ? ariaLabel : (ariaLabel ?? 'Live feed')}
           aria-labelledby={ariaLabelledBy}
           // A scroll container must be keyboard reachable (WCAG 2.1.1, axe
           // scrollable-region-focusable), and "Back to live" returns focus here.
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
+          {...viewportRest}
+          ref={viewportRef}
+          role="log"
           data-slot="live-feed-viewport"
           onScroll={handleScroll}
           className={cn(
