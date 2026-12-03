@@ -71,24 +71,12 @@ const files = {
     null,
     2,
   ),
-  'tsconfig.json': JSON.stringify({
-    compilerOptions: {
-      target: 'ES2022',
-      lib: ['dom', 'esnext'],
-      jsx: 'react-jsx',
-      module: 'esnext',
-      moduleResolution: 'bundler',
-      skipLibCheck: true,
-      noEmit: true,
-      isolatedModules: true,
-    },
-    include: ['**/*.ts', '**/*.tsx'],
-  }),
-  'lib/ui.ts': "'use client'\nexport * from '@crawfordyoung/ui'\n",
-  'app/layout.tsx':
-    'export default function RootLayout({ children }: { children: React.ReactNode }) {\n' +
+  // Plain JS: a .tsx fixture makes Next require typescript, which a clean runner lacks.
+  'lib/ui.js': "'use client'\nexport * from '@crawfordyoung/ui'\n",
+  'app/layout.jsx':
+    'export default function RootLayout({ children }) {\n' +
     '  return (<html lang="en"><body>{children}</body></html>)\n}\n',
-  'app/page.tsx':
+  'app/page.jsx':
     "import { Badge, Button, Card } from '../lib/ui'\n" +
     'export default function Page() {\n' +
     '  return (<Card><Badge>New</Badge><Button>Go</Button></Card>)\n}\n',
