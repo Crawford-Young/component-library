@@ -428,6 +428,44 @@ export const DuplicateAction: Story = {
   },
 }
 
+export const PhoneWidth: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Chips in the first, middle and last day columns. On a phone neither side of a chip has room for the 288px event popover, so it opens below the chip and stays inside the viewport; with room beside the chip it opens to the right as on desktop.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    events: [
+      {
+        id: 'first',
+        title: 'Sunday run',
+        start: '2026-05-03T09:00:00',
+        end: '2026-05-03T10:00:00',
+        color: 'green',
+      },
+      {
+        id: 'middle',
+        title: 'Midweek sync',
+        start: '2026-05-06T11:00:00',
+        end: '2026-05-06T12:00:00',
+        color: 'violet',
+        location: 'Room 2',
+      },
+      {
+        id: 'last',
+        title: 'Saturday market',
+        start: '2026-05-09T13:00:00',
+        end: '2026-05-09T14:00:00',
+        color: 'amber',
+      },
+    ],
+  },
+}
+
 export const SleepMode: Story = {
   args: {
     defaultWeekStart: WEEK,
