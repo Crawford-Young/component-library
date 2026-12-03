@@ -123,11 +123,28 @@ export interface AgentNodeRingStaticProps
   readonly interactive: false
 }
 
+/** Props for `interactive={flag}` with a boolean decided at runtime: what both elements accept. */
+export interface AgentNodeRingEitherProps
+  extends
+    AgentNodeRingBaseProps,
+    Omit<
+      React.HTMLAttributes<HTMLElement>,
+      'children' | 'name' | 'tabIndex' | 'onClick' | keyof AgentNodeRingBaseProps
+    > {
+  readonly interactive: boolean
+}
+
 const Separator = (): React.JSX.Element => <span aria-hidden="true">·</span>
 
 export interface AgentNodeRingComponent {
-  (props: AgentNodeRingProps & React.RefAttributes<HTMLButtonElement>): React.ReactElement | null
+  // ComponentProps / ComponentRef infer from the LAST overload, so the default button variant
+  // stays last: consumer wrappers and Storybook `Meta` then see the button props and ref.
   (props: AgentNodeRingStaticProps & React.RefAttributes<HTMLDivElement>): React.ReactElement | null
+  /** A runtime `interactive` flag: only the props both variants accept. */
+  (
+    props: AgentNodeRingEitherProps & React.RefAttributes<HTMLButtonElement | HTMLDivElement>,
+  ): React.ReactElement | null
+  (props: AgentNodeRingProps & React.RefAttributes<HTMLButtonElement>): React.ReactElement | null
   displayName?: string
 }
 
@@ -163,7 +180,10 @@ export const AgentNodeRing = React.forwardRef<
   const Root = (interactive ? 'button' : 'div') as 'button'
   const rootProps = {
     ref: ref as React.Ref<HTMLButtonElement>,
-    ...(interactive && { type: 'button' as const, 'aria-pressed': selected }),
+    ...(interactive
+      ? { type: 'button' as const, 'aria-pressed': selected }
+      : // A group keeps each static node's text a separate unit for assistive tech.
+        { role: 'group' }),
     'data-size': size,
     'data-state': state,
     // A non-finite or non-positive width (e.g. 2 / zoom at zoom 0) would erase the halo and
@@ -193,6 +213,7 @@ export const AgentNodeRing = React.forwardRef<
           {context !== undefined && `, context ${percent}%`}
           {charge !== undefined && <>, {charge}</>}
           {cost !== undefined && <>, {cost}</>}
+          {!interactive && selected && ', selected'}
         </span>
       </Root>
     )
@@ -250,6 +271,7 @@ export const AgentNodeRing = React.forwardRef<
       <span data-slot="name" className="text-[22px] font-semibold text-foreground">
         {name}
       </span>
+      {!interactive && selected && <span className="sr-only">selected</span>}
       <span
         data-slot="detail"
         className="flex items-center justify-center gap-1.5 text-[18px] text-muted-foreground"

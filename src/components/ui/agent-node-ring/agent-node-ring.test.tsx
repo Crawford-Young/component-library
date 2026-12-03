@@ -1,7 +1,7 @@
-import { createRef } from 'react'
+import { createRef, type ComponentProps, type ComponentRef } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { axe, toHaveNoViolations } from 'jest-axe'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { AgentNodeState } from '../agent-node-card'
 import { AgentNodeRing, agentNodeRingVariants, type AgentNodeRingSize } from '.'
 
@@ -584,7 +584,7 @@ describe('AgentNodeRing - interactive={false}', () => {
     expect(root).not.toHaveAttribute('tabindex')
     expect(root).not.toHaveAttribute('type')
     expect(root).not.toHaveAttribute('aria-pressed')
-    expect(root).not.toHaveAttribute('role')
+    expect(root).toHaveAttribute('role', 'group')
     expect(root).toHaveAttribute('data-size', size)
     expect(root).toHaveAttribute('data-state', 'working')
   })
@@ -650,10 +650,41 @@ describe('AgentNodeRing - interactive={false}', () => {
   })
 
   it('rejects button-only props at the type level', () => {
-    // @ts-expect-error onClick has no meaning on a node with nothing to open
-    render(<AgentNodeRing interactive={false} name="n" onClick={vi.fn()} />)
-    // @ts-expect-error a static node is never focusable
-    render(<AgentNodeRing interactive={false} name="n" tabIndex={0} />)
-    expect(fireEvent).toBeDefined()
+    const nodes = [
+      // @ts-expect-error onClick has no meaning on a node with nothing to open
+      <AgentNodeRing key="a" interactive={false} name="n" onClick={vi.fn()} />,
+      // @ts-expect-error a static node is never focusable
+      <AgentNodeRing key="b" interactive={false} name="n" tabIndex={0} />,
+    ]
+    expect(nodes).toHaveLength(2)
+  })
+
+  it('exposes selected as text on a static node, round and dense', () => {
+    const round = render(<AgentNodeRing interactive={false} name="n" selected />)
+    expect(round.container.textContent).toContain('selected')
+    round.unmount()
+    const dense = render(<AgentNodeRing interactive={false} name="n" size="dense" selected />)
+    expect(dense.container.textContent).toContain(', selected')
+    dense.unmount()
+    const plain = render(<AgentNodeRing interactive={false} name="n" />)
+    expect(plain.container.textContent).not.toContain('selected')
+  })
+
+  it('compiles with a runtime boolean and renders the matching element', () => {
+    const flags: readonly boolean[] = [true, false]
+    const { container } = render(
+      <>
+        {flags.map((flag) => (
+          <AgentNodeRing key={String(flag)} interactive={flag} name="n" />
+        ))}
+      </>,
+    )
+    expect(container.querySelectorAll('button')).toHaveLength(1)
+    expect(container.querySelectorAll('div[role="group"][data-size]')).toHaveLength(1)
+  })
+
+  it('infers the button props and ref from the component type', () => {
+    expectTypeOf<ComponentProps<typeof AgentNodeRing>>().toHaveProperty('onClick')
+    expectTypeOf<ComponentRef<typeof AgentNodeRing>>().toEqualTypeOf<HTMLButtonElement>()
   })
 })
