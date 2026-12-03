@@ -27,6 +27,33 @@ import { PaginationControl } from '@/components/ui/pagination-control'
 
 export type { ColumnDef } from '@tanstack/react-table'
 
+/**
+ * What `DataTable` reads from a column def's `meta` (#217). Type the meta with it, e.g.
+ * `meta: { pinned: 'left', className: 'w-64' } satisfies DataTableColumnMeta`.
+ */
+export interface DataTableColumnMeta {
+  /**
+   * Keeps the column in place while the table scrolls sideways. Only the first column can pin;
+   * the flag is ignored on any other column.
+   */
+  readonly pinned?: 'left'
+  /** Classes for the column's header and every body cell, e.g. a width (`w-64`, `min-w-40`). */
+  readonly className?: string
+}
+
+/**
+ * The divider is an inset shadow, not `border-r`: in a border-collapse table a sticky cell's
+ * border stays behind when it scrolls. Pinned cells need an opaque background to cover what scrolls under them. On row hover they
+ * take `bg-surface`, which equals the row's `surface-raised/50` over `background` in both themes.
+ */
+const PINNED_HEAD = 'sticky left-0 z-20 bg-background shadow-[inset_-1px_0_0_rgb(var(--border))]'
+const PINNED_CELL =
+  'sticky left-0 z-10 bg-background shadow-[inset_-1px_0_0_rgb(var(--border))] [tr:hover>&]:bg-surface'
+
+function columnMeta(meta: unknown): DataTableColumnMeta {
+  return (meta ?? {}) as DataTableColumnMeta
+}
+
 export interface DataTableProps<TData> {
   columns: ColumnDef<TData>[]
   data: TData[]
@@ -134,7 +161,8 @@ export function DataTable<TData>({
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
-              {headerGroup.headers.map((header) => {
+              {headerGroup.headers.map((header, headerIndex) => {
+                const meta = columnMeta(header.column.columnDef.meta)
                 const sorted = header.column.getIsSorted()
                 const canSort = header.column.getCanSort()
                 const content = header.isPlaceholder
@@ -143,6 +171,10 @@ export function DataTable<TData>({
                 return (
                   <TableHead
                     key={header.id}
+                    className={cn(
+                      headerIndex === 0 && meta.pinned === 'left' && PINNED_HEAD,
+                      meta.className,
+                    )}
                     aria-sort={
                       canSort
                         ? sorted === 'asc'
@@ -186,6 +218,12 @@ export function DataTable<TData>({
                 {row.getVisibleCells().map((cell, index) => (
                   <TableCell
                     key={cell.id}
+                    className={cn(
+                      index === 0 &&
+                        columnMeta(cell.column.columnDef.meta).pinned === 'left' &&
+                        PINNED_CELL,
+                      columnMeta(cell.column.columnDef.meta).className,
+                    )}
                     style={
                       isTree && index === 0 && row.depth > 0
                         ? { paddingLeft: `calc(${CELL_PADDING} + ${row.depth} * ${INDENT_STEP})` }

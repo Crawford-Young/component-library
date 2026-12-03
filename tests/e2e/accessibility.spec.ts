@@ -50,6 +50,7 @@ const stories = [
   { name: 'DataTable', id: 'data-datatable--default' },
   { name: 'DataTable TreeRows', id: 'data-datatable--tree-rows' },
   { name: 'DataTable TreeRowsControlled', id: 'data-datatable--tree-rows-controlled' },
+  { name: 'DataTable PinnedFirstColumn', id: 'data-datatable--pinned-first-column' },
   { name: 'ErrorPage', id: 'feedback-errorboundary--not-found' },
   { name: 'RouteErrorFallback', id: 'feedback-routeerrorfallback--with-home-link' },
   { name: 'CountUp', id: 'display-countup--default' },
