@@ -174,6 +174,20 @@ describe('DataTable pinned column keeps focus visible (#217, WCAG 2.4.11)', () =
     expect(frame.scrollLeft).toBe(320)
   })
 
+  it('leaves the scroll alone when focus is on the tree expander in a pinned body cell', () => {
+    render(<DataTable columns={columns} data={data} getSubRows={(i) => i.children} />)
+    const frame = frameOf()
+    frame.scrollLeft = 320
+    mockRects(0)
+    screen.getByRole('button', { name: 'Expand row' }).focus()
+    expect(frame.scrollLeft).toBe(320)
+  })
+
+  it('marks every pinned body cell, not only the header', () => {
+    render(<DataTable columns={columns} data={data} />)
+    firstCells().forEach((cell) => expect(cell).toHaveAttribute('data-pinned', 'true'))
+  })
+
   it('does nothing in a table without a pinned column', () => {
     render(
       <DataTable

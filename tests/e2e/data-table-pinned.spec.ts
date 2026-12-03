@@ -72,6 +72,15 @@ for (const { theme, query, dark } of THEMES) {
     })
     expect(visible).toBe(true)
 
+    // Focus on the pinned column's own expander must not jump the scroll.
+    const frameScroll = (): Promise<number> =>
+      page.evaluate(
+        () => document.querySelector('#storybook-root table')!.parentElement!.scrollLeft,
+      )
+    const before = await frameScroll()
+    await page.getByRole('button', { name: 'Collapse Repo strate' }).focus()
+    expect(await frameScroll()).toBe(before)
+
     // The expander in the pinned cell still works after scrolling.
     await page.getByRole('button', { name: 'Collapse Repo strate' }).click()
     await expect(page.getByRole('button', { name: 'Expand Repo strate' })).toBeVisible()

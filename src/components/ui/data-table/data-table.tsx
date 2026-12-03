@@ -58,7 +58,8 @@ const PINNED =
 function revealFocusBesidePinned(event: React.FocusEvent<HTMLTableElement>): void {
   const target = event.target
   const pinned = event.currentTarget.querySelector('[data-pinned]')
-  if (pinned === null || pinned.contains(target)) return
+  // Focus inside any pinned cell (header or body: the expander, a link) is never covered.
+  if (pinned === null || target.closest('[data-pinned]') !== null) return
   const overlap = pinned.getBoundingClientRect().right - target.getBoundingClientRect().left
   // `Table` always wraps the <table> in its scroll frame.
   if (overlap > 0) event.currentTarget.parentElement!.scrollLeft -= overlap
@@ -234,6 +235,7 @@ export function DataTable<TData>({
                   return (
                     <TableCell
                       key={cell.id}
+                      data-pinned={pinned || undefined}
                       className={cn(meta.className, pinned && cn(PINNED, 'z-10'))}
                       style={
                         isTree && index === 0 && row.depth > 0
