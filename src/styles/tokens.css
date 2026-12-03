@@ -16,7 +16,7 @@
   /* Text */
   --foreground: 9 9 11;
   --muted: 244 244 245;
-  --muted-foreground: 113 113 122;
+  --muted-foreground: 111 111 120; /* zinc-500 darkened 2 steps: 4.53:1 on --muted (#218) */
 
   /* Brand */
   --accent: 16 185 129;

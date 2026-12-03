@@ -33,6 +33,10 @@ check: lint typecheck test e2e
 build:
     pnpm build
 
+# Build a tiny Next consumer against dist/ and fail if it ships chart/panel code (#214)
+bundle-check:
+    node scripts/check-bundle.mjs
+
 # Storybook build (CI)
 storybook-build:
     pnpm build-storybook

@@ -97,6 +97,25 @@ describe('tokens.css — --item-hover token', () => {
 // ─── WCAG AA (≥ 4.5:1) ───────────────────────────────────────────────────────
 
 describe('tokens.css — WCAG AA contrast', () => {
+  // #218: muted text on a muted surface (inactive tab pills, chips) measured 4.40:1 in light.
+  it('light --muted-foreground on --muted is at least 4.5:1', () => {
+    expect(
+      contrast(lightTokens.get('--muted-foreground')!, lightTokens.get('--muted')!),
+    ).toBeGreaterThanOrEqual(4.5)
+  })
+  it('dark --muted-foreground on --muted is at least 4.5:1', () => {
+    expect(contrast(dark.get('--muted-foreground')!, dark.get('--muted')!)).toBeGreaterThanOrEqual(
+      4.5,
+    )
+  })
+  it('light --muted-foreground is at least 4.5:1 on every light surface', () => {
+    for (const surface of ['--surface', '--surface-raised', '--border-subtle'] as const) {
+      expect(
+        contrast(lightTokens.get('--muted-foreground')!, lightTokens.get(surface)!),
+        surface,
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  })
   it('light: foreground on background', () => {
     expect(
       contrast(lightTokens.get('--foreground')!, lightTokens.get('--background')!),
