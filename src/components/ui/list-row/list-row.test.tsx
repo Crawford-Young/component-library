@@ -250,6 +250,43 @@ describe('ListRow', () => {
     expect(screen.getByRole('button', { name: 'agent-bar' })).toBeInTheDocument()
   })
 
+  describe('size', () => {
+    it('keeps the compact row by default', () => {
+      const { container } = render(<ListRow meta="3m">agent-foo</ListRow>)
+      const root = container.querySelector('[data-slot="list-row"]')!
+      const main = container.querySelector('[data-slot="list-row-main"]')!
+      expect(root).toHaveAttribute('data-size', 'default')
+      expect(main.className.split(/\s+/)).toEqual(expect.arrayContaining(['py-1.5', 'text-sm']))
+      expect(main.className).not.toContain('min-h-24')
+    })
+
+    it('size="touch" gives the main hit area a 96px minimum height and larger type', () => {
+      const { container } = render(
+        <ListRow asChild size="touch" leading={<span>L</span>} meta="3m">
+          <button type="button">agent-foo</button>
+        </ListRow>,
+      )
+      expect(container.querySelector('[data-slot="list-row"]')).toHaveAttribute(
+        'data-size',
+        'touch',
+      )
+      const main = screen.getByRole('button', { name: 'L agent-foo 3m' })
+      const tokens = main.className.split(/\s+/)
+      expect(tokens).toEqual(expect.arrayContaining(['min-h-24', 'text-lg']))
+      expect(tokens).not.toContain('text-sm')
+      const meta = container.querySelector('[data-slot="list-row-meta"]')!
+      expect(meta.className.split(/\s+/)).toContain('text-base')
+      const leading = container.querySelector('[data-slot="list-row-leading"]')!
+      expect(leading.className).toContain('[&_svg]:size-8')
+    })
+
+    it('size="touch" also applies to the static div main', () => {
+      const { container } = render(<ListRow size="touch">agent-foo</ListRow>)
+      const main = container.querySelector('[data-slot="list-row-main"]')!
+      expect(main.className.split(/\s+/)).toContain('min-h-24')
+    })
+  })
+
   it('has displayName ListRow', () => {
     expect(ListRow.displayName).toBe('ListRow')
   })

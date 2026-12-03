@@ -175,6 +175,15 @@ const stories = [
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
   { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
   { name: 'ListRow ChipPopoverListClosed', id: 'display-listrow--chip-popover-list-closed' },
+  // #191: LiveFeed and FeedEventRow, run in the light theme below too.
+  { name: 'LiveFeed', id: 'display-livefeed--default' },
+  { name: 'LiveFeed Streaming', id: 'display-livefeed--streaming' },
+  { name: 'LiveFeed Touch', id: 'display-livefeed--touch' },
+  { name: 'LiveFeed ShortContent', id: 'display-livefeed--short-content' },
+  { name: 'FeedEventRow', id: 'display-feedeventrow--default' },
+  { name: 'FeedEventRow Touch', id: 'display-feedeventrow--touch' },
+  { name: 'FeedEventRow Interactive', id: 'display-feedeventrow--interactive' },
+  { name: 'FeedEventRow EventsPanel', id: 'display-feedeventrow--events-panel' },
 ]
 
 for (const { name, id } of stories) {
@@ -223,6 +232,15 @@ const lightToneStories = [
   { name: 'FilterChip Group', id: 'display-filterchip--group' },
   { name: 'ChartLegend', id: 'display-chartlegend--default' },
   { name: 'Badge Squeezed', id: 'display-badge--squeezed' },
+  // #191: LiveFeed and FeedEventRow, pinned in the light theme too.
+  { name: 'LiveFeed', id: 'display-livefeed--default' },
+  { name: 'LiveFeed Streaming', id: 'display-livefeed--streaming' },
+  { name: 'LiveFeed Touch', id: 'display-livefeed--touch' },
+  { name: 'LiveFeed ShortContent', id: 'display-livefeed--short-content' },
+  { name: 'FeedEventRow', id: 'display-feedeventrow--default' },
+  { name: 'FeedEventRow Touch', id: 'display-feedeventrow--touch' },
+  { name: 'FeedEventRow Interactive', id: 'display-feedeventrow--interactive' },
+  { name: 'FeedEventRow EventsPanel', id: 'display-feedeventrow--events-panel' },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -307,6 +325,29 @@ for (const { theme, hex, isDark } of popoverThemes) {
       .include('#storybook-root')
       .include('[data-radix-popper-content-wrapper]')
       .analyze()
+
+    expect(results.violations).toEqual([])
+  })
+}
+
+// #191: the "Back to live" pill only renders after the viewer scrolls up, which the loops above
+// never do — scroll the log up and sweep the pill in both themes.
+for (const { theme, hex, isDark } of popoverThemes) {
+  test(`LiveFeed Back to live pill (${theme}) has no axe violations`, async ({ page }) => {
+    await page.goto(
+      `/iframe.html?id=display-livefeed--touch&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
+    )
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+      .toBe(isDark)
+    const log = page.getByRole('log', { name: 'Chat' })
+    const box = (await log.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(0, -400)
+    await expect(page.getByRole('button', { name: 'Back to live' })).toBeVisible()
+
+    const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
 
     expect(results.violations).toEqual([])
   })
