@@ -152,3 +152,41 @@ export const DenseSelected: Story = {
     </div>
   ),
 }
+
+const ZOOM = 1 / 3
+const HALO_SCREEN_PX = 2
+
+/**
+ * A canvas at 1/3 zoom (#219). Top row: default halos, which scale down to about 0.7px on
+ * screen. Bottom row: `haloWidth={HALO_SCREEN_PX / ZOOM}`, so the needs-you halo stays 2px
+ * on screen at every size.
+ */
+export const ZoomedOut: Story = {
+  render: () => (
+    <div className="flex flex-col gap-6">
+      {[undefined, HALO_SCREEN_PX / ZOOM].map((haloWidth) => (
+        <div key={String(haloWidth)} className="flex h-20 items-start gap-4">
+          <span className="w-44 shrink-0 text-sm text-muted-foreground">
+            {haloWidth === undefined ? 'default halo' : 'haloWidth = 2 / zoom'}
+          </span>
+          <div
+            data-zoom-row={haloWidth === undefined ? 'default' : 'compensated'}
+            className="flex origin-top-left items-center gap-16"
+            style={{ transform: `scale(${ZOOM})` }}
+          >
+            <AgentNodeRing size="root" name="director" state="needs-you" haloWidth={haloWidth} />
+            <AgentNodeRing name="implementer" state="needs-you" haloWidth={haloWidth} />
+            <AgentNodeRing
+              size="dense"
+              className="size-6"
+              name="tester"
+              state="needs-you"
+              haloWidth={haloWidth}
+            />
+            <AgentNodeRing name="reviewer" state="working" haloWidth={haloWidth} />
+          </div>
+        </div>
+      ))}
+    </div>
+  ),
+}
