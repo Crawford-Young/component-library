@@ -278,10 +278,13 @@ export function DataTable<TData>({
           ) : (
             <TableRow>
               <TableCell
-                colSpan={columns.length}
-                className="h-24 text-center text-muted-foreground"
+                colSpan={table.getVisibleLeafColumns().length}
+                className="h-24 p-0 text-muted-foreground"
               >
-                No results.
+                {/* Sticky to the scroll frame's start so the message is never centred
+                    across a scroll width wider than the frame (#229). The cell itself is
+                    not pinned, so it never meets the pinned column's z-index/background. */}
+                <span className="sticky left-0 inline-block px-4">No results.</span>
               </TableCell>
             </TableRow>
           )}

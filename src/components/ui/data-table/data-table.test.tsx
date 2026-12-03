@@ -74,6 +74,29 @@ describe('DataTable', () => {
     expect(screen.getByText('No results.')).toBeInTheDocument()
   })
 
+  it('spans the empty row across the leaf columns of grouped column defs (#229)', () => {
+    const grouped: ColumnDef<Person>[] = [
+      {
+        header: 'Identity',
+        columns: [
+          { accessorKey: 'name', header: 'Name' },
+          { accessorKey: 'age', header: 'Age' },
+        ],
+      },
+      { header: 'Work', columns: [{ accessorKey: 'role', header: 'Role' }] },
+    ]
+    render(<DataTable columns={grouped} data={[]} />)
+    // 2 top-level groups, 3 leaf columns
+    expect(screen.getByText('No results.').closest('td')).toHaveAttribute('colspan', '3')
+  })
+
+  it('keeps the empty message in view by sticking it to the scroll frame start (#229)', () => {
+    render(<DataTable columns={columns} data={[]} />)
+    const message = screen.getByText('No results.')
+    expect(message).toHaveClass('sticky', 'left-0')
+    expect(message.closest('td')).not.toHaveAttribute('data-pinned')
+  })
+
   it('shows PaginationControl when pagination is true', () => {
     const manyRows: Person[] = Array.from({ length: 25 }, (_, i) => ({
       name: `Person ${i + 1}`,

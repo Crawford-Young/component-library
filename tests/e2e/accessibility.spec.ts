@@ -52,6 +52,8 @@ const stories = [
   { name: 'DataTable TreeRows', id: 'data-datatable--tree-rows' },
   { name: 'DataTable TreeRowsControlled', id: 'data-datatable--tree-rows-controlled' },
   { name: 'DataTable PinnedFirstColumn', id: 'data-datatable--pinned-first-column' },
+  { name: 'DataTable EmptyWide', id: 'data-datatable--empty-wide' },
+  { name: 'DataTable EmptyWideUnpinned', id: 'data-datatable--empty-wide-unpinned' },
   { name: 'ErrorPage', id: 'feedback-errorboundary--not-found' },
   { name: 'RouteErrorFallback', id: 'feedback-routeerrorfallback--with-home-link' },
   { name: 'CountUp', id: 'display-countup--default' },
@@ -224,6 +226,8 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // loop above runs dark only, so check every story that sets tone text in light as well.
 const lightToneStories = [
   { name: 'DataTable PinnedFirstColumn', id: 'data-datatable--pinned-first-column' },
+  { name: 'DataTable EmptyWide', id: 'data-datatable--empty-wide' },
+  { name: 'DataTable EmptyWideUnpinned', id: 'data-datatable--empty-wide-unpinned' },
   { name: 'Alert AllVariants', id: 'feedback-alert--all-variants' },
   { name: 'AgentNodeCard AllStates', id: 'display-agentnodecard--all-states' },
   { name: 'StatTile', id: 'display-stattile--default' },
