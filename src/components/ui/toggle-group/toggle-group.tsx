@@ -14,6 +14,11 @@ const ToggleGroupContext = React.createContext<ToggleGroupContextValue>({
 type ToggleGroupProps = React.ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Root> &
   VariantProps<typeof toggleVariants>
 
+/**
+ * Roles follow Radix 1.2 (#195): `type="single"` renders a `radiogroup` of `radio` items
+ * (`aria-checked`); `type="multiple"` renders a `toolbar` of buttons (`aria-pressed`). Give the
+ * root an `aria-label` so the group is named.
+ */
 const ToggleGroup = React.forwardRef<
   React.ElementRef<typeof ToggleGroupPrimitive.Root>,
   ToggleGroupProps
@@ -25,6 +30,8 @@ const ToggleGroup = React.forwardRef<
       props.orientation === 'vertical' && 'flex-col items-stretch',
       className,
     )}
+    // Radix 1.2 sets only data-orientation; radiogroup and toolbar both take aria-orientation.
+    aria-orientation={props.orientation}
     {...props}
   >
     <ToggleGroupContext.Provider value={{ variant, size }}>{children}</ToggleGroupContext.Provider>
