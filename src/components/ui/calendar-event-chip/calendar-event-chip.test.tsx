@@ -977,9 +977,9 @@ describe('inline complete circle', () => {
       render(<CalendarEventChip event={completable} style={style} onToggleComplete={vi.fn()} />)
       const title = screen.getByText('Team standup')
       expect(title.className).not.toContain('pl-3.5')
-      expect(title.className).toContain('pr-4')
-      expect(title.className).toContain('group-hover:pr-11')
-      expect(title.className).toContain('group-focus-within:pr-11')
+      expect(title.className).toContain('pr-6')
+      expect(title.className).toContain('group-hover:pr-[72px]')
+      expect(title.className).toContain('group-focus-within:pr-[72px]')
     })
 
     it('root chip container carries the group class for hover-reveal', () => {
@@ -1093,7 +1093,8 @@ describe('inline complete circle', () => {
       render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
       const cluster = screen.getByRole('button', { name: 'Quick edit' }).parentElement
       expect(cluster?.className).toContain('absolute')
-      expect(cluster?.className).toContain('right-1')
+      expect(cluster?.className).toContain('right-0')
+      expect(cluster?.className).toContain('top-0')
     })
 
     it('no cluster button is a descendant of the trigger button (axe nested-interactive)', () => {
@@ -1308,24 +1309,26 @@ describe('inline complete circle', () => {
     })
 
     describe('title reserve retune for lock', () => {
-      it('idle reserve is pr-8 / hover reserve is pr-14 when onToggleLock is wired', () => {
+      // #222: every cluster button is a 24px box, so the reserve is the cluster's width: two
+      // idle-visible boxes (checkbox + lock) = 48px, all four on hover = 96px.
+      it('idle reserve is pr-12 / hover reserve is pr-24 when onToggleLock is wired', () => {
         render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
         const title = screen.getByText('Team standup')
-        expect(title.className).toContain('pr-8')
-        expect(title.className).toContain('group-hover:pr-14')
-        expect(title.className).toContain('group-focus-within:pr-14')
-        expect(title.className).not.toContain('pr-4')
-        expect(title.className).not.toContain('pr-11')
+        expect(title.className).toContain('pr-12')
+        expect(title.className).toContain('group-hover:pr-24')
+        expect(title.className).toContain('group-focus-within:pr-24')
+        expect(title.className).not.toContain('pr-6')
+        expect(title.className).not.toContain('pr-[72px]')
       })
 
-      it('idle reserve stays pr-4 / hover pr-11 when onToggleLock is not wired (C1 values unchanged)', () => {
+      it('idle reserve is pr-6 / hover pr-[72px] when onToggleLock is not wired', () => {
         render(<CalendarEventChip event={event} style={style} />)
         const title = screen.getByText('Team standup')
-        expect(title.className).toContain('pr-4')
-        expect(title.className).toContain('group-hover:pr-11')
-        expect(title.className).toContain('group-focus-within:pr-11')
-        expect(title.className).not.toContain('pr-8')
-        expect(title.className).not.toContain('pr-14')
+        expect(title.className).toContain('pr-6')
+        expect(title.className).toContain('group-hover:pr-[72px]')
+        expect(title.className).toContain('group-focus-within:pr-[72px]')
+        expect(title.className).not.toContain('pr-12')
+        expect(title.className).not.toContain('pr-24')
       })
     })
 
@@ -1477,5 +1480,88 @@ describe('event popover side (#206)', () => {
     expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveClass(
       'max-w-[calc(100vw-1rem)]',
     )
+  })
+})
+
+// #222 (axe target-size, WCAG 2.5.8): each cluster button is a 24x24 box around an unchanged
+// 12px icon. happy-dom has no layout, so the sizes are read back in tests/e2e/calendar-a11y.spec.ts.
+describe('cluster target size (#222)', () => {
+  function renderFullCluster(completed = false, locked = false): void {
+    render(
+      <CalendarEventChip
+        event={{ ...event, completable: true, completed, locked }}
+        style={style}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onToggleComplete={vi.fn()}
+        onToggleLock={vi.fn()}
+      />,
+    )
+  }
+
+  function clusterButtons(): HTMLElement[] {
+    return [
+      screen.getByRole('button', { name: 'Quick edit' }),
+      screen.getByRole('button', { name: 'Quick delete' }),
+      screen.getByRole('checkbox', { name: /^Mark (in)?complete$/ }),
+      screen.getByRole('button', { name: /^(Lock|Unlock) event$/ }),
+    ]
+  }
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('every cluster button is a 24px box (completed %s, locked %s)', (completed, locked) => {
+    renderFullCluster(completed, locked)
+    for (const btn of clusterButtons()) {
+      expect(btn).toHaveClass('h-6', 'w-6')
+      expect(btn).not.toHaveClass('h-3')
+      expect(btn).not.toHaveClass('w-3')
+    }
+  })
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('the visible icons stay 12px or smaller (completed %s, locked %s)', (completed, locked) => {
+    renderFullCluster(completed, locked)
+    for (const btn of clusterButtons()) {
+      const icon = btn.firstElementChild!
+      expect(icon).toHaveAttribute('aria-hidden')
+      expect(icon.getAttribute('class')).toMatch(/\bh-(3|2\.5)\b/)
+      expect(icon.getAttribute('class')).toMatch(/\bw-(3|2\.5)\b/)
+    }
+  })
+
+  it('cluster buttons sit edge to edge so no box overlaps a neighbour', () => {
+    renderFullCluster()
+    const cluster = screen.getByRole('button', { name: 'Quick edit' }).parentElement!
+    expect(cluster.className).not.toMatch(/\bgap-/)
+    expect(cluster.className).not.toMatch(/(^|\s)-m/)
+  })
+})
+
+describe('event popover name (#222)', () => {
+  it('names the dialog by the title when the renderPopover slot is used', async () => {
+    render(
+      <CalendarEventChip event={event} style={style} renderPopover={() => <p>custom content</p>} />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveTextContent('custom content')
+  })
+
+  it('keeps the name after switching to edit mode from the popover', async () => {
+    render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+
+  it('names the dialog when quick edit opens it straight into edit mode', async () => {
+    render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Quick edit' }))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
   })
 })

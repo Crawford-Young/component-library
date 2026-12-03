@@ -320,11 +320,21 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
   return window.innerWidth - rect.right >= needed || rect.left >= needed ? 'right' : 'bottom'
 }
 
+// Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe
+// target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
+// on top of the trigger button, so any smaller box is centred inside another target. Square, not
+// rounded-full: browsers hit-test the border radius, so a circle would take clicks on a 24px disc,
+// not the 24x24 box axe measures.
+const clusterButtonCls =
+  'flex h-6 w-6 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+
 // Idle: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
 // even if focus-within support/timing is inconsistent.
-const quickActionButtonCls =
-  'flex h-3 w-3 items-center justify-center rounded-full opacity-0 pointer-events-none motion-safe:transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const quickActionButtonCls = cn(
+  clusterButtonCls,
+  'opacity-0 pointer-events-none motion-safe:transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto',
+)
 
 export function CalendarEventChip({
   event,
@@ -459,21 +469,18 @@ export function CalendarEventChip({
             <div
               className={cn(
                 // Reserve room on the right for the cluster (sibling, absolutely positioned —
-                // see below), so truncated title text never runs under it. Two pairs, chosen by
-                // whether the lock button is wired (it's idle-visible, unlike edit/delete which
-                // only reveal on hover):
-                //   - Lock NOT wired (C1 values, unchanged): idle pr-4 (16px) clears the
-                //     always-visible checkbox alone (12px icon + right-1 4px inset). Hover/
-                //     focus-within pr-11 (44px) clears the full 3-icon cluster
-                //     (3 * 12px + 2 * gap-0.5 2px + 4px = 44px) once quick edit/delete reveal.
-                //   - Lock wired: idle now has 2 always-visible icons (checkbox + lock):
-                //     2*12 + 1*2 + 4 = 30px — no exact Tailwind step (pr-7=28/pr-8=32), pr-8
-                //     picked for headroom. Hover has the full 4-icon cluster:
-                //     4*12 + 3*2 + 4 = 58px — pr-14 (56px) picked over the arbitrary pr-[58px];
-                //     the 2px shortfall is invisible at this chip's text-[10px] title size.
+                // see below), so truncated title text never runs under it. Each cluster button is
+                // a 24px box (#222), so the reserve is the cluster's width, chosen by whether the
+                // lock button is wired (it's idle-visible, unlike edit/delete which only reveal on
+                // hover):
+                //   - Lock NOT wired: idle pr-6 (24px) clears the always-visible checkbox alone;
+                //     hover/focus-within pr-[72px] clears the 3-button cluster once quick
+                //     edit/delete reveal.
+                //   - Lock wired: idle pr-12 (48px) clears checkbox + lock; hover pr-24 (96px)
+                //     clears all four.
                 showLock
-                  ? 'truncate pr-8 font-semibold motion-safe:transition-[padding] group-hover:pr-14 group-focus-within:pr-14'
-                  : 'truncate pr-4 font-semibold motion-safe:transition-[padding] group-hover:pr-11 group-focus-within:pr-11',
+                  ? 'truncate pr-12 font-semibold motion-safe:transition-[padding] group-hover:pr-24 group-focus-within:pr-24'
+                  : 'truncate pr-6 font-semibold motion-safe:transition-[padding] group-hover:pr-[72px] group-focus-within:pr-[72px]',
                 event.completed && 'line-through',
               )}
             >
@@ -705,9 +712,10 @@ export function CalendarEventChip({
       {(onEdit !== undefined || onDelete !== undefined || showCheckbox || showLock) && (
         // Sibling of the trigger button, NOT a descendant — an interactive control (button,
         // checkbox) must never nest inside another interactive control (axe nested-interactive).
-        // Absolutely positioned to sit in the chip's top-right corner; the title's pr-4/pr-11
-        // reserve above keeps truncated text from running under it.
-        <div className="absolute right-1 top-[3px] z-10 flex items-center gap-0.5">
+        // Absolutely positioned in the chip's top-right corner; the title's reserve above keeps
+        // truncated text from running under it. No gap and no negative margins: the 24px boxes
+        // sit edge to edge, so none overlaps (and partly obscures) a neighbour.
+        <div className="absolute right-0 top-0 z-10 flex items-center">
           {onEdit !== undefined && (
             <button
               type="button"
@@ -744,7 +752,7 @@ export function CalendarEventChip({
               role="checkbox"
               aria-checked={event.completed === true}
               aria-label={event.completed === true ? 'Mark incomplete' : 'Mark complete'}
-              className="flex h-3 w-3 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={clusterButtonCls}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleComplete!(event)
@@ -767,7 +775,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label={isLocked ? unlockLabel : lockLabel}
-              className="flex h-3 w-3 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={clusterButtonCls}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleLock!(event)

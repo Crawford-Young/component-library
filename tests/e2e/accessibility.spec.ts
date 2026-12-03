@@ -72,6 +72,8 @@ const stories = [
   },
   { name: 'WeekCalendarView DuplicateAction', id: 'data-weekcalendarview--duplicate-action' },
   { name: 'WeekCalendarView PhoneWidth', id: 'data-weekcalendarview--phone-width' },
+  // #222: every chip handler wired; tests/e2e/calendar-a11y.spec.ts adds target-size, both themes.
+  { name: 'WeekCalendarView QuickActions', id: 'data-weekcalendarview--quick-actions' },
   { name: 'Kbd', id: 'display-kbd--default' },
   { name: 'HoverCard', id: 'overlays-hovercard--default' },
   { name: 'NumberInput', id: 'inputs-numberinput--default' },

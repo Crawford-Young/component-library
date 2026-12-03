@@ -995,6 +995,21 @@ describe('TimeGutterLabel SSR safety', () => {
     expect(label.className).toContain('z-20')
     vi.useRealTimers()
   })
+
+  // #222: --accent text on --background measured 2.53:1 in the light theme. Light uses the
+  // accent-subtle-foreground token (>=4.5:1, pinned in tests/unit/tokens.test.ts); dark keeps
+  // the accent colour.
+  it('colours the label with a light-theme token that reaches AA, keeping accent in dark', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-04T12:00:00'))
+    render(
+      <WeekCalendarView defaultWeekStart={WEEK_START} events={[]} hourStart={8} hourCount={14} />,
+    )
+    const label = screen.getByTestId('time-gutter-label')
+    expect(label).toHaveClass('text-accent-subtle-foreground', 'dark:text-primary')
+    expect(label).not.toHaveClass('text-primary')
+    vi.useRealTimers()
+  })
 })
 
 describe('day expand', () => {
