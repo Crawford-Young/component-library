@@ -188,6 +188,71 @@ describe('Sidebar', () => {
     expect(localStorage.getItem('sidebar-collapsed')).toBeNull()
   })
 
+  describe('at phone width (below the md breakpoint)', () => {
+    function mockViewport(maxWidthMatches: boolean): ReturnType<typeof vi.spyOn> {
+      return vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+          ({
+            matches: query === '(max-width: 767px)' && maxWidthMatches,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+          }) as unknown as MediaQueryList,
+      )
+    }
+
+    it('uncontrolled: starts collapsed', () => {
+      const spy = mockViewport(true)
+      render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-14')
+      expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+      spy.mockRestore()
+    })
+
+    it('uncontrolled: starts collapsed even when a wider screen stored "expanded"', () => {
+      localStorageMock.setItem('sidebar-collapsed', 'false')
+      const spy = mockViewport(true)
+      render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-14')
+      spy.mockRestore()
+    })
+
+    it('uncontrolled: the narrow default is neither persisted nor reported as a toggle', () => {
+      const spy = mockViewport(true)
+      const handler = vi.fn()
+      render(<Sidebar onCollapsedChange={handler}>{<span>nav</span>}</Sidebar>)
+      expect(localStorageMock.getItem('sidebar-collapsed')).toBeNull()
+      expect(handler).not.toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
+    it('uncontrolled: can still be expanded by the toggle', async () => {
+      const spy = mockViewport(true)
+      render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+      expect(screen.getByRole('complementary').className).toContain('w-64')
+      spy.mockRestore()
+    })
+
+    it('controlled: the prop still wins', () => {
+      const spy = mockViewport(true)
+      render(<Sidebar collapsed={false}>{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-64')
+      spy.mockRestore()
+    })
+
+    it('uncontrolled: starts expanded above the breakpoint', () => {
+      const spy = mockViewport(false)
+      render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-64')
+      spy.mockRestore()
+    })
+  })
+
   it('uncontrolled: toggle still persists to localStorage and fires onCollapsedChange', async () => {
     localStorage.removeItem('sidebar-collapsed')
     const handler = vi.fn()

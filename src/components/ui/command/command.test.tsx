@@ -150,6 +150,58 @@ describe('Command', () => {
     })
   })
 
+  describe('CommandItem state styling', () => {
+    // cmdk renders data-disabled / data-selected as "true" OR "false" on every item, so a
+    // presence variant (`data-[disabled]:`) styles every item. Map each `data-[…]:` variant on
+    // the item to the attribute selector Tailwind generates and check which items it matches.
+    function variantSelectors(el: HTMLElement, attr: string): string[] {
+      const pattern = new RegExp(`^data-\\[${attr}(?:=([^\\]]+))?\\]:`)
+      return el.className
+        .split(/\s+/)
+        .map((cls) => pattern.exec(cls))
+        .filter((m): m is RegExpExecArray => m !== null)
+        .map((m) => (m[1] === undefined ? `[data-${attr}]` : `[data-${attr}="${m[1]}"]`))
+    }
+
+    function renderItems(): { enabled: HTMLElement; disabled: HTMLElement } {
+      render(
+        <Command>
+          <CommandList>
+            <CommandItem value="enabled">Enabled</CommandItem>
+            <CommandItem value="disabled" disabled>
+              Disabled
+            </CommandItem>
+          </CommandList>
+        </Command>,
+      )
+      return {
+        enabled: screen.getByRole('option', { name: 'Enabled' }),
+        disabled: screen.getByRole('option', { name: 'Disabled' }),
+      }
+    }
+
+    it('applies the disabled styles to a disabled item only', () => {
+      const { enabled, disabled } = renderItems()
+      const selectors = variantSelectors(enabled, 'disabled')
+      expect(selectors.length).toBeGreaterThan(0)
+      for (const selector of selectors) {
+        expect(enabled.matches(selector)).toBe(false)
+        expect(disabled.matches(selector)).toBe(true)
+      }
+    })
+
+    it('applies the selected styles to the selected item only', () => {
+      const { enabled, disabled } = renderItems()
+      expect(enabled).toHaveAttribute('aria-selected', 'true')
+      const selectors = variantSelectors(enabled, 'selected')
+      expect(selectors.length).toBeGreaterThan(0)
+      for (const selector of selectors) {
+        expect(enabled.matches(selector)).toBe(true)
+        expect(disabled.matches(selector)).toBe(false)
+      }
+    })
+  })
+
   it('renders CommandShortcut', () => {
     render(
       <Command>

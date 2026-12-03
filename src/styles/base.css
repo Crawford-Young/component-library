@@ -1,16 +1,26 @@
 /* src/styles/base.css — Reset + base element defaults */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  border-color: rgb(var(--border));
-}
+/*
+ * Layered, never unlayered: unlayered CSS beats every cascade layer, so a bare
+ * `* { border-color }` here overrode a Tailwind v4 consumer's `@layer utilities` border colours
+ * (#186). `b\61se` is the identifier `base` (`\61` = "a") to every CSS parser, so these rules join
+ * the consumer's own `base` layer, below `utilities`. It is spelled escaped on purpose: Tailwind
+ * 3's postcss plugin throws on a literal `@layer base` in any file without `@tailwind base`, which
+ * is every v3 consumer importing styles.css from JS. Do not "tidy" it to `@layer base`.
+ */
+@layer b\61se {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border-color: rgb(var(--border));
+  }
 
-body {
-  background-color: rgb(var(--background));
-  color: rgb(var(--foreground));
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  body {
+    background-color: rgb(var(--background));
+    color: rgb(var(--foreground));
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
