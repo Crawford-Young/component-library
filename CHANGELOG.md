@@ -1,5 +1,17 @@
 # @cy/ui
 
+## 0.40.0
+
+### Minor Changes
+
+- 6b08278: `CalendarEventChip` and `WeekCalendarView` take `lockLabel` / `unlockLabel`, the lock button's accessible name while an event is unlocked / locked, so an app can call the flag something else (e.g. "Mark fixed"). Defaults stay "Lock event" / "Unlock event".
+
+### Patch Changes
+
+- 209f421: `CalendarEventChip`: the event popover stays inside the viewport at phone width. When neither side of the chip has room for the 288px panel, it opens below the chip instead of off-screen; with room beside the chip it opens to the right as before. Its width is also capped to the viewport.
+- f5cca92: Light theme: `--muted-foreground` darkens from `113 113 122` to `111 111 120`, so muted text on a `--muted` surface (inactive tab pills, chips, kbd) reaches WCAG AA: 4.53:1, up from 4.40:1. Dark theme unchanged. Apps that overrode the colour to get past AA (for example InstrumentTuner#42) can drop the override.
+- b3fbb84: Consumers that never render charts no longer ship recharts or react-resizable-panels. The build now emits one chunk per component, and `dist/index.mjs` only re-exports them, so a bundler drops the components a consumer never imports, along with their dependencies. In a Next 16 app importing only `Button`, `Card` and `Badge` through a `'use client'` re-export of the whole package, client JS goes from 493 KB to 186 KB gzip. Nothing to change on the consumer side: the package entry points, types and export names are the same.
+
 ## 0.39.0
 
 ### Minor Changes
