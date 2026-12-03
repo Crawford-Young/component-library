@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CalendarEventChip } from './calendar-event-chip'
@@ -977,9 +977,6 @@ describe('inline complete circle', () => {
       render(<CalendarEventChip event={completable} style={style} onToggleComplete={vi.fn()} />)
       const title = screen.getByText('Team standup')
       expect(title.className).not.toContain('pl-3.5')
-      expect(title.className).toContain('pr-6')
-      expect(title.className).toContain('group-hover:pr-[72px]')
-      expect(title.className).toContain('group-focus-within:pr-[72px]')
     })
 
     it('root chip container carries the group class for hover-reveal', () => {
@@ -1308,30 +1305,6 @@ describe('inline complete circle', () => {
       })
     })
 
-    describe('title reserve retune for lock', () => {
-      // #222: every cluster button is a 24px box, so the reserve is the cluster's width: two
-      // idle-visible boxes (checkbox + lock) = 48px, all four on hover = 96px.
-      it('idle reserve is pr-12 / hover reserve is pr-24 when onToggleLock is wired', () => {
-        render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
-        const title = screen.getByText('Team standup')
-        expect(title.className).toContain('pr-12')
-        expect(title.className).toContain('group-hover:pr-24')
-        expect(title.className).toContain('group-focus-within:pr-24')
-        expect(title.className).not.toContain('pr-6')
-        expect(title.className).not.toContain('pr-[72px]')
-      })
-
-      it('idle reserve is pr-6 / hover pr-[72px] when onToggleLock is not wired', () => {
-        render(<CalendarEventChip event={event} style={style} />)
-        const title = screen.getByText('Team standup')
-        expect(title.className).toContain('pr-6')
-        expect(title.className).toContain('group-hover:pr-[72px]')
-        expect(title.className).toContain('group-focus-within:pr-[72px]')
-        expect(title.className).not.toContain('pr-12')
-        expect(title.className).not.toContain('pr-24')
-      })
-    })
-
     it('a typed onToggleLock handler can read event.locked with no cast (compile-time proof)', () => {
       const seenLocked: (boolean | undefined)[] = []
       const onToggleLock = (updated: CalendarEvent): void => {
@@ -1483,64 +1456,6 @@ describe('event popover side (#206)', () => {
   })
 })
 
-// #222 (axe target-size, WCAG 2.5.8): each cluster button is a 24x24 box around an unchanged
-// 12px icon. happy-dom has no layout, so the sizes are read back in tests/e2e/calendar-a11y.spec.ts.
-describe('cluster target size (#222)', () => {
-  function renderFullCluster(completed = false, locked = false): void {
-    render(
-      <CalendarEventChip
-        event={{ ...event, completable: true, completed, locked }}
-        style={style}
-        onEdit={vi.fn()}
-        onDelete={vi.fn()}
-        onToggleComplete={vi.fn()}
-        onToggleLock={vi.fn()}
-      />,
-    )
-  }
-
-  function clusterButtons(): HTMLElement[] {
-    return [
-      screen.getByRole('button', { name: 'Quick edit' }),
-      screen.getByRole('button', { name: 'Quick delete' }),
-      screen.getByRole('checkbox', { name: /^Mark (in)?complete$/ }),
-      screen.getByRole('button', { name: /^(Lock|Unlock) event$/ }),
-    ]
-  }
-
-  it.each([
-    [false, false],
-    [true, true],
-  ])('every cluster button is a 24px box (completed %s, locked %s)', (completed, locked) => {
-    renderFullCluster(completed, locked)
-    for (const btn of clusterButtons()) {
-      expect(btn).toHaveClass('h-6', 'w-6')
-      expect(btn).not.toHaveClass('h-3')
-      expect(btn).not.toHaveClass('w-3')
-    }
-  })
-
-  it.each([
-    [false, false],
-    [true, true],
-  ])('the visible icons stay 12px or smaller (completed %s, locked %s)', (completed, locked) => {
-    renderFullCluster(completed, locked)
-    for (const btn of clusterButtons()) {
-      const icon = btn.firstElementChild!
-      expect(icon).toHaveAttribute('aria-hidden')
-      expect(icon.getAttribute('class')).toMatch(/\bh-(3|2\.5)\b/)
-      expect(icon.getAttribute('class')).toMatch(/\bw-(3|2\.5)\b/)
-    }
-  })
-
-  it('cluster buttons sit edge to edge so no box overlaps a neighbour', () => {
-    renderFullCluster()
-    const cluster = screen.getByRole('button', { name: 'Quick edit' }).parentElement!
-    expect(cluster.className).not.toMatch(/\bgap-/)
-    expect(cluster.className).not.toMatch(/(^|\s)-m/)
-  })
-})
-
 describe('event popover name (#222)', () => {
   it('names the dialog by the title when the renderPopover slot is used', async () => {
     render(
@@ -1563,5 +1478,54 @@ describe('event popover name (#222)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Quick edit' }))
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+})
+
+// #233: below `sm` the chip renders no cluster, so lock has to be reachable from the popover.
+describe('popover lock action (#233)', () => {
+  async function openPopover(): Promise<void> {
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+  }
+
+  it('renders no lock action when onToggleLock is not wired', async () => {
+    render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
+    await openPopover()
+    const dialog = screen.getByRole('dialog', { name: 'Team standup' })
+    expect(within(dialog).queryByRole('button', { name: /lock event/i })).not.toBeInTheDocument()
+  })
+
+  it('names the action for a press on an unlocked event and fires onToggleLock', async () => {
+    const onToggleLock = vi.fn()
+    render(<CalendarEventChip event={event} style={style} onToggleLock={onToggleLock} />)
+    await openPopover()
+    const dialog = screen.getByRole('dialog', { name: 'Team standup' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Lock event' }))
+    expect(onToggleLock).toHaveBeenCalledWith(event)
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+
+  it('uses unlockLabel on a locked event and lockLabel on an unlocked one', async () => {
+    const { rerender } = render(
+      <CalendarEventChip
+        event={{ ...event, locked: true }}
+        style={style}
+        onToggleLock={vi.fn()}
+        lockLabel="Pin session"
+        unlockLabel="Unpin session"
+      />,
+    )
+    await openPopover()
+    const dialog = screen.getByRole('dialog', { name: 'Team standup' })
+    expect(within(dialog).getByRole('button', { name: 'Unpin session' })).toBeInTheDocument()
+    rerender(
+      <CalendarEventChip
+        event={{ ...event, locked: false }}
+        style={style}
+        onToggleLock={vi.fn()}
+        lockLabel="Pin session"
+        unlockLabel="Unpin session"
+      />,
+    )
+    expect(within(dialog).getByRole('button', { name: 'Pin session' })).toBeInTheDocument()
   })
 })

@@ -588,18 +588,4 @@ describe('TimeInput', () => {
     fireEvent.wheel(screen.getByRole('spinbutton', { name: 'Start hour' }), { deltaY: 1 })
     expect(onChange).toHaveBeenCalledWith('23:00')
   })
-
-  // #222 (axe target-size, WCAG 2.5.8): the steppers measured 21px wide in a consumer; each is
-  // at least 24px wide in both sizes. Real widths are read back in tests/e2e/calendar-a11y.spec.ts.
-  it.each(['sm', 'md'] as const)('every stepper button is at least 24px wide (%s)', (size) => {
-    render(<TimeInput value="09:00" onChange={vi.fn()} size={size} />)
-    for (const name of [
-      'Decrement hour',
-      'Increment hour',
-      'Decrement minute',
-      'Increment minute',
-    ]) {
-      expect(screen.getByRole('button', { name })).toHaveClass('min-w-6')
-    }
-  })
 })

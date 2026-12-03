@@ -479,7 +479,7 @@ export const PhoneWidth: Story = {
     docs: {
       description: {
         story:
-          'Chips in the first, middle and last day columns. On a phone neither side of a chip has room for the 288px event popover, so it opens below the chip and stays inside the viewport; with room beside the chip it opens to the right as on desktop.',
+          'Chips in the first, middle and last day columns, with every chip handler wired. On a phone neither side of a chip has room for the 288px event popover, so it opens below the chip and stays inside the viewport; with room beside the chip it opens to the right as on desktop. Below `sm` the chips render no quick-action cluster (#233): a tap anywhere on a chip, the short 30-minute one included, opens the popover, which carries Mark complete and Lock event.',
       },
     },
   },
@@ -508,7 +508,19 @@ export const PhoneWidth: Story = {
         end: '2026-05-09T14:00:00',
         color: 'amber',
       },
+      {
+        id: 'short',
+        title: 'Quick call',
+        start: '2026-05-05T09:00:00',
+        end: '2026-05-05T09:30:00',
+        color: 'blue',
+        completable: true,
+      },
     ],
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    onEventToggleComplete: () => {},
+    onEventToggleLock: () => {},
   },
 }
 

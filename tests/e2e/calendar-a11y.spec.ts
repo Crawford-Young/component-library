@@ -184,3 +184,71 @@ for (const { theme, hex, isDark } of themes) {
     })
   })
 }
+
+// #233: below `sm` the chip renders no quick-action cluster. At 390px the 48px cluster was wider
+// than a day column and covered the trigger's top 24px, so most taps toggled complete or lock.
+// A tap anywhere on a chip now opens the popover, which carries complete and lock.
+const PHONE_WIDTH = 'data-weekcalendarview--phone-width'
+const PHONE = { width: 390, height: 844 }
+const PHONE_CHIPS = ['Quick call', 'Midweek sync'] as const
+
+for (const { theme, hex, isDark } of themes) {
+  test.describe(`calendar chip on a phone #233 (${theme})`, () => {
+    test.use({ viewport: PHONE, hasTouch: true })
+
+    for (const title of PHONE_CHIPS) {
+      test(`a tap anywhere on ${title} opens its popover`, async ({ page }) => {
+        await openStory(page, PHONE_WIDTH, hex, isDark)
+        for (const name of ['Quick edit', 'Quick delete', 'Lock event']) {
+          await expect(page.getByRole('button', { name })).toHaveCount(0)
+        }
+        const trigger = page.getByRole('button', { name: new RegExp(`^${title}`) })
+        const box = (await trigger.boundingBox())!
+        const inset = HIT_PROBE_INSET_PX
+        const points = [
+          [box.x + inset, box.y + inset],
+          [box.x + box.width - inset, box.y + inset],
+          [box.x + box.width / 2, box.y + box.height / 2],
+          [box.x + inset, box.y + box.height - inset],
+          [box.x + box.width - inset, box.y + box.height - inset],
+        ] as const
+        for (const [x, y] of points) {
+          await page.touchscreen.tap(x, y)
+          const dialog = page.getByRole('dialog', { name: title })
+          await expect(dialog, `tap at ${x},${y}`).toBeVisible()
+          await page.keyboard.press('Escape')
+          await expect(dialog).toBeHidden()
+        }
+      })
+    }
+
+    test('the popover lock and complete actions work and are 24px targets', async ({ page }) => {
+      await openStory(page, PHONE_WIDTH, hex, isDark)
+      const trigger = page.getByRole('button', { name: /^Quick call/ })
+      await trigger.tap()
+      const dialog = page.getByRole('dialog', { name: 'Quick call' })
+      await expect(dialog).toHaveAttribute('data-state', 'open')
+      await dialog.evaluate((el) =>
+        Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => a))),
+      )
+
+      const actions = await measureButtons(
+        dialog.getByRole('button', { name: /^(Mark complete|Lock event)$/ }),
+      )
+      expect(actions.map((a) => a.name.trim())).toEqual(['Mark complete', 'Lock event'])
+      for (const b of actions) {
+        expect(b.width, b.name).toBeGreaterThanOrEqual(MIN_TARGET_PX)
+        expect(b.height, b.name).toBeGreaterThanOrEqual(MIN_TARGET_PX)
+        expect(b.hitsEverywhere, b.name).toBe(true)
+      }
+
+      const results = await axeWithTargetSize(page).include('[role="dialog"]').analyze()
+      expect(results.violations).toEqual([])
+
+      await dialog.getByRole('button', { name: 'Lock event' }).tap()
+      await expect(dialog.getByRole('button', { name: 'Unlock event' })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Mark complete' }).tap()
+      await expect(dialog.getByRole('button', { name: 'Mark incomplete' })).toBeVisible()
+    })
+  })
+}

@@ -478,9 +478,11 @@ export function CalendarEventChip({
                 //     edit/delete reveal.
                 //   - Lock wired: idle pr-12 (48px) clears checkbox + lock; hover pr-24 (96px)
                 //     clears all four.
+                // Below `sm` the cluster isn't rendered (#233), so there is nothing to reserve.
+                'truncate font-semibold motion-safe:transition-[padding]',
                 showLock
-                  ? 'truncate pr-12 font-semibold motion-safe:transition-[padding] group-hover:pr-24 group-focus-within:pr-24'
-                  : 'truncate pr-6 font-semibold motion-safe:transition-[padding] group-hover:pr-[72px] group-focus-within:pr-[72px]',
+                  ? 'sm:pr-12 sm:group-hover:pr-24 sm:group-focus-within:pr-24'
+                  : 'sm:pr-6 sm:group-hover:pr-[72px] sm:group-focus-within:pr-[72px]',
                 event.completed && 'line-through',
               )}
             >
@@ -655,6 +657,7 @@ export function CalendarEventChip({
               {(onEdit !== undefined ||
                 onDelete !== undefined ||
                 onToggleComplete !== undefined ||
+                showLock ||
                 showEditActivity ||
                 onDuplicate !== undefined) && (
                 <div className="flex flex-wrap gap-2 border-t border-border px-3 py-2">
@@ -667,6 +670,21 @@ export function CalendarEventChip({
                     >
                       <CheckIcon />
                       {event.completed ? 'Mark incomplete' : 'Mark complete'}
+                    </Button>
+                  )}
+                  {showLock && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => onToggleLock!(event)}
+                    >
+                      {isLocked ? (
+                        <LockOpen className="h-3.5 w-3.5" aria-hidden />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5" aria-hidden />
+                      )}
+                      {isLocked ? unlockLabel : lockLabel}
                     </Button>
                   )}
                   {onEdit !== undefined && (
@@ -715,7 +733,10 @@ export function CalendarEventChip({
         // Absolutely positioned in the chip's top-right corner; the title's reserve above keeps
         // truncated text from running under it. No gap and no negative margins: the 24px boxes
         // sit edge to edge, so none overlaps (and partly obscures) a neighbour.
-        <div className="absolute right-0 top-0 z-10 flex items-center">
+        // Hidden below `sm` (#233): a phone day column is narrower than the cluster, which then
+        // covered the trigger's top 24px, so most taps toggled complete/lock instead of opening
+        // the event. There a tap anywhere opens the popover, which carries complete and lock.
+        <div className="absolute right-0 top-0 z-10 hidden items-center sm:flex">
           {onEdit !== undefined && (
             <button
               type="button"
