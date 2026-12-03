@@ -17,6 +17,19 @@ describe('ChartLegend', () => {
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Opus', 'Sonnet'])
   })
 
+  it.each([0, 7, 1.5, Number.NaN])('draws a neutral swatch for invalid color %s', (color) => {
+    render(<ChartLegend items={[{ key: 'k', label: 'Odd', color: color as never }]} />)
+    const cls = screen.getByText('Odd').querySelector('span')?.className ?? ''
+    expect(cls).toContain('bg-muted-foreground')
+    expect(cls).not.toContain('bg-chart')
+  })
+
+  it('does not accept children (the items are the content)', () => {
+    // @ts-expect-error children are omitted from ChartLegendProps
+    render(<ChartLegend items={ITEMS}>ignored</ChartLegend>)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
   it('marks each entry with a decorative swatch', () => {
     render(<ChartLegend items={ITEMS} />)
     expect(screen.getByText('Opus').querySelector('span')).toHaveAttribute('aria-hidden', 'true')

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { FilterChip } from './filter-chip'
+import { FilterChip, type FilterChipProps } from './filter-chip'
 
 describe('FilterChip', () => {
   it('renders label', () => {
@@ -57,11 +57,22 @@ describe('FilterChip', () => {
     expect(onClick).not.toHaveBeenCalled()
   })
 
-  it('keeps type="button" and the selection-driven aria-pressed over passthrough', () => {
-    render(<FilterChip label="Active" isSelected />)
+  it('is never a submit button and aria-pressed always follows isSelected', () => {
+    render(<FilterChip label="Active" isSelected type="submit" aria-pressed="mixed" />)
     const chip = screen.getByRole('button')
     expect(chip).toHaveAttribute('type', 'button')
     expect(chip).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('does not accept children (the label is the content)', () => {
+    const props: FilterChipProps = {
+      label: 'Active',
+      isSelected: false,
+      // @ts-expect-error children are omitted from FilterChipProps
+      children: 'ignored',
+    }
+    render(<FilterChip {...props} />)
+    expect(screen.getByRole('button')).toHaveTextContent('Active')
   })
 
   it('sets aria-pressed based on isSelected', () => {

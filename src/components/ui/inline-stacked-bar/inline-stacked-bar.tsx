@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
-import { swatchClass, type ChartToken } from '../chart-parts/chart-parts'
+import { tokenClass, type ChartToken } from '../chart-parts/chart-parts'
 
 export type { ChartToken }
 
@@ -26,12 +26,6 @@ export interface InlineStackedBarProps extends Omit<
   /** Optional text line under the bar. */
   readonly label?: React.ReactNode
 }
-
-const isToken = (color: number): color is ChartToken =>
-  Number.isInteger(color) && color >= 1 && color <= 6
-
-const colorClass = (color: number): string =>
-  isToken(color) ? swatchClass(color - 1) : 'bg-muted-foreground'
 
 /** Whole percents of the given fractions (summing to 1) that add up to exactly 100. */
 const largestRemainder = (fractions: ReadonlyArray<number>): number[] => {
@@ -80,7 +74,7 @@ export const InlineStackedBar = React.forwardRef<HTMLDivElement, InlineStackedBa
             <span
               key={e.key}
               data-segment=""
-              className={cn('block h-full', colorClass(e.color))}
+              className={cn('block h-full', tokenClass(e.color))}
               style={{ width: `${e.share}%` }}
             />
           ))}

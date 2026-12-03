@@ -27,6 +27,13 @@ export const swatchClass = (index: number): string => SWATCH_CLASSES[index % SWA
 export const tokenOf = (index: number): ChartToken =>
   ((index % SWATCH_CLASSES.length) + 1) as ChartToken
 
+const isToken = (color: number): color is ChartToken =>
+  Number.isInteger(color) && color >= 1 && color <= 6
+
+/** Background class for a 1..6 token; anything else (0, 7, NaN, 1.5) gets a neutral fill. */
+export const tokenClass = (color: number): string =>
+  isToken(color) ? swatchClass(color - 1) : 'bg-muted-foreground'
+
 export const identity = (x: string): string => x
 
 export interface ChartTooltipRow {
@@ -64,17 +71,17 @@ export function ChartTooltipCard({
   )
 }
 
-/** Which `--chart-n` token colours a swatch. The caller picks it so a series keeps its colour. */
+/** Which `--chart-n` token colours a segment or swatch. The caller picks it so a series keeps its colour across rows. */
 export type ChartToken = 1 | 2 | 3 | 4 | 5 | 6
 
 export interface ChartLegendItem {
   readonly key: string
   readonly label: string
-  /** Which `--chart-n` token colours the swatch (1..6); same meaning as `InlineStackedBar`'s `color`. */
+  /** Which `--chart-n` token colours the swatch (1..6); same as `InlineStackedBar`'s `color`. Anything else draws a neutral swatch. */
   readonly color: ChartToken
 }
 
-export interface ChartLegendProps extends React.HTMLAttributes<HTMLUListElement> {
+export interface ChartLegendProps extends Omit<React.HTMLAttributes<HTMLUListElement>, 'children'> {
   readonly items: ReadonlyArray<ChartLegendItem>
 }
 
@@ -120,7 +127,7 @@ export const ChartLegend = React.forwardRef<HTMLUListElement, ChartLegendProps>(
       items={items.map((item) => ({
         key: item.key,
         label: item.label,
-        swatch: swatchClass(item.color - 1),
+        swatch: tokenClass(item.color),
       }))}
     />
   ),

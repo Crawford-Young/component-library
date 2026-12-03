@@ -1,7 +1,10 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 
-export interface FilterChipProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface FilterChipProps extends Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  'children'
+> {
   readonly label: string
   readonly isSelected: boolean
 }
@@ -9,9 +12,9 @@ export interface FilterChipProps extends React.ButtonHTMLAttributes<HTMLButtonEl
 export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(
   ({ label, isSelected, className, ...props }, ref) => (
     <button
-      type="button"
       {...props}
       ref={ref}
+      type="button"
       aria-pressed={isSelected}
       className={cn(
         'rounded-full px-3 py-1 text-xs font-medium transition-colors',
