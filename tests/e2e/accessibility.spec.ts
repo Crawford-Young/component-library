@@ -71,6 +71,7 @@ const stories = [
     id: 'data-weekcalendarview--create-request-reopen',
   },
   { name: 'WeekCalendarView DuplicateAction', id: 'data-weekcalendarview--duplicate-action' },
+  { name: 'WeekCalendarView PhoneWidth', id: 'data-weekcalendarview--phone-width' },
   { name: 'Kbd', id: 'display-kbd--default' },
   { name: 'HoverCard', id: 'overlays-hovercard--default' },
   { name: 'NumberInput', id: 'inputs-numberinput--default' },
