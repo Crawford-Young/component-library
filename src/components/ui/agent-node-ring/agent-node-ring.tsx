@@ -33,7 +33,7 @@ const denseEmphasis = cva('', {
   variants: {
     state: {
       working: '',
-      'needs-you': 'ring-2 ring-warning/50',
+      'needs-you': 'ring-[length:var(--agent-node-halo,2px)] ring-warning/50',
       idle: '',
       done: '',
     },
@@ -51,7 +51,8 @@ const discVariants = cva('relative flex shrink-0 items-center justify-center rou
     size: { root: 'size-[120px]', default: 'size-24' },
     state: {
       working: '',
-      'needs-you': 'outline outline-2 outline-offset-2 outline-warning',
+      'needs-you':
+        'outline outline-[length:var(--agent-node-halo,2px)] outline-offset-[var(--agent-node-halo,2px)] outline-warning',
       idle: '',
       done: '',
     },
@@ -95,6 +96,13 @@ export interface AgentNodeRingProps extends Omit<
   readonly hardStopAt?: number
   readonly size?: AgentNodeRingSize
   readonly selected?: boolean
+  /**
+   * Needs-you halo width (and gap) in px, default 2. On a zoomable canvas pass
+   * `screenPx / zoom` so the halo keeps a visible on-screen width when zoomed out (#219).
+   * The gap grows with the width, so the halo keeps its on-screen shape but reaches 2 × width
+   * past the disc in flow px; leave room for it beside the label. Non-finite or ≤ 0 values use 2.
+   */
+  readonly haloWidth?: number
 }
 
 const Separator = (): React.JSX.Element => <span aria-hidden="true">·</span>
@@ -112,7 +120,9 @@ export const AgentNodeRing = React.forwardRef<HTMLButtonElement, AgentNodeRingPr
       hardStopAt,
       size = 'default',
       selected = false,
+      haloWidth,
       className,
+      style,
       ...props
     },
     ref,
@@ -127,6 +137,12 @@ export const AgentNodeRing = React.forwardRef<HTMLButtonElement, AgentNodeRingPr
       'aria-pressed': selected,
       'data-size': size,
       'data-state': state,
+      // A non-finite or non-positive width (e.g. 2 / zoom at zoom 0) would erase the halo and
+      // leave the state to colour alone, so it falls back to the 2px default.
+      style:
+        haloWidth === undefined || !Number.isFinite(haloWidth) || haloWidth <= 0
+          ? style
+          : ({ ...style, '--agent-node-halo': `${haloWidth}px` } as React.CSSProperties),
       ...props,
     }
 
