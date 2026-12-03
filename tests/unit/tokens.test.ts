@@ -141,6 +141,13 @@ describe('tokens.css — WCAG AA contrast', () => {
       contrast(lightTokens.get('--accent-subtle-foreground')!, lightTokens.get('--accent-subtle')!),
     ).toBeGreaterThanOrEqual(4.5)
   })
+  // #222: the week view's current-time label is text on --background. --accent measures
+  // 2.5:1 on white, so light uses accent-subtle-foreground and dark keeps accent (pinned below).
+  it('light: accent-subtle-foreground on background (current-time label)', () => {
+    expect(
+      contrast(lightTokens.get('--accent-subtle-foreground')!, lightTokens.get('--background')!),
+    ).toBeGreaterThanOrEqual(4.5)
+  })
   it('dark: foreground on background', () => {
     expect(contrast(dark.get('--foreground')!, dark.get('--background')!)).toBeGreaterThanOrEqual(
       4.5,

@@ -428,12 +428,58 @@ export const DuplicateAction: Story = {
   },
 }
 
+export const QuickActions: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Every chip handler wired: the complete circle and lock are idle-visible, quick edit and delete reveal on hover or focus. Each is a 24×24px target around a 12px icon (WCAG 2.5.8), so the title reserves 48px idle and 96px on hover. The e2e suite freezes the clock inside this week so the current-time label renders, and sweeps this story with axe `target-size` on in both themes.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    events: [
+      {
+        id: '1',
+        title: 'Morning run',
+        start: '2026-05-04T08:30:00',
+        end: '2026-05-04T09:30:00',
+        color: 'green',
+        completable: true,
+      },
+      {
+        id: '2',
+        title: 'Deep work',
+        start: '2026-05-05T10:00:00',
+        end: '2026-05-05T12:00:00',
+        color: 'indigo',
+        completable: true,
+        completed: true,
+        locked: true,
+      },
+      {
+        id: '3',
+        title: 'Team standup',
+        start: '2026-05-06T09:00:00',
+        end: '2026-05-06T09:30:00',
+        color: 'blue',
+        completable: true,
+      },
+    ],
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    onEventToggleComplete: () => {},
+    onEventToggleLock: () => {},
+  },
+}
+
 export const PhoneWidth: Story = {
   parameters: {
     docs: {
       description: {
         story:
-          'Chips in the first, middle and last day columns. On a phone neither side of a chip has room for the 288px event popover, so it opens below the chip and stays inside the viewport; with room beside the chip it opens to the right as on desktop.',
+          'Chips in the first, middle and last day columns, with every chip handler wired. On a phone neither side of a chip has room for the 288px event popover, so it opens below the chip and stays inside the viewport; with room beside the chip it opens to the right as on desktop. Below `sm` the chips render no quick-action cluster (#233): a tap anywhere on a chip, the short 30-minute one included, opens the popover, which carries Mark complete and Lock event.',
       },
     },
   },
@@ -462,7 +508,19 @@ export const PhoneWidth: Story = {
         end: '2026-05-09T14:00:00',
         color: 'amber',
       },
+      {
+        id: 'short',
+        title: 'Quick call',
+        start: '2026-05-05T09:00:00',
+        end: '2026-05-05T09:30:00',
+        color: 'blue',
+        completable: true,
+      },
     ],
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    onEventToggleComplete: () => {},
+    onEventToggleLock: () => {},
   },
 }
 

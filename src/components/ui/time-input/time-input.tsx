@@ -56,8 +56,10 @@ function decrementHour12(hour: number, ampm: 'AM' | 'PM'): { hour: number; ampm:
 
 const spinnerBaseCls =
   'flex rounded border border-input bg-background ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2'
+// min-w-6: a stepper is at least 24px wide (WCAG 2.5.8 / axe target-size, #222); the glyph
+// alone made it 21px. Both sizes are taller than 24px already.
 const btnCls =
-  'px-1.5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50'
+  'min-w-6 px-1.5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50'
 const numBaseCls =
   'bg-transparent text-center text-foreground focus:outline-none disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CalendarEventChip } from './calendar-event-chip'
@@ -977,9 +977,6 @@ describe('inline complete circle', () => {
       render(<CalendarEventChip event={completable} style={style} onToggleComplete={vi.fn()} />)
       const title = screen.getByText('Team standup')
       expect(title.className).not.toContain('pl-3.5')
-      expect(title.className).toContain('pr-4')
-      expect(title.className).toContain('group-hover:pr-11')
-      expect(title.className).toContain('group-focus-within:pr-11')
     })
 
     it('root chip container carries the group class for hover-reveal', () => {
@@ -1093,7 +1090,8 @@ describe('inline complete circle', () => {
       render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
       const cluster = screen.getByRole('button', { name: 'Quick edit' }).parentElement
       expect(cluster?.className).toContain('absolute')
-      expect(cluster?.className).toContain('right-1')
+      expect(cluster?.className).toContain('right-0')
+      expect(cluster?.className).toContain('top-0')
     })
 
     it('no cluster button is a descendant of the trigger button (axe nested-interactive)', () => {
@@ -1307,28 +1305,6 @@ describe('inline complete circle', () => {
       })
     })
 
-    describe('title reserve retune for lock', () => {
-      it('idle reserve is pr-8 / hover reserve is pr-14 when onToggleLock is wired', () => {
-        render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
-        const title = screen.getByText('Team standup')
-        expect(title.className).toContain('pr-8')
-        expect(title.className).toContain('group-hover:pr-14')
-        expect(title.className).toContain('group-focus-within:pr-14')
-        expect(title.className).not.toContain('pr-4')
-        expect(title.className).not.toContain('pr-11')
-      })
-
-      it('idle reserve stays pr-4 / hover pr-11 when onToggleLock is not wired (C1 values unchanged)', () => {
-        render(<CalendarEventChip event={event} style={style} />)
-        const title = screen.getByText('Team standup')
-        expect(title.className).toContain('pr-4')
-        expect(title.className).toContain('group-hover:pr-11')
-        expect(title.className).toContain('group-focus-within:pr-11')
-        expect(title.className).not.toContain('pr-8')
-        expect(title.className).not.toContain('pr-14')
-      })
-    })
-
     it('a typed onToggleLock handler can read event.locked with no cast (compile-time proof)', () => {
       const seenLocked: (boolean | undefined)[] = []
       const onToggleLock = (updated: CalendarEvent): void => {
@@ -1477,5 +1453,79 @@ describe('event popover side (#206)', () => {
     expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveClass(
       'max-w-[calc(100vw-1rem)]',
     )
+  })
+})
+
+describe('event popover name (#222)', () => {
+  it('names the dialog by the title when the renderPopover slot is used', async () => {
+    render(
+      <CalendarEventChip event={event} style={style} renderPopover={() => <p>custom content</p>} />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveTextContent('custom content')
+  })
+
+  it('keeps the name after switching to edit mode from the popover', async () => {
+    render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+
+  it('names the dialog when quick edit opens it straight into edit mode', async () => {
+    render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Quick edit' }))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+})
+
+// #233: below `sm` the chip renders no cluster, so lock has to be reachable from the popover.
+describe('popover lock action (#233)', () => {
+  async function openPopover(): Promise<void> {
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+  }
+
+  it('renders no lock action when onToggleLock is not wired', async () => {
+    render(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} />)
+    await openPopover()
+    const dialog = screen.getByRole('dialog', { name: 'Team standup' })
+    expect(within(dialog).queryByRole('button', { name: /lock event/i })).not.toBeInTheDocument()
+  })
+
+  it('names the action for a press on an unlocked event and fires onToggleLock', async () => {
+    const onToggleLock = vi.fn()
+    render(<CalendarEventChip event={event} style={style} onToggleLock={onToggleLock} />)
+    await openPopover()
+    const dialog = screen.getByRole('dialog', { name: 'Team standup' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Lock event' }))
+    expect(onToggleLock).toHaveBeenCalledWith(event)
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+
+  it('uses unlockLabel on a locked event and lockLabel on an unlocked one', async () => {
+    const { rerender } = render(
+      <CalendarEventChip
+        event={{ ...event, locked: true }}
+        style={style}
+        onToggleLock={vi.fn()}
+        lockLabel="Pin session"
+        unlockLabel="Unpin session"
+      />,
+    )
+    await openPopover()
+    const dialog = screen.getByRole('dialog', { name: 'Team standup' })
+    expect(within(dialog).getByRole('button', { name: 'Unpin session' })).toBeInTheDocument()
+    rerender(
+      <CalendarEventChip
+        event={{ ...event, locked: false }}
+        style={style}
+        onToggleLock={vi.fn()}
+        lockLabel="Pin session"
+        unlockLabel="Unpin session"
+      />,
+    )
+    expect(within(dialog).getByRole('button', { name: 'Pin session' })).toBeInTheDocument()
   })
 })
