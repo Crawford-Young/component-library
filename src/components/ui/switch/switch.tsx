@@ -52,4 +52,4 @@ export const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.R
     </SwitchPrimitive.Root>
   ),
 )
-Switch.displayName = SwitchPrimitive.Root.displayName
+Switch.displayName = 'Switch'

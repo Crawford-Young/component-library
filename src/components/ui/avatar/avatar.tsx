@@ -30,7 +30,7 @@ export const Avatar = React.forwardRef<React.ElementRef<typeof AvatarPrimitive.R
     />
   ),
 )
-Avatar.displayName = AvatarPrimitive.Root.displayName
+Avatar.displayName = 'Avatar'
 
 export const AvatarImage = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Image>,
@@ -42,7 +42,7 @@ export const AvatarImage = React.forwardRef<
     {...props}
   />
 ))
-AvatarImage.displayName = AvatarPrimitive.Image.displayName
+AvatarImage.displayName = 'AvatarImage'
 
 export const AvatarFallback = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Fallback>,
@@ -57,4 +57,4 @@ export const AvatarFallback = React.forwardRef<
     {...props}
   />
 ))
-AvatarFallback.displayName = AvatarPrimitive.Fallback.displayName
+AvatarFallback.displayName = 'AvatarFallback'

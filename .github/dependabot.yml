@@ -7,6 +7,13 @@ updates:
     groups:
       dependencies:
         patterns: ['*']
+        # Majors arrive as separate PRs (tracked in #173), not inside the group.
+        update-types: ['minor', 'patch']
+    ignore:
+      # Peer range is pinned ^8 (cl-132): v9 dropped `useReactTable`, so the
+      # barrel import throws. Drop this with the DataTable v9 migration.
+      - dependency-name: '@tanstack/react-table'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
