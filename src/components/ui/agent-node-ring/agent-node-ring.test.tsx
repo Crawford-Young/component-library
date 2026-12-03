@@ -562,4 +562,12 @@ describe('AgentNodeRing haloWidth (#219)', () => {
     )
     expect(button.style.getPropertyValue('--agent-node-halo')).toBe('6px')
   })
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 0, -3])(
+    'falls back to the 2px default for haloWidth %s',
+    (haloWidth) => {
+      render(<AgentNodeRing name="impl" state="needs-you" haloWidth={haloWidth} />)
+      expect(screen.getByRole('button').style.getPropertyValue('--agent-node-halo')).toBe('')
+    },
+  )
 })

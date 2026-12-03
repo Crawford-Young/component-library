@@ -99,6 +99,8 @@ export interface AgentNodeRingProps extends Omit<
   /**
    * Needs-you halo width (and gap) in px, default 2. On a zoomable canvas pass
    * `screenPx / zoom` so the halo keeps a visible on-screen width when zoomed out (#219).
+   * The gap grows with the width, so the halo keeps its on-screen shape but reaches 2 × width
+   * past the disc in flow px; leave room for it beside the label. Non-finite or ≤ 0 values use 2.
    */
   readonly haloWidth?: number
 }
@@ -135,8 +137,10 @@ export const AgentNodeRing = React.forwardRef<HTMLButtonElement, AgentNodeRingPr
       'aria-pressed': selected,
       'data-size': size,
       'data-state': state,
+      // A non-finite or non-positive width (e.g. 2 / zoom at zoom 0) would erase the halo and
+      // leave the state to colour alone, so it falls back to the 2px default.
       style:
-        haloWidth === undefined
+        haloWidth === undefined || !Number.isFinite(haloWidth) || haloWidth <= 0
           ? style
           : ({ ...style, '--agent-node-halo': `${haloWidth}px` } as React.CSSProperties),
       ...props,

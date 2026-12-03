@@ -207,6 +207,7 @@ test('AgentNodeRing ZoomedOut: haloWidth keeps the needs-you halo 2px on screen'
     expect(h.flowPx).toBe(2)
     expect(h.screenPx).toBeLessThan(1)
   }
+  expect(byRow['compensated'].halos.map((h) => h.size)).toEqual(['root', 'default', 'dense'])
   for (const h of byRow['compensated'].halos) {
     expect(h.flowPx).toBeCloseTo(6, 3)
     expect(h.screenPx).toBeCloseTo(2, 1)
