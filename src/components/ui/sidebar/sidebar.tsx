@@ -4,6 +4,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SidebarContext } from './sidebar-context'
 
+/** Below Tailwind's `md` breakpoint (768px). */
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)'
+
 export interface SidebarProps {
   readonly header?: React.ReactNode
   readonly collapsedHeader?: React.ReactNode
@@ -34,6 +37,15 @@ export function Sidebar({
       return false
     }
   })
+  // Phone-width default: start collapsed below the md breakpoint. Read in an effect, not during
+  // render, so SSR and the hydration pass stay identical; the stored preference is a wide-screen
+  // one and is neither consulted nor overwritten here.
+  // jsdom (a common consumer test env) has no matchMedia at all.
+  React.useEffect(() => {
+    if (typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
+      setInternalCollapsed(true)
+    }
+  }, [])
   const controlled = collapsedProp !== undefined
   const collapsed = controlled ? collapsedProp : internalCollapsed
 

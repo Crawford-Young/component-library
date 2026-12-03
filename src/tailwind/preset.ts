@@ -78,6 +78,12 @@ export const cyUIPreset: Partial<Config> = {
           foreground: 'rgb(var(--foreground) / <alpha-value>)',
         },
       },
+      // Preflight's default border colour. styles.css's own `* { border-color }` is layered
+      // (#186), so under Tailwind 3 the unlayered preflight rule wins — give it the same token.
+      // DEFAULT generates no `border-*` utility.
+      borderColor: {
+        DEFAULT: 'rgb(var(--border) / <alpha-value>)',
+      },
       borderRadius: {
         sm: 'var(--radius-sm)',
         DEFAULT: 'var(--radius)',
