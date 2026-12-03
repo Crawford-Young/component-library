@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// #210: overlays must not animate when the viewer asks for reduced motion. Their open/close
+// #210: overlays (and disclosures) must not animate when the viewer asks for reduced motion. Their open/close
 // keyframes used to win over `motion-reduce:animate-none` on specificity (a data-attribute
 // variant outranks a bare class), so they ran anyway; now the animations are `motion-safe:`.
 // The config already sets reducedMotion: 'reduce'; it is set again here so the spec says so.
@@ -83,6 +83,22 @@ const overlays: readonly Overlay[] = [
     content: '[role="tooltip"]',
     open: (page) => page.locator('#storybook-root button').first().hover(),
     close: pressEscape,
+  },
+  // Not overlays, but the same specificity bug: their height keyframes beat
+  // motion-reduce:animate-none (found reviewing #210).
+  {
+    name: 'Accordion',
+    id: 'disclosure-accordion--default',
+    content: '#storybook-root [role="region"][data-state="open"]',
+    open: clickFirstButton,
+    close: clickFirstButton,
+  },
+  {
+    name: 'Collapsible',
+    id: 'disclosure-collapsible--default',
+    content: '#storybook-root div[data-state="open"][id]',
+    open: clickFirstButton,
+    close: clickFirstButton,
   },
   {
     name: 'NavigationMenu',

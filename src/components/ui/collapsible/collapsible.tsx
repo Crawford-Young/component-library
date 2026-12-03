@@ -25,8 +25,8 @@ const CollapsibleContent = React.forwardRef<
     ref={ref}
     className={cn(
       'overflow-hidden',
-      'data-[state=open]:animate-collapsible-down',
-      'data-[state=closed]:animate-collapsible-up',
+      'motion-safe:data-[state=open]:animate-collapsible-down',
+      'motion-safe:data-[state=closed]:animate-collapsible-up',
       'motion-reduce:animate-none',
       className,
     )}
