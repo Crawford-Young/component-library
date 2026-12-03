@@ -1,5 +1,23 @@
 # @cy/ui
 
+## 0.37.0
+
+### Minor Changes
+
+- 30d64e1: Export `FilterChip` and `ChartLegend` (plus `FilterChipProps`, `ChartLegendProps`, `ChartLegendItem`, with `color: ChartToken` 1..6 per entry) from the package entry. `Badge` no longer wraps its label when squeezed (`whitespace-nowrap`).
+
+### Patch Changes
+
+- 6d4f924: Stop library base CSS from overriding consumer utilities (#186).
+
+  - `styles.css`: the universal reset (`box-sizing`, `border-color: rgb(var(--border))`) and the `body` defaults now sit in the `base` cascade layer instead of being unlayered. Unlayered CSS beat every layer, so in Tailwind v4 apps it overrode each `border-*` colour utility. The reset is scoped as `html *` so its `--border` default outranks Tailwind v4's preflight whether `styles.css` is imported before or after `tailwindcss`.
+  - `cyUIPreset`: `borderColor.DEFAULT` is `--border`, so under Tailwind v3 (whose unlayered preflight now always wins over the layered reset) uncoloured borders keep the library colour. It adds no utility class. Tailwind v3 apps that use `styles.css` without `cyUIPreset` (unsupported) now get preflight's default border colour.
+  - `CommandItem`: disabled styles use `data-[disabled=true]:`. cmdk renders `data-disabled="false"` on enabled items, so the old presence variant faded every item and disabled its pointer events.
+  - `Sidebar` (uncontrolled): at phone width (below the `md` breakpoint, 768px) it now starts collapsed instead of expanded. The check runs in an effect after mount, so server and hydration renders are unchanged, and it is skipped where `window.matchMedia` does not exist (jsdom). The narrow default is not written to localStorage and does not fire `onCollapsedChange`.
+
+- 15e826f: Fix axe `aria-dialog-name` on the calendar popovers: the `CalendarEventChip` event popover dialog is now named by the event title (falling back to "Event" for a blank title, which also names the chip trigger), and the `WeekCalendarView` create popover dialog is named "New event".
+- 1b9cae1: Wrapper components now set their own `displayName` (for example `Switch`, `DialogTitle`, `CommandItem`), because newer Radix primitives and cmdk no longer expose one; `Sheet*` parts now report `Sheet*` names and `ScrollBar` reports `ScrollBar`. `@radix-ui/react-toggle-group` is pinned to `~1.1.11` (was `^1.1.11`), so apps keep the current ARIA roles until #195 decides on the 1.2 roles (`radiogroup` and `toolbar`). The repo's own lockfile moves to the latest Radix, recharts and dev-tool minors; the published dependency ranges are otherwise unchanged.
+
 ## 0.36.1
 
 ### Patch Changes
