@@ -13,7 +13,7 @@ import {
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/ui/empty-state'
 import {
-  ChartLegend,
+  ChartLegendList,
   ChartSrTable,
   ChartTooltipCard,
   identity,
@@ -230,7 +230,7 @@ export const TrendChart = React.forwardRef<HTMLDivElement, TrendChartProps>(
             </ComposedChart>
           </ResponsiveContainer>
         </div>
-        <ChartLegend
+        <ChartLegendList
           items={[
             ...series.map((s, i) => ({ key: s.key, label: s.label, swatch: swatchClass(i) })),
             ...(background === undefined
