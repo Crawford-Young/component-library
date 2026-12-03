@@ -2,13 +2,13 @@ import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it } from 'vitest'
-import { ChartLegend } from './chart-parts'
+import { ChartLegend, ChartLegendList, type ChartLegendItem } from './chart-parts'
 
 expect.extend(toHaveNoViolations)
 
-const ITEMS = [
-  { key: 'a', label: 'Opus', swatch: 'bg-chart-1' },
-  { key: 'b', label: 'Sonnet', swatch: 'bg-chart-2' },
+const ITEMS: ReadonlyArray<ChartLegendItem> = [
+  { key: 'a', label: 'Opus', color: 1 },
+  { key: 'b', label: 'Sonnet', color: 2 },
 ]
 
 describe('ChartLegend', () => {
@@ -17,11 +17,21 @@ describe('ChartLegend', () => {
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Opus', 'Sonnet'])
   })
 
-  it('applies each swatch class to a decorative marker', () => {
+  it('marks each entry with a decorative swatch', () => {
     render(<ChartLegend items={ITEMS} />)
-    const marker = screen.getByText('Opus').querySelector('span')
-    expect(marker).toHaveAttribute('aria-hidden', 'true')
-    expect(marker?.className).toContain('bg-chart-1')
+    expect(screen.getByText('Opus').querySelector('span')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it.each([
+    [1, 'bg-chart-1'],
+    [2, 'bg-chart-2'],
+    [3, 'bg-chart-3'],
+    [4, 'bg-chart-4'],
+    [5, 'bg-chart-5'],
+    [6, 'bg-chart-6'],
+  ] as const)('maps color %i to %s', (color, expected) => {
+    render(<ChartLegend items={[{ key: 'k', label: 'Only', color }]} />)
+    expect(screen.getByText('Only').querySelector('span')?.className).toContain(expected)
   })
 
   it('labels the list "Legend" by default', () => {
@@ -50,5 +60,16 @@ describe('ChartLegend', () => {
   it('has no axe violations', async () => {
     const { container } = render(<ChartLegend items={ITEMS} />)
     expect(await axe(container)).toHaveNoViolations()
+  })
+})
+
+describe('ChartLegendList (internal)', () => {
+  it('applies arbitrary swatch classes', () => {
+    render(
+      <ChartLegendList items={[{ key: 'bg', label: 'Budget', swatch: 'bg-surface-raised' }]} />,
+    )
+    expect(screen.getByText('Budget').querySelector('span')?.className).toContain(
+      'bg-surface-raised',
+    )
   })
 })

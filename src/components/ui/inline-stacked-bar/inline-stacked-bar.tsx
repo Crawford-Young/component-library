@@ -1,9 +1,8 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
-import { swatchClass } from '../chart-parts/chart-parts'
+import { swatchClass, type ChartToken } from '../chart-parts/chart-parts'
 
-/** Which `--chart-n` token colours a segment. The caller picks it so a series keeps its colour across rows. */
-export type ChartToken = 1 | 2 | 3 | 4 | 5 | 6
+export type { ChartToken }
 
 export interface InlineStackedBarSegment {
   readonly key: string

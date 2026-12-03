@@ -23,6 +23,10 @@ export const seriesColor = (index: number): string =>
 
 export const swatchClass = (index: number): string => SWATCH_CLASSES[index % SWATCH_CLASSES.length]
 
+/** The 1-based `--chart-n` token for a series index, cycling through the palette. */
+export const tokenOf = (index: number): ChartToken =>
+  ((index % SWATCH_CLASSES.length) + 1) as ChartToken
+
 export const identity = (x: string): string => x
 
 export interface ChartTooltipRow {
@@ -60,18 +64,33 @@ export function ChartTooltipCard({
   )
 }
 
+/** Which `--chart-n` token colours a swatch. The caller picks it so a series keeps its colour. */
+export type ChartToken = 1 | 2 | 3 | 4 | 5 | 6
+
 export interface ChartLegendItem {
   readonly key: string
   readonly label: string
-  /** A background utility class for the colour marker, e.g. `bg-chart-1`. */
-  readonly swatch: string
+  /** Which `--chart-n` token colours the swatch (1..6); same meaning as `InlineStackedBar`'s `color`. */
+  readonly color: ChartToken
 }
 
 export interface ChartLegendProps extends React.HTMLAttributes<HTMLUListElement> {
   readonly items: ReadonlyArray<ChartLegendItem>
 }
 
-export const ChartLegend = React.forwardRef<HTMLUListElement, ChartLegendProps>(
+/** Internal: a legend entry coloured by an arbitrary background class (e.g. TrendChart's bars). */
+export interface ChartLegendSwatchItem {
+  readonly key: string
+  readonly label: string
+  readonly swatch: string
+}
+
+export interface ChartLegendListProps extends React.HTMLAttributes<HTMLUListElement> {
+  readonly items: ReadonlyArray<ChartLegendSwatchItem>
+}
+
+/** Internal legend list over raw swatch classes; the public `ChartLegend` is built on it. */
+export const ChartLegendList = React.forwardRef<HTMLUListElement, ChartLegendListProps>(
   ({ items, className, ...props }, ref) => (
     <ul
       aria-label="Legend"
@@ -89,6 +108,21 @@ export const ChartLegend = React.forwardRef<HTMLUListElement, ChartLegendProps>(
         </li>
       ))}
     </ul>
+  ),
+)
+ChartLegendList.displayName = 'ChartLegendList'
+
+export const ChartLegend = React.forwardRef<HTMLUListElement, ChartLegendProps>(
+  ({ items, ...props }, ref) => (
+    <ChartLegendList
+      {...props}
+      ref={ref}
+      items={items.map((item) => ({
+        key: item.key,
+        label: item.label,
+        swatch: swatchClass(item.color - 1),
+      }))}
+    />
   ),
 )
 ChartLegend.displayName = 'ChartLegend'

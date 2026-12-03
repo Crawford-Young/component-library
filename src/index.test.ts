@@ -18,6 +18,8 @@ describe('public barrel', () => {
       'swatchClass',
       'TICK_STYLE',
       'identity',
+      'ChartLegendList',
+      'tokenOf',
     ]) {
       expect(internal in lib).toBe(false)
     }

@@ -200,7 +200,7 @@ export const DayTimeline = React.forwardRef<HTMLDivElement, DayTimelineProps>(
           items={kinds.map((kind, i) => ({
             key: kind.key,
             label: kind.label,
-            swatch: CHART_BG[colorOf(i)],
+            color: colorOf(i),
           }))}
         />
         <table className="sr-only">

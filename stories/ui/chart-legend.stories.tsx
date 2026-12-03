@@ -7,9 +7,9 @@ const meta: Meta<typeof ChartLegend> = {
   tags: ['autodocs'],
   args: {
     items: [
-      { key: 'a', label: 'Opus', swatch: 'bg-chart-1' },
-      { key: 'b', label: 'Sonnet', swatch: 'bg-chart-2' },
-      { key: 'c', label: 'Haiku', swatch: 'bg-chart-3' },
+      { key: 'a', label: 'Opus', color: 1 },
+      { key: 'b', label: 'Sonnet', color: 2 },
+      { key: 'c', label: 'Haiku', color: 3 },
     ],
   },
 }

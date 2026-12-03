@@ -10,6 +10,7 @@ import {
   seriesColor,
   swatchClass,
   TICK_STYLE,
+  tokenOf,
   type ChartTooltipRow,
 } from '@/components/ui/chart-parts/chart-parts'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -161,7 +162,7 @@ export const StackedBarChart = React.forwardRef<HTMLDivElement, StackedBarChartP
           </ResponsiveContainer>
         </div>
         <ChartLegend
-          items={series.map((s, i) => ({ key: s.key, label: s.label, swatch: swatchClass(i) }))}
+          items={series.map((s, i) => ({ key: s.key, label: s.label, color: tokenOf(i) }))}
         />
         <ChartSrTable
           headers={[xLabel, ...series.map((s) => s.label)]}
