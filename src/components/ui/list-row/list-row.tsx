@@ -31,8 +31,8 @@ function hasSlot(node: React.ReactNode): boolean {
  * a row background (hover, selected) spans the action too. Interactive rows: pass a button or
  * link via `asChild`; the default div main is not focusable. The main hit area and `action` are
  * siblings, so interactive elements never nest. Selected/current state: set `aria-current` on
- * the row and style it with an `aria-[current=true]:` class. Wrap rows in `ul`/`li` for list
- * semantics.
+ * the interactive main (the `asChild` button/link, where screen readers announce it) and style
+ * the row with a `has-[[aria-current=true]]:` class. Wrap rows in `ul`/`li` for list semantics.
  */
 export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
   ({ leading, meta, action, asChild = false, className, children, ...props }, ref) => {

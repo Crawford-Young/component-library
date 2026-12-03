@@ -65,9 +65,9 @@ describe('ListRow', () => {
     render(
       <ListRow
         ref={ref}
-        className="custom-row aria-[current=true]:bg-surface-raised"
+        className="custom-row"
         data-testid="row"
-        aria-current="true"
+        aria-describedby="x"
         action={<Button size="xs">Open</Button>}
       >
         agent-foo
@@ -76,11 +76,32 @@ describe('ListRow', () => {
     const root = screen.getByTestId('row')
     expect(ref.current).toBe(root)
     expect(root).toHaveAttribute('data-slot', 'list-row')
-    expect(root).toHaveClass('custom-row', 'aria-[current=true]:bg-surface-raised')
-    expect(root).toHaveAttribute('aria-current', 'true')
+    expect(root).toHaveClass('custom-row')
+    expect(root).toHaveAttribute('aria-describedby', 'x')
     // The root spans the whole row: main area and action are both inside it.
     expect(root).toContainElement(screen.getByText('agent-foo'))
     expect(root).toContainElement(screen.getByRole('button', { name: 'Open' }))
+  })
+
+  it('supports the documented current-row pattern: aria-current on the main, has-[] on the root', () => {
+    render(
+      <ListRow
+        asChild
+        data-testid="row"
+        className="has-[[aria-current=true]]:bg-surface-raised"
+        action={<Button size="xs">Open</Button>}
+      >
+        <button type="button" aria-current="true">
+          agent-foo
+        </button>
+      </ListRow>,
+    )
+    // Announced on the interactive element, where screen readers read aria-current.
+    expect(screen.getByRole('button', { current: true })).toHaveAccessibleName('agent-foo')
+    const root = screen.getByTestId('row')
+    expect(root).not.toHaveAttribute('aria-current')
+    expect(root).toHaveClass('has-[[aria-current=true]]:bg-surface-raised')
+    expect(root.matches(':has([aria-current=true])')).toBe(true)
   })
 
   describe('asChild', () => {
