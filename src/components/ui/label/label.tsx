@@ -16,4 +16,4 @@ export const Label = React.forwardRef<React.ElementRef<typeof LabelPrimitive.Roo
     />
   ),
 )
-Label.displayName = LabelPrimitive.Root.displayName
+Label.displayName = 'Label'

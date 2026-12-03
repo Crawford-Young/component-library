@@ -17,7 +17,7 @@ const Command = React.forwardRef<
     {...props}
   />
 ))
-Command.displayName = CommandPrimitive.displayName
+Command.displayName = 'Command'
 
 interface CommandDialogProps {
   open?: boolean
@@ -58,7 +58,7 @@ const CommandInput = React.forwardRef<
     />
   </div>
 ))
-CommandInput.displayName = CommandPrimitive.Input.displayName
+CommandInput.displayName = 'CommandInput'
 
 const CommandList = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.List>,
@@ -70,7 +70,7 @@ const CommandList = React.forwardRef<
     {...props}
   />
 ))
-CommandList.displayName = CommandPrimitive.List.displayName
+CommandList.displayName = 'CommandList'
 
 const CommandEmpty = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Empty>,
@@ -82,7 +82,7 @@ const CommandEmpty = React.forwardRef<
     {...props}
   />
 ))
-CommandEmpty.displayName = CommandPrimitive.Empty.displayName
+CommandEmpty.displayName = 'CommandEmpty'
 
 const CommandGroup = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Group>,
@@ -98,7 +98,7 @@ const CommandGroup = React.forwardRef<
     {...props}
   />
 ))
-CommandGroup.displayName = CommandPrimitive.Group.displayName
+CommandGroup.displayName = 'CommandGroup'
 
 const CommandSeparator = React.forwardRef<
   HTMLDivElement,
@@ -116,7 +116,7 @@ const CommandSeparator = React.forwardRef<
     />
   )
 })
-CommandSeparator.displayName = CommandPrimitive.Separator.displayName
+CommandSeparator.displayName = 'CommandSeparator'
 
 const CommandItem = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Item>,
@@ -127,13 +127,14 @@ const CommandItem = React.forwardRef<
     className={cn(
       'relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none',
       'data-[selected=true]:bg-item-hover data-[selected=true]:text-foreground',
-      'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      // cmdk writes data-disabled="false" on enabled items — a presence variant would match them.
+      'data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50',
       className,
     )}
     {...props}
   />
 ))
-CommandItem.displayName = CommandPrimitive.Item.displayName
+CommandItem.displayName = 'CommandItem'
 
 const CommandShortcut = ({ className, ...props }: React.HTMLAttributes<HTMLSpanElement>) => (
   <span

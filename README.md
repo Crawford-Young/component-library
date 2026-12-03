@@ -184,6 +184,8 @@ In your root layout or global CSS entry point:
 import '@crawfordyoung/ui/styles.css'
 ```
 
+The reset and `body` defaults sit in the `base` cascade layer, so your own utilities (e.g. a `border-*` colour) always win over them. Uncoloured borders default to `--border`: with Tailwind v4 in either import order relative to `tailwindcss`, with Tailwind v3 via the preset.
+
 #### Optional brand themes
 
 Theme presets re-map the semantic tokens under a scoping class. Import the theme css after the base styles and put the scoping class on `<html>` (it composes with next-themes' `dark` class):

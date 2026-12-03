@@ -15,7 +15,7 @@ const CollapsibleTrigger = React.forwardRef<
     {...props}
   />
 ))
-CollapsibleTrigger.displayName = CollapsiblePrimitive.CollapsibleTrigger.displayName
+CollapsibleTrigger.displayName = 'CollapsibleTrigger'
 
 const CollapsibleContent = React.forwardRef<
   React.ElementRef<typeof CollapsiblePrimitive.CollapsibleContent>,
@@ -33,7 +33,7 @@ const CollapsibleContent = React.forwardRef<
     {...props}
   />
 ))
-CollapsibleContent.displayName = CollapsiblePrimitive.CollapsibleContent.displayName
+CollapsibleContent.displayName = 'CollapsibleContent'
 
 const CollapsibleIndicator = React.forwardRef<
   SVGSVGElement,

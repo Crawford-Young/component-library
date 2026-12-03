@@ -7,6 +7,17 @@ updates:
     groups:
       dependencies:
         patterns: ['*']
+        # Majors arrive as separate PRs (tracked in #173), not inside the group.
+        update-types: ['minor', 'patch']
+    ignore:
+      # Peer range is pinned ^8 (cl-132): v9 dropped `useReactTable`, so the
+      # barrel import throws. Drop this with the DataTable v9 migration.
+      - dependency-name: '@tanstack/react-table'
+        update-types: ['version-update:semver-major']
+      # 1.2 changes ToggleGroup's ARIA roles (radiogroup / toolbar); the range is
+      # pinned ~1.1.11 until #195 decides. Drop this with that decision.
+      - dependency-name: '@radix-ui/react-toggle-group'
+        update-types: ['version-update:semver-minor']
   - package-ecosystem: github-actions
     directory: /
     schedule:
