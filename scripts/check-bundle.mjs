@@ -1,0 +1,121 @@
+// #214: a consumer that never renders charts must not ship recharts or react-resizable-panels.
+//
+// Builds a tiny Next app the way consumers use this package — a 'use client' module that
+// re-exports the whole barrel, and a page that renders only Button, Card and Badge — against
+// the packed dist/, then fails if its client chunks carry chart or panel code or exceed the
+// gzip budget. A real Next build is the only faithful check: both libraries declare
+// `sideEffects: false`, so a plain esbuild bundle drops them even from the old single-file
+// dist that Turbopack could not tree-shake.
+//
+// Usage: pnpm build && node scripts/check-bundle.mjs   (needs network for npm install)
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+
+// Consumer client JS for this page measured 186 KB gzip after #214 (493 KB before).
+const CLIENT_GZIP_BUDGET_BYTES = 230_000
+const NEXT_VERSION = '16.5.0'
+const REACT_VERSION = '19.3.1'
+
+// Strings that survive minification; each verified present in a consumer build that renders
+// StackedBarChart and ResizablePanelGroup.
+const FORBIDDEN = {
+  recharts: /recharts-(wrapper|surface|legend)/,
+  'react-resizable-panels': /data-tabset-collapsed|data-split-id/,
+}
+
+const repo = process.cwd()
+const work = mkdtempSync(join(tmpdir(), 'ui-bundle-check-'))
+const run = (cmd, args, cwd) =>
+  execFileSync(cmd, args, {
+    cwd,
+    stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1' },
+  }).toString()
+
+const tarball = run('pnpm', ['pack', '--pack-destination', work], repo).trim().split('\n').pop()
+const peers = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).peerDependencies
+
+const app = join(work, 'app')
+mkdirSync(join(app, 'app'), { recursive: true })
+mkdirSync(join(app, 'lib'))
+const files = {
+  'package.json': JSON.stringify(
+    {
+      name: 'ui-bundle-fixture',
+      private: true,
+      dependencies: {
+        ...Object.fromEntries(Object.keys(peers).map((name) => [name, peers[name]])),
+        '@crawfordyoung/ui': `file:${tarball}`,
+        'lucide-react': '*',
+        next: NEXT_VERSION,
+        react: REACT_VERSION,
+        'react-dom': REACT_VERSION,
+        tailwindcss: '^4',
+      },
+    },
+    null,
+    2,
+  ),
+  'tsconfig.json': JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      lib: ['dom', 'esnext'],
+      jsx: 'react-jsx',
+      module: 'esnext',
+      moduleResolution: 'bundler',
+      skipLibCheck: true,
+      noEmit: true,
+      isolatedModules: true,
+    },
+    include: ['**/*.ts', '**/*.tsx'],
+  }),
+  'lib/ui.ts': "'use client'\nexport * from '@crawfordyoung/ui'\n",
+  'app/layout.tsx':
+    'export default function RootLayout({ children }: { children: React.ReactNode }) {\n' +
+    '  return (<html lang="en"><body>{children}</body></html>)\n}\n',
+  'app/page.tsx':
+    "import { Badge, Button, Card } from '../lib/ui'\n" +
+    'export default function Page() {\n' +
+    '  return (<Card><Badge>New</Badge><Button>Go</Button></Card>)\n}\n',
+}
+for (const [path, body] of Object.entries(files)) writeFileSync(join(app, path), body)
+
+run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], app)
+run('npx', ['next', 'build'], app)
+
+const chunksDir = join(app, '.next/static/chunks')
+const chunks = []
+const walk = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) walk(path)
+    else if (path.endsWith('.js')) chunks.push(path)
+  }
+}
+walk(chunksDir)
+
+let gzip = 0
+const failures = []
+for (const path of chunks) {
+  const source = readFileSync(path)
+  gzip += gzipSync(source).length
+  for (const [lib, marker] of Object.entries(FORBIDDEN)) {
+    if (marker.test(source.toString()))
+      failures.push(`${lib} code in ${path.slice(chunksDir.length + 1)}`)
+  }
+}
+if (gzip > CLIENT_GZIP_BUDGET_BYTES) {
+  failures.push(`client JS ${gzip} B gzip > budget ${CLIENT_GZIP_BUDGET_BYTES} B`)
+}
+
+console.log(
+  `bundle check: ${chunks.length} client chunks, ${gzip} B gzip (budget ${CLIENT_GZIP_BUDGET_BYTES})`,
+)
+if (failures.length > 0) {
+  console.error(`bundle check FAILED:\n  ${failures.join('\n  ')}`)
+  process.exit(1)
+}
+console.log('bundle check passed: no recharts / react-resizable-panels code')
