@@ -298,8 +298,9 @@ const inputCls =
 
 const labelCls = 'mb-0.5 block text-[11px] font-medium text-muted-foreground'
 
-/** The event popover's width (`w-72`) plus its `collisionPadding`, in px. */
+/** The event popover's width in px. Keep in sync with its `w-72` class. */
 const POPOVER_WIDTH_PX = 288
+/** Gap Radix keeps between the popover and the viewport edge, in px. */
 const POPOVER_COLLISION_PADDING_PX = 8
 
 /**
