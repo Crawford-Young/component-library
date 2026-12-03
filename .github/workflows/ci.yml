@@ -95,6 +95,10 @@ jobs:
       - name: Build library
         run: just build
 
+      - name: Bundle check (#214)
+        # A Next consumer importing only Button/Card/Badge must ship no chart or panel code.
+        run: just bundle-check
+
       - name: Build Storybook
         run: just storybook-build
 
