@@ -1,3 +1,4 @@
+import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,7 +29,7 @@ const meta: Meta<typeof ListRow> = {
     docs: {
       description: {
         component:
-          'One row of a compact list: `leading` status, label (children), trailing `meta` and a trailing `action`. With `asChild` the child `<button>`/`<a>` becomes the main hit area (focusable, focus-visible ring); `action` renders as its sibling, so interactive elements never nest. Wrap rows in `ul`/`li` for list semantics.',
+          'One row of a compact list: `leading` status, label (children), trailing `meta` and a trailing `action`. `ref`, `className` and other props go on the root row element, so a row background spans the action too. Interactive rows: pass a button or link via `asChild`; the default div main is not focusable. With `asChild` the child keeps its own `ref`/`className`/props and becomes the main hit area (focus-visible ring); `action` renders as its sibling, so interactive elements never nest. Selected/current state: `aria-current` on the row plus an `aria-[current=true]:` class (see CurrentRow). Wrap rows in `ul`/`li` for list semantics.',
       },
     },
   },
@@ -82,11 +83,50 @@ export const Interactive: Story = {
   ),
 }
 
+// Light theme: muted text on surface-raised is ~4.4:1, so the current row lifts its meta to
+// foreground along with the background.
+const currentRowClasses =
+  'aria-[current=true]:bg-surface-raised [&[aria-current=true]_[data-slot=list-row-meta]]:text-foreground'
+
+export const CurrentRow: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Selected/current state: `aria-current="true"` on the row plus an `aria-[current=true]:` class on it. Because `className` lands on the root, the background spans the main hit area and the action. Muted meta text on a tinted background drops below AA in the light theme, so lift it to `foreground` too.',
+      },
+    },
+  },
+  render: () => (
+    <ul aria-label="Agents" className="w-80">
+      {agents.map((a, i) => (
+        <li key={a.name}>
+          <ListRow
+            asChild
+            aria-current={i === 0 ? 'true' : undefined}
+            className={currentRowClasses}
+            leading={<StatusDot state={a.state} label={a.stateLabel} />}
+            meta={a.meta}
+            action={
+              <Button size="xs" variant="outline">
+                Open
+              </Button>
+            }
+          >
+            <button type="button">{a.name}</button>
+          </ListRow>
+        </li>
+      ))}
+    </ul>
+  ),
+}
+
 interface ChipPopoverListProps {
   readonly defaultOpen?: boolean
 }
 
 function ChipPopoverList({ defaultOpen = false }: ChipPopoverListProps) {
+  const headingId = React.useId()
   return (
     <Popover defaultOpen={defaultOpen}>
       <PopoverTrigger asChild>
@@ -94,7 +134,10 @@ function ChipPopoverList({ defaultOpen = false }: ChipPopoverListProps) {
           <button type="button">{needsYou.length} need you</button>
         </Badge>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-1" aria-label="Agents needing you">
+      <PopoverContent align="start" className="w-80 p-1" aria-labelledby={headingId}>
+        <p id={headingId} className="px-2 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">
+          Needs you
+        </p>
         <ul aria-label="Agents needing you">
           {needsYou.map((a) => (
             <li key={a.name}>

@@ -168,6 +168,7 @@ const stories = [
   { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
+  { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
   { name: 'ListRow ChipPopoverListClosed', id: 'display-listrow--chip-popover-list-closed' },
 ]
 
@@ -211,6 +212,7 @@ const lightToneStories = [
   { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
+  { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
 ]
 
 for (const { name, id } of lightToneStories) {
