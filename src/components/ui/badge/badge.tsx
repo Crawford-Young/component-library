@@ -28,9 +28,12 @@ export type BadgeProps = React.HTMLAttributes<HTMLDivElement> &
     asChild?: boolean
   }
 
-export function Badge({ className, variant, asChild = false, ...props }: BadgeProps) {
-  const Comp = asChild ? Slot : 'div'
-  return <Comp className={cn(badgeVariants({ variant }), className)} {...props} />
-}
+export const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(
+  ({ className, variant, asChild = false, ...props }, ref) => {
+    const Comp = asChild ? Slot : 'div'
+    return <Comp ref={ref} className={cn(badgeVariants({ variant }), className)} {...props} />
+  },
+)
+Badge.displayName = 'Badge'
 
 export { badgeVariants }

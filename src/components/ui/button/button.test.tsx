@@ -56,6 +56,17 @@ describe('Button', () => {
     expectedClasses.forEach((cls) => expect(screen.getByRole('button').className).toContain(cls))
   })
 
+  it('renders xs size as a 28px in-row action with small text and icons', () => {
+    render(<Button size="xs">Open</Button>)
+    const tokens = screen.getByRole('button').className.split(/\s+/)
+    ;['h-7', 'px-2', 'text-xs', 'gap-1', '[&_svg]:size-3.5', '[&_svg]:shrink-0'].forEach((cls) =>
+      expect(tokens).toContain(cls),
+    )
+    expect(tokens).not.toContain('h-10')
+    expect(tokens).not.toContain('text-sm')
+    expect(tokens).not.toContain('gap-2')
+  })
+
   const touchClasses = [
     'h-24',
     'min-w-24',

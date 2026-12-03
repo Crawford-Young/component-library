@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it } from 'vitest'
@@ -65,6 +66,33 @@ describe('Badge asChild', () => {
       </button>,
     )
     expect(screen.getByRole('button').querySelector('div')).toBeNull()
+  })
+})
+
+describe('Badge ref', () => {
+  it('is a forwardRef component named Badge, so a ref reaches the DOM on React 18 too', () => {
+    // React 19 passes `ref` as a plain prop, so a ref test alone cannot catch a missing
+    // forwardRef here; the peer range includes React 18, where only forwardRef forwards it.
+    expect((Badge as unknown as { $$typeof: symbol }).$$typeof).toBe(
+      Symbol.for('react.forward_ref'),
+    )
+    expect(Badge.displayName).toBe('Badge')
+  })
+
+  it('forwards ref to the default div', () => {
+    const ref = React.createRef<HTMLDivElement>()
+    render(<Badge ref={ref}>B</Badge>)
+    expect(ref.current).toBe(screen.getByText('B'))
+  })
+
+  it('forwards ref to the asChild element, so it can be a PopoverTrigger child', () => {
+    const ref = React.createRef<HTMLDivElement>()
+    render(
+      <Badge asChild ref={ref}>
+        <button type="button">2 need you</button>
+      </Badge>,
+    )
+    expect(ref.current).toBe(screen.getByRole('button', { name: '2 need you' }))
   })
 })
 
