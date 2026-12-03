@@ -70,8 +70,8 @@ const NavigationMenuContent = React.forwardRef<
     ref={ref}
     className={cn(
       'left-0 top-0 w-full md:absolute md:w-auto',
-      'data-[motion^=from-]:animate-in data-[motion^=from-]:fade-in-0',
-      'data-[motion^=to-]:animate-out data-[motion^=to-]:fade-out-0',
+      'motion-safe:data-[motion^=from-]:animate-in data-[motion^=from-]:fade-in-0',
+      'motion-safe:data-[motion^=to-]:animate-out data-[motion^=to-]:fade-out-0',
       'data-[motion=from-end]:slide-in-from-right-52',
       'data-[motion=from-start]:slide-in-from-left-52',
       'data-[motion=to-end]:slide-out-to-right-52',
@@ -113,8 +113,8 @@ const NavigationMenuViewport = React.forwardRef<
         'origin-top-center relative mt-1.5 h-[var(--radix-navigation-menu-viewport-height)]',
         'w-full overflow-hidden rounded-lg border border-border bg-surface shadow-lg',
         'md:w-[var(--radix-navigation-menu-viewport-width)]',
-        'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-        'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+        'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+        'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
         '[animation-duration:200ms]',
         'motion-reduce:animate-none',
         className,
@@ -133,8 +133,8 @@ const NavigationMenuIndicator = React.forwardRef<
     ref={ref}
     className={cn(
       'top-full z-[1] flex h-1.5 items-end justify-center overflow-hidden',
-      'data-[state=visible]:animate-in data-[state=visible]:fade-in-0',
-      'data-[state=hidden]:animate-out data-[state=hidden]:fade-out-0',
+      'motion-safe:data-[state=visible]:animate-in data-[state=visible]:fade-in-0',
+      'motion-safe:data-[state=hidden]:animate-out data-[state=hidden]:fade-out-0',
       '[animation-duration:200ms]',
       'motion-reduce:animate-none',
       className,
