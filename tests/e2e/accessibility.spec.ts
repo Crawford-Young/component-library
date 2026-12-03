@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const stories = [
   { name: 'Alert', id: 'feedback-alert--default' },
+  { name: 'Alert DestructiveWithLink', id: 'feedback-alert--destructive-with-link' },
   { name: 'CarsickYakTheme Light', id: 'foundation-carsickyaktheme--light' },
   { name: 'CarsickYakTheme Dark', id: 'foundation-carsickyaktheme--dark' },
   { name: 'Avatar', id: 'display-avatar--with-fallback' },
@@ -40,6 +41,7 @@ const stories = [
   { name: 'Pagination', id: 'navigation-pagination--default' },
   { name: 'Slider', id: 'inputs-slider--default' },
   { name: 'FormField', id: 'form-formfield--default' },
+  { name: 'FormField WithError', id: 'form-formfield--with-error' },
   { name: 'Toggle', id: 'inputs-toggle--default' },
   { name: 'ToggleGroup', id: 'inputs-togglegroup--default' },
   { name: 'ToggleGroup Multiple', id: 'inputs-togglegroup--multiple' },
@@ -232,6 +234,8 @@ const lightToneStories = [
   { name: 'DataTable EmptyWide', id: 'data-datatable--empty-wide' },
   { name: 'DataTable EmptyWideUnpinned', id: 'data-datatable--empty-wide-unpinned' },
   { name: 'Alert AllVariants', id: 'feedback-alert--all-variants' },
+  { name: 'Alert DestructiveWithLink', id: 'feedback-alert--destructive-with-link' },
+  { name: 'FormField WithError', id: 'form-formfield--with-error' },
   { name: 'AgentNodeCard AllStates', id: 'display-agentnodecard--all-states' },
   { name: 'StatTile', id: 'display-stattile--default' },
   { name: 'StatTile Worse', id: 'display-stattile--worse' },

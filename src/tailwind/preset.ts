@@ -23,6 +23,7 @@ export const cyUIPreset: Partial<Config> = {
         accent: {
           DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
           foreground: 'rgb(var(--accent-foreground) / <alpha-value>)',
+          text: 'rgb(var(--accent-text) / <alpha-value>)',
           hover: 'rgb(var(--accent-hover) / <alpha-value>)',
           'hover-foreground': 'rgb(var(--accent-hover-foreground) / <alpha-value>)',
           subtle: 'rgb(var(--accent-subtle) / <alpha-value>)',

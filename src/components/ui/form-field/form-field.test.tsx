@@ -50,13 +50,15 @@ describe('FormField', () => {
     expect(el.className).toContain('text-muted-foreground')
   })
 
-  it('FormMessage renders with destructive styling', () => {
+  it('FormMessage renders with destructive-text styling', () => {
     render(<FormMessage>error text</FormMessage>)
     const el = screen.getByText('error text')
+    const tokens = el.className.split(/\s+/)
     expect(el.tagName).toBe('P')
-    expect(el.className).toContain('text-sm')
-    expect(el.className).toContain('text-destructive')
-    expect(el.className).toContain('font-medium')
+    expect(tokens).toContain('text-sm')
+    expect(tokens).toContain('text-destructive-text')
+    expect(tokens).not.toContain('text-destructive')
+    expect(tokens).toContain('font-medium')
   })
 
   it('FormDescription renders null when no children', () => {

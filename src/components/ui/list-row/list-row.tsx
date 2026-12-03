@@ -45,7 +45,7 @@ export interface ListRowProps
 }
 
 const mainInteractive =
-  'transition-colors hover:bg-surface-raised [&:hover_[data-slot=list-row-meta]]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  'transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 function hasSlot(node: React.ReactNode): boolean {
   return node !== undefined && node !== null && node !== false

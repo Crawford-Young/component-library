@@ -66,7 +66,7 @@ const FormMessage = React.forwardRef<
 >(({ className, children, ...props }, ref) => {
   if (!children) return null
   return (
-    <p ref={ref} className={cn('text-sm text-destructive font-medium', className)} {...props}>
+    <p ref={ref} className={cn('text-sm text-destructive-text font-medium', className)} {...props}>
       {children}
     </p>
   )

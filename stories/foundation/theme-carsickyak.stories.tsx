@@ -16,7 +16,13 @@ function ThemeSample(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4 rounded-lg bg-background p-6 text-foreground">
       <h2 className="text-xl font-semibold">CarsickYak theme</h2>
-      <p className="text-muted-foreground">Muted secondary text on background.</p>
+      <p className="text-muted-foreground">
+        Muted secondary text on background with{' '}
+        <span className="font-medium text-accent-text">accent text</span>.
+      </p>
+      <div className="rounded bg-surface-raised px-3 py-2 text-sm text-muted-foreground">
+        Muted text on raised surface — clears WCAG AA in both modes.
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button>Primary</Button>
         <Button variant="secondary">Secondary</Button>

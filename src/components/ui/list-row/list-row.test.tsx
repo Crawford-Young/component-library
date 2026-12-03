@@ -157,7 +157,7 @@ describe('ListRow', () => {
       expect(tokens).toContain('focus-visible:ring-ring')
     })
 
-    it('lifts the meta text to foreground on hover (muted text on the hover bg is below AA in light)', () => {
+    it('applies hover:bg-surface-raised without overriding meta color (#201)', () => {
       render(
         <ListRow asChild meta="3m">
           <button type="button">agent-foo</button>
@@ -165,7 +165,7 @@ describe('ListRow', () => {
       )
       const tokens = screen.getByRole('button').className.split(/\s+/)
       expect(tokens).toContain('hover:bg-surface-raised')
-      expect(tokens).toContain('[&:hover_[data-slot=list-row-meta]]:text-foreground')
+      expect(tokens).not.toContain('[&:hover_[data-slot=list-row-meta]]:text-foreground')
     })
 
     it('keeps the action a sibling of the main hit area, never nested inside it', async () => {
