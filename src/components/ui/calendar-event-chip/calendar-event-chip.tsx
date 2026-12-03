@@ -481,6 +481,7 @@ export function CalendarEventChip({
           </button>
         </PopoverTrigger>
         <PopoverContent
+          aria-label={event.title}
           className="w-72 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
           side="right"
           align="start"

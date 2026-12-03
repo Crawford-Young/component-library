@@ -1290,6 +1290,23 @@ describe('drag to create', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'New event' }))
   })
 
+  it('create popover dialog has an accessible name', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-03"
+        events={[]}
+        hourStart={8}
+        hourCount={14}
+        hourHeight={56}
+        onEventCreate={vi.fn()}
+      />,
+    )
+    const rows = document.querySelectorAll('[data-drag-cell]')
+    fireEvent.pointerDown(rows[0], { pointerId: 1, clientY: 0 })
+    fireEvent.pointerUp(rows[0], { pointerId: 1 })
+    expect(screen.getByRole('dialog', { name: 'New event' })).toBeInTheDocument()
+  })
+
   it('create popover content is capped to available height and scrolls', () => {
     render(
       <WeekCalendarView
