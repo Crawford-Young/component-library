@@ -6,14 +6,17 @@ const alertVariants = cva('relative w-full border-l-[3px] rounded-r-lg p-4', {
   variants: {
     variant: {
       default: 'bg-surface border-border text-foreground',
-      // Tone variants: the title takes the tone-text colour, and the description is
-      // lifted from muted to foreground, since muted-foreground drops under 4.5:1 on
-      // every light /10 tint (#153).
-      success: 'bg-success/10 border-success text-success-text [&>p]:text-foreground',
-      warning: 'bg-warning/10 border-warning text-warning-text [&>p]:text-foreground',
+      // Tone variants: the title takes the tone-text colour, any nested description (<p>)
+      // is lifted from muted to foreground (muted-foreground drops under 4.5:1 on light /10
+      // tints, #153 / #231), and inline links / link buttons inside use the tone-text colour
+      // with underline so they clear AA and WCAG 1.4.1 without clobbering <Button asChild><a>.
+      success:
+        'bg-success/10 border-success text-success-text [&_p]:text-foreground [&_a:not([class*=bg-])]:text-success-text dark:[&_a:not([class*=bg-])]:text-success-text [&_a:not([class*=bg-])]:underline [&_a:not([class*=bg-])]:underline-offset-4 [&_button.underline-offset-4]:text-success-text dark:[&_button.underline-offset-4]:text-success-text [&_button.underline-offset-4]:underline',
+      warning:
+        'bg-warning/10 border-warning text-warning-text [&_p]:text-foreground [&_a:not([class*=bg-])]:text-warning-text dark:[&_a:not([class*=bg-])]:text-warning-text [&_a:not([class*=bg-])]:underline [&_a:not([class*=bg-])]:underline-offset-4 [&_button.underline-offset-4]:text-warning-text dark:[&_button.underline-offset-4]:text-warning-text [&_button.underline-offset-4]:underline',
       destructive:
-        'bg-destructive/10 border-destructive text-destructive-text [&>p]:text-foreground',
-      info: 'bg-info/10 border-info text-info-text [&>p]:text-foreground',
+        'bg-destructive/10 border-destructive text-destructive-text [&_p]:text-foreground [&_a:not([class*=bg-])]:text-destructive-text dark:[&_a:not([class*=bg-])]:text-destructive-text [&_a:not([class*=bg-])]:underline [&_a:not([class*=bg-])]:underline-offset-4 [&_button.underline-offset-4]:text-destructive-text dark:[&_button.underline-offset-4]:text-destructive-text [&_button.underline-offset-4]:underline',
+      info: 'bg-info/10 border-info text-info-text [&_p]:text-foreground [&_a:not([class*=bg-])]:text-info-text dark:[&_a:not([class*=bg-])]:text-info-text [&_a:not([class*=bg-])]:underline [&_a:not([class*=bg-])]:underline-offset-4 [&_button.underline-offset-4]:text-info-text dark:[&_button.underline-offset-4]:text-info-text [&_button.underline-offset-4]:underline',
     },
   },
   defaultVariants: { variant: 'default' },

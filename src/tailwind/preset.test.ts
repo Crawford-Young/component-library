@@ -22,3 +22,13 @@ describe('cyUIPreset trace animation', () => {
     expect(animationMap?.shimmer).not.toContain('linear')
   })
 })
+
+describe('cyUIPreset colors', () => {
+  it('exposes accent.text wired to --accent-text', () => {
+    const colors = cyUIPreset.theme?.extend?.colors
+    const colorMap = typeof colors === 'function' ? undefined : colors
+    const accent = colorMap?.accent
+    const accentMap = typeof accent === 'object' ? accent : undefined
+    expect(accentMap?.text).toBe('rgb(var(--accent-text) / <alpha-value>)')
+  })
+})

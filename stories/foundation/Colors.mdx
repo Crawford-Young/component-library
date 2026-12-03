@@ -67,7 +67,8 @@ export const Section = ({ title, children }) => (
   <Swatch token="--accent-subtle" label="Subtle tinted fill" />
 </Section>
 
-<Section title="Brand · Text on fills">
+<Section title="Brand · Text">
+  <Swatch token="--accent-text" label="Accent text on page/card/muted surfaces (AA)" />
   <Swatch token="--accent-foreground" label="On accent" />
   <Swatch token="--accent-hover-foreground" label="On accent-hover" />
   <Swatch token="--accent-active-foreground" label="On accent-active" />
@@ -86,6 +87,13 @@ export const Section = ({ title, children }) => (
   <Swatch token="--success-foreground" label="On success" />
   <Swatch token="--warning-foreground" label="On warning" />
   <Swatch token="--info-foreground" label="On info" />
+</Section>
+
+<Section title="Feedback · Text on surfaces">
+  <Swatch token="--destructive-text" label="Error text on surfaces and /10 tints (AA)" />
+  <Swatch token="--success-text" label="Success text on surfaces and /10 tints (AA)" />
+  <Swatch token="--warning-text" label="Warning text on surfaces and /10 tints (AA)" />
+  <Swatch token="--info-text" label="Info text on surfaces and /10 tints (AA)" />
 </Section>
 
 <Section title="Chart series">

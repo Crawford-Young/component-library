@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 
 const meta: Meta<typeof Alert> = {
   title: 'Feedback/Alert',
@@ -35,5 +36,22 @@ export const AllVariants: Story = {
         </Alert>
       ))}
     </div>
+  ),
+}
+
+export const DestructiveWithLink: Story = {
+  render: () => (
+    <Alert variant="destructive" className="w-96">
+      <div className="space-y-1">
+        <AlertTitle>Connection failed</AlertTitle>
+        <AlertDescription>
+          Could not reach the microphone.{' '}
+          <Button variant="link" className="h-auto p-0">
+            Retry setup
+          </Button>{' '}
+          or <a href="#help">view permissions guide</a>.
+        </AlertDescription>
+      </div>
+    </Alert>
   ),
 }

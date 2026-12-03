@@ -3,6 +3,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(join(__dirname, '../../src/styles/tokens.css'), 'utf-8')
+const carsickyakCss = readFileSync(
+  join(__dirname, '../../src/styles/themes/carsickyak.css'),
+  'utf-8',
+)
 
 function extractBlock(source: string, selector: string): string {
   const re = new RegExp(`${selector}\\s*\\{([^}]*)\\}`, 's')
@@ -19,9 +23,30 @@ function parseTokens(block: string): Map<string, [number, number, number]> {
   return tokens
 }
 
+function parseAllVarNames(block: string): Set<string> {
+  const names = new Set<string>()
+  const re = /--([\w-]+)\s*:/g
+  let m
+  while ((m = re.exec(block)) !== null) {
+    names.add(`--${m[1]}`)
+  }
+  return names
+}
+
 const lightTokens = parseTokens(extractBlock(css, ':root'))
 const darkTokens = parseTokens(extractBlock(css, '\\.dark'))
 const dark = new Map([...lightTokens, ...darkTokens])
+
+const baseVarNames = new Set([
+  ...parseAllVarNames(extractBlock(css, ':root')),
+  ...parseAllVarNames(extractBlock(css, '\\.dark')),
+])
+const cyLightBlock = extractBlock(carsickyakCss, '\\.theme-carsickyak')
+const cyDarkBlock = extractBlock(carsickyakCss, '\\.theme-carsickyak\\.dark')
+const cyLightOverrides = parseTokens(cyLightBlock)
+const cyDarkOverrides = parseTokens(cyDarkBlock)
+const cyLight = new Map([...lightTokens, ...cyLightOverrides])
+const cyDark = new Map([...dark, ...cyLightOverrides, ...cyDarkOverrides])
 
 function linearize(c: number): number {
   const v = c / 255
@@ -34,6 +59,17 @@ function contrast(a: [number, number, number], b: [number, number, number]): num
   const l1 = Math.max(luminance(a), luminance(b))
   const l2 = Math.min(luminance(a), luminance(b))
   return (l1 + 0.05) / (l2 + 0.05)
+}
+function composite(
+  fg: [number, number, number],
+  bg: [number, number, number],
+  alpha: number,
+): [number, number, number] {
+  return [
+    fg[0] * alpha + bg[0] * (1 - alpha),
+    fg[1] * alpha + bg[1] * (1 - alpha),
+    fg[2] * alpha + bg[2] * (1 - alpha),
+  ]
 }
 
 // ─── Palette values ───────────────────────────────────────────────────────────
@@ -60,6 +96,7 @@ describe('tokens.css — accent ramp values', () => {
 
 describe('tokens.css — new token API exists in both modes', () => {
   const required = [
+    '--accent-text',
     '--accent-hover',
     '--accent-hover-foreground',
     '--accent-subtle',
@@ -97,21 +134,32 @@ describe('tokens.css — --item-hover token', () => {
 // ─── WCAG AA (≥ 4.5:1) ───────────────────────────────────────────────────────
 
 describe('tokens.css — WCAG AA contrast', () => {
-  // #218: muted text on a muted surface (inactive tab pills, chips) measured 4.40:1 in light.
-  it('light --muted-foreground on --muted is at least 4.5:1', () => {
-    expect(
-      contrast(lightTokens.get('--muted-foreground')!, lightTokens.get('--muted')!),
-    ).toBeGreaterThanOrEqual(4.5)
-  })
-  it('dark --muted-foreground on --muted is at least 4.5:1', () => {
-    expect(contrast(dark.get('--muted-foreground')!, dark.get('--muted')!)).toBeGreaterThanOrEqual(
-      4.5,
-    )
-  })
+  // #201 / #218: muted text clears AA on every surface in both themes.
   it('light --muted-foreground is at least 4.5:1 on every light surface', () => {
-    for (const surface of ['--surface', '--surface-raised', '--border-subtle'] as const) {
+    for (const surface of [
+      '--background',
+      '--surface',
+      '--surface-raised',
+      '--muted',
+      '--item-hover',
+      '--border-subtle',
+    ] as const) {
       expect(
         contrast(lightTokens.get('--muted-foreground')!, lightTokens.get(surface)!),
+        surface,
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+  it('dark --muted-foreground is at least 4.5:1 on every dark surface', () => {
+    for (const surface of [
+      '--background',
+      '--surface',
+      '--surface-raised',
+      '--muted',
+      '--item-hover',
+    ] as const) {
+      expect(
+        contrast(dark.get('--muted-foreground')!, dark.get(surface)!),
         surface,
       ).toBeGreaterThanOrEqual(4.5)
     }
@@ -119,11 +167,6 @@ describe('tokens.css — WCAG AA contrast', () => {
   it('light: foreground on background', () => {
     expect(
       contrast(lightTokens.get('--foreground')!, lightTokens.get('--background')!),
-    ).toBeGreaterThanOrEqual(4.5)
-  })
-  it('light: muted-foreground on background', () => {
-    expect(
-      contrast(lightTokens.get('--muted-foreground')!, lightTokens.get('--background')!),
     ).toBeGreaterThanOrEqual(4.5)
   })
   it('light: accent-foreground on accent', () => {
@@ -166,4 +209,151 @@ describe('tokens.css — WCAG AA contrast', () => {
       contrast(dark.get('--accent-active')!, dark.get('--background')!),
     ).toBeGreaterThanOrEqual(4.5)
   })
+
+  // #230: --accent-text reaches AA on every surface in both themes.
+  it('light --accent-text is at least 4.5:1 on background, surface, surface-raised and muted', () => {
+    const accentText = lightTokens.get('--accent-text')
+    expect(accentText).toBeDefined()
+    for (const surface of ['--background', '--surface', '--surface-raised', '--muted'] as const) {
+      expect(contrast(accentText!, lightTokens.get(surface)!), surface).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+  it('dark --accent-text is at least 4.5:1 on background, surface, surface-raised and muted', () => {
+    const accentText = dark.get('--accent-text')
+    expect(accentText).toBeDefined()
+    for (const surface of ['--background', '--surface', '--surface-raised', '--muted'] as const) {
+      expect(contrast(accentText!, dark.get(surface)!), surface).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  // Dark --destructive-text reaches AA on dark surfaces and composited destructive/10 tints.
+  it('dark --destructive-text is at least 4.5:1 on dark surfaces and destructive/10 tints', () => {
+    const text = dark.get('--destructive-text')!
+    const fill = dark.get('--destructive')!
+    for (const surface of ['--background', '--surface', '--surface-raised', '--muted'] as const) {
+      expect(contrast(text, dark.get(surface)!), surface).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const surface of ['--background', '--surface'] as const) {
+      const tint = composite(fill, dark.get(surface)!, 0.1)
+      expect(contrast(text, tint), `destructive/10 on ${surface}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  // --info-foreground on --info reaches AA in both themes.
+  it('light --info-foreground on --info is at least 4.5:1', () => {
+    expect(
+      contrast(lightTokens.get('--info-foreground')!, lightTokens.get('--info')!),
+    ).toBeGreaterThanOrEqual(4.5)
+  })
+  it('dark --info-foreground on --info is at least 4.5:1', () => {
+    expect(contrast(dark.get('--info-foreground')!, dark.get('--info')!)).toBeGreaterThanOrEqual(
+      4.5,
+    )
+  })
+
+  // WCAG 1.4.11 non-text contrast (≥ 3.0:1): focus ring on light surfaces.
+  it('light --ring is at least 3.0:1 on background, surface, surface-raised and muted', () => {
+    const ring = lightTokens.get('--ring')!
+    for (const surface of ['--background', '--surface', '--surface-raised', '--muted'] as const) {
+      expect(contrast(ring, lightTokens.get(surface)!), surface).toBeGreaterThanOrEqual(3.0)
+    }
+  })
+
+  // #231: composited destructive Alert tint with AlertDescription (--foreground) and title/links (--destructive-text).
+  it('composited destructive Alert tint clears 4.5:1 for description and destructive-text in both themes', () => {
+    for (const [label, palette] of [
+      ['light', lightTokens],
+      ['dark', dark],
+    ] as const) {
+      const fill = palette.get('--destructive')!
+      const fg = palette.get('--foreground')!
+      const toneText = palette.get('--destructive-text')!
+      for (const surface of ['--background', '--surface'] as const) {
+        const tint = composite(fill, palette.get(surface)!, 0.1)
+        expect(
+          contrast(fg, tint),
+          `${label} foreground on destructive/10@${surface}`,
+        ).toBeGreaterThanOrEqual(4.5)
+        expect(
+          contrast(toneText, tint),
+          `${label} destructive-text on destructive/10@${surface}`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+})
+
+// ─── CarsickYak theme (#224) ──────────────────────────────────────────────────
+
+describe('themes/carsickyak.css — specificity and WCAG contrast', () => {
+  // carsickyak.css:10-11: base .dark ties .theme-carsickyak on specificity, so every
+  // semantic var overridden in .theme-carsickyak must also be declared in .theme-carsickyak.dark.
+  it('.theme-carsickyak.dark redeclares every base token declared in .theme-carsickyak', () => {
+    const cyLightVarNames = parseAllVarNames(cyLightBlock)
+    const cyDarkVarNames = parseAllVarNames(cyDarkBlock)
+    const missing = [...cyLightVarNames].filter(
+      (name) => baseVarNames.has(name) && !cyDarkVarNames.has(name),
+    )
+    expect(missing).toEqual([])
+  })
+
+  for (const [mode, palette] of [
+    ['light', cyLight],
+    ['dark', cyDark],
+  ] as const) {
+    it(`${mode}: --muted-foreground is at least 4.5:1 on every surface`, () => {
+      const mutedFg = palette.get('--muted-foreground')!
+      for (const surface of [
+        '--background',
+        '--surface',
+        '--surface-raised',
+        '--muted',
+        '--item-hover',
+      ] as const) {
+        expect(
+          contrast(mutedFg, palette.get(surface)!),
+          `${mode} ${surface}`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(`${mode}: --accent-text is at least 4.5:1 on background, surface, surface-raised and muted`, () => {
+      const accentText = palette.get('--accent-text')!
+      expect(accentText).toBeDefined()
+      for (const surface of ['--background', '--surface', '--surface-raised', '--muted'] as const) {
+        expect(
+          contrast(accentText, palette.get(surface)!),
+          `${mode} ${surface}`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(`${mode}: feedback *-text tokens clear 4.5:1 on background, surface and /10 tints`, () => {
+      for (const tone of ['success', 'warning', 'destructive', 'info'] as const) {
+        const text = palette.get(`--${tone}-text`)!
+        const fill = palette.get(`--${tone}`)!
+        for (const surface of ['--background', '--surface'] as const) {
+          const bg = palette.get(surface)!
+          expect(contrast(text, bg), `${mode} --${tone}-text on ${surface}`).toBeGreaterThanOrEqual(
+            4.5,
+          )
+          const tint = composite(fill, bg, 0.1)
+          expect(
+            contrast(text, tint),
+            `${mode} --${tone}-text on ${tone}/10@${surface}`,
+          ).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    })
+
+    it(`${mode}: --chart-1..6 clear 3.0:1 on --muted`, () => {
+      const muted = palette.get('--muted')!
+      for (const n of [1, 2, 3, 4, 5, 6] as const) {
+        expect(
+          contrast(palette.get(`--chart-${n}`)!, muted),
+          `${mode} --chart-${n}`,
+        ).toBeGreaterThanOrEqual(3.0)
+      }
+    })
+  }
 })

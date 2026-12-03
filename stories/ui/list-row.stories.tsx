@@ -83,17 +83,14 @@ export const Interactive: Story = {
   ),
 }
 
-// Light theme: muted text on surface-raised is ~4.4:1, so the current row lifts its meta to
-// foreground along with the background.
-const currentRowClasses =
-  'has-[[aria-current=true]]:bg-surface-raised [&:has([aria-current=true])_[data-slot=list-row-meta]]:text-foreground'
+const currentRowClasses = 'has-[[aria-current=true]]:bg-surface-raised'
 
 export const CurrentRow: Story = {
   parameters: {
     docs: {
       description: {
         story:
-          'Selected/current state: `aria-current="true"` on the interactive main (the `asChild` button/link), where screen readers announce it, and a `has-[[aria-current=true]]:` class on the row. Because `className` lands on the root, the background spans the main hit area and the action. Muted meta text on a tinted background drops below AA in the light theme, so lift it to `foreground` too.',
+          'Selected/current state: `aria-current="true"` on the interactive main (the `asChild` button/link), where screen readers announce it, and a `has-[[aria-current=true]]:` class on the row. Because `className` lands on the root, the background spans the main hit area and the action.',
       },
     },
   },

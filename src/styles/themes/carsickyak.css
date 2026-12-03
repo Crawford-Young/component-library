@@ -24,11 +24,12 @@
   /* Text */
   --foreground: 43 42 38; /* #2B2A26 charcoal */
   --muted: 226 231 222;
-  --muted-foreground: 92 102 96; /* #5C6660 slate */
+  --muted-foreground: 78 88 82; /* #4E5852 slate — 4.89:1 on --surface-raised (#224) */
 
   /* Brand — ember primary (deepened from #D97B3F for AA with white fg) */
   --accent: 186 84 32;
   --accent-foreground: 255 255 255;
+  --accent-text: 146 58 16; /* deep ember — >=4.91:1 on all light surfaces */
   --accent-hover: 166 72 24; /* darker on hover so white fg holds AA */
   --accent-hover-foreground: 255 255 255;
   --accent-subtle: 246 226 210;
@@ -37,6 +38,17 @@
   --accent-active-foreground: 255 255 255;
   --ring: 186 84 32;
   --item-hover: 231 235 227;
+
+  /* Feedback text — >=4.5:1 on linen bg, white surface, and /10 tints */
+  --success-text: 22 101 52; /* green-800 */
+  --warning-text: 146 64 14; /* amber-800 */
+  --destructive-text: 185 28 28; /* red-700 */
+  --info-text: 3 105 161; /* sky-700 */
+
+  /* Chart series — >=3.0:1 on CarsickYak light --muted */
+  --chart-1: 4 138 96; /* 3.48:1 on --muted */
+  --chart-3: 180 96 4; /* 3.62:1 on --muted */
+  --chart-5: 225 29 72; /* rose-600 — 3.74:1 on --muted */
 
   /* CarsickYak palette extras — same value both modes */
   --ember: 217 123 63; /* #D97B3F */
@@ -64,11 +76,12 @@
   /* Text */
   --foreground: 250 247 240; /* offwhite */
   --muted: 57 57 63;
-  --muted-foreground: 181 173 156; /* warm sand */
+  --muted-foreground: 196 189 174; /* warm sand — 5.12:1 on pine --surface-raised (#224) */
 
   /* Brand — ember primary (#D97B3F carries near-black fg at 5.7:1) */
   --accent: 217 123 63;
   --accent-foreground: 23 21 15;
+  --accent-text: 242 162 108; /* bright ember — >=4.63:1 on all dark surfaces */
   --accent-hover: 230 143 88;
   --accent-hover-foreground: 23 21 15;
   --accent-subtle: 74 46 28;
@@ -77,4 +90,15 @@
   --accent-active-foreground: 23 21 15;
   --ring: 217 123 63;
   --item-hover: 60 60 66;
+
+  /* Feedback text — >=4.5:1 on warm-steel bg/surface and /10 tints */
+  --success-text: 74 222 128; /* green-400 */
+  --warning-text: 251 191 36; /* amber-400 */
+  --destructive-text: 252 140 140; /* light red — 5.32:1 on /10@surface */
+  --info-text: 56 189 248; /* sky-400 — 5.12:1 on /10@surface */
+
+  /* Chart series — redeclared so light block never wins on specificity */
+  --chart-1: 16 185 129; /* 4.52:1 on --muted */
+  --chart-3: 217 119 6; /* 3.60:1 on --muted */
+  --chart-5: 251 113 133; /* 4.26:1 on --muted */
 }
