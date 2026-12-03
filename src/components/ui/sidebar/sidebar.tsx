@@ -40,8 +40,11 @@ export function Sidebar({
   // Phone-width default: start collapsed below the md breakpoint. Read in an effect, not during
   // render, so SSR and the hydration pass stay identical; the stored preference is a wide-screen
   // one and is neither consulted nor overwritten here.
+  // jsdom (a common consumer test env) has no matchMedia at all.
   React.useEffect(() => {
-    if (window.matchMedia(MOBILE_MEDIA_QUERY).matches) setInternalCollapsed(true)
+    if (typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
+      setInternalCollapsed(true)
+    }
   }, [])
   const controlled = collapsedProp !== undefined
   const collapsed = controlled ? collapsedProp : internalCollapsed

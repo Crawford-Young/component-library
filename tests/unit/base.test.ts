@@ -31,9 +31,12 @@ describe('base.css — cascade layer', () => {
     rules.push(rule)
   })
 
-  it('has the universal reset and body rules to check', () => {
+  // Inside `base`, Tailwind v4's preflight `*, ::before, ::after { border: 0 solid }` has zero
+  // specificity. `html *` (0,0,1) beats it whichever file a consumer imports first, while the
+  // layer keeps it below `utilities`.
+  it('scopes the universal reset under `html` so it outranks preflight in either import order', () => {
     expect(rules.map((r) => r.selector.replace(/\s+/g, ' '))).toEqual([
-      '*, *::before, *::after',
+      'html *, html *::before, html *::after',
       'body',
     ])
   })

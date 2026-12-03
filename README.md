@@ -183,7 +183,7 @@ In your root layout or global CSS entry point:
 import '@crawfordyoung/ui/styles.css'
 ```
 
-The reset and `body` defaults sit in the `base` cascade layer, so your own utilities (e.g. a `border-*` colour) always win over them. With Tailwind v4, import `styles.css` after `tailwindcss` (`@import 'tailwindcss'; @import '@crawfordyoung/ui/styles.css';`) — both land in `base`, and the later one sets the default border colour (`--border`; before Tailwind it falls back to Tailwind's own `currentColor`). With Tailwind v3 the preset supplies the same default.
+The reset and `body` defaults sit in the `base` cascade layer, so your own utilities (e.g. a `border-*` colour) always win over them. Uncoloured borders default to `--border`: with Tailwind v4 in either import order relative to `tailwindcss`, with Tailwind v3 via the preset.
 
 #### Optional brand themes
 

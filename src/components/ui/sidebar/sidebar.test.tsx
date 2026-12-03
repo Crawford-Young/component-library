@@ -1,7 +1,28 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, beforeEach, vi } from 'vitest'
+import { renderToString } from 'react-dom/server'
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest'
 import { Sidebar } from './sidebar'
+
+const matchMediaDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  if (matchMediaDescriptor) Object.defineProperty(window, 'matchMedia', matchMediaDescriptor)
+  else Reflect.deleteProperty(window, 'matchMedia')
+})
+
+/** jsdom ships no `window.matchMedia`; happy-dom may define it on the prototype. */
+function removeMatchMedia(): void {
+  Reflect.deleteProperty(window, 'matchMedia')
+  if ('matchMedia' in window) {
+    Object.defineProperty(window, 'matchMedia', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    })
+  }
+}
 
 const localStorageMock = (() => {
   let store: Record<string, string> = {}
@@ -145,7 +166,7 @@ describe('Sidebar', () => {
   })
 
   it('defaults to expanded when localStorage access throws (SSR / privacy mode)', () => {
-    const spy = vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
+    vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
       throw new ReferenceError('localStorage is not defined')
     })
     render(
@@ -155,7 +176,6 @@ describe('Sidebar', () => {
     )
     const aside = screen.getByRole('complementary')
     expect(aside.className).toContain('w-64')
-    spy.mockRestore()
   })
 
   it('shows header when collapsed with no collapsedHeader provided', async () => {
@@ -206,50 +226,61 @@ describe('Sidebar', () => {
     }
 
     it('uncontrolled: starts collapsed', () => {
-      const spy = mockViewport(true)
+      mockViewport(true)
       render(<Sidebar>{<span>nav</span>}</Sidebar>)
       expect(screen.getByRole('complementary').className).toContain('w-14')
       expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-      spy.mockRestore()
     })
 
     it('uncontrolled: starts collapsed even when a wider screen stored "expanded"', () => {
       localStorageMock.setItem('sidebar-collapsed', 'false')
-      const spy = mockViewport(true)
+      mockViewport(true)
       render(<Sidebar>{<span>nav</span>}</Sidebar>)
       expect(screen.getByRole('complementary').className).toContain('w-14')
-      spy.mockRestore()
     })
 
     it('uncontrolled: the narrow default is neither persisted nor reported as a toggle', () => {
-      const spy = mockViewport(true)
+      mockViewport(true)
       const handler = vi.fn()
       render(<Sidebar onCollapsedChange={handler}>{<span>nav</span>}</Sidebar>)
       expect(localStorageMock.getItem('sidebar-collapsed')).toBeNull()
       expect(handler).not.toHaveBeenCalled()
-      spy.mockRestore()
     })
 
     it('uncontrolled: can still be expanded by the toggle', async () => {
-      const spy = mockViewport(true)
+      mockViewport(true)
       render(<Sidebar>{<span>nav</span>}</Sidebar>)
       await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
       expect(screen.getByRole('complementary').className).toContain('w-64')
-      spy.mockRestore()
     })
 
     it('controlled: the prop still wins', () => {
-      const spy = mockViewport(true)
+      mockViewport(true)
       render(<Sidebar collapsed={false}>{<span>nav</span>}</Sidebar>)
       expect(screen.getByRole('complementary').className).toContain('w-64')
-      spy.mockRestore()
     })
 
     it('uncontrolled: starts expanded above the breakpoint', () => {
-      const spy = mockViewport(false)
+      mockViewport(false)
       render(<Sidebar>{<span>nav</span>}</Sidebar>)
       expect(screen.getByRole('complementary').className).toContain('w-64')
-      spy.mockRestore()
+    })
+
+    // SSR and the hydration pass must render identically, so the viewport is never read during
+    // render — only in the post-mount effect, which renderToString never runs.
+    it('server render ignores the viewport and does not read matchMedia', () => {
+      const spy = mockViewport(true)
+      const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)
+      expect(html).toContain('w-64')
+      expect(html).toContain('Collapse sidebar')
+      expect(spy).not.toHaveBeenCalled()
+    })
+
+    it('starts expanded without throwing where window.matchMedia does not exist (jsdom)', () => {
+      removeMatchMedia()
+      expect(typeof window.matchMedia).not.toBe('function')
+      render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-64')
     })
   })
 
