@@ -62,6 +62,16 @@ export interface WeekCalendarViewProps {
   readonly onEventToggleComplete?: (event: CalendarEvent) => void
   readonly onEventToggleLock?: (event: CalendarEvent) => void
   /**
+   * Threads to each chip's `lockLabel`: the lock button's accessible name while an event is
+   * unlocked. Default `"Lock event"`.
+   */
+  readonly lockLabel?: string
+  /**
+   * Threads to each chip's `unlockLabel`: the lock button's accessible name while an event is
+   * locked. Default `"Unlock event"`.
+   */
+  readonly unlockLabel?: string
+  /**
    * Threads to the chip's `onEditActivity` — fires the popover's "Edit activity" action. The
    * action only renders on a chip whose event carries a non-null `activityId` when this is
    * provided.
@@ -516,6 +526,8 @@ export function WeekCalendarView({
   onEventDelete,
   onEventToggleComplete,
   onEventToggleLock,
+  lockLabel,
+  unlockLabel,
   onEventEditActivity,
   onEventDuplicate,
   onEventCreate,
@@ -1061,6 +1073,8 @@ export function WeekCalendarView({
                             handleEventToggleComplete(localEvents.find((e) => e.id === originalId)!)
                           }
                     }
+                    lockLabel={lockLabel}
+                    unlockLabel={unlockLabel}
                     onToggleLock={
                       isOverflow || onEventToggleLock === undefined
                         ? undefined
