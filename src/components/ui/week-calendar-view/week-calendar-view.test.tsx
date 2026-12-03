@@ -636,6 +636,23 @@ describe('WeekCalendarView lock', () => {
     expect(onEventToggleLock).toHaveBeenCalledWith({ ...lockedEvent, locked: false })
   })
 
+  it('threads lockLabel / unlockLabel to every chip (#207)', async () => {
+    const onEventToggleLock = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[events[0], { ...events[1], locked: true }]}
+        onEventToggleLock={onEventToggleLock}
+        lockLabel="Mark fixed"
+        unlockLabel="Unmark fixed"
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /lock event/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unmark fixed' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Mark fixed' }))
+    expect(onEventToggleLock).toHaveBeenCalledWith({ ...events[0], locked: true })
+  })
+
   it('toggling lock on one event leaves the other event in local state untouched', async () => {
     const onEventToggleLock = vi.fn()
     render(

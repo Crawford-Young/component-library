@@ -1149,6 +1149,32 @@ describe('inline complete circle', () => {
       expect(screen.getByRole('button', { name: 'Unlock event' })).toBeInTheDocument()
     })
 
+    it('custom lockLabel / unlockLabel name the button in each state (#207)', async () => {
+      const onToggleLock = vi.fn()
+      const { rerender } = render(
+        <CalendarEventChip
+          event={event}
+          style={style}
+          onToggleLock={onToggleLock}
+          lockLabel="Fix event"
+          unlockLabel="Unfix event"
+        />,
+      )
+      expect(screen.queryByRole('button', { name: 'Lock event' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Fix event' }))
+      expect(onToggleLock).toHaveBeenCalledWith(event)
+      rerender(
+        <CalendarEventChip
+          event={{ ...event, locked: true }}
+          style={style}
+          onToggleLock={onToggleLock}
+          lockLabel="Fix event"
+          unlockLabel="Unfix event"
+        />,
+      )
+      expect(screen.getByRole('button', { name: 'Unfix event' })).toBeInTheDocument()
+    })
+
     it('lock button has no hover-reveal classes (always visible like the checkbox)', () => {
       render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
       const lockBtn = screen.getByRole('button', { name: 'Lock event' })
@@ -1156,14 +1182,11 @@ describe('inline complete circle', () => {
       expect(lockBtn.className).not.toContain('pointer-events-none')
     })
 
-    it('aria-pressed reflects locked state', () => {
+    it('names the action, not the state: no aria-pressed in either state (#212)', () => {
       const { rerender } = render(
         <CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />,
       )
-      expect(screen.getByRole('button', { name: 'Lock event' })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      )
+      expect(screen.getByRole('button', { name: 'Lock event' })).not.toHaveAttribute('aria-pressed')
       rerender(
         <CalendarEventChip
           event={{ ...event, locked: true }}
@@ -1171,9 +1194,8 @@ describe('inline complete circle', () => {
           onToggleLock={vi.fn()}
         />,
       )
-      expect(screen.getByRole('button', { name: 'Unlock event' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'Unlock event' })).not.toHaveAttribute(
         'aria-pressed',
-        'true',
       )
     })
 

@@ -51,6 +51,7 @@ const stories = [
   { name: 'DataTable', id: 'data-datatable--default' },
   { name: 'DataTable TreeRows', id: 'data-datatable--tree-rows' },
   { name: 'DataTable TreeRowsControlled', id: 'data-datatable--tree-rows-controlled' },
+  { name: 'DataTable PinnedFirstColumn', id: 'data-datatable--pinned-first-column' },
   { name: 'ErrorPage', id: 'feedback-errorboundary--not-found' },
   { name: 'RouteErrorFallback', id: 'feedback-routeerrorfallback--with-home-link' },
   { name: 'CountUp', id: 'display-countup--default' },
@@ -114,6 +115,7 @@ const stories = [
   { name: 'MagneticButton', id: 'inputs-magneticbutton--default' },
   { name: 'CalendarEventChip AdornmentCluster', id: 'data-calendareventchip--adornment-cluster' },
   { name: 'CalendarEventChip LockedChip', id: 'data-calendareventchip--locked-chip' },
+  { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {
     name: 'CalendarEventChip LockedNoCheckbox',
     id: 'data-calendareventchip--locked-no-checkbox',
@@ -219,6 +221,7 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // #153: tone colours used as TEXT (success / warning) failed contrast in the light theme. The
 // loop above runs dark only, so check every story that sets tone text in light as well.
 const lightToneStories = [
+  { name: 'DataTable PinnedFirstColumn', id: 'data-datatable--pinned-first-column' },
   { name: 'Alert AllVariants', id: 'feedback-alert--all-variants' },
   { name: 'AgentNodeCard AllStates', id: 'display-agentnodecard--all-states' },
   { name: 'StatTile', id: 'display-stattile--default' },
