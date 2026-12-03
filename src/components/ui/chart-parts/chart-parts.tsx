@@ -2,7 +2,8 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * Internal pieces shared by StackedBarChart and TrendChart. Not exported from the barrel.
+ * Pieces shared by the chart components. Only `ChartLegend` (and its types) is public, through
+ * `./index.ts`; everything else here is internal and stays out of the package barrel.
  */
 
 // Literal class names so Tailwind's scanner sees them; order matches seriesColor.
@@ -62,16 +63,22 @@ export function ChartTooltipCard({
 export interface ChartLegendItem {
   readonly key: string
   readonly label: string
+  /** A background utility class for the colour marker, e.g. `bg-chart-1`. */
   readonly swatch: string
 }
 
-export interface ChartLegendProps {
+export interface ChartLegendProps extends React.HTMLAttributes<HTMLUListElement> {
   readonly items: ReadonlyArray<ChartLegendItem>
 }
 
-export function ChartLegend({ items }: ChartLegendProps): React.JSX.Element {
-  return (
-    <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground">
+export const ChartLegend = React.forwardRef<HTMLUListElement, ChartLegendProps>(
+  ({ items, className, ...props }, ref) => (
+    <ul
+      aria-label="Legend"
+      {...props}
+      ref={ref}
+      className={cn('flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground', className)}
+    >
       {items.map((item) => (
         <li key={item.key} className="flex items-center gap-1.5">
           <span
@@ -82,8 +89,9 @@ export function ChartLegend({ items }: ChartLegendProps): React.JSX.Element {
         </li>
       ))}
     </ul>
-  )
-}
+  ),
+)
+ChartLegend.displayName = 'ChartLegend'
 
 export function ChartSrTable({
   headers,

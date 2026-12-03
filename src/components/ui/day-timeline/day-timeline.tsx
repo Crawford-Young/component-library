@@ -3,6 +3,7 @@ import * as React from 'react'
 import { cva } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ChartLegend } from '@/components/ui/chart-parts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -195,17 +196,13 @@ export const DayTimeline = React.forwardRef<HTMLDivElement, DayTimelineProps>(
             </div>
           </div>
         </div>
-        <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground">
-          {kinds.map((kind, i) => (
-            <li key={kind.key} className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={cn('inline-block h-2.5 w-2.5 rounded-sm', CHART_BG[colorOf(i)])}
-              />
-              {kind.label}
-            </li>
-          ))}
-        </ul>
+        <ChartLegend
+          items={kinds.map((kind, i) => ({
+            key: kind.key,
+            label: kind.label,
+            swatch: CHART_BG[colorOf(i)],
+          }))}
+        />
         <table className="sr-only">
           <thead>
             <tr>

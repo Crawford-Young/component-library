@@ -208,6 +208,11 @@ const lightToneStories = [
   { name: 'StatTile', id: 'display-stattile--default' },
   { name: 'StatTile Worse', id: 'display-stattile--worse' },
   { name: 'StatTile InAGrid', id: 'display-stattile--in-a-grid' },
+  { name: 'FilterChip Default', id: 'display-filterchip--default' },
+  { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
+  { name: 'FilterChip Group', id: 'display-filterchip--group' },
+  { name: 'ChartLegend', id: 'display-chartlegend--default' },
+  { name: 'Badge Squeezed', id: 'display-badge--squeezed' },
 ]
 
 for (const { name, id } of lightToneStories) {

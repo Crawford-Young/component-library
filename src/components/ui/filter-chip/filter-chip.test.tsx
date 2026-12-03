@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -20,6 +21,47 @@ describe('FilterChip', () => {
     render(<FilterChip label="Active" isSelected={false} onClick={onClick} />)
     await user.click(screen.getByRole('button'))
     expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('passes the click event to onClick', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    render(<FilterChip label="Active" isSelected={false} onClick={onClick} />)
+    await user.click(screen.getByRole('button'))
+    expect(onClick.mock.calls[0][0]).toHaveProperty('type', 'click')
+  })
+
+  it('forwards its ref to the button', () => {
+    const ref = React.createRef<HTMLButtonElement>()
+    render(<FilterChip ref={ref} label="Active" isSelected={false} />)
+    expect(ref.current).toBeInstanceOf(HTMLButtonElement)
+  })
+
+  it('passes native button props through', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    render(
+      <FilterChip
+        label="Active"
+        isSelected={false}
+        onClick={onClick}
+        disabled
+        data-testid="chip"
+        aria-describedby="hint"
+      />,
+    )
+    const chip = screen.getByTestId('chip')
+    expect(chip).toBeDisabled()
+    expect(chip).toHaveAttribute('aria-describedby', 'hint')
+    await user.click(chip)
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('keeps type="button" and the selection-driven aria-pressed over passthrough', () => {
+    render(<FilterChip label="Active" isSelected />)
+    const chip = screen.getByRole('button')
+    expect(chip).toHaveAttribute('type', 'button')
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('sets aria-pressed based on isSelected', () => {

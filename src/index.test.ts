@@ -3,12 +3,22 @@ import * as lib from './index'
 
 describe('public barrel', () => {
   it('exports FilterChip and ChartLegend', () => {
-    expect(typeof lib.FilterChip).toBe('function')
-    expect(typeof lib.ChartLegend).toBe('function')
+    // Both are forwardRef components, i.e. render-able exotic objects.
+    expect(lib.FilterChip).toBeTruthy()
+    expect(lib.ChartLegend).toBeTruthy()
+    expect(lib.FilterChip.displayName).toBe('FilterChip')
+    expect(lib.ChartLegend.displayName).toBe('ChartLegend')
   })
 
   it('does not leak chart-parts internals', () => {
-    for (const internal of ['ChartTooltipCard', 'ChartSrTable', 'seriesColor', 'swatchClass']) {
+    for (const internal of [
+      'ChartTooltipCard',
+      'ChartSrTable',
+      'seriesColor',
+      'swatchClass',
+      'TICK_STYLE',
+      'identity',
+    ]) {
       expect(internal in lib).toBe(false)
     }
   })
