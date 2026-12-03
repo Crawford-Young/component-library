@@ -101,5 +101,12 @@ describe('TaskTimeFields', () => {
       expect(screen.getByText('Date')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /june 15/i })).toBeInTheDocument()
     })
+
+    it('associates the Date label with the DatePicker trigger button', () => {
+      render(<TaskTimeFields {...makeProps()} />)
+      const dateButton = screen.getByLabelText('Date')
+      expect(dateButton).toBe(screen.getByRole('button', { name: /june 15/i }))
+      expect(dateButton.id).toBeTruthy()
+    })
   })
 })

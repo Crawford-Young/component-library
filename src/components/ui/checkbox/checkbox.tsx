@@ -30,8 +30,8 @@ export const Checkbox = React.forwardRef<
         aria-hidden
         className={cn(
           'size-3 hidden group-data-[state=checked]:block',
-          '[stroke-dasharray:14] [stroke-dashoffset:14]',
-          'animate-draw-check motion-reduce:animate-none',
+          'motion-safe:[stroke-dasharray:14] motion-safe:[stroke-dashoffset:14]',
+          'motion-safe:animate-draw-check',
         )}
       >
         <polyline points="1.5,6 4.5,9 10.5,3" />
@@ -46,8 +46,8 @@ export const Checkbox = React.forwardRef<
         aria-hidden
         className={cn(
           'size-3 hidden group-data-[state=indeterminate]:block',
-          '[stroke-dasharray:8] [stroke-dashoffset:8]',
-          'animate-draw-check motion-reduce:animate-none',
+          'motion-safe:[stroke-dasharray:8] motion-safe:[stroke-dashoffset:8]',
+          'motion-safe:animate-draw-check',
         )}
       >
         <line x1="2" y1="6" x2="10" y2="6" />

@@ -17,10 +17,11 @@ export function SleepToggle({
   label = 'Sleep mode',
   className,
 }: SleepToggleProps): React.JSX.Element {
+  const id = React.useId()
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <Switch id="sleep-toggle" checked={enabled} onCheckedChange={onToggle} aria-label={label} />
-      <Label htmlFor="sleep-toggle" className="cursor-pointer text-xs">
+      <Switch id={id} checked={enabled} onCheckedChange={onToggle} aria-label={label} />
+      <Label htmlFor={id} className="cursor-pointer text-xs">
         {label}
       </Label>
     </div>

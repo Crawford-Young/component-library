@@ -128,4 +128,64 @@ describe('ActionConfirmCard', () => {
     render(<ActionConfirmCard {...baseProps} detail="Streak: 7 days" />)
     expect(screen.getByText('Streak: 7 days')).toBeInTheDocument()
   })
+
+  it('renders entity type badge even when date and time are both omitted', () => {
+    render(
+      <ActionConfirmCard
+        action="Run backup"
+        entityType="habit"
+        onConfirm={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    )
+    const badge = screen.getByText('habit')
+    expect(badge).toBeInTheDocument()
+    expect(badge).not.toHaveClass('ml-2')
+  })
+
+  it('uses semantic tone text classes across badges and status states', () => {
+    const { rerender } = render(<ActionConfirmCard {...baseProps} entityType="habit" />)
+    expect(screen.getByText('habit')).toHaveClass('text-info-text')
+    expect(screen.getByRole('button', { name: 'Confirm' })).toHaveClass('text-success-text')
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveClass(
+      'text-destructive-text',
+      'dark:text-red-400',
+    )
+
+    rerender(<ActionConfirmCard {...baseProps} entityType="event" />)
+    expect(screen.getByText('event')).toHaveClass('text-success-text')
+
+    rerender(<ActionConfirmCard {...baseProps} entityType="activity" />)
+    expect(screen.getByText('activity')).toHaveClass('text-warning-text')
+
+    rerender(<ActionConfirmCard {...baseProps} entityType="goal" />)
+    expect(screen.getByText('goal')).toHaveClass('text-purple-700', 'dark:text-purple-400')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(screen.getByText('Confirmed')).toHaveClass('text-success-text')
+  })
+
+  it('uses semantic destructive-text and dark AA classes on Declined badge', () => {
+    render(<ActionConfirmCard {...baseProps} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(screen.getByText('Declined')).toHaveClass('text-destructive-text', 'dark:text-red-400')
+  })
+
+  it('labels the deny reason input and applies focus-visible rings to interactive buttons', () => {
+    render(<ActionConfirmCard {...baseProps} />)
+    const confirmBtn = screen.getByRole('button', { name: 'Confirm' })
+    const denyBtn = screen.getByRole('button', { name: 'Deny' })
+    for (const btn of [confirmBtn, denyBtn]) {
+      expect(btn).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring')
+    }
+
+    fireEvent.click(denyBtn)
+    expect(screen.getByRole('textbox', { name: 'Reason for denying' })).toBeInTheDocument()
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' })
+    const sendBtn = screen.getByRole('button', { name: 'Send' })
+    for (const btn of [cancelBtn, sendBtn]) {
+      expect(btn).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring')
+    }
+  })
 })

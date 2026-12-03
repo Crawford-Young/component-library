@@ -144,4 +144,9 @@ describe('Combobox', () => {
     await user.click(screen.getByRole('button'))
     expect(screen.getByTestId('opt-a')).toHaveAttribute('data-selected', 'true')
   })
+
+  it('sets type="button" on the trigger button', () => {
+    render(<Combobox options={options} placeholder="Select framework…" />)
+    expect(screen.getByRole('button')).toHaveAttribute('type', 'button')
+  })
 })

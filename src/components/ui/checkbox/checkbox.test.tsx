@@ -66,4 +66,24 @@ describe('Checkbox', () => {
   it('has correct displayName', () => {
     expect(Checkbox.displayName).toBeDefined()
   })
+
+  it('scopes checkmark dashoffset and draw animation behind motion-safe:', () => {
+    const { container } = render(<Checkbox defaultChecked aria-label="Accept" />)
+    const [checkSvg] = Array.from(container.querySelectorAll('svg'))
+    const classes = checkSvg.getAttribute('class')?.split(/\s+/) ?? []
+    expect(classes).toContain('motion-safe:[stroke-dasharray:14]')
+    expect(classes).toContain('motion-safe:[stroke-dashoffset:14]')
+    expect(classes).toContain('motion-safe:animate-draw-check')
+    expect(classes).not.toContain('[stroke-dashoffset:14]')
+  })
+
+  it('scopes indeterminate dash dashoffset and draw animation behind motion-safe:', () => {
+    const { container } = render(<Checkbox checked="indeterminate" aria-label="Select all" />)
+    const [, dashSvg] = Array.from(container.querySelectorAll('svg'))
+    const classes = dashSvg.getAttribute('class')?.split(/\s+/) ?? []
+    expect(classes).toContain('motion-safe:[stroke-dasharray:8]')
+    expect(classes).toContain('motion-safe:[stroke-dashoffset:8]')
+    expect(classes).toContain('motion-safe:animate-draw-check')
+    expect(classes).not.toContain('[stroke-dashoffset:8]')
+  })
 })

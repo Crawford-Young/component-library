@@ -141,6 +141,26 @@ for (const overlay of overlays) {
   })
 }
 
+for (const variant of ['checked', 'indeterminate'] as const) {
+  test(`Checkbox (${variant}) renders mark immediately with stroke-dashoffset 0px under reduced motion`, async ({
+    page,
+  }) => {
+    await page.goto(`/iframe.html?id=inputs-checkbox--${variant}&viewMode=story`)
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(
+      true,
+    )
+
+    const visibleSvgOffsets = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('#storybook-root svg'))
+        .filter((svg) => getComputedStyle(svg).display !== 'none')
+        .map((svg) => getComputedStyle(svg).strokeDashoffset),
+    )
+    expect(visibleSvgOffsets).toEqual(['0px'])
+    expect(await runningAnimations(page)).toEqual([])
+  })
+}
+
 test.describe('with no reduced-motion preference', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 

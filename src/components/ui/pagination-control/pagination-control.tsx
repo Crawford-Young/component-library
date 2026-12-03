@@ -47,6 +47,7 @@ export function PaginationControl({
       className={cn('flex items-center gap-1', className)}
     >
       <button
+        type="button"
         onClick={() => onPageChange(page - 1)}
         disabled={page <= 1}
         aria-label="Go to previous page"
@@ -68,6 +69,7 @@ export function PaginationControl({
         ) : (
           <button
             key={p}
+            type="button"
             onClick={() => onPageChange(p)}
             aria-label={`Go to page ${p}`}
             aria-current={p === page ? 'page' : undefined}
@@ -85,6 +87,7 @@ export function PaginationControl({
       )}
 
       <button
+        type="button"
         onClick={() => onPageChange(page + 1)}
         disabled={page >= totalPages}
         aria-label="Go to next page"

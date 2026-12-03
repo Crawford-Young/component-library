@@ -235,4 +235,35 @@ describe('DataTable', () => {
     expect(header).not.toHaveAttribute('aria-sort')
     expect(within(header).queryByRole('button')).toBeNull()
   })
+
+  it('assigns unique page-size select IDs across multiple mounted instances', () => {
+    const manyRows: Person[] = Array.from({ length: 25 }, (_, i) => ({
+      name: `Person ${i + 1}`,
+      age: 20 + i,
+      role: 'Engineer',
+    }))
+    const { container } = render(
+      <>
+        <DataTable
+          columns={columns}
+          data={manyRows}
+          pagination={{ pageSize: 10, pageSizeOptions: [10, 25] }}
+        />
+        <DataTable
+          columns={columns}
+          data={manyRows}
+          pagination={{ pageSize: 10, pageSizeOptions: [10, 25] }}
+        />
+      </>,
+    )
+    const selects = Array.from(container.querySelectorAll('select'))
+    const labels = Array.from(container.querySelectorAll('label'))
+    expect(selects).toHaveLength(2)
+    expect(labels).toHaveLength(2)
+    expect(selects[0].id).toBeTruthy()
+    expect(selects[1].id).toBeTruthy()
+    expect(selects[0].id).not.toBe(selects[1].id)
+    expect(labels[0]).toHaveAttribute('for', selects[0].id)
+    expect(labels[1]).toHaveAttribute('for', selects[1].id)
+  })
 })

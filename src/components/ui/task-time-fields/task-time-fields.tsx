@@ -38,7 +38,12 @@ export function TaskTimeFields({
       {showDate && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={dateId}>Date</Label>
-          <DatePicker value={date} onValueChange={onDateChange} placeholder="Pick a date" />
+          <DatePicker
+            id={dateId}
+            value={date}
+            onValueChange={onDateChange}
+            placeholder="Pick a date"
+          />
         </div>
       )}
 

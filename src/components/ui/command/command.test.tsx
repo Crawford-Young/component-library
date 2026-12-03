@@ -255,4 +255,26 @@ describe('CommandDialog', () => {
     )
     expect(screen.getByPlaceholderText('Type a command…')).toBeInTheDocument()
   })
+
+  it('does not leak sr-only title or description into the DOM when closed', () => {
+    render(
+      <CommandDialog open={false} onOpenChange={() => {}}>
+        <CommandInput placeholder="Search…" />
+      </CommandDialog>,
+    )
+    expect(screen.queryByText('Command palette')).not.toBeInTheDocument()
+    expect(screen.queryByText('Type a command or search for an option.')).not.toBeInTheDocument()
+  })
+
+  it('nests sr-only title and description inside DialogContent for accessible naming when open', () => {
+    render(
+      <CommandDialog open onOpenChange={() => {}}>
+        <CommandInput placeholder="Search…" />
+      </CommandDialog>,
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Command palette' })
+    expect(dialog).toHaveAccessibleDescription('Type a command or search for an option.')
+    expect(dialog).toContainElement(screen.getByText('Command palette'))
+    expect(dialog).toContainElement(screen.getByText('Type a command or search for an option.'))
+  })
 })

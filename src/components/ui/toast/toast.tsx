@@ -1,12 +1,19 @@
 import * as React from 'react'
 import { Toaster as SonnerToaster, toast } from 'sonner'
+import { cn } from '@/lib/utils'
 
 type ToasterProps = React.ComponentProps<typeof SonnerToaster>
 
-const Toaster = ({ theme = 'system', position = 'bottom-right', ...props }: ToasterProps) => (
+const Toaster = ({
+  theme = 'system',
+  position = 'bottom-right',
+  className,
+  ...props
+}: ToasterProps) => (
   <SonnerToaster
     theme={theme}
     position={position}
+    className={cn('toaster group', className)}
     toastOptions={{
       classNames: {
         toast:
