@@ -326,7 +326,7 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
 // rounded-full: browsers hit-test the border radius, so a circle would take clicks on a 24px disc,
 // not the 24x24 box axe measures.
 const clusterButtonCls =
-  'flex h-6 w-6 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  'pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 // Idle: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
@@ -679,10 +679,11 @@ export function CalendarEventChip({
                       className="gap-1.5"
                       onClick={() => onToggleLock!(event)}
                     >
+                      {/* State icon, as on the chip's own lock button: closed when locked. */}
                       {isLocked ? (
-                        <LockOpen className="h-3.5 w-3.5" aria-hidden />
-                      ) : (
                         <Lock className="h-3.5 w-3.5" aria-hidden />
+                      ) : (
+                        <LockOpen className="h-3.5 w-3.5" aria-hidden />
                       )}
                       {isLocked ? unlockLabel : lockLabel}
                     </Button>
@@ -735,8 +736,11 @@ export function CalendarEventChip({
         // sit edge to edge, so none overlaps (and partly obscures) a neighbour.
         // Hidden below `sm` (#233): a phone day column is narrower than the cluster, which then
         // covered the trigger's top 24px, so most taps toggled complete/lock instead of opening
-        // the event. There a tap anywhere opens the popover, which carries complete and lock.
-        <div className="absolute right-0 top-0 z-10 hidden items-center sm:flex">
+        // the event. There a tap anywhere opens the popover, which carries complete and lock. Also
+        // hidden on coarse pointers at any width (#233: on a tablet the cluster is wider than the
+        // trigger). The wrapper itself takes no pointer events, so the idle (hidden) quick
+        // edit/delete area still lets taps through to the trigger; each button opts back in.
+        <div className="pointer-events-none absolute right-0 top-0 z-10 hidden items-center sm:flex [@media(pointer:coarse)]:hidden">
           {onEdit !== undefined && (
             <button
               type="button"

@@ -252,3 +252,98 @@ for (const { theme, hex, isDark } of themes) {
     })
   })
 }
+
+// #233 re-review: on a touch tablet the cluster is wider than the trigger, so coarse pointers get
+// no cluster at any width; and the cluster wrapper must not swallow taps over the idle (hidden)
+// quick edit / delete area on desktop.
+for (const width of [768, 1024]) {
+  test.describe(`calendar chip on a ${width}px touch tablet #233`, () => {
+    test.use({ viewport: { width, height: 1024 }, hasTouch: true, isMobile: true })
+
+    for (const title of ['Team standup', 'Morning run']) {
+      test(`a tap anywhere on ${title} opens its popover`, async ({ page }) => {
+        await openStory(page, QUICK_ACTIONS, '09090b', true)
+        expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+        await expect(page.getByRole('button', { name: 'Lock event' })).toHaveCount(0)
+        const box = (await page
+          .getByRole('button', { name: new RegExp(`^${title}`) })
+          .boundingBox())!
+        const inset = HIT_PROBE_INSET_PX
+        for (const [x, y] of [
+          [box.x + inset, box.y + inset],
+          [box.x + box.width / 2, box.y + inset],
+          [box.x + box.width - inset, box.y + inset],
+          [box.x + box.width / 2, box.y + box.height / 2],
+        ] as const) {
+          await page.touchscreen.tap(x, y)
+          const dialog = page.getByRole('dialog', { name: title })
+          await expect(dialog, `tap at ${x},${y}`).toBeVisible()
+          await page.keyboard.press('Escape')
+          await expect(dialog).toBeHidden()
+        }
+      })
+    }
+  })
+}
+
+test.describe('calendar chip cluster on a 1280px desktop #233', () => {
+  test.use({ viewport: { width: 1280, height: 900 } })
+
+  // A mouse hovers before it clicks, which reveals quick edit / delete, so this hit-tests the
+  // idle chip directly: with nothing hovered, the hidden buttons' area belongs to the trigger.
+  test('idle hit tests over the hidden quick edit / delete area land on the trigger', async ({
+    page,
+  }) => {
+    await openStory(page, QUICK_ACTIONS, '09090b', true)
+    for (const title of ['Team standup', 'Morning run']) {
+      const trigger = page.getByRole('button', { name: new RegExp(`^${title}`) })
+      const hits = await trigger.evaluate((btn) =>
+        [...btn.parentElement!.querySelectorAll(':scope > div button')]
+          .filter((b) => getComputedStyle(b).opacity === '0')
+          .map((b) => {
+            const r = b.getBoundingClientRect()
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+            return hit !== null && btn.contains(hit)
+          }),
+      )
+      expect(hits, title).toEqual([true, true])
+    }
+  })
+
+  test('the title never runs under the cluster, idle or hovered', async ({ page }) => {
+    await openStory(page, QUICK_ACTIONS, '09090b', true)
+    const trigger = page.getByRole('button', { name: /^Morning run/ })
+    const gap = (): Promise<number> =>
+      trigger.locator('xpath=..').evaluate((root) => {
+        const title = root.querySelector(':scope > button > div')!
+        const s = getComputedStyle(title)
+        const textRight = title.getBoundingClientRect().right - parseFloat(s.paddingRight)
+        const visible = [...root.querySelectorAll(':scope > div button')].filter(
+          (b) => getComputedStyle(b).opacity !== '0',
+        )
+        return Math.min(...visible.map((b) => b.getBoundingClientRect().left)) - textRight
+      })
+    expect(await gap()).toBeGreaterThanOrEqual(0)
+    await trigger.hover()
+    await expect(page.getByRole('button', { name: 'Quick edit' }).first()).toHaveCSS('opacity', '1')
+    expect(await gap()).toBeGreaterThanOrEqual(0)
+  })
+
+  test('icons stay 12px on a completed, locked chip', async ({ page }) => {
+    await openStory(page, QUICK_ACTIONS, '09090b', true)
+    const trigger = page.getByRole('button', { name: /^Deep work/ })
+    await trigger.hover()
+    const boxes = await measureButtons(trigger.locator('xpath=..').locator(':scope > div button'))
+    expect(boxes.map((b) => b.name)).toEqual([
+      'Quick edit',
+      'Quick delete',
+      'Mark incomplete',
+      'Unlock event',
+    ])
+    for (const b of boxes) {
+      expect(b.width, b.name).toBeGreaterThanOrEqual(MIN_TARGET_PX)
+      expect(b.iconWidth, b.name).toBeLessThanOrEqual(ICON_PX)
+      expect(b.iconHeight, b.name).toBeLessThanOrEqual(ICON_PX)
+    }
+  })
+})
