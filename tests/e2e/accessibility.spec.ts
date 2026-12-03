@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const stories = [
   { name: 'Alert', id: 'feedback-alert--default' },
@@ -71,6 +71,7 @@ const stories = [
     id: 'data-weekcalendarview--create-request-reopen',
   },
   { name: 'WeekCalendarView DuplicateAction', id: 'data-weekcalendarview--duplicate-action' },
+  { name: 'WeekCalendarView PhoneWidth', id: 'data-weekcalendarview--phone-width' },
   { name: 'Kbd', id: 'display-kbd--default' },
   { name: 'HoverCard', id: 'overlays-hovercard--default' },
   { name: 'NumberInput', id: 'inputs-numberinput--default' },
@@ -258,6 +259,21 @@ for (const { name, id } of lightToneStories) {
   })
 }
 
+// #202: axe can sample a popover mid-way through Radix's open animation and report blended
+// colours. Wait until the popover is open and every animation on it, or inside it, has finished.
+async function waitForPopoverSettled(page: Page, selector: string): Promise<void> {
+  const popover = page.locator(selector).first()
+  await expect(popover).toHaveAttribute('data-state', 'open')
+  // Radix holds inline `animation: none` until the popper is positioned, so an animation list
+  // read before then is empty and the wait would end early.
+  await expect
+    .poll(() => popover.evaluate((el) => (el as HTMLElement).style.animation))
+    .not.toBe('none')
+  await popover.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => a))),
+  )
+}
+
 // #185: the event popover opens portaled outside #storybook-root and its dialog had no accessible
 // name (axe aria-dialog-name). The loops above never open it, so open it and sweep the dialog in
 // both themes (dark 09090b, light ffffff).
@@ -283,6 +299,7 @@ for (const { theme, hex, isDark } of popoverThemes) {
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(isDark)
     await page.waitForSelector('[role="dialog"]', { timeout: 15_000 })
+    await waitForPopoverSettled(page, '[role="dialog"]')
 
     const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
 
@@ -301,6 +318,7 @@ for (const { name, id } of openPopoverStories) {
 
       await page.locator('#storybook-root button[aria-haspopup="dialog"]').first().click()
       await page.waitForSelector('[role="dialog"]', { timeout: 15_000 })
+      await waitForPopoverSettled(page, '[role="dialog"]')
 
       const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
 
@@ -321,6 +339,7 @@ for (const { theme, hex, isDark } of popoverThemes) {
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(isDark)
     await expect(page.getByRole('list', { name: 'Agents needing you' })).toBeVisible()
+    await waitForPopoverSettled(page, '[data-radix-popper-content-wrapper] > [data-state]')
 
     const results = await new AxeBuilder({ page })
       .include('#storybook-root')

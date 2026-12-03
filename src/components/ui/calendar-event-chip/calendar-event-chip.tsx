@@ -302,6 +302,21 @@ const inputCls =
 
 const labelCls = 'mb-0.5 block text-[11px] font-medium text-muted-foreground'
 
+/** The event popover's width in px. Keep in sync with its `w-72` class. */
+const POPOVER_WIDTH_PX = 288
+/** Gap Radix keeps between the popover and the viewport edge, in px. */
+const POPOVER_COLLISION_PADDING_PX = 8
+
+/**
+ * Radix only flips `right` to `left`; neither fits beside a chip on a phone (#206), so the
+ * popover drops below the chip there, where Radix's shift keeps it inside the viewport.
+ */
+function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
+  const rect = el.getBoundingClientRect()
+  const needed = POPOVER_WIDTH_PX + POPOVER_COLLISION_PADDING_PX
+  return window.innerWidth - rect.right >= needed || rect.left >= needed ? 'right' : 'bottom'
+}
+
 // Idle: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
 // even if focus-within support/timing is inconsistent.
@@ -328,10 +343,13 @@ export function CalendarEventChip({
   use24h = false,
 }: CalendarEventChipProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
+  const [side, setSide] = React.useState<'right' | 'bottom'>('right')
+  const rootRef = React.useRef<HTMLDivElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
 
   function handleOpenChange(next: boolean): void {
+    if (next) setSide(popoverSideFor(rootRef.current!))
     setOpen(next)
     if (!next) {
       setIsEditing(false)
@@ -407,6 +425,7 @@ export function CalendarEventChip({
 
   return (
     <div
+      ref={rootRef}
       className={cn('group relative', eventColorVariants({ color: event.color }), className)}
       style={style}
     >
@@ -490,11 +509,11 @@ export function CalendarEventChip({
         </PopoverTrigger>
         <PopoverContent
           aria-label={isUntitled ? 'Event' : event.title}
-          className="w-72 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
-          side="right"
+          className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
+          side={side}
           align="start"
           sideOffset={0}
-          collisionPadding={8}
+          collisionPadding={POPOVER_COLLISION_PADDING_PX}
         >
           {isEditing ? (
             <form
@@ -695,7 +714,7 @@ export function CalendarEventChip({
                 e.stopPropagation()
                 setDraft(toDraft(event))
                 setIsEditing(true)
-                setOpen(true)
+                handleOpenChange(true)
               }}
               onPointerDown={(e) => e.stopPropagation()}
             >

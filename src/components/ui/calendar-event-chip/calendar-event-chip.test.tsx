@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CalendarEventChip } from './calendar-event-chip'
 import type { CalendarEvent, CalendarEventColor } from './calendar-event-chip'
 import type {
@@ -1398,5 +1398,91 @@ describe('inline complete circle', () => {
       render(<CalendarEventChip event={{ ...event, streak: 4 }} style={style} expanded />)
       expect(screen.getByRole('button', { name: /4-day streak/ })).toBeInTheDocument()
     })
+  })
+})
+
+describe('event popover side (#206)', () => {
+  const PHONE_WIDTH = 390
+  const DESKTOP_WIDTH = 1280
+
+  function mockChipRect(left: number, right: number): void {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const isChipRoot = this.classList.contains('group')
+      const x = isChipRoot ? left : 0
+      const width = isChipRoot ? right - left : 0
+      return {
+        x,
+        y: 0,
+        left: x,
+        right: x + width,
+        top: 0,
+        bottom: 0,
+        width,
+        height: 0,
+        toJSON: () => ({}),
+      } as DOMRect
+    })
+  }
+
+  function setViewportWidth(width: number): void {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width)
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('opens to the right when there is room beside the chip', async () => {
+    setViewportWidth(DESKTOP_WIDTH)
+    mockChipRect(100, 260)
+    render(<CalendarEventChip event={event} style={style} />)
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveAttribute(
+      'data-side',
+      'right',
+    )
+  })
+
+  it('stays beside the chip when only the left side has room (Radix flips it)', async () => {
+    setViewportWidth(PHONE_WIDTH)
+    mockChipRect(330, 370)
+    render(<CalendarEventChip event={event} style={style} />)
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).not.toHaveAttribute(
+      'data-side',
+      'bottom',
+    )
+  })
+
+  it('opens below the chip when neither side has room', async () => {
+    setViewportWidth(PHONE_WIDTH)
+    mockChipRect(150, 190)
+    render(<CalendarEventChip event={event} style={style} />)
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveAttribute(
+      'data-side',
+      'bottom',
+    )
+  })
+
+  it('quick edit picks the side the same way', async () => {
+    setViewportWidth(PHONE_WIDTH)
+    mockChipRect(150, 190)
+    render(<CalendarEventChip event={event} style={style} onEdit={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Quick edit' }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveAttribute(
+      'data-side',
+      'bottom',
+    )
+  })
+
+  it('caps the popover width to the viewport', async () => {
+    render(<CalendarEventChip event={event} style={style} />)
+    await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toHaveClass(
+      'max-w-[calc(100vw-1rem)]',
+    )
   })
 })
