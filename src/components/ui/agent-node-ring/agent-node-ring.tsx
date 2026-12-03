@@ -77,10 +77,7 @@ const TONE_STROKE: Record<ContextGaugeTone, string> = {
   danger: 'stroke-destructive',
 }
 
-export interface AgentNodeRingProps extends Omit<
-  React.ButtonHTMLAttributes<HTMLButtonElement>,
-  'type' | 'children' | 'name'
-> {
+export interface AgentNodeRingBaseProps {
   /** Role label, e.g. "implementer". */
   readonly name: React.ReactNode
   readonly state?: AgentNodeState
@@ -95,6 +92,7 @@ export interface AgentNodeRingProps extends Omit<
   readonly nudgeAt?: number
   readonly hardStopAt?: number
   readonly size?: AgentNodeRingSize
+  /** Draws the selection ring. On the interactive node it is also `aria-pressed`. */
   readonly selected?: boolean
   /**
    * Needs-you halo width (and gap) in px, default 2. On a zoomable canvas pass
@@ -105,141 +103,195 @@ export interface AgentNodeRingProps extends Omit<
   readonly haloWidth?: number
 }
 
+/** Default: a focusable `<button>`. */
+export interface AgentNodeRingProps
+  extends
+    AgentNodeRingBaseProps,
+    Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'children' | 'name'> {
+  readonly interactive?: true
+}
+
+/**
+ * `interactive={false}`: the same look on a plain `<div>` for a node with nothing to open. Not
+ * focusable and not a button, so button-only props (`onClick`, `disabled`, `tabIndex`, ...) are
+ * not accepted. The name, state, context and detail still read as the element's text.
+ */
+export interface AgentNodeRingStaticProps
+  extends
+    AgentNodeRingBaseProps,
+    Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'name' | 'tabIndex' | 'onClick'> {
+  readonly interactive: false
+}
+
+/** Props for `interactive={flag}` with a boolean decided at runtime: what both elements accept. */
+export interface AgentNodeRingEitherProps
+  extends
+    AgentNodeRingBaseProps,
+    Omit<
+      React.HTMLAttributes<HTMLElement>,
+      'children' | 'name' | 'tabIndex' | 'onClick' | keyof AgentNodeRingBaseProps
+    > {
+  readonly interactive: boolean
+}
+
 const Separator = (): React.JSX.Element => <span aria-hidden="true">·</span>
 
-export const AgentNodeRing = React.forwardRef<HTMLButtonElement, AgentNodeRingProps>(
-  function AgentNodeRing(
-    {
-      name,
-      state = 'working',
-      stateLabel,
-      charge,
-      cost,
-      context,
-      nudgeAt,
-      hardStopAt,
-      size = 'default',
-      selected = false,
-      haloWidth,
-      className,
-      style,
-      ...props
-    },
-    ref,
-  ) {
-    const label = stateLabel ?? DEFAULT_LABEL[state]
-    const clamped =
-      context === undefined || Number.isNaN(context) ? 0 : Math.min(100, Math.max(0, context))
-    const percent = Math.round(clamped)
-    const buttonProps = {
-      ref,
-      type: 'button' as const,
-      'aria-pressed': selected,
-      'data-size': size,
-      'data-state': state,
-      // A non-finite or non-positive width (e.g. 2 / zoom at zoom 0) would erase the halo and
-      // leave the state to colour alone, so it falls back to the 2px default.
-      style:
-        haloWidth === undefined || !Number.isFinite(haloWidth) || haloWidth <= 0
-          ? style
-          : ({ ...style, '--agent-node-halo': `${haloWidth}px` } as React.CSSProperties),
-      ...props,
-    }
+export interface AgentNodeRingComponent {
+  // ComponentProps / ComponentRef infer from the LAST overload, so the default button variant
+  // stays last: consumer wrappers and Storybook `Meta` then see the button props and ref.
+  (props: AgentNodeRingStaticProps & React.RefAttributes<HTMLDivElement>): React.ReactElement | null
+  /** A runtime `interactive` flag: only the props both variants accept. */
+  (
+    props: AgentNodeRingEitherProps & React.RefAttributes<HTMLButtonElement | HTMLDivElement>,
+  ): React.ReactElement | null
+  (props: AgentNodeRingProps & React.RefAttributes<HTMLButtonElement>): React.ReactElement | null
+  displayName?: string
+}
 
-    if (size === 'dense') {
-      return (
-        <button
-          {...buttonProps}
-          className={cn(
-            agentNodeRingVariants({ size }),
-            denseEmphasis({ state, selected }),
-            className,
-          )}
-        >
-          <StatusDot data-slot="dot" state={state} className="size-full" />
-          <span className="sr-only">
-            {name}, {label}
-            {context !== undefined && `, context ${percent}%`}
-            {charge !== undefined && <>, {charge}</>}
-            {cost !== undefined && <>, {cost}</>}
-          </span>
-        </button>
-      )
-    }
+export const AgentNodeRing = React.forwardRef<
+  HTMLButtonElement | HTMLDivElement,
+  AgentNodeRingProps | AgentNodeRingStaticProps
+>(function AgentNodeRing(
+  {
+    name,
+    state = 'working',
+    stateLabel,
+    charge,
+    cost,
+    context,
+    nudgeAt,
+    hardStopAt,
+    size = 'default',
+    selected = false,
+    haloWidth,
+    interactive = true,
+    className,
+    style,
+    ...props
+  },
+  ref,
+) {
+  const label = stateLabel ?? DEFAULT_LABEL[state]
+  const clamped =
+    context === undefined || Number.isNaN(context) ? 0 : Math.min(100, Math.max(0, context))
+  const percent = Math.round(clamped)
+  // Both elements share every class and child, so the look is identical; only the element and
+  // its button semantics differ. The cast gives JSX one tag type for the two element kinds.
+  const Root = (interactive ? 'button' : 'div') as 'button'
+  const rootProps = {
+    ref: ref as React.Ref<HTMLButtonElement>,
+    ...(interactive
+      ? { type: 'button' as const, 'aria-pressed': selected }
+      : // A group keeps each static node's text a separate unit for assistive tech.
+        { role: 'group' }),
+    'data-size': size,
+    'data-state': state,
+    // A non-finite or non-positive width (e.g. 2 / zoom at zoom 0) would erase the halo and
+    // leave the state to colour alone, so it falls back to the 2px default.
+    style:
+      haloWidth === undefined || !Number.isFinite(haloWidth) || haloWidth <= 0
+        ? style
+        : ({ ...style, '--agent-node-halo': `${haloWidth}px` } as React.CSSProperties),
+    // Typed as the button props the shared JSX tag expects; the div variant carries only the
+    // HTML attributes both elements accept.
+    ...(props as React.ButtonHTMLAttributes<HTMLButtonElement>),
+  }
 
-    const tone = contextGaugeTone(clamped, nudgeAt, hardStopAt)
+  if (size === 'dense') {
     return (
-      <button {...buttonProps} className={cn(agentNodeRingVariants({ size }), className)}>
-        <span data-slot="ring" className={discVariants({ size, state, selected })}>
-          <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full">
+      <Root
+        {...rootProps}
+        className={cn(
+          agentNodeRingVariants({ size }),
+          denseEmphasis({ state, selected }),
+          className,
+        )}
+      >
+        <StatusDot data-slot="dot" state={state} className="size-full" />
+        <span className="sr-only">
+          {name}, {label}
+          {context !== undefined && `, context ${percent}%`}
+          {charge !== undefined && <>, {charge}</>}
+          {cost !== undefined && <>, {cost}</>}
+          {!interactive && selected && ', selected'}
+        </span>
+      </Root>
+    )
+  }
+
+  const tone = contextGaugeTone(clamped, nudgeAt, hardStopAt)
+  return (
+    <Root {...rootProps} className={cn(agentNodeRingVariants({ size }), className)}>
+      <span data-slot="ring" className={discVariants({ size, state, selected })}>
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full">
+          <circle
+            data-slot="ring-track"
+            cx={50}
+            cy={50}
+            r={45}
+            fill="none"
+            strokeWidth={8}
+            className="stroke-surface-raised"
+          />
+          {context !== undefined && (
             <circle
-              data-slot="ring-track"
+              data-slot="ring-fill"
+              data-tone={tone}
               cx={50}
               cy={50}
               r={45}
               fill="none"
               strokeWidth={8}
-              className="stroke-surface-raised"
+              pathLength={100}
+              strokeDasharray={`${clamped} 100`}
+              transform="rotate(-90 50 50)"
+              className={TONE_STROKE[tone]}
             />
-            {context !== undefined && (
-              <circle
-                data-slot="ring-fill"
-                data-tone={tone}
-                cx={50}
-                cy={50}
-                r={45}
-                fill="none"
-                strokeWidth={8}
-                pathLength={100}
-                strokeDasharray={`${clamped} 100`}
-                transform="rotate(-90 50 50)"
-                className={TONE_STROKE[tone]}
-              />
-            )}
-          </svg>
-          {context !== undefined && (
-            <>
-              <span
-                role="meter"
-                aria-hidden="true"
-                aria-valuenow={percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="absolute inset-0"
-              />
-              <span
-                data-slot="value"
-                className="relative font-mono text-xl font-semibold tabular-nums text-foreground"
-              >
-                {percent}%
-              </span>
-            </>
           )}
+        </svg>
+        {context !== undefined && (
+          <>
+            <span
+              role="meter"
+              aria-hidden="true"
+              aria-valuenow={percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="absolute inset-0"
+            />
+            <span
+              data-slot="value"
+              className="relative font-mono text-xl font-semibold tabular-nums text-foreground"
+            >
+              {percent}%
+            </span>
+          </>
+        )}
+      </span>
+      <span data-slot="name" className="text-[22px] font-semibold text-foreground">
+        {name}
+      </span>
+      {!interactive && selected && <span className="sr-only">selected</span>}
+      <span
+        data-slot="detail"
+        className="flex items-center justify-center gap-1.5 text-[18px] text-muted-foreground"
+      >
+        {charge !== undefined && (
+          <>
+            <span>{charge}</span>
+            <Separator />
+          </>
+        )}
+        <span data-slot="state" className={stateTextVariants({ state })}>
+          {label}
         </span>
-        <span data-slot="name" className="text-[22px] font-semibold text-foreground">
-          {name}
-        </span>
-        <span
-          data-slot="detail"
-          className="flex items-center justify-center gap-1.5 text-[18px] text-muted-foreground"
-        >
-          {charge !== undefined && (
-            <>
-              <span>{charge}</span>
-              <Separator />
-            </>
-          )}
-          <span data-slot="state" className={stateTextVariants({ state })}>
-            {label}
-          </span>
-          {cost !== undefined && (
-            <>
-              <Separator />
-              <span>{cost}</span>
-            </>
-          )}
-        </span>
-      </button>
-    )
-  },
-)
+        {cost !== undefined && (
+          <>
+            <Separator />
+            <span>{cost}</span>
+          </>
+        )}
+      </span>
+    </Root>
+  )
+}) as AgentNodeRingComponent

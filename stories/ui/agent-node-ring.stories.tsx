@@ -190,3 +190,74 @@ export const ZoomedOut: Story = {
     </div>
   ),
 }
+
+export const Static: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`interactive={false}`: the same look on a plain `<div>` for a node with nothing to open. Not focusable, not a button; name, state, context and detail still read as its text.',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex flex-wrap items-start gap-8">
+      <AgentNodeRing
+        interactive={false}
+        size="root"
+        name="director"
+        state="working"
+        charge="strate#62"
+        cost="$7.10"
+        context={42}
+      />
+      <AgentNodeRing
+        interactive={false}
+        name="reviewer"
+        state="needs-you"
+        charge="strate#63"
+        cost="$2.40"
+        context={84}
+        selected
+      />
+      <AgentNodeRing interactive={false} name="tester" state="idle" context={97} />
+      <div className="flex items-center gap-3 pt-2">
+        <AgentNodeRing interactive={false} size="dense" name="recon" state="done" />
+        <AgentNodeRing interactive={false} size="dense" name="reviewer" state="needs-you" />
+      </div>
+    </div>
+  ),
+}
+
+const parityStates = ['working', 'needs-you', 'idle', 'done'] as const
+const paritySizes = ['root', 'default', 'dense'] as const
+
+export const StaticParity: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story: 'Each size and state as an interactive node (left) beside its static twin (right).',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex flex-col gap-4">
+      {paritySizes.flatMap((size) =>
+        parityStates.map((state) => (
+          <div key={`${size}-${state}`} data-parity={`${size}-${state}`} className="flex gap-8">
+            <AgentNodeRing size={size} state={state} name="node" cost="$1" context={60} selected />
+            <AgentNodeRing
+              interactive={false}
+              size={size}
+              state={state}
+              name="node"
+              cost="$1"
+              context={60}
+              selected
+            />
+          </div>
+        )),
+      )}
+    </div>
+  ),
+}
