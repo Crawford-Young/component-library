@@ -22,6 +22,14 @@ export const Destructive: Story = { args: { children: 'Error', variant: 'destruc
 export const Warning: Story = { args: { children: 'Needs review', variant: 'warning' } }
 export const Success: Story = { args: { children: 'Checks passed', variant: 'success' } }
 export const Outline: Story = { args: { children: 'Draft', variant: 'outline' } }
+export const Squeezed: Story = {
+  args: { children: 'Needs review', variant: 'warning' },
+  render: (args) => (
+    <div className="flex w-16 border border-dashed border-border">
+      <Badge {...args} />
+    </div>
+  ),
+}
 
 export const AllVariants: Story = {
   render: () => (

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 
-interface FilterChipProps {
+export interface FilterChipProps {
   readonly label: string
   readonly isSelected: boolean
   readonly onClick: () => void

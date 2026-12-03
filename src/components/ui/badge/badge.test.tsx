@@ -23,6 +23,11 @@ describe('Badge', () => {
     expect(screen.getByText('B').className).toContain(expectedClass)
   })
 
+  it('never wraps its label when squeezed', () => {
+    render(<Badge>B</Badge>)
+    expect(screen.getByText('B').className).toContain('whitespace-nowrap')
+  })
+
   it('merges custom className', () => {
     render(<Badge className="custom-class">B</Badge>)
     expect(screen.getByText('B').className).toContain('custom-class')

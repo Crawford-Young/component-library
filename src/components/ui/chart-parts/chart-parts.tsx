@@ -65,11 +65,11 @@ export interface ChartLegendItem {
   readonly swatch: string
 }
 
-export function ChartLegend({
-  items,
-}: {
+export interface ChartLegendProps {
   readonly items: ReadonlyArray<ChartLegendItem>
-}): React.JSX.Element {
+}
+
+export function ChartLegend({ items }: ChartLegendProps): React.JSX.Element {
   return (
     <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground">
       {items.map((item) => (
