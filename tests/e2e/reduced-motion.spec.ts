@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// #210: overlays must not animate when the viewer asks for reduced motion. Their open/close
+// keyframes used to win over `motion-reduce:animate-none` on specificity (a data-attribute
+// variant outranks a bare class), so they ran anyway; now the animations are `motion-safe:`.
+// The config already sets reducedMotion: 'reduce'; it is set again here so the spec says so.
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
+interface Overlay {
+  readonly name: string
+  readonly id: string
+  /** Selector for the overlay's content once open (portaled outside #storybook-root). */
+  readonly content: string
+  readonly open: (page: Page) => Promise<void>
+  readonly close: (page: Page) => Promise<void>
+}
+
+const clickFirstButton = (page: Page): Promise<void> =>
+  page.locator('#storybook-root button').first().click()
+const pressEscape = (page: Page): Promise<void> => page.keyboard.press('Escape')
+const moveAway = (page: Page): Promise<void> => page.mouse.move(0, 0)
+
+const overlays: readonly Overlay[] = [
+  {
+    name: 'Popover',
+    id: 'overlays-popover--default',
+    content: '[role="dialog"]',
+    open: clickFirstButton,
+    close: pressEscape,
+  },
+  {
+    name: 'Dialog',
+    id: 'overlays-dialog--default',
+    content: '[role="dialog"]',
+    open: clickFirstButton,
+    close: pressEscape,
+  },
+  {
+    name: 'AlertDialog',
+    id: 'overlays-alertdialog--default',
+    content: '[role="alertdialog"]',
+    open: clickFirstButton,
+    close: pressEscape,
+  },
+  {
+    name: 'Sheet',
+    id: 'overlays-sheet--default',
+    content: '[role="dialog"]',
+    open: clickFirstButton,
+    close: pressEscape,
+  },
+  {
+    name: 'DropdownMenu',
+    id: 'menus-dropdownmenu--default',
+    content: '[role="menu"]',
+    open: clickFirstButton,
+    close: pressEscape,
+  },
+  {
+    name: 'ContextMenu',
+    id: 'menus-contextmenu--default',
+    content: '[role="menu"]',
+    open: (page) => page.locator('#storybook-root [data-state]').first().click({ button: 'right' }),
+    close: pressEscape,
+  },
+  {
+    name: 'Select',
+    id: 'inputs-select--default',
+    content: '[role="listbox"]',
+    open: (page) => page.locator('#storybook-root [role="combobox"]').first().click(),
+    close: pressEscape,
+  },
+  {
+    name: 'HoverCard',
+    id: 'overlays-hovercard--default',
+    content: '[data-radix-popper-content-wrapper] > [data-state]',
+    open: (page) => page.locator('#storybook-root a').first().hover(),
+    close: moveAway,
+  },
+  {
+    name: 'Tooltip',
+    id: 'overlays-tooltip--default',
+    content: '[role="tooltip"]',
+    open: (page) => page.locator('#storybook-root button').first().hover(),
+    close: pressEscape,
+  },
+  {
+    name: 'NavigationMenu',
+    id: 'navigation-navigationmenu--default',
+    content: 'div[id*="-content-"]',
+    open: (page) => page.getByRole('button', { name: 'Getting started' }).click(),
+    close: pressEscape,
+  },
+]
+
+/** CSS keyframe animations (not transitions) running anywhere in the document. */
+const runningAnimations = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a instanceof CSSAnimation && a.playState === 'running')
+      .map(
+        (a) =>
+          `${(a as CSSAnimation).animationName} on ${(a.effect as KeyframeEffect).target?.tagName}`,
+      ),
+  )
+
+for (const overlay of overlays) {
+  test(`${overlay.name} opens and closes without animating under reduced motion`, async ({
+    page,
+  }) => {
+    await page.goto(`/iframe.html?id=${overlay.id}&viewMode=story`)
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(
+      true,
+    )
+
+    await overlay.open(page)
+    await expect(page.locator(overlay.content).first()).toBeVisible()
+    expect(await runningAnimations(page)).toEqual([])
+
+    await overlay.close(page)
+    expect(await runningAnimations(page)).toEqual([])
+    await expect(page.locator(overlay.content).first()).toBeHidden()
+  })
+}
+
+test.describe('with no reduced-motion preference', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  test('Popover still plays its open animation', async ({ page }) => {
+    await page.goto('/iframe.html?id=overlays-popover--default&viewMode=story')
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await clickFirstButton(page)
+    await expect(page.locator('[role="dialog"]')).toBeVisible()
+    await expect
+      .poll(() => runningAnimations(page))
+      .toContainEqual(expect.stringMatching(/^enter /))
+  })
+})
