@@ -1,5 +1,28 @@
 # @cy/ui
 
+## 0.42.0
+
+### Minor Changes
+
+- 7b6daeb: Add the `--accent-text` (`text-accent-text`) WCAG AA accent text token and fix token and component contrast across the default and CarsickYak themes:
+
+  - **New token `--accent-text` / `text-accent-text` (#230):** `4 120 87` (emerald-700, >=4.99:1 on light surfaces) in light mode and `16 185 129` (matching `--accent`, >=5.87:1 on dark surfaces) in dark mode. Consumers (`InstrumentTuner`, `portfolio-website`) can drop local `emerald-700` contrast overrides.
+  - **Default theme WCAG AA / 1.4.11 fixes:** dark `--destructive-text` raised to `248 113 113` (red-400, >=6.0:1 on dark surfaces and `/10` tints), `--info-foreground` set to `0 0 0` (7.58:1 on `--info` in both modes), and light `--ring` darkened to `5 150 105` (emerald-600, >=3.43:1 on light surfaces).
+  - **CarsickYak theme contrast (#224):** darkened light `--muted-foreground` (`78 88 82`, 4.89:1 on `--surface-raised`) and lightened dark `--muted-foreground` (`196 189 174`, 5.12:1 on pine `--surface-raised`); added light and dark `--accent-text`, `--*-text` feedback tokens, and tuned `--chart-1`/`--chart-3`/`--chart-5` (>=3.0:1 on `--muted`), with every base override redeclared in `.theme-carsickyak.dark`. `carsickyak-site` can drop local contrast overrides.
+  - **`Alert` (#231), `FormMessage`, and `ListRow` (#201):** toned `Alert` variants now lift any nested `<p>` (`AlertDescription`) to `foreground` and scope links / link buttons to their tone-text colour (consumers such as `InstrumentTuner` can drop local `zinc-600` body and `red-700` link overrides); `FormMessage` switches from `text-destructive` to `text-destructive-text`; `ListRow` drops the obsolete `#200` hover/current meta lift workaround now that `--muted-foreground` clears AA on `--surface-raised`.
+
+### Patch Changes
+
+- c996e2d: Component accessibility and runtime fixes:
+
+  - `Checkbox`: scope checkmark and indeterminate dash `stroke-dasharray`, `stroke-dashoffset`, and `animate-draw-check` under `motion-safe:` so marks render immediately with `stroke-dashoffset: 0` under `prefers-reduced-motion: reduce`.
+  - `Toaster`: pass `className={cn('toaster group', className)}` to Sonner so `group-[.toaster]:*` theme classes activate while preserving caller `className`.
+  - `CommandDialog`: nest sr-only `DialogTitle` and `DialogDescription` inside `DialogContent` for proper Radix Dialog wiring and clean closed DOM.
+  - `TokenChip` and `ActionConfirmCard`: replace hardcoded status/tone colors with semantic `text-warning-text`, `text-destructive-text`, `text-success-text`, and `text-info-text` tokens (plus AA-safe goal and light success badge tints); add `aria-label` on `ActionConfirmCard`'s deny reason input, `focus-visible` rings on interactive buttons, and always render the `entityType` badge even when `date` and `time` are omitted.
+  - `Combobox`, `DatePicker`, `DateRangePicker`, and `PaginationControl`: add explicit `type="button"` on all non-submit buttons.
+  - `ChatPanel`: cap width with `max-w-full` for narrow mobile viewports, mark closed off-screen panel `aria-hidden` and `inert`, close on `Escape` when open, and raise the close button hit target to 36×36px with a `focus-visible` ring.
+  - `DataTable`, `SleepToggle`, `DatePicker`, and `TaskTimeFields`: replace static DOM IDs (`page-size-select`, `sleep-toggle`) with `React.useId()` and forward optional `id` through `DatePicker` so `TaskTimeFields`'s `Date` label associates with the date trigger button.
+
 ## 0.41.1
 
 ### Patch Changes
