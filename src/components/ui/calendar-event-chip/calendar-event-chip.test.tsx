@@ -1529,3 +1529,24 @@ describe('popover lock action (#233)', () => {
     expect(within(dialog).getByRole('button', { name: 'Pin session' })).toBeInTheDocument()
   })
 })
+
+describe('resting lock indicator (#242)', () => {
+  it('shows a decorative lock named "Locked" on a locked chip, with or without onToggleLock', () => {
+    const { rerender } = render(
+      <CalendarEventChip event={{ ...event, locked: true }} style={style} />,
+    )
+    expect(screen.getByText('Locked')).toBeInTheDocument()
+    rerender(
+      <CalendarEventChip event={{ ...event, locked: true }} style={style} onToggleLock={vi.fn()} />,
+    )
+    expect(screen.getByText('Locked').parentElement).toHaveClass('sm:hidden', 'pointer-events-none')
+    expect(screen.getByText('Locked').parentElement?.className).toContain(
+      '[@media(pointer:coarse)]:flex',
+    )
+  })
+
+  it('renders no indicator on an unlocked chip', () => {
+    render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
+    expect(screen.queryByText('Locked')).toBeNull()
+  })
+})

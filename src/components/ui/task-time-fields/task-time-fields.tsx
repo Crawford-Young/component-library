@@ -15,6 +15,12 @@ export interface TaskTimeFieldsProps {
   readonly showDate?: boolean
   /** Display times as 24-hour (HH:MM) instead of 12-hour with an AM/PM toggle. */
   readonly use24h?: boolean
+  /** Names the field group (`role="group"`) from a visible label element. */
+  readonly 'aria-labelledby'?: string
+  /** Forwarded to both time inputs. */
+  readonly 'aria-invalid'?: React.AriaAttributes['aria-invalid']
+  /** Set on the field group, e.g. the id of an error message. */
+  readonly 'aria-describedby'?: string
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -28,13 +34,21 @@ export function TaskTimeFields({
   onEndTimeChange,
   showDate = true,
   use24h = false,
+  'aria-labelledby': ariaLabelledBy,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
 }: TaskTimeFieldsProps): React.JSX.Element {
   const startTimeId = React.useId()
   const endTimeId = React.useId()
   const dateId = React.useId()
 
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className="flex flex-col gap-4"
+      role={ariaLabelledBy === undefined && ariaDescribedBy === undefined ? undefined : 'group'}
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
+    >
       {showDate && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={dateId}>Date</Label>
@@ -57,6 +71,7 @@ export function TaskTimeFields({
             onChange={onStartTimeChange}
             use24h={use24h}
             size="md"
+            aria-invalid={ariaInvalid}
           />
         </div>
 
@@ -69,6 +84,7 @@ export function TaskTimeFields({
             onChange={onEndTimeChange}
             use24h={use24h}
             size="md"
+            aria-invalid={ariaInvalid}
           />
         </div>
       </div>

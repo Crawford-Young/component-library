@@ -14,6 +14,12 @@ export interface TimeInputProps {
   readonly use24h?: boolean
   /** `sm` (h-7, default) for dense calendar contexts; `md` (h-10) to match form controls. */
   readonly size?: TimeInputSize
+  /** Names the hour/minute group from a visible label element. */
+  readonly 'aria-labelledby'?: string
+  /** Set on both the hour and minute fields. */
+  readonly 'aria-invalid'?: React.AriaAttributes['aria-invalid']
+  /** Set on both the hour and minute fields. */
+  readonly 'aria-describedby'?: string
 }
 
 function parse12h(time: string): { hour: number; minute: number; ampm: 'AM' | 'PM' } {
@@ -77,6 +83,9 @@ export function TimeInput({
   className,
   use24h = false,
   size = 'sm',
+  'aria-labelledby': ariaLabelledBy,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
 }: TimeInputProps): React.JSX.Element {
   const sz = SIZE_STYLES[size]
   const spinnerCls = cn(spinnerBaseCls, sz.box)
@@ -187,7 +196,11 @@ export function TimeInput({
   }
 
   return (
-    <div className={cn('flex items-center gap-1', className)}>
+    <div
+      className={cn('flex items-center gap-1', className)}
+      role={ariaLabelledBy === undefined ? undefined : 'group'}
+      aria-labelledby={ariaLabelledBy}
+    >
       {/* Hour */}
       <div className={spinnerCls}>
         <button
@@ -217,6 +230,8 @@ export function TimeInput({
           aria-valuenow={hour}
           value={hourStr}
           aria-label={hourLabel}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
           disabled={disabled}
           onChange={(e) => setHourStr(e.target.value)}
           onFocus={() => {
@@ -280,6 +295,8 @@ export function TimeInput({
           aria-valuenow={minute}
           value={minuteStr}
           aria-label={minuteLabel}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
           disabled={disabled}
           onChange={(e) => setMinuteStr(e.target.value)}
           onFocus={() => {

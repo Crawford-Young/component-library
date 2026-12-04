@@ -480,6 +480,9 @@ export function CalendarEventChip({
                 //     clears all four.
                 // Below `sm` the cluster isn't rendered (#233), so there is nothing to reserve.
                 'truncate font-semibold motion-safe:transition-[padding]',
+                // A locked chip shows a lock at rest below `sm` / on coarse pointers (#242), so
+                // reserve its width there; `sm:` takes over with the cluster's own reserve.
+                isLocked && 'pr-4',
                 showLock
                   ? 'sm:pr-12 sm:group-hover:pr-24 sm:group-focus-within:pr-24'
                   : 'sm:pr-6 sm:group-hover:pr-[72px] sm:group-focus-within:pr-[72px]',
@@ -728,6 +731,15 @@ export function CalendarEventChip({
           )}
         </PopoverContent>
       </Popover>
+      {isLocked && (
+        // Resting lock indicator where the quick-action cluster is hidden (below `sm`, coarse
+        // pointers; #242): a fixed chip must not look free until its popover opens. Decorative
+        // and tap-through, the popover still carries the lock button; sr-only text names it.
+        <span className="pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center sm:hidden [@media(pointer:coarse)]:flex">
+          <Lock className="h-3 w-3" aria-hidden />
+          <span className="sr-only">Locked</span>
+        </span>
+      )}
       {(onEdit !== undefined || onDelete !== undefined || showCheckbox || showLock) && (
         // Sibling of the trigger button, NOT a descendant — an interactive control (button,
         // checkbox) must never nest inside another interactive control (axe nested-interactive).
