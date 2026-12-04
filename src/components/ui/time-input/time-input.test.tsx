@@ -589,3 +589,26 @@ describe('TimeInput', () => {
     expect(onChange).toHaveBeenCalledWith('23:00')
   })
 })
+
+describe('TimeInput aria wiring (#242)', () => {
+  it('forwards aria-invalid and aria-describedby to both spinbuttons', () => {
+    render(<TimeInput value="09:00" onChange={vi.fn()} aria-invalid aria-describedby="err" />)
+    for (const name of ['Hour', 'Minute']) {
+      const field = screen.getByRole('spinbutton', { name })
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field).toHaveAttribute('aria-describedby', 'err')
+    }
+  })
+
+  it('names the pair as a group from aria-labelledby, and is no group without it', () => {
+    const { rerender } = render(<TimeInput value="09:00" onChange={vi.fn()} />)
+    expect(screen.queryByRole('group')).toBeNull()
+    rerender(
+      <>
+        <span id="lbl">Start</span>
+        <TimeInput value="09:00" onChange={vi.fn()} aria-labelledby="lbl" />
+      </>,
+    )
+    expect(screen.getByRole('group', { name: 'Start' })).toBeInTheDocument()
+  })
+})

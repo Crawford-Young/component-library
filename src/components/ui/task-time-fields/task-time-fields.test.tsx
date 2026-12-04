@@ -110,3 +110,39 @@ describe('TaskTimeFields', () => {
     })
   })
 })
+
+describe('TaskTimeFields aria wiring (#242)', () => {
+  it('is not a group without aria props', () => {
+    render(<TaskTimeFields {...makeProps()} />)
+    expect(screen.queryByRole('group')).toBeNull()
+  })
+
+  it('names and describes the group, and marks both time inputs invalid', () => {
+    render(
+      <>
+        <span id="lbl">When</span>
+        <TaskTimeFields
+          {...makeProps()}
+          aria-labelledby="lbl"
+          aria-describedby="err"
+          aria-invalid
+        />
+      </>,
+    )
+    const group = screen.getByRole('group', { name: 'When' })
+    expect(group).toHaveAttribute('aria-describedby', 'err')
+    for (const name of [
+      'Start time hour',
+      'Start time minute',
+      'End time hour',
+      'End time minute',
+    ]) {
+      expect(screen.getByRole('spinbutton', { name })).toHaveAttribute('aria-invalid', 'true')
+    }
+  })
+
+  it('describes the group alone with only aria-describedby', () => {
+    render(<TaskTimeFields {...makeProps()} aria-describedby="err" />)
+    expect(screen.getByRole('group')).toHaveAttribute('aria-describedby', 'err')
+  })
+})

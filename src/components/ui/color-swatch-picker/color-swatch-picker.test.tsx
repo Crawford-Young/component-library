@@ -61,3 +61,24 @@ describe('ColorSwatchPicker', () => {
     }
   })
 })
+
+describe('ColorSwatchPicker aria wiring (#242)', () => {
+  it('forwards aria-labelledby (replacing label), aria-invalid and aria-describedby to the group', () => {
+    render(
+      <>
+        <span id="lbl">Calendar color</span>
+        <ColorSwatchPicker
+          value="default"
+          onChange={vi.fn()}
+          aria-labelledby="lbl"
+          aria-invalid
+          aria-describedby="err"
+        />
+      </>,
+    )
+    const group = screen.getByRole('group', { name: 'Calendar color' })
+    expect(group).not.toHaveAttribute('aria-label')
+    expect(group).toHaveAttribute('aria-invalid', 'true')
+    expect(group).toHaveAttribute('aria-describedby', 'err')
+  })
+})

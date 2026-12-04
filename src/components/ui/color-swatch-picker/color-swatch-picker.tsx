@@ -39,6 +39,10 @@ export interface ColorSwatchPickerProps {
   readonly label?: string
   readonly size?: 'sm' | 'md'
   readonly className?: string
+  /** Names the group from an element elsewhere (a visible label); replaces `label`. */
+  readonly 'aria-labelledby'?: string
+  readonly 'aria-invalid'?: React.AriaAttributes['aria-invalid']
+  readonly 'aria-describedby'?: string
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -49,9 +53,22 @@ export function ColorSwatchPicker({
   label = 'Color',
   size = 'md',
   className,
+  'aria-labelledby': ariaLabelledBy,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
 }: ColorSwatchPickerProps): React.JSX.Element {
   return (
-    <div className={cn('flex flex-wrap gap-1.5', className)} role="group" aria-label={label}>
+    // Consumer-requested (#242): aria-invalid is a deprecated global in ARIA 1.2 and axe still
+    // accepts it on a group; the lint rule's role table predates that.
+    // eslint-disable-next-line jsx-a11y/role-supports-aria-props
+    <div
+      className={cn('flex flex-wrap gap-1.5', className)}
+      role="group"
+      aria-label={ariaLabelledBy === undefined ? label : undefined}
+      aria-labelledby={ariaLabelledBy}
+      aria-invalid={ariaInvalid}
+      aria-describedby={ariaDescribedBy}
+    >
       {EVENT_COLORS.map((c) => (
         <button
           key={c}
