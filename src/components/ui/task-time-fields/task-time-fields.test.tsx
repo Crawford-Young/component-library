@@ -131,6 +131,10 @@ describe('TaskTimeFields aria wiring (#242)', () => {
     )
     const group = screen.getByRole('group', { name: 'When' })
     expect(group).toHaveAttribute('aria-describedby', 'err')
+    expect(screen.getByRole('spinbutton', { name: 'End time minute' })).toHaveAttribute(
+      'aria-describedby',
+      'err',
+    )
     for (const name of [
       'Start time hour',
       'Start time minute',

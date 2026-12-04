@@ -19,7 +19,7 @@ export interface TaskTimeFieldsProps {
   readonly 'aria-labelledby'?: string
   /** Forwarded to both time inputs. */
   readonly 'aria-invalid'?: React.AriaAttributes['aria-invalid']
-  /** Set on the field group, e.g. the id of an error message. */
+  /** Set on the field group and both time inputs, e.g. the id of an error message. */
   readonly 'aria-describedby'?: string
 }
 
@@ -72,6 +72,7 @@ export function TaskTimeFields({
             use24h={use24h}
             size="md"
             aria-invalid={ariaInvalid}
+            aria-describedby={ariaDescribedBy}
           />
         </div>
 
@@ -85,6 +86,7 @@ export function TaskTimeFields({
             use24h={use24h}
             size="md"
             aria-invalid={ariaInvalid}
+            aria-describedby={ariaDescribedBy}
           />
         </div>
       </div>

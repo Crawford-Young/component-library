@@ -478,7 +478,7 @@ export function CalendarEventChip({
                 //     edit/delete reveal.
                 //   - Lock wired: idle pr-12 (48px) clears checkbox + lock; hover pr-24 (96px)
                 //     clears all four.
-                // Below `sm` the cluster isn't rendered (#233), so there is nothing to reserve.
+                // Below `sm` the cluster isn't rendered (#233), so there is nothing to reserve — except the 16px resting lock of a locked chip (#242, `pr-4`).
                 'truncate font-semibold motion-safe:transition-[padding]',
                 // A locked chip shows a lock at rest below `sm` / on coarse pointers (#242), so
                 // reserve its width there; `sm:` takes over with the cluster's own reserve.
@@ -506,6 +506,7 @@ export function CalendarEventChip({
             {showLocation && <div className="truncate text-[9px]">{event.location}</div>}
             {showDescription && <div className="line-clamp-2 text-[9px]">{event.description}</div>}
             {!showTimeRange && <span className="sr-only">{`, ${timeRange}`}</span>}
+            {isLocked && <span className="sr-only">, locked</span>}
             {!isLocked && (
               <>
                 <div
@@ -733,11 +734,14 @@ export function CalendarEventChip({
       </Popover>
       {isLocked && (
         // Resting lock indicator where the quick-action cluster is hidden (below `sm`, coarse
-        // pointers; #242): a fixed chip must not look free until its popover opens. Decorative
-        // and tap-through, the popover still carries the lock button; sr-only text names it.
-        <span className="pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center sm:hidden [@media(pointer:coarse)]:flex">
+        // pointers; #242): a fixed chip must not look free until its popover opens. Visual and
+        // tap-through (aria-hidden): the trigger's name carries ", locked" at every width, and the
+        // popover still carries the lock button.
+        <span
+          aria-hidden
+          className="pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center sm:hidden [@media(pointer:coarse)]:flex"
+        >
           <Lock className="h-3 w-3" aria-hidden />
-          <span className="sr-only">Locked</span>
         </span>
       )}
       {(onEdit !== undefined || onDelete !== undefined || showCheckbox || showLock) && (

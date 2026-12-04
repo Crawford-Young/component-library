@@ -82,3 +82,8 @@ describe('ColorSwatchPicker aria wiring (#242)', () => {
     expect(group).toHaveAttribute('aria-describedby', 'err')
   })
 })
+
+it('an empty aria-labelledby falls back to the label', () => {
+  render(<ColorSwatchPicker value="default" onChange={vi.fn()} aria-labelledby="" label="Tint" />)
+  expect(screen.getByRole('group', { name: 'Tint' })).not.toHaveAttribute('aria-labelledby')
+})

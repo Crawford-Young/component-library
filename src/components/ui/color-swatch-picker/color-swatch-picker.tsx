@@ -64,8 +64,8 @@ export function ColorSwatchPicker({
     <div
       className={cn('flex flex-wrap gap-1.5', className)}
       role="group"
-      aria-label={ariaLabelledBy === undefined ? label : undefined}
-      aria-labelledby={ariaLabelledBy}
+      aria-label={ariaLabelledBy ? undefined : label}
+      aria-labelledby={ariaLabelledBy || undefined}
       aria-invalid={ariaInvalid}
       aria-describedby={ariaDescribedBy}
     >
