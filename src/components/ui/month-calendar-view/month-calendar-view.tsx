@@ -4,8 +4,12 @@ import {
   eventColorVariants,
   useEventSelection,
   type CalendarEvent,
+  type ConfirmLockedChange,
   type EventSelectionContext,
 } from '@/components/ui/calendar-event-chip'
+import { gateLockedChange } from '@/components/ui/calendar-event-chip/selection'
+
+export type { LockedChangeContext } from '@/components/ui/calendar-event-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 const DAYS_PER_WEEK = 7
@@ -60,6 +64,14 @@ export interface MonthCalendarViewProps {
   readonly onEventDelete?: (event: CalendarEvent) => void
   /** Fires once per selected event patched by `editSelected`, with the patched event. */
   readonly onEventEdit?: (event: CalendarEvent) => void
+  /**
+   * Asked before a toolbar action (`moveByDays` → `'move'`, `deleteSelected` → `'delete'`,
+   * `editSelected` → `'edit'`, a patch that only flips `locked` included) touches locked events,
+   * with just those events. `true` (or a promise resolving `true`) acts on every selected event;
+   * `false` only on the unlocked ones. An async answer is awaited with no optimistic change. Never
+   * called for a selection without locked events. Absent: locked events are always skipped.
+   */
+  readonly confirmLockedChange?: ConfirmLockedChange
   /** Root `aria-label`. Default "Month calendar". */
   readonly 'aria-label'?: string
   readonly className?: string
@@ -192,7 +204,8 @@ function EventPill({
  *
  * Selection (Ctrl/Cmd+click, long-press on touch, plain click while a selection exists) feeds the
  * `selectionToolbar` slot; its actions update local optimistic state and fan out to
- * `onEventMove` / `onEventDelete` / `onEventEdit`.
+ * `onEventMove` / `onEventDelete` / `onEventEdit`. Locked events are skipped unless
+ * `confirmLockedChange` approves the change.
  */
 export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarViewProps>(
   function MonthCalendarView(
@@ -212,6 +225,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
       onEventMove,
       onEventDelete,
       onEventEdit,
+      confirmLockedChange,
       'aria-label': ariaLabel = 'Month calendar',
       className,
     },
@@ -278,33 +292,39 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
       .map((id) => localEvents.find((e) => e.id === id))
       .filter((e): e is CalendarEvent => e !== undefined)
 
-    const mapSelected = (fn: (e: CalendarEvent) => CalendarEvent): void => {
-      const chosen = new Set(selectedEvents.map((e) => e.id))
-      setLocalEvents((prev) => prev.map((e) => (chosen.has(e.id) ? fn(e) : e)))
+    // Patch `fn` over the selected events the locked-change gate allows, then report each one.
+    const updateSelected = (
+      action: 'move' | 'edit',
+      fn: (e: CalendarEvent) => CalendarEvent,
+      report: ((e: CalendarEvent) => void) | undefined,
+    ): void => {
+      gateLockedChange(confirmLockedChange, action, selectedEvents, (allowed) => {
+        const chosen = new Set(allowed.map((e) => e.id))
+        setLocalEvents((prev) => prev.map((e) => (chosen.has(e.id) ? fn(e) : e)))
+        for (const e of allowed) report?.(fn(e))
+      })
     }
 
     const toolbarCtx: EventSelectionContext = {
       selectedEvents,
       clear,
       moveByDays: (days) => {
-        const move = (e: CalendarEvent): CalendarEvent => ({
-          ...e,
-          start: shiftDays(e.start, days),
-          end: shiftDays(e.end, days),
-        })
-        mapSelected(move)
-        for (const e of selectedEvents) onEventMove?.(move(e))
+        updateSelected(
+          'move',
+          (e) => ({ ...e, start: shiftDays(e.start, days), end: shiftDays(e.end, days) }),
+          onEventMove,
+        )
       },
       deleteSelected: () => {
-        const chosen = new Set(selectedEvents.map((e) => e.id))
-        setLocalEvents((prev) => prev.filter((e) => !chosen.has(e.id)))
-        for (const e of selectedEvents) onEventDelete?.(e)
-        clear()
+        gateLockedChange(confirmLockedChange, 'delete', selectedEvents, (allowed) => {
+          const chosen = new Set(allowed.map((e) => e.id))
+          setLocalEvents((prev) => prev.filter((e) => !chosen.has(e.id)))
+          for (const e of allowed) onEventDelete?.(e)
+          clear()
+        })
       },
       editSelected: (patch) => {
-        const edit = (e: CalendarEvent): CalendarEvent => ({ ...e, ...patch })
-        mapSelected(edit)
-        for (const e of selectedEvents) onEventEdit?.(edit(e))
+        updateSelected('edit', (e) => ({ ...e, ...patch }), onEventEdit)
       },
     }
 

@@ -3,7 +3,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
-import { MonthCalendarView, type MonthCalendarViewProps } from './month-calendar-view'
+import {
+  MonthCalendarView,
+  type LockedChangeContext,
+  type MonthCalendarViewProps,
+} from './month-calendar-view'
 
 // December 2026: the 1st is a Tuesday, the 6th a Sunday.
 const DATE = new Date(2026, 11, 15)
@@ -605,6 +609,141 @@ describe('MonthCalendarView selection', () => {
     it('ignores selected ids that no longer match an event', () => {
       render(<Harness defaultSelectedEventIds={['ghost']} />)
       expect(screen.getByTestId('count')).toHaveTextContent('0')
+    })
+
+    describe('locked events', () => {
+      const FIXED = ev('x', 'Shift', new Date(2026, 11, 10, 8, 0), new Date(2026, 11, 10, 16, 0), {
+        locked: true,
+      })
+      const WITH_FIXED = [...EVENTS, FIXED]
+      const ids = (fn: ReturnType<typeof vi.fn>): string[] =>
+        fn.mock.calls.map((c) => (c[0] as CalendarEvent).id)
+      function lockedHarness(props: Partial<MonthCalendarViewProps>) {
+        return render(
+          <Harness events={WITH_FIXED} defaultSelectedEventIds={['a', 'x']} {...props} />,
+        )
+      }
+
+      it('without confirmLockedChange, every toolbar action skips locked events', async () => {
+        const onEventMove = vi.fn()
+        const onEventEdit = vi.fn()
+        const onEventDelete = vi.fn()
+        lockedHarness({ onEventMove, onEventEdit, onEventDelete })
+        await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+        await userEvent.click(screen.getByRole('button', { name: 'Red' }))
+        expect(ids(onEventMove)).toEqual(['a'])
+        expect(ids(onEventEdit)).toEqual(['a'])
+        expect(screen.getByRole('button', { name: sel('8am Shift') })).not.toHaveClass('bg-red-600')
+        await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+        expect(ids(onEventDelete)).toEqual(['a'])
+        expect(screen.getByRole('button', { name: '8am Shift' })).toBeInTheDocument()
+      })
+
+      it('true applies the action to locked events too, asking with only the locked ones', async () => {
+        const confirmLockedChange = vi.fn(() => true)
+        const onEventDelete = vi.fn()
+        lockedHarness({ confirmLockedChange, onEventDelete })
+        await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+        expect(confirmLockedChange).toHaveBeenCalledExactlyOnceWith({
+          action: 'delete',
+          events: [FIXED],
+        })
+        expect(ids(onEventDelete)).toEqual(['a', 'x'])
+        expect(screen.queryByRole('button', { name: /Shift/ })).not.toBeInTheDocument()
+      })
+
+      it('true moves and edits locked events, naming the action', async () => {
+        const confirmLockedChange = vi.fn((_ctx: LockedChangeContext) => true)
+        const onEventMove = vi.fn()
+        const onEventEdit = vi.fn()
+        lockedHarness({ confirmLockedChange, onEventMove, onEventEdit })
+        await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+        await userEvent.click(screen.getByRole('button', { name: 'Red' }))
+        expect(confirmLockedChange.mock.calls.map((c) => c[0])).toEqual([
+          { action: 'move', events: [FIXED] },
+          {
+            action: 'edit',
+            events: [
+              {
+                ...FIXED,
+                start: new Date(2026, 11, 11, 8, 0).toISOString(),
+                end: new Date(2026, 11, 11, 16, 0).toISOString(),
+              },
+            ],
+          },
+        ])
+        expect(ids(onEventMove)).toEqual(['a', 'x'])
+        expect(ids(onEventEdit)).toEqual(['a', 'x'])
+        expect(screen.getByRole('button', { name: sel('8am Shift') })).toHaveClass('bg-red-600')
+      })
+
+      it('false applies the action to the unlocked events only', async () => {
+        const onEventMove = vi.fn()
+        lockedHarness({ confirmLockedChange: () => false, onEventMove })
+        await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+        expect(ids(onEventMove)).toEqual(['a'])
+        const dec10 = screen
+          .getByRole('button', { name: 'Thursday, December 10' })
+          .closest('[role="gridcell"]') as HTMLElement
+        expect(within(dec10).getByRole('button', { name: sel('8am Shift') })).toBeVisible()
+      })
+
+      it('a patch that only unlocks still counts as an edit', async () => {
+        const confirmLockedChange = vi.fn(() => false)
+        const onEventEdit = vi.fn()
+        render(
+          <MonthCalendarView
+            date={DATE}
+            events={WITH_FIXED}
+            defaultSelectedEventIds={['x']}
+            confirmLockedChange={confirmLockedChange}
+            onEventEdit={onEventEdit}
+            selectionToolbar={(ctx) => (
+              <button type="button" onClick={() => ctx.editSelected({ locked: false })}>
+                Unlock all
+              </button>
+            )}
+          />,
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'Unlock all' }))
+        expect(confirmLockedChange).toHaveBeenCalledWith({ action: 'edit', events: [FIXED] })
+        expect(onEventEdit).not.toHaveBeenCalled()
+      })
+
+      it('never asks when the selection holds no locked event', async () => {
+        const confirmLockedChange = vi.fn(() => false)
+        const onEventDelete = vi.fn()
+        render(
+          <Harness
+            events={WITH_FIXED}
+            confirmLockedChange={confirmLockedChange}
+            onEventDelete={onEventDelete}
+          />,
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+        expect(confirmLockedChange).not.toHaveBeenCalled()
+        expect(ids(onEventDelete)).toEqual(['a', 'b'])
+      })
+
+      it('an async confirm changes nothing until it resolves', async () => {
+        let answer: (ok: boolean) => void = () => {}
+        const onEventDelete = vi.fn()
+        lockedHarness({
+          confirmLockedChange: () =>
+            new Promise<boolean>((r) => {
+              answer = r
+            }),
+          onEventDelete,
+        })
+        await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+        expect(onEventDelete).not.toHaveBeenCalled()
+        expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+        expect(screen.getByRole('toolbar')).toBeInTheDocument()
+        await act(async () => answer(true))
+        expect(ids(onEventDelete)).toEqual(['a', 'x'])
+        expect(screen.queryByRole('button', { name: /Shift/ })).not.toBeInTheDocument()
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      })
     })
   })
 })
