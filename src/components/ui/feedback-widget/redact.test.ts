@@ -31,11 +31,21 @@ describe('isSensitiveParamName', () => {
     'pass',
     'pwd',
     'passwd',
+    'cookie',
+    'otp',
+    'user[pwd]',
+    'data[sid]',
+    'user.pwd',
+    'params.jwt',
+    'userPwd',
+    'xAmzSig',
+    'sid[]',
+    'user%5Bpwd%5D',
   ])('flags %s', (name) => {
     expect(isSensitiveParamName(name)).toBe(true)
   })
 
-  it.each(['page', 'q', 'sort', 'id', 'week', 'passenger', 'design', 'side'])(
+  it.each(['page', 'q', 'sort', 'id', 'week', 'passenger', 'design', 'side', 'sidebar', 'signal'])(
     'keeps %s',
     (name) => {
       expect(isSensitiveParamName(name)).toBe(false)
@@ -81,6 +91,13 @@ describe('redactUrl', () => {
     const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln'
     expect(redactUrl(`/x?next=${jwt}&page=2&h=${'ab'.repeat(20)}`)).toBe(
       `/x?next=${REDACTED}&page=2&h=${REDACTED}`,
+    )
+  })
+
+  it('redacts bracketed short-word params, cookie and otp', () => {
+    expect(redactUrl('/x?user[pwd]=2&data[sid]=1&cookie=c&otp=123456&sidebar=open')).toBe(
+      `/x?user%5Bpwd%5D=${REDACTED}&data%5Bsid%5D=${REDACTED}&cookie=${REDACTED}` +
+        `&otp=${REDACTED}&sidebar=open`,
     )
   })
 
@@ -172,6 +189,74 @@ describe('redactSecrets', () => {
     expect(redactSecrets('GET /f?sig=abc&X-Amz-Signature=dead&pwd=x&passenger=2')).toBe(
       `GET /f?sig=${REDACTED}&X-Amz-Signature=${REDACTED}&pwd=${REDACTED}&passenger=2`,
     )
+  })
+
+  it('matches JSON array values element by element, even with brackets inside strings', () => {
+    expect(redactSecrets('{"set-cookie": ["a]=1","b=2"], "x": 1}')).toBe(
+      `{"set-cookie": "${REDACTED}", "x": 1}`,
+    )
+    expect(redactSecrets('{"set-cookie": [ "a=1",\n "b=2" ], "ok": "y"}')).toBe(
+      `{"set-cookie": "${REDACTED}", "ok": "y"}`,
+    )
+    expect(redactSecrets('{"cookie": [], "ok": "y"}')).toBe(`{"cookie": "${REDACTED}", "ok": "y"}`)
+  })
+
+  it('redacts credential JSON keys whatever the value type', () => {
+    expect(
+      redactSecrets(
+        '{"password": 12345, "token": null, "secret": true, "apiKey": {"nested":"v"}, "n": 1}',
+      ),
+    ).toBe(
+      `{"password": "${REDACTED}", "token": "${REDACTED}", "secret": "${REDACTED}", ` +
+        `"apiKey": "${REDACTED}", "n": 1}`,
+    )
+  })
+
+  it('redacts credential keys nested inside harmless ones and bracketed key names', () => {
+    expect(redactSecrets('{"a":{"token":"z","b":2},"user.pwd":"p","data[sid]":"s"}')).toBe(
+      `{"a":{"token":"${REDACTED}","b":2},"user.pwd":"${REDACTED}","data[sid]":"${REDACTED}"}`,
+    )
+  })
+
+  it('leaves a credential key with no parseable value alone', () => {
+    expect(redactSecrets('{"password": }')).toBe('{"password": }')
+  })
+
+  it('catches short credential words as bracket, dot and camelCase parts in text', () => {
+    expect(
+      redactSecrets('?user[pwd]=2&data[sid]=1&user.pwd=3&params.jwt=4&userPwd=6&xAmzSig=7&a=8'),
+    ).toBe(
+      `?user[pwd]=${REDACTED}&data[sid]=${REDACTED}&user.pwd=${REDACTED}&params.jwt=${REDACTED}` +
+        `&userPwd=${REDACTED}&xAmzSig=${REDACTED}&a=8`,
+    )
+    expect(redactSecrets('?user%5Bpwd%5D=9&otp=123456&sidebar=open')).toBe(
+      `?user%5Bpwd%5D=${REDACTED}&otp=${REDACTED}&sidebar=open`,
+    )
+  })
+
+  it('scrubs credential names written as prose', () => {
+    expect(redactSecrets('password: hunter2 done')).toBe(`password: ${REDACTED} done`)
+    expect(redactSecrets('token = abc123, retrying')).toBe(`token = ${REDACTED}, retrying`)
+    expect(redactSecrets('password is hunter2')).toBe(`password is ${REDACTED}`)
+    expect(redactSecrets('invalid apikey abc123')).toBe(`invalid apikey ${REDACTED}`)
+    expect(redactSecrets('sid: s1 client_secret: s2')).toBe(
+      `sid: ${REDACTED} client_secret: ${REDACTED}`,
+    )
+    expect(redactSecrets("{'password': 'hunter2', 'user': 'bo'}")).toBe(
+      `{'password': ${REDACTED}, 'user': 'bo'}`,
+    )
+    expect(redactSecrets("passwd='two words' next")).toBe(`passwd=${REDACTED} next`)
+  })
+
+  it('does not rescrub or mangle ordinary words', () => {
+    expect(redactSecrets('the passenger side design and sidebar signal')).toBe(
+      'the passenger side design and sidebar signal',
+    )
+    expect(redactSecrets('password: [redacted]')).toBe('password: [redacted]')
+  })
+
+  it('keeps what follows a cookie-style pair in free text', () => {
+    expect(redactSecrets('SESSION=abc; Path=/')).toBe(`SESSION=${REDACTED}; Path=/`)
   })
 
   it('leaves ordinary text alone', () => {

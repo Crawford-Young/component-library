@@ -18,8 +18,8 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
 const RANDOM_SUFFIX_BYTES = 4
 // Both end up in API paths and blob URLs unencoded, so only plain characters are allowed.
 const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/
-const BRANCH_SEGMENT = /^(?!\.{1,2}$)(?![\w.-]*\.lock$)[\w.-]+$/
-const LABELS_MENTION = /label/i
+// Git refuses a segment that starts with '.', ends with '.' or '.lock', or is empty.
+const BRANCH_SEGMENT = /^(?!\.)(?![\w.-]*\.lock$)[\w.-]*[\w-]$/
 
 /** The app-side policy: who may file, how often, and how the body is validated. */
 export interface FeedbackAdapter<Ctx> {
@@ -76,9 +76,23 @@ interface Setup {
 
 type Api = (step: string, method: string, path: string, body?: unknown) => Promise<Response>
 
-/** Git ref rules we can't afford to get wrong: no empty, `.`/`..` or `.lock` segments. */
+/** Git ref rules we can't afford to get wrong: no empty, dot-led, dot-ended or `.lock` segments. */
 function isSafeBranch(branch: string): boolean {
   return !branch.includes('..') && branch.split('/').every((part) => BRANCH_SEGMENT.test(part))
+}
+
+/** GitHub's 422 body names the offending resource/field: `Label` or `labels` means a bad label. */
+function isLabelError(detail: string): boolean {
+  let errors: unknown
+  try {
+    errors = (JSON.parse(detail) as { errors?: unknown }).errors
+  } catch {
+    return false
+  }
+  return (
+    Array.isArray(errors) &&
+    errors.some((e) => stringAt(e, 'resource') === 'Label' || stringAt(e, 'field') === 'labels')
+  )
 }
 
 const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/')
@@ -227,11 +241,11 @@ export function createFeedbackHandler<Ctx>(
       ...issueBody,
       labels: setup.config.labels ?? DEFAULT_LABELS,
     })
-    // 422 naming labels: one is missing and the token can't create it; file the issue unlabelled
+    // 422 on the labels (a `Label` resource or `labels` field error): one is missing and the token can't create it; file the issue unlabelled
     // instead. Any other 422 (a bad title, say) would fail the same way, so it goes straight to 502.
     if (created.status === HTTP_UNPROCESSABLE) {
       const detail = await created.text().catch(() => '')
-      if (LABELS_MENTION.test(detail)) {
+      if (isLabelError(detail)) {
         created = await api('issue creation', 'POST', '/issues', issueBody)
       }
     }

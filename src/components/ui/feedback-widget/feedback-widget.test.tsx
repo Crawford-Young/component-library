@@ -412,7 +412,7 @@ describe('FeedbackWidget — form', () => {
     expect(title).toHaveAttribute('aria-required', 'true')
   })
 
-  it('ignores a send that settles after Cancel and starts the reopened form fresh', async () => {
+  it('cannot be closed while sending: Cancel is disabled and Escape is ignored', async () => {
     const pending = deferred<{ url: string }>()
     const onSubmit = vi.fn(() => pending.promise)
     const { user } = setup({ onSubmit })
@@ -420,31 +420,28 @@ describe('FeedbackWidget — form', () => {
     await user.type(screen.getByLabelText('Title (required)'), 'Slow one')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
 
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    await openDialog(user)
-    await act(async () => pending.resolve({ url: 'https://github.com/o/r/issues/1' }))
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
 
-    expect(screen.queryByText('Report sent.')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Title (required)')).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Send report' })).toBeEnabled()
+    await act(async () => pending.resolve({ url: 'https://github.com/o/r/issues/1' }))
+    expect(await screen.findByText('Report sent.')).toBeInTheDocument()
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
-  it('ignores a send that fails after Escape', async () => {
+  it('can be cancelled again once a send has failed', async () => {
     const pending = deferred<void>()
     const { user } = setup({ onSubmit: vi.fn(() => pending.promise) })
     await openDialog(user)
     await user.type(screen.getByLabelText('Title (required)'), 'Slow one')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
-
-    await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    await openDialog(user)
     await act(async () => pending.reject(new Error('late failure')))
+    await screen.findByRole('alert')
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Send report' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('Escape closes the dialog', async () => {

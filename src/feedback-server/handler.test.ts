@@ -477,6 +477,36 @@ describe('createFeedbackHandler', () => {
     expect(github.calls.filter((c) => c.route.endsWith('/issues'))).toHaveLength(1)
   })
 
+  it('retries without labels when a 422 names the Label resource', async () => {
+    let attempts = 0
+    const github = fakeGitHub({
+      'POST /repos/acme/feedback/issues': () =>
+        ++attempts === 1
+          ? json({ errors: [{ resource: 'Label', code: 'invalid' }] }, 422)
+          : json({ html_url: ISSUE_URL, number: 7 }, 201),
+    })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await expect(handle(report(), ADMIN)).resolves.toMatchObject({ issueNumber: 7 })
+    expect(github.calls.filter((c) => c.route.endsWith('/issues'))).toHaveLength(2)
+  })
+
+  it.each<[string, unknown]>([
+    [
+      'only a message mentions labels',
+      { message: 'Validation Failed', errors: [{ field: 'title', message: 'no label here' }] },
+    ],
+    ['the body has no errors list', { message: 'label problem' }],
+    ['the body is JSON null', null],
+    ['an error entry is not an object', { errors: ['labels', null] }],
+  ])('answers 502 without retrying when a 422 is not a label error: %s', async (_label, body) => {
+    const github = fakeGitHub({
+      'POST /repos/acme/feedback/issues': () => json(body, 422),
+    })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await expect(handle(report(), ADMIN)).rejects.toMatchObject({ status: 502 })
+    expect(github.calls.filter((c) => c.route.endsWith('/issues'))).toHaveLength(1)
+  })
+
   it('answers 502 without retrying when a 422 body is not JSON', async () => {
     const github = fakeGitHub({
       'POST /repos/acme/feedback/issues': () => new Response('nope', { status: 422 }),
@@ -525,6 +555,10 @@ describe('createFeedbackHandler', () => {
     ['an assets branch with an empty segment', { assetsBranch: 'a//b' }],
     ['an assets branch ending in .lock', { assetsBranch: 'shots.lock' }],
     ['an assets branch with a .lock segment', { assetsBranch: 'a.lock/b' }],
+    ['an assets branch starting with a dot', { assetsBranch: '.assets' }],
+    ['an assets branch with a dot-led segment', { assetsBranch: 'a/.b' }],
+    ['an assets branch ending with a dot', { assetsBranch: 'assets.' }],
+    ['an assets branch with a segment ending in a dot', { assetsBranch: 'a./b' }],
     ['a malformed private key', { privateKey: 'nope' }],
   ])('rejects %s as a config error', async (_label, overrides) => {
     const github = fakeGitHub()
