@@ -197,7 +197,7 @@ describe('dayCount', () => {
     })
   })
 
-  it('drag-create across two columns of a 4-day view creates on each dragged day', async () => {
+  it('Shift+drag-create across two columns of a 4-day view creates on each dragged day', async () => {
     const onCreate = vi.fn()
     render(
       <WeekCalendarView
@@ -216,8 +216,8 @@ describe('dayCount', () => {
       return this === thursdayCol ? rect(100, 200) : zeroRect
     })
     fireEvent.pointerDown(cells[0], { pointerId: 1, clientY: 0 })
-    fireEvent.pointerMove(cells[0], { pointerId: 1, clientX: 150, clientY: 0 })
-    fireEvent.pointerUp(cells[0], { pointerId: 1 })
+    fireEvent.pointerMove(cells[0], { pointerId: 1, clientX: 150, clientY: 0, shiftKey: true })
+    fireEvent.pointerUp(cells[0], { pointerId: 1, shiftKey: true })
     await userEvent.type(screen.getByLabelText('Event title'), 'Span')
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     expect(onCreate).toHaveBeenCalledOnce()

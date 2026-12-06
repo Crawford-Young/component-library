@@ -649,6 +649,11 @@ function formatDateISO(d: Date): string {
   return `${y}-${m}-${dd}`
 }
 
+/**
+ * Time-grid calendar (1-7 day columns). Dragging across empty cells creates an event:
+ * a plain mouse / pen / touch hold-drag stays in the start day (time range only),
+ * Shift held during the drag creates across the days it crosses.
+ */
 export function WeekCalendarView({
   defaultWeekStart,
   dayCount = DAYS_PER_WEEK,
@@ -1096,10 +1101,10 @@ export function WeekCalendarView({
     }
     const slot = pointerToSlot(e.clientY)
     const dayIdx = getPointerDayIdx(e.clientX)
-    dragActions.updateSlot(dayIdx, slot)
+    dragActions.updateSlot(dayIdx, slot, e.shiftKey)
   }
 
-  function handleGridPointerUp(_e: React.PointerEvent): void {
+  function handleGridPointerUp(e: React.PointerEvent): void {
     cancelTouchCreate()
     touchCreateArmedRef.current = false
     if (pendingDragRef.current !== null) {
@@ -1111,7 +1116,9 @@ export function WeekCalendarView({
     if (dragMode.type === 'creating') {
       const startSlot = Math.min(dragMode.startSlot, dragMode.currentSlot)
       const endSlot = Math.max(dragMode.startSlot, dragMode.currentSlot) + 1
-      const minDayIdx = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
+      // Plain drag = one day; Shift at release keeps the days the drag crossed.
+      const endDayIdx = e.shiftKey ? dragMode.currentDayIdx : dragMode.startDayIdx
+      const minDayIdx = Math.min(dragMode.startDayIdx, endDayIdx)
 
       if (resolvedDayWindows !== undefined) {
         const startTime = startSlot / SLOTS_PER_HOUR
@@ -1129,8 +1136,8 @@ export function WeekCalendarView({
       }
 
       openPendingCreate({
-        startDayIdx: Math.min(dragMode.startDayIdx, dragMode.currentDayIdx),
-        currentDayIdx: Math.max(dragMode.startDayIdx, dragMode.currentDayIdx),
+        startDayIdx: minDayIdx,
+        currentDayIdx: Math.max(dragMode.startDayIdx, endDayIdx),
         date: formatDateISO(days[minDayIdx]),
         startSlot,
         endSlot,

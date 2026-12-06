@@ -75,10 +75,20 @@ describe('useDragState', () => {
     }
   })
 
-  it('updateSlot updates both currentDayIdx and currentSlot in creating mode', () => {
+  it('updateSlot keeps creating on the start day without multiDay', () => {
     const { result } = renderHook(() => useDragState())
     act(() => result.current[1].startCreate(0, 32))
     act(() => result.current[1].updateSlot(3, 44))
+    const mode = result.current[0]
+    if (mode.type !== 'creating') throw new Error('expected creating')
+    expect(mode.currentDayIdx).toBe(0)
+    expect(mode.currentSlot).toBe(44)
+  })
+
+  it('updateSlot updates both currentDayIdx and currentSlot in creating mode with multiDay', () => {
+    const { result } = renderHook(() => useDragState())
+    act(() => result.current[1].startCreate(0, 32))
+    act(() => result.current[1].updateSlot(3, 44, true))
     const mode = result.current[0]
     if (mode.type === 'creating') {
       expect(mode.startDayIdx).toBe(0)
