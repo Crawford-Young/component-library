@@ -254,7 +254,7 @@ export const CreateEventPopover: Story = {
     docs: {
       description: {
         story:
-          'The create popover WeekCalendarView opens after a drag-to-create gesture (a plain drag creates within its start day only; Shift+drag creates across the days it crosses). Recurring creation moved app-side, so this surface carries no Repeat / Days / repeat-count controls — just title, color, all-day, times, location, and description.',
+          'The create popover WeekCalendarView opens after a drag-to-create gesture (a plain drag creates within its start day only; Shift+drag creates a separate one-off event on each day it crosses). Recurring creation moved app-side, so this surface carries no Repeat / Days / repeat-count controls — just title, color, all-day, times, location, and description.',
       },
     },
   },

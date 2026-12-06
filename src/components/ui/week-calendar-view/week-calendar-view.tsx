@@ -136,7 +136,7 @@ export interface WeekCalendarViewProps {
    *
    * With it, a locked chip can be dragged and resized (each gated). Absent: locked chips cannot
    * be dragged or resized, selection actions and group drags skip them, and a chip's own popover
-   * edit / delete works as before; the lock toggle is never gated.
+   * edit / delete runs ungated; the lock toggle is never gated.
    */
   readonly confirmLockedChange?: ConfirmLockedChange
   readonly events: readonly CalendarEvent[]
@@ -1661,19 +1661,16 @@ export function WeekCalendarView({
                         if (minIdx === maxIdx) {
                           handleEventCreate(event)
                         } else {
-                          // Multi-day drag-create: the create form no longer carries any
-                          // recurrence fields (recurring creation moved app-side), so the
-                          // fan-out days are synthesized here from the drawn slot span alone.
-                          // This drives WeekCalendarView's still-functional display fan-out.
-                          const spanDays = Array.from(
-                            { length: maxIdx - minIdx + 1 },
-                            (_, i) => DAY_ABBR[days[minIdx + i].getDay()],
-                          )
-                          handleEventCreate({
-                            ...event,
-                            recurrenceDays: [...new Set(spanDays)],
-                            recurrenceFrequency: 'weekly',
-                          })
+                          // Shift+drag across days: one separate one-off event per dragged
+                          // day, same wall-clock range, local-day instants (no series fields;
+                          // a weekly repeat is the app's choice, not the drag's).
+                          for (let i = 0; i <= maxIdx - minIdx; i++) {
+                            handleEventCreate({
+                              ...event,
+                              start: shiftWallClock(event.start, i, 0),
+                              end: shiftWallClock(event.end, i, 0),
+                            })
+                          }
                         }
                         closePendingCreate(false)
                       }}

@@ -220,10 +220,13 @@ describe('dayCount', () => {
     fireEvent.pointerUp(cells[0], { pointerId: 1, shiftKey: true })
     await userEvent.type(screen.getByLabelText('Event title'), 'Span')
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
-    expect(onCreate).toHaveBeenCalledOnce()
-    const created = onCreate.mock.calls[0][0] as CalendarEvent
-    expect(created.recurrenceDays).toEqual(['Wed', 'Thu'])
-    expect(new Date(created.start).getDate()).toBe(6)
+    expect(onCreate).toHaveBeenCalledTimes(2)
+    const [wed, thu] = onCreate.mock.calls.map((c) => c[0] as CalendarEvent)
+    expect(new Date(wed.start).getDate()).toBe(6)
+    expect(new Date(thu.start).getDate()).toBe(7)
+    expect(new Date(thu.end).getDate()).toBe(7)
+    expect(wed.recurrenceDays).toBeUndefined()
+    expect(thu.recurrenceFrequency).toBeUndefined()
   })
 
   it('shift+drag recurrence-select maps columns to real weekdays below 7 days', () => {
