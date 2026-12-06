@@ -60,7 +60,6 @@
     "cmdk": ">=1",
     "date-fns": ">=3",
     "framer-motion": ">=12",
-    "html-to-image": "^1.11",
     "lucide-react": ">=0.x",
     "react": "^18 || ^19",
     "react-day-picker": ">=9",
@@ -68,11 +67,6 @@
     "sonner": ">=1",
     "tailwindcss": "^3 || ^4",
     "tailwindcss-animate": "^1.0.0"
-  },
-  "peerDependenciesMeta": {
-    "html-to-image": {
-      "optional": true
-    }
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.12",
@@ -102,6 +96,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.0.0",
+    "html-to-image": "^1.11.13",
     "react-resizable-panels": "^4.14.3",
     "recharts": "^3.8.1",
     "tailwind-merge": "^2.0.0"
@@ -141,7 +136,6 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "framer-motion": "^12.40.0",
     "happy-dom": "^21.0.4",
-    "html-to-image": "^1.11.13",
     "husky": "^9.0.0",
     "jest-axe": "^11.0.0",
     "lint-staged": "^17.6.3",

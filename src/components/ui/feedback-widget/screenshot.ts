@@ -6,8 +6,9 @@ const SCREENSHOT_PIXEL_RATIO = 1
 
 /**
  * Renders `root` (default `document.body`) to a PNG data URL with `html-to-image`. The library is
- * an optional peer dependency loaded with a dynamic `import()` on first capture, so apps that never
- * open the widget never download it.
+ * a regular dependency (as an optional peer it broke consumer builds that never use the widget:
+ * bundlers resolve the import even in unused chunks) loaded with a dynamic `import()` on first
+ * capture, so it sits in a lazy chunk that apps which never open the widget never download.
  */
 export async function captureFeedbackScreenshot(root?: HTMLElement): Promise<string> {
   const { toPng } = await import('html-to-image')
