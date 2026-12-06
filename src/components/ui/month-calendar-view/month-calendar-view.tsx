@@ -249,11 +249,11 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
 
     React.useEffect(() => {
       const onKey = (e: KeyboardEvent): void => {
-        if (e.key === 'Escape') clear()
+        if (e.key === 'Escape' && !e.defaultPrevented && hasSelection) clear()
       }
       window.addEventListener('keydown', onKey)
       return () => window.removeEventListener('keydown', onKey)
-    }, [clear])
+    }, [clear, hasSelection])
 
     const year = date.getFullYear()
     const month = date.getMonth()

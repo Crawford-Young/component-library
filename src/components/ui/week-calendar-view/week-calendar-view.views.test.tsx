@@ -944,7 +944,7 @@ describe('multi-select', () => {
       dragAlphaToThursdayTen()
       expect(onMove).toHaveBeenCalledTimes(2)
       expect(onMove).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'a', start: '2026-05-07T10:00:00' }),
+        expect.objectContaining({ id: 'a', start: local(2026, 4, 7, 10) }),
       )
       expect(onMove).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1353,5 +1353,110 @@ describe('multi-select', () => {
         expect(ids(h.onEventDelete)).toEqual(['a'])
       })
     })
+  })
+})
+
+describe('pointercancel clears every drag mode', () => {
+  const TOUCH = { pointerType: 'touch', pointerId: 7 } as const
+  const EVENT: CalendarEvent = {
+    id: 'e1',
+    title: 'Standup',
+    start: '2026-05-06T09:00:00',
+    end: '2026-05-06T10:00:00',
+  }
+  function cells(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-drag-cell]')]
+  }
+  function ghostCount(): number {
+    return document.querySelectorAll('[data-testid="ghost-event"]').length
+  }
+
+  it('a cancelled chip drag never moves the event on a later cell tap', () => {
+    const onEventMove = vi.fn()
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { ...TOUCH, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(chip, { ...TOUCH, clientX: 100, clientY: 124 })
+    fireEvent.pointerCancel(chip, TOUCH)
+    fireEvent.pointerDown(cells()[0], { clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(cells()[0], { clientX: 10, clientY: 10 })
+    expect(onEventMove).not.toHaveBeenCalled()
+  })
+
+  it('a cancelled press on a chip does not engage a drag on the next move', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { ...TOUCH, clientX: 100, clientY: 100 })
+    fireEvent.pointerCancel(chip, TOUCH)
+    fireEvent.pointerMove(cells()[0], { clientX: 100, clientY: 140 })
+    expect(ghostCount()).toBe(0)
+  })
+
+  it('a cancelled 7-day touch press on a cell leaves no ghost', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
+    fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+    expect(ghostCount()).toBe(1)
+    fireEvent.pointerCancel(cells()[0], TOUCH)
+    expect(ghostCount()).toBe(0)
+    fireEvent.pointerMove(cells()[1], { ...TOUCH, clientX: 50, clientY: 40 })
+    expect(ghostCount()).toBe(0)
+  })
+})
+
+describe('a confirmLockedChange that throws', () => {
+  it('counts as a refusal and the drag still resets', () => {
+    const locked: CalendarEvent = {
+      id: 'l1',
+      title: 'Locked one',
+      start: '2026-05-06T09:00:00',
+      end: '2026-05-06T10:00:00',
+      locked: true,
+    }
+    const onEventMove = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[locked]}
+        onEventMove={onEventMove}
+        confirmLockedChange={() => {
+          throw new Error('boom')
+        }}
+      />,
+    )
+    const chip = screen.getByRole('button', { name: /locked one/i })
+    const cell = document.querySelectorAll<HTMLElement>('[data-drag-cell]')[0]
+    fireEvent.pointerDown(chip, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(chip, { clientX: 100, clientY: 124 })
+    fireEvent.pointerUp(cell, { clientX: 100, clientY: 124 })
+    expect(onEventMove).not.toHaveBeenCalled()
+    expect(document.querySelectorAll('[data-testid="ghost-event"]')).toHaveLength(0)
+  })
+})
+
+describe('Escape with a prevented event', () => {
+  it('keeps the selection when something else already handled Escape', () => {
+    const swallow = (e: KeyboardEvent): void => e.preventDefault()
+    window.addEventListener('keydown', swallow)
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[
+          {
+            id: 'e1',
+            title: 'Standup',
+            start: '2026-05-06T09:00:00',
+            end: '2026-05-06T10:00:00',
+          },
+        ]}
+        defaultSelectedEventIds={['e1']}
+        onSelectedEventIdsChange={onChange}
+        selectionToolbar={() => <span>tools</span>}
+      />,
+    )
+    fireEvent.keyDown(window, { key: 'Escape', cancelable: true })
+    window.removeEventListener('keydown', swallow)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
   })
 })

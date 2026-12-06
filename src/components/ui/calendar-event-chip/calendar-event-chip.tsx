@@ -156,7 +156,7 @@ export interface CalendarEventChipProps {
    */
   readonly selected?: boolean
   /**
-   * Opts the chip into multi-select. Ctrl/Cmd+click, Ctrl/Cmd+Enter or Space, and a 500ms touch
+   * Opts the chip into multi-select. Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space, and a 500ms touch
    * long-press (finger kept within 3px) fire this instead of opening the popover / `onClick`.
    * Absent: those gestures behave exactly as before (Ctrl+click opens the popover).
    */
@@ -528,6 +528,7 @@ export function CalendarEventChip({
             }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' && e.key !== ' ') return
+              longPressFiredRef.current = false
               if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
                 // Default-prevented keydown never activates the button, so no click follows.
                 e.preventDefault()

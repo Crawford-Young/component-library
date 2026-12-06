@@ -1665,7 +1665,7 @@ describe('multi-select (company-ops#33)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('Cmd+Space toggles selection from the keyboard too', () => {
+  it('Ctrl/Cmd+Space toggles selection from the keyboard too', () => {
     const onSelectToggle = vi.fn()
     render(<CalendarEventChip event={event} style={style} onSelectToggle={onSelectToggle} />)
     fireEvent.keyDown(screen.getByRole('button', { name: /team standup/i }), {
@@ -1721,6 +1721,16 @@ describe('multi-select (company-ops#33)', () => {
     fireEvent.pointerUp(trigger, { pointerType: 'touch' })
     fireEvent.click(trigger)
     expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('a key press after an unclicked long-press is not swallowed', () => {
+    vi.useFakeTimers(TIMERS)
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(500))
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    expect(fireEvent.click(trigger)).toBe(true)
   })
 
   it('a touch that moves past the slop, lifts or is cancelled before 500ms does not toggle', () => {

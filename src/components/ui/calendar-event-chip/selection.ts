@@ -96,7 +96,14 @@ export function gateLockedChange(
     settle(false)
     return
   }
-  const answer = confirm({ action, events: locked })
+  let answer: boolean | Promise<boolean>
+  try {
+    answer = confirm({ action, events: locked })
+  } catch {
+    // A confirm that throws synchronously refuses, like a rejected promise.
+    settle(false)
+    return
+  }
   if (typeof answer === 'boolean') settle(answer)
   else void answer.then(settle, () => settle(false))
 }

@@ -7,6 +7,7 @@ import {
   useEventSelection,
   type CalendarEvent,
   type EventSelectionContext,
+  type ConfirmLockedChange,
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
 import { gateLockedChange } from '@/components/ui/calendar-event-chip/selection'
@@ -103,7 +104,7 @@ export interface WeekCalendarViewProps {
   /**
    * Controlled selected event ids. Multi-select is opt-in: it turns on when any of
    * `selectedEventIds`, `defaultSelectedEventIds`, `onSelectedEventIdsChange` or
-   * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Space
+   * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space
    * and a 500ms touch long-press; a recurrence or overnight-overflow instance selects its base
    * event id. Escape and a press on an empty grid cell clear the selection.
    *
@@ -137,7 +138,7 @@ export interface WeekCalendarViewProps {
    * be dragged or resized, selection actions and group drags skip them, and a chip's own popover
    * edit / delete works as before; the lock toggle is never gated.
    */
-  readonly confirmLockedChange?: (ctx: LockedChangeContext) => boolean | Promise<boolean>
+  readonly confirmLockedChange?: ConfirmLockedChange
   readonly events: readonly CalendarEvent[]
   readonly hourStart?: number
   readonly hourCount?: number
@@ -833,10 +834,9 @@ export function WeekCalendarView({
   function handleTouchCancel(): void {
     swipeOriginRef.current = null
     cancelTouchCreate()
-    if (touchCreateArmedRef.current) {
-      touchCreateArmedRef.current = false
-      dragActions.reset()
-    }
+    touchCreateArmedRef.current = false
+    pendingDragRef.current = null
+    dragActions.reset()
   }
 
   function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
@@ -1014,8 +1014,10 @@ export function WeekCalendarView({
   React.useEffect(() => {
     function onKey(e: KeyboardEvent): void {
       if (e.key === 'Escape') {
+        // Escape that closed a popover or dialog elsewhere is already handled.
+        if (e.defaultPrevented) return
         dragActions.reset()
-        clearSelection()
+        if (selectedIds.length > 0) clearSelection()
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
         const history = deletedHistoryRef.current
         if (history.length > 0) {
@@ -1029,7 +1031,7 @@ export function WeekCalendarView({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dragActions, onEventRestore, clearSelection])
+  }, [dragActions, onEventRestore, clearSelection, selectedIds.length])
 
   const resolvedDayWindows =
     dayWindows !== undefined && dayWindows.length === DAYS_PER_WEEK ? dayWindows : undefined
@@ -1156,16 +1158,19 @@ export function WeekCalendarView({
       const newStart = new Date(slotToTime(slotStart, dateStr))
       const newEnd = new Date(newStart.getTime() + durationMs)
       const dragged = dragMode.event
-      const moved: CalendarEvent = {
-        ...dragged,
-        start: isoFromDate(newStart),
-        end: isoFromDate(newEnd),
-      }
       // Group drag: the rest of the selection follows the dragged event's delta.
       const group =
         selectedIds.length > 1 && selectedIds.includes(dragged.id)
           ? selectedEvents.filter((e) => e.id !== dragged.id)
           : []
+      // A group reports every event as an instant (followers are shifted that way); a lone
+      // move keeps the local wall-clock string.
+      const format = group.length > 0 ? (d: Date): string => d.toISOString() : isoFromDate
+      const moved: CalendarEvent = {
+        ...dragged,
+        start: format(newStart),
+        end: format(newEnd),
+      }
       const from = new Date(dragged.start)
       const dayDelta = localDayDiff(from, newStart)
       const minuteDelta = minutesOfDay(newStart) - minutesOfDay(from)
@@ -1218,7 +1223,7 @@ export function WeekCalendarView({
       role="region"
       aria-label={regionLabel(dayCount)}
       onPointerUp={swipeActive ? handleSwipeEnd : undefined}
-      onPointerCancel={swipeActive ? handleTouchCancel : undefined}
+      onPointerCancel={handleTouchCancel}
     >
       {!hideNav && (
         <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />

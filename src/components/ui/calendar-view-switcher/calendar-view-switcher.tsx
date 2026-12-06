@@ -8,7 +8,7 @@ import { type toggleVariants } from '@/components/ui/toggle'
 export type CalendarViewKind = 'day' | '4day' | 'week' | 'month'
 
 /** Number of day columns for each column-based view (`month` has no fixed count). */
-export const CALENDAR_VIEW_DAY_COUNTS: Record<'day' | '4day' | 'week', 1 | 4 | 7> = {
+export const CALENDAR_VIEW_DAY_COUNTS: Readonly<Record<'day' | '4day' | 'week', 1 | 4 | 7>> = {
   day: 1,
   '4day': 4,
   week: 7,
@@ -16,7 +16,7 @@ export const CALENDAR_VIEW_DAY_COUNTS: Record<'day' | '4day' | 'week', 1 | 4 | 7
 
 const ALL_VIEWS: readonly CalendarViewKind[] = ['day', '4day', 'week', 'month']
 
-const DEFAULT_LABELS: Record<CalendarViewKind, React.ReactNode> = {
+const DEFAULT_LABELS: Readonly<Record<CalendarViewKind, React.ReactNode>> = {
   day: 'Day',
   '4day': '4 days',
   week: 'Week',
@@ -43,10 +43,10 @@ export interface CalendarViewSwitcherProps extends Omit<
 export const CalendarViewSwitcher = React.forwardRef<HTMLDivElement, CalendarViewSwitcherProps>(
   ({ value, onValueChange, views = ALL_VIEWS, labels, size, className, ...props }, ref) => (
     <ToggleGroup
+      aria-label="Calendar view"
       {...props}
       ref={ref}
       type="single"
-      aria-label="Calendar view"
       value={value}
       size={size}
       className={cn(className)}
