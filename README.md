@@ -391,6 +391,47 @@ const [state, setState] = useState<'idle' | 'pending' | 'resolved'>('idle')
 
 Reduced-motion users get a designed still-state equivalent (full ring, brief settle) instead of the animated gesture.
 
+## Feedback widget
+
+Owner-only bug reports filed as GitHub issues, with no AI in the path (company-ops#34).
+
+**Client:** `FeedbackWidget` (`onSubmit(report)` required; `buildSha`, `className`, `renderTrigger(ctx)`, `capture`, `captureScreenshot`, `defaultOpen`, `defaultValues`). Call `installFeedbackCapture()` early in a root client component so the last ~50 fetch/XHR calls and console errors/warnings are buffered (credentials, secret query params and request bodies are redacted). The screenshot uses `html-to-image`, a dependency loaded lazily on first capture. Render the widget only for admins.
+
+**Server:** `@crawfordyoung/ui/feedback-server` (node:crypto only, no React). `createFeedbackHandler(config | () => config)` returns `(raw, ctx) => Promise<{ issueUrl, issueNumber }>`. It checks `adapter.isAdmin` (404), then `adapter.rateLimit` (429), then `adapter.parse` (400; your Zod schema, with the built-in checks still applied). It commits the screenshot to `assetsBranch` (default `feedback-assets`, created if missing) and files an issue labelled `feedback` + `for:claude-web` with escaped text, the inline screenshot, environment info and collapsible network/console sections. `feedbackErrorResponse(error)` maps failures to a bare 404 or JSON 400/429/502/500.
+
+**Env contract:** `FEEDBACK_GITHUB_APP_ID`, `FEEDBACK_GITHUB_APP_PRIVATE_KEY` (raw PEM, PEM with literal `\n`, or base64 of the PEM), `FEEDBACK_GITHUB_INSTALLATION_ID`, `FEEDBACK_REPO` (`owner/name`), `FEEDBACK_ADMIN_EMAILS` (comma-separated; entries are trimmed and compared case-insensitively, and empty entries such as a trailing comma are ignored). `feedbackConfigFromEnv(process.env)` reads them; `isAdminEmail(email, list)` does the admin check.
+
+**Owner setup:** create a GitHub App with Issues read/write, Contents read/write and Metadata read. Install it on the private feedback repo, generate a private key and set the env vars in each app.
+
+```ts
+// app/api/feedback/route.ts
+import * as fb from '@crawfordyoung/ui/feedback-server'
+import { auth } from '@/auth'
+import { feedbackSchema } from '@/lib/feedback-schema' // Zod
+import { limiter } from '@/lib/rate-limit'
+
+const handle = fb.createFeedbackHandler(() => {
+  const env = fb.feedbackConfigFromEnv(process.env) // read on first request, not at build
+  return {
+    ...env,
+    adapter: {
+      isAdmin: (session: Awaited<ReturnType<typeof auth>>) =>
+        fb.isAdminEmail(session?.user?.email, env.adminEmails),
+      rateLimit: (session) => limiter.check(session!.user!.email!),
+      parse: (raw) => feedbackSchema.parse(raw),
+    },
+  }
+})
+
+export async function POST(req: Request): Promise<Response> {
+  try {
+    return Response.json(await handle(await req.json().catch(() => null), await auth()))
+  } catch (error) {
+    return fb.feedbackErrorResponse(error)
+  }
+}
+```
+
 ## Dark mode
 
 All components are designed dark-mode-first. Wrap your app with a `ThemeProvider` (e.g. `next-themes`) and add `class="dark"` to `<html>`. The Tailwind preset uses `darkMode: 'class'`.
