@@ -1,0 +1,438 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  createFeedbackCapture,
+  getFeedbackCapture,
+  installFeedbackCapture,
+  type FeedbackCaptureTarget,
+} from './capture'
+import { REDACTED } from './redact'
+
+class FakeXhr extends EventTarget {
+  status = 0
+  responseType = ''
+  responseText = ''
+  readonly calls: unknown[][] = []
+
+  open(...args: unknown[]): void {
+    this.calls.push(['open', ...args])
+  }
+
+  send(...args: unknown[]): void {
+    this.calls.push(['send', ...args])
+  }
+
+  finish(status: number, body = '', responseType = ''): void {
+    this.status = status
+    this.responseText = body
+    this.responseType = responseType
+    this.dispatchEvent(new Event('loadend'))
+  }
+}
+
+interface Harness {
+  readonly target: FeedbackCaptureTarget
+  readonly fetchMock: ReturnType<typeof vi.fn>
+  readonly errorMock: ReturnType<typeof vi.fn>
+  readonly warnMock: ReturnType<typeof vi.fn>
+  readonly Xhr: typeof FakeXhr
+  readonly clock: { t: number }
+}
+
+function makeHarness(): Harness {
+  // A fresh subclass per harness so prototype patches never leak between tests.
+  class Xhr extends FakeXhr {}
+  const fetchMock = vi.fn()
+  const errorMock = vi.fn()
+  const warnMock = vi.fn()
+  const clock = { t: Date.UTC(2026, 11, 6, 12, 0, 0) }
+  const target: FeedbackCaptureTarget = {
+    fetch: fetchMock as unknown as typeof fetch,
+    XMLHttpRequest: Xhr,
+    console: { error: errorMock, warn: warnMock },
+    location: { href: 'https://app.example.com/week/2026-12-06?token=abc&view=grid#x' },
+    navigator: { userAgent: 'TestAgent/1.0' },
+    innerWidth: 1280,
+    innerHeight: 720,
+    devicePixelRatio: 2,
+  }
+  return { target, fetchMock, errorMock, warnMock, Xhr, clock }
+}
+
+function capture(h: Harness, extra: { limit?: number; bodyLimit?: number } = {}) {
+  return createFeedbackCapture({ target: h.target, now: () => h.clock.t, ...extra })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('createFeedbackCapture — fetch', () => {
+  it('records method, redacted path, status and duration; never headers or bodies', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockImplementation(async () => {
+      h.clock.t += 42
+      return new Response('ok', { status: 200 })
+    })
+    const c = capture(h)
+    c.install()
+
+    const res = await h.target.fetch!('/api/items?apiKey=k&page=2', {
+      method: 'post',
+      headers: { Authorization: 'Bearer secret', Cookie: 'sid=1' },
+      body: JSON.stringify({ password: 'hunter2' }),
+    })
+
+    expect(await res.text()).toBe('ok')
+    expect(h.fetchMock).toHaveBeenCalledTimes(1)
+    const [entry] = c.snapshot().network
+    expect(entry).toEqual({
+      method: 'POST',
+      path: `/api/items?apiKey=${REDACTED}&page=2`,
+      status: 200,
+      durationMs: 42,
+      startedAt: '2026-12-06T12:00:00.000Z',
+    })
+    expect(JSON.stringify(c.snapshot())).not.toMatch(/hunter2|secret|sid=1/)
+  })
+
+  it('reads method and URL from a Request and a URL object', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+    const c = capture(h)
+    c.install()
+
+    await h.target.fetch!(new Request('https://api.example.com/a?secret=1', { method: 'DELETE' }))
+    await h.target.fetch!(new URL('https://api.example.com/b'))
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path])).toEqual([
+      ['DELETE', `/a?secret=${REDACTED}`],
+      ['GET', '/b'],
+    ])
+  })
+
+  it('keeps a truncated, scrubbed response body for error statuses', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockResolvedValue(
+      new Response('{"error":"nope","access_token":"abc"}' + 'x'.repeat(50), { status: 500 }),
+    )
+    const c = capture(h, { bodyLimit: 45 })
+    c.install()
+
+    const res = await h.target.fetch!('/api/fail')
+
+    expect(res.status).toBe(500)
+    // The caller still gets an unread body.
+    expect(res.bodyUsed).toBe(false)
+    await vi.waitFor(() => expect(c.snapshot().network[0]?.errorBody).toBeDefined())
+    const body = c.snapshot().network[0]?.errorBody
+    expect(body).toContain(`"access_token":"${REDACTED}"`)
+    expect(body).toContain('[truncated')
+  })
+
+  it('leaves the error body out when the clone cannot be read', async () => {
+    const h = makeHarness()
+    const broken = new Response('x', { status: 503 })
+    vi.spyOn(broken, 'clone').mockReturnValue({
+      text: () => Promise.reject(new Error('locked')),
+    } as unknown as Response)
+    h.fetchMock.mockResolvedValue(broken)
+    const c = capture(h)
+    c.install()
+
+    await h.target.fetch!('/api/down')
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(c.snapshot().network[0]).not.toHaveProperty('errorBody')
+    expect(c.snapshot().network[0]?.status).toBe(503)
+  })
+
+  it('records a network failure as status null and rethrows', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockRejectedValue(new TypeError('Failed to fetch token=abc'))
+    const c = capture(h)
+    c.install()
+
+    await expect(h.target.fetch!('/api/x')).rejects.toThrow('Failed to fetch')
+    expect(c.snapshot().network[0]).toMatchObject({
+      status: null,
+      errorBody: `TypeError: Failed to fetch token=${REDACTED}`,
+    })
+  })
+
+  it('records a non-Error rejection too', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockRejectedValue('offline')
+    const c = capture(h)
+    c.install()
+
+    await expect(h.target.fetch!('/api/x')).rejects.toBe('offline')
+    expect(c.snapshot().network[0]?.errorBody).toBe('offline')
+  })
+
+  it('keeps only the newest `limit` entries', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockImplementation(async () => new Response(null, { status: 200 }))
+    const c = capture(h, { limit: 3 })
+    c.install()
+
+    for (const n of [1, 2, 3, 4, 5]) await h.target.fetch!(`/r/${n}`)
+
+    expect(c.snapshot().network.map((e) => e.path)).toEqual(['/r/3', '/r/4', '/r/5'])
+  })
+})
+
+describe('createFeedbackCapture — XHR', () => {
+  it('records method, redacted path, status and duration without the request body', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('put', 'https://api.example.com/save?password=pw&id=7', true)
+    xhr.send('{"password":"hunter2"}')
+    h.clock.t += 15
+    xhr.finish(201, 'created')
+
+    expect(xhr.calls).toEqual([
+      ['open', 'put', 'https://api.example.com/save?password=pw&id=7', true],
+      ['send', '{"password":"hunter2"}'],
+    ])
+    expect(c.snapshot().network).toEqual([
+      {
+        method: 'PUT',
+        path: `/save?password=${REDACTED}&id=7`,
+        status: 201,
+        durationMs: 15,
+        startedAt: '2026-12-06T12:00:00.000Z',
+      },
+    ])
+  })
+
+  it('keeps a scrubbed body for text error responses only', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const text = new h.Xhr()
+    text.open('GET', new URL('https://x.test/a'))
+    text.send()
+    text.finish(404, 'missing Bearer abc', 'text')
+
+    const blob = new h.Xhr()
+    blob.open('GET', '/b')
+    blob.send()
+    blob.finish(500, 'ignored', 'blob')
+
+    const [first, second] = c.snapshot().network
+    expect(first?.errorBody).toBe(`missing Bearer ${REDACTED}`)
+    expect(second).not.toHaveProperty('errorBody')
+  })
+
+  it('records a failed request (status 0) as status null with a network error note', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/c')
+    xhr.send()
+    xhr.finish(0)
+
+    expect(c.snapshot().network[0]).toMatchObject({ status: null, errorBody: 'network error' })
+  })
+
+  it('ignores send on an XHR that was never opened', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.send()
+    xhr.finish(200)
+
+    expect(c.snapshot().network).toEqual([])
+  })
+})
+
+describe('createFeedbackCapture — console', () => {
+  it('records scrubbed, truncated error and warn lines and still calls the originals', () => {
+    const h = makeHarness()
+    const c = capture(h, { bodyLimit: 40 })
+    c.install()
+
+    h.target.console.error('auth failed', { token: 'ghp_' + 'a1B2'.repeat(9) })
+    h.clock.t += 1000
+    h.target.console.warn('slow', 'x'.repeat(40))
+
+    expect(h.errorMock).toHaveBeenCalledWith('auth failed', { token: 'ghp_' + 'a1B2'.repeat(9) })
+    expect(h.warnMock).toHaveBeenCalledWith('slow', 'x'.repeat(40))
+    const [error, warn] = c.snapshot().console
+    expect(error).toEqual({
+      level: 'error',
+      message: `auth failed {"token":"${REDACTED}"}`,
+      at: '2026-12-06T12:00:00.000Z',
+    })
+    expect(warn?.level).toBe('warn')
+    expect(warn?.message).toContain('[truncated')
+    expect(warn?.at).toBe('2026-12-06T12:00:01.000Z')
+  })
+
+  it('keeps only the newest `limit` console lines', () => {
+    const h = makeHarness()
+    const c = capture(h, { limit: 2 })
+    c.install()
+
+    for (const n of [1, 2, 3]) h.target.console.warn(`w${n}`)
+
+    expect(c.snapshot().console.map((e) => e.message)).toEqual(['w2', 'w3'])
+  })
+})
+
+describe('createFeedbackCapture — install / uninstall', () => {
+  it('patches once however often it is installed and restores originals on the last release', async () => {
+    const h = makeHarness()
+    const originalOpen = h.Xhr.prototype.open
+    const originalSend = h.Xhr.prototype.send
+    const c = capture(h)
+
+    const releaseA = c.install()
+    const patchedFetch = h.target.fetch
+    const releaseB = c.install()
+    expect(h.target.fetch).toBe(patchedFetch)
+    expect(c.isInstalled()).toBe(true)
+
+    releaseA()
+    releaseA() // a release is one-shot
+    expect(c.isInstalled()).toBe(true)
+    expect(h.target.fetch).toBe(patchedFetch)
+
+    releaseB()
+    expect(c.isInstalled()).toBe(false)
+    expect(h.target.fetch).toBe(h.fetchMock)
+    expect(h.target.console.error).toBe(h.errorMock)
+    expect(h.target.console.warn).toBe(h.warnMock)
+    expect(h.Xhr.prototype.open).toBe(originalOpen)
+    expect(h.Xhr.prototype.send).toBe(originalSend)
+
+    h.fetchMock.mockResolvedValue(new Response(null))
+    await h.target.fetch!('/after')
+    h.target.console.error('after')
+    expect(c.snapshot().network).toEqual([])
+    expect(c.snapshot().console).toEqual([])
+  })
+
+  it('works on a target without fetch or XMLHttpRequest', () => {
+    const h = makeHarness()
+    const target: FeedbackCaptureTarget = { console: h.target.console }
+    const c = createFeedbackCapture({ target, now: () => h.clock.t })
+
+    const release = c.install()
+    target.console.warn('only console')
+    release()
+
+    expect(c.snapshot()).toEqual({
+      route: '/',
+      viewport: { width: 0, height: 0, devicePixelRatio: 1 },
+      userAgent: '',
+      buildSha: null,
+      network: [],
+      console: [{ level: 'warn', message: 'only console', at: '2026-12-06T12:00:00.000Z' }],
+    })
+  })
+
+  it('clear() empties both buffers', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    h.target.console.error('x')
+
+    c.clear()
+
+    expect(c.snapshot().console).toEqual([])
+  })
+})
+
+describe('createFeedbackCapture — snapshot', () => {
+  it('adds redacted route, viewport, user agent and build SHA', () => {
+    const h = makeHarness()
+    const c = capture(h)
+
+    expect(c.snapshot('abc1234')).toEqual({
+      route: `/week/2026-12-06?token=${REDACTED}&view=grid`,
+      viewport: { width: 1280, height: 720, devicePixelRatio: 2 },
+      userAgent: 'TestAgent/1.0',
+      buildSha: 'abc1234',
+      network: [],
+      console: [],
+    })
+  })
+
+  it('returns copies the buffers cannot mutate', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    h.target.console.warn('a')
+
+    const snap = c.snapshot()
+    h.target.console.warn('b')
+
+    expect(snap.console).toHaveLength(1)
+  })
+})
+
+describe('default target and shared capture', () => {
+  it('uses the real window when no target is given', () => {
+    const errorBefore = console.error
+    const c = createFeedbackCapture()
+
+    const release = c.install()
+    expect(console.error).not.toBe(errorBefore)
+    release()
+
+    expect(console.error).toBe(errorBefore)
+    expect(c.snapshot().userAgent).toBe(navigator.userAgent)
+    expect(c.snapshot().route).toBe(new URL(window.location.href).pathname)
+  })
+
+  it('uses Date.now when no clock is given', () => {
+    const h = makeHarness()
+    const c = createFeedbackCapture({ target: h.target })
+    c.install()
+
+    h.target.console.warn('t')
+
+    expect(Number.isNaN(Date.parse(c.snapshot().console[0]!.at))).toBe(false)
+  })
+
+  it('is a no-op on the server (no window)', () => {
+    vi.stubGlobal('window', undefined)
+    const errorBefore = console.error
+    const c = createFeedbackCapture()
+
+    const release = c.install()
+
+    expect(console.error).toBe(errorBefore)
+    expect(c.isInstalled()).toBe(false)
+    release()
+    expect(c.snapshot()).toMatchObject({ route: '/', userAgent: '', viewport: { width: 0 } })
+    expect(installFeedbackCapture()).toBeTypeOf('function')
+    expect(console.error).toBe(errorBefore)
+  })
+
+  it('installFeedbackCapture installs the shared capture, reference-counted', () => {
+    const shared = getFeedbackCapture()
+    expect(getFeedbackCapture()).toBe(shared)
+
+    const releaseA = installFeedbackCapture()
+    const releaseB = installFeedbackCapture()
+    console.warn('captured by the shared buffer')
+    releaseA()
+    expect(shared.isInstalled()).toBe(true)
+    releaseB()
+
+    expect(shared.isInstalled()).toBe(false)
+    expect(shared.snapshot().console.at(-1)?.message).toBe('captured by the shared buffer')
+    shared.clear()
+  })
+})
