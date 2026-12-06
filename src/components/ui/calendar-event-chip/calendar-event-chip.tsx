@@ -145,6 +145,28 @@ export interface CalendarEventChipProps {
   readonly renderPopover?: (event: CalendarEvent) => React.ReactNode
   readonly className?: string
   readonly use24h?: boolean
+  /**
+   * Part of the view's multi-selection: draws a ring and appends ", selected" (sr-only) to the
+   * trigger's accessible name. No `aria-pressed`: the trigger's action is still "open".
+   */
+  readonly selected?: boolean
+  /**
+   * Opts the chip into multi-select. Ctrl/Cmd+click, Ctrl/Cmd+Enter or Space, and a 500ms touch
+   * long-press (finger kept within 3px) fire this instead of opening the popover / `onClick`.
+   * Absent: those gestures behave exactly as before (Ctrl+click opens the popover).
+   */
+  readonly onSelectToggle?: (event: CalendarEvent) => void
+}
+
+/** A touch held this long (ms) without moving toggles the chip's selection. */
+const LONG_PRESS_MS = 500
+/** Finger travel (px) that cancels a pending long-press; the view's drag slop. */
+const LONG_PRESS_SLOP_PX = 3
+
+interface PendingLongPress {
+  readonly timer: ReturnType<typeof setTimeout>
+  readonly x: number
+  readonly y: number
 }
 
 interface DraftEvent {
@@ -354,12 +376,39 @@ export function CalendarEventChip({
   renderPopover,
   className,
   use24h = false,
+  selected = false,
+  onSelectToggle,
 }: CalendarEventChipProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
   const [side, setSide] = React.useState<'right' | 'bottom'>('right')
   const rootRef = React.useRef<HTMLDivElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
+  const longPressRef = React.useRef<PendingLongPress | null>(null)
+  // Set when a long-press toggled the selection: the click that ends the press must not open.
+  const longPressFiredRef = React.useRef(false)
+
+  function cancelLongPress(): void {
+    if (longPressRef.current !== null) clearTimeout(longPressRef.current.timer)
+    longPressRef.current = null
+  }
+
+  React.useEffect(() => cancelLongPress, [])
+
+  function startLongPress(e: React.PointerEvent): void {
+    longPressFiredRef.current = false
+    if (onSelectToggle === undefined || e.pointerType !== 'touch') return
+    cancelLongPress()
+    longPressRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: setTimeout(() => {
+        longPressRef.current = null
+        longPressFiredRef.current = true
+        onSelectToggle(event)
+      }, LONG_PRESS_MS),
+    }
+  }
 
   function handleOpenChange(next: boolean): void {
     if (next) setSide(popoverSideFor(rootRef.current!))
@@ -439,7 +488,12 @@ export function CalendarEventChip({
   return (
     <div
       ref={rootRef}
-      className={cn('group relative', eventColorVariants({ color: event.color }), className)}
+      className={cn(
+        'group relative',
+        eventColorVariants({ color: event.color }),
+        selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+        className,
+      )}
       style={style}
     >
       <Popover open={open} onOpenChange={handleOpenChange}>
@@ -450,11 +504,46 @@ export function CalendarEventChip({
               'block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
               onMoveStart !== undefined && !isLocked && 'cursor-grab',
             )}
-            onClick={() => onClick?.(event)}
+            onClick={(e) => {
+              // preventDefault also stops the Radix trigger's own open toggle, which runs after
+              // this handler and skips a default-prevented event.
+              if (longPressFiredRef.current) {
+                longPressFiredRef.current = false
+                e.preventDefault()
+                return
+              }
+              if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                onSelectToggle(event)
+                return
+              }
+              onClick?.(event)
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') onClick?.(event)
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
+                // Default-prevented keydown never activates the button, so no click follows.
+                e.preventDefault()
+                onSelectToggle(event)
+                return
+              }
+              onClick?.(event)
+            }}
+            onPointerMove={(e) => {
+              const pending = longPressRef.current
+              if (pending === null) return
+              if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > LONG_PRESS_SLOP_PX) {
+                cancelLongPress()
+              }
+            }}
+            onPointerUp={cancelLongPress}
+            onPointerCancel={cancelLongPress}
+            onContextMenu={(e) => {
+              // A long press raises the browser's context menu; the press already selected.
+              if (longPressFiredRef.current) e.preventDefault()
             }}
             onPointerDown={(e) => {
+              startLongPress(e)
               if (isLocked) return
               const target = e.target as HTMLElement
               const resize = target.dataset.resize
@@ -507,6 +596,7 @@ export function CalendarEventChip({
             {showDescription && <div className="line-clamp-2 text-[9px]">{event.description}</div>}
             {!showTimeRange && <span className="sr-only">{`, ${timeRange}`}</span>}
             {isLocked && <span className="sr-only">, locked</span>}
+            {selected && <span className="sr-only">, selected</span>}
             {!isLocked && (
               <>
                 <div

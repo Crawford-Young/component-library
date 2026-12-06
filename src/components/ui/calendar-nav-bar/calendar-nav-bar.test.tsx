@@ -138,6 +138,34 @@ describe('CalendarNavBar', () => {
   })
 })
 
+describe('stepDays', () => {
+  it('prev/next step by stepDays and name the step "day" for 1', async () => {
+    const handler = vi.fn()
+    render(<CalendarNavBar currentDate={date} onDateChange={handler} stepDays={1} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+    const [prev, prevSource] = handler.mock.calls[0] as [Date, string]
+    const [next, nextSource] = handler.mock.calls[1] as [Date, string]
+    expect([prev.getMonth(), prev.getDate(), prevSource]).toEqual([4, 10, 'prev'])
+    expect([next.getMonth(), next.getDate(), nextSource]).toEqual([4, 12, 'next'])
+  })
+
+  it('names the step "N days" for 2-6 and jumps N local days', async () => {
+    const handler = vi.fn()
+    render(<CalendarNavBar currentDate={date} onDateChange={handler} stepDays={4} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Previous 4 days' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Next 4 days' }))
+    expect((handler.mock.calls[0][0] as Date).getDate()).toBe(7)
+    expect((handler.mock.calls[1][0] as Date).getDate()).toBe(15)
+  })
+
+  it('keeps the week labels and a 7-day step by default', () => {
+    render(<CalendarNavBar currentDate={date} onDateChange={vi.fn()} stepDays={7} />)
+    expect(screen.getByRole('button', { name: 'Previous week' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next week' })).toBeInTheDocument()
+  })
+})
+
 describe('Today button', () => {
   it('renders Today button', () => {
     render(<CalendarNavBar currentDate={date} onDateChange={vi.fn()} />)
@@ -170,6 +198,21 @@ describe('Today button', () => {
     vi.setSystemTime(new Date(2026, 4, 20, 10, 0, 0)) // May 20 — different week
     render(<CalendarNavBar currentDate={date} onDateChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Today' })).not.toBeDisabled()
+    vi.useRealTimers()
+  })
+
+  it('with stepDays < 7, Today is disabled only when currentDate is today', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 4, 13, 10, 0, 0)) // Wed May 13
+    const { rerender } = render(
+      <CalendarNavBar currentDate={date} onDateChange={vi.fn()} stepDays={4} />,
+    )
+    // Mon May 11 shares Wed May 13's week, but a 4-day range anchored there is not today's.
+    expect(screen.getByRole('button', { name: 'Today' })).not.toBeDisabled()
+    rerender(
+      <CalendarNavBar currentDate={new Date(2026, 4, 13)} onDateChange={vi.fn()} stepDays={4} />,
+    )
+    expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled()
     vi.useRealTimers()
   })
 

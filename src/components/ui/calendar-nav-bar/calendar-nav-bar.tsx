@@ -6,8 +6,29 @@ export type CalendarNavSource = 'prev' | 'next' | 'select' | 'today'
 
 export interface CalendarNavBarProps {
   readonly currentDate: Date
-  readonly onDateChange: (date: Date, source?: CalendarNavSource) => void
+  readonly onDateChange: (date: Date, source: CalendarNavSource) => void
+  /**
+   * Days the previous / next buttons jump (default 7). Their names follow it: "Previous week" at
+   * 7, "Previous day" at 1, "Previous N days" otherwise. Below 7, Today is disabled only when
+   * `currentDate` is today's local day (at 7: when it is in today's week).
+   */
+  readonly stepDays?: number
   readonly className?: string
+}
+
+const DAYS_PER_WEEK = 7
+
+function stepNoun(stepDays: number): string {
+  if (stepDays === DAYS_PER_WEEK) return 'week'
+  return stepDays === 1 ? 'day' : `${stepDays} days`
+}
+
+function isSameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
 }
 
 const MONTHS = [
@@ -40,6 +61,7 @@ function getSundayOf(d: Date): string {
 export function CalendarNavBar({
   currentDate,
   onDateChange,
+  stepDays = DAYS_PER_WEEK,
   className,
 }: CalendarNavBarProps): React.JSX.Element {
   const year = currentDate.getFullYear()
@@ -50,13 +72,13 @@ export function CalendarNavBar({
 
   function handlePrev(): void {
     const d = new Date(currentDate)
-    d.setDate(d.getDate() - 7)
+    d.setDate(d.getDate() - stepDays)
     onDateChange(d, 'prev')
   }
 
   function handleNext(): void {
     const d = new Date(currentDate)
-    d.setDate(d.getDate() + 7)
+    d.setDate(d.getDate() + stepDays)
     onDateChange(d, 'next')
   }
 
@@ -74,7 +96,12 @@ export function CalendarNavBar({
     onDateChange(new Date(newYear, month, clampDay(day, newYear, month)), 'select')
   }
 
-  const isCurrentWeek = getSundayOf(currentDate) === getSundayOf(new Date())
+  const now = new Date()
+  const isCurrentRange =
+    stepDays === DAYS_PER_WEEK
+      ? getSundayOf(currentDate) === getSundayOf(now)
+      : isSameLocalDay(currentDate, now)
+  const noun = stepNoun(stepDays)
 
   function handleToday(): void {
     onDateChange(new Date(), 'today')
@@ -87,7 +114,7 @@ export function CalendarNavBar({
           type="button"
           variant="ghost"
           size="sm"
-          aria-label="Previous week"
+          aria-label={`Previous ${noun}`}
           onClick={handlePrev}
         >
           ←
@@ -96,7 +123,7 @@ export function CalendarNavBar({
           type="button"
           variant="outline"
           size="sm"
-          disabled={isCurrentWeek}
+          disabled={isCurrentRange}
           onClick={handleToday}
         >
           Today
@@ -140,7 +167,13 @@ export function CalendarNavBar({
           ))}
         </select>
       </div>
-      <Button type="button" variant="ghost" size="sm" aria-label="Next week" onClick={handleNext}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-label={`Next ${noun}`}
+        onClick={handleNext}
+      >
         →
       </Button>
     </div>
