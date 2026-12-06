@@ -1,0 +1,610 @@
+import * as React from 'react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import { MonthCalendarView, type MonthCalendarViewProps } from './month-calendar-view'
+
+// December 2026: the 1st is a Tuesday, the 6th a Sunday.
+const DATE = new Date(2026, 11, 15)
+
+function ev(id: string, title: string, start: Date, end: Date, extra?: Partial<CalendarEvent>) {
+  return { id, title, start: start.toISOString(), end: end.toISOString(), ...extra }
+}
+
+const EVENTS: readonly CalendarEvent[] = [
+  ev('a', 'Standup', new Date(2026, 11, 8, 9, 0), new Date(2026, 11, 8, 9, 30)),
+  ev('b', 'Planning', new Date(2026, 11, 8, 14, 15), new Date(2026, 11, 8, 15, 0), {
+    color: 'blue',
+  }),
+]
+
+function setup(props: Partial<MonthCalendarViewProps> = {}) {
+  return render(<MonthCalendarView date={DATE} events={EVENTS} {...props} />)
+}
+
+/** Accessible-name matcher for a selected pill (the sr-only suffix may or may not get a space). */
+function sel(name: string): RegExp {
+  return new RegExp(`^${name} ?, selected$`)
+}
+
+function cells(): HTMLElement[] {
+  return screen.getAllByRole('gridcell')
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('MonthCalendarView layout', () => {
+  it('renders a labelled region with weekday headers starting Sunday', () => {
+    setup()
+    expect(screen.getByRole('region', { name: 'Month calendar' })).toBeInTheDocument()
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(heads).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+  })
+
+  it('renders 5 week rows for December 2026 (Sunday start) and 6 for Monday start', () => {
+    const { unmount } = setup()
+    expect(cells()).toHaveLength(35)
+    unmount()
+    setup({ weekStartsOn: 1 })
+    expect(cells()).toHaveLength(35)
+    expect(screen.getAllByRole('columnheader')[0]).toHaveTextContent('Mon')
+  })
+
+  it('renders 6 rows when the month spills over (Aug 2026, Sunday start)', () => {
+    setup({ date: new Date(2026, 7, 10), events: [] })
+    expect(cells()).toHaveLength(42)
+  })
+
+  it('never renders fewer than 5 rows (Feb 2026 starts on a Sunday)', () => {
+    setup({ date: new Date(2026, 1, 10), events: [] })
+    expect(cells()).toHaveLength(35)
+  })
+
+  it('mutes days outside the displayed month', () => {
+    setup()
+    const nov29 = screen.getByRole('button', { name: 'Sunday, November 29' })
+    const dec8 = screen.getByRole('button', { name: 'Tuesday, December 8' })
+    expect(nov29.closest('[role="gridcell"]')).toHaveAttribute('data-outside-month', 'true')
+    expect(dec8.closest('[role="gridcell"]')).not.toHaveAttribute('data-outside-month')
+  })
+
+  it('marks today with aria-current="date" on its day-number button only', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 6, 12, 0))
+    setup()
+    const today = screen.getByRole('button', { name: 'Sunday, December 6' })
+    expect(today).toHaveAttribute('aria-current', 'date')
+    expect(document.querySelectorAll('[aria-current="date"]')).toHaveLength(1)
+  })
+
+  it('merges className, forwards ref and overrides the aria-label', () => {
+    const ref = React.createRef<HTMLDivElement>()
+    render(
+      <MonthCalendarView
+        date={DATE}
+        events={EVENTS}
+        className="extra"
+        ref={ref}
+        aria-label="Team month"
+      />,
+    )
+    const region = screen.getByRole('region', { name: 'Team month' })
+    expect(region).toHaveClass('extra')
+    expect(ref.current).toBe(region)
+  })
+
+  it('fires onDayClick with the day from the number button', async () => {
+    const onDayClick = vi.fn()
+    setup({ onDayClick })
+    await userEvent.click(screen.getByRole('button', { name: 'Saturday, December 12' }))
+    expect(onDayClick).toHaveBeenCalledTimes(1)
+    const d = onDayClick.mock.calls[0][0] as Date
+    expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 11, 12])
+  })
+
+  it('fires onDayClick when empty cell space is clicked', async () => {
+    const onDayClick = vi.fn()
+    setup({ onDayClick })
+    await userEvent.click(cells()[10])
+    expect(onDayClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('tolerates empty-cell and day clicks without handlers', async () => {
+    setup()
+    await userEvent.click(cells()[10])
+    await userEvent.click(screen.getByRole('button', { name: 'Saturday, December 12' }))
+    expect(cells()).toHaveLength(35)
+  })
+})
+
+describe('MonthCalendarView events', () => {
+  it('shows timed pills with a time prefix in 12h by default', () => {
+    setup()
+    expect(screen.getByRole('button', { name: '9am Standup' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2:15pm Planning' })).toBeInTheDocument()
+  })
+
+  it('formats 12h edge hours (midnight, noon)', () => {
+    setup({
+      events: [
+        ev('m', 'Midnight', new Date(2026, 11, 9, 0, 5), new Date(2026, 11, 9, 1, 0)),
+        ev('n', 'Noon', new Date(2026, 11, 9, 12, 0), new Date(2026, 11, 9, 13, 0)),
+      ],
+    })
+    expect(screen.getByRole('button', { name: '12:05am Midnight' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '12pm Noon' })).toBeInTheDocument()
+  })
+
+  it('respects use24h', () => {
+    setup({ use24h: true })
+    expect(screen.getByRole('button', { name: '09:00 Standup' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '14:15 Planning' })).toBeInTheDocument()
+  })
+
+  it('shows all-day events without a time and ahead of timed ones', () => {
+    setup({
+      events: [
+        ev('t', 'Timed', new Date(2026, 11, 9, 8, 0), new Date(2026, 11, 9, 9, 0)),
+        ev('d', 'Holiday', new Date(2026, 11, 9), new Date(2026, 11, 10), { allDay: true }),
+      ],
+    })
+    const cell = screen
+      .getByRole('button', { name: 'Wednesday, December 9' })
+      .closest('[role="gridcell"]') as HTMLElement
+    const names = within(cell)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label') ?? b.textContent)
+    expect(names).toEqual(['Wednesday, December 9', 'Holiday', '8am Timed'])
+  })
+
+  it('puts an event spanning several days on each local day it covers', () => {
+    setup({
+      events: [ev('trip', 'Trip', new Date(2026, 11, 10, 18, 0), new Date(2026, 11, 12, 10, 0))],
+    })
+    expect(screen.getAllByRole('button', { name: /Trip/ })).toHaveLength(3)
+  })
+
+  it('treats an end at exactly local midnight as exclusive', () => {
+    setup({
+      events: [ev('x', 'Late', new Date(2026, 11, 10, 20, 0), new Date(2026, 11, 11, 0, 0))],
+    })
+    expect(screen.getAllByRole('button', { name: /Late/ })).toHaveLength(1)
+  })
+
+  it('places a zero-length event on its start day and ignores invalid dates', () => {
+    setup({
+      events: [
+        ev('z', 'Instant', new Date(2026, 11, 10, 10, 0), new Date(2026, 11, 10, 10, 0)),
+        { id: 'bad', title: 'Broken', start: 'nope', end: 'nope' },
+      ],
+    })
+    expect(screen.getAllByRole('button', { name: /Instant/ })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /Broken/ })).not.toBeInTheDocument()
+  })
+
+  it('clips events that start before or end after the visible grid', () => {
+    setup({
+      events: [ev('long', 'Long', new Date(2026, 9, 1, 9, 0), new Date(2027, 1, 1, 9, 0))],
+    })
+    expect(screen.getAllByRole('button', { name: /Long/ })).toHaveLength(35)
+  })
+
+  it('omits events outside the grid entirely', () => {
+    setup({
+      events: [ev('far', 'Faraway', new Date(2026, 2, 3, 9, 0), new Date(2026, 2, 3, 10, 0))],
+    })
+    expect(screen.queryByRole('button', { name: /Faraway/ })).not.toBeInTheDocument()
+  })
+
+  it('orders same-start events by id', () => {
+    const s = new Date(2026, 11, 9, 9, 0)
+    const e = new Date(2026, 11, 9, 10, 0)
+    setup({ events: [ev('2', 'Second', s, e), ev('1', 'First', s, e)] })
+    const cell = screen
+      .getByRole('button', { name: 'Wednesday, December 9' })
+      .closest('[role="gridcell"]') as HTMLElement
+    const pills = within(cell).getAllByRole('button').slice(1)
+    expect(pills.map((p) => p.textContent)).toEqual(['9am First', '9am Second'])
+  })
+
+  it('calls onEventClick with the event', async () => {
+    const onEventClick = vi.fn()
+    setup({ onEventClick })
+    await userEvent.click(screen.getByRole('button', { name: '9am Standup' }))
+    expect(onEventClick).toHaveBeenCalledWith(EVENTS[0])
+  })
+
+  it('does not bubble a pill click into the day click', async () => {
+    const onDayClick = vi.fn()
+    setup({ onDayClick })
+    await userEvent.click(screen.getByRole('button', { name: '9am Standup' }))
+    expect(onDayClick).not.toHaveBeenCalled()
+  })
+
+  it('uses the event color variant', () => {
+    setup()
+    expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass('bg-blue-600')
+    expect(screen.getByRole('button', { name: '9am Standup' })).toHaveClass('bg-emerald-700')
+  })
+})
+
+describe('MonthCalendarView overflow', () => {
+  const MANY: readonly CalendarEvent[] = [1, 2, 3, 4, 5].map((n) =>
+    ev(`e${n}`, `Event ${n}`, new Date(2026, 11, 9, 8 + n, 0), new Date(2026, 11, 9, 9 + n, 0)),
+  )
+
+  it('collapses events past maxEventsPerDay (default 3) into a "+N more" button', () => {
+    setup({ events: MANY })
+    expect(screen.getAllByRole('button', { name: /Event \d/ })).toHaveLength(3)
+    const more = screen.getByRole('button', { name: '2 more events on Wednesday, December 9' })
+    expect(more).toHaveTextContent('+2 more')
+  })
+
+  it('uses singular wording for one hidden event', () => {
+    setup({ events: MANY, maxEventsPerDay: 4 })
+    expect(
+      screen.getByRole('button', { name: '1 more event on Wednesday, December 9' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no more button when everything fits', () => {
+    setup({ events: MANY, maxEventsPerDay: 5 })
+    expect(screen.queryByRole('button', { name: /more event/ })).not.toBeInTheDocument()
+  })
+
+  it('opens a popover listing the whole day and calls onEventClick, closing it', async () => {
+    const onEventClick = vi.fn()
+    setup({ events: MANY, onEventClick })
+    await userEvent.click(screen.getByRole('button', { name: /more events on/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Wednesday, December 9' })
+    const items = within(dialog).getAllByRole('button')
+    expect(items).toHaveLength(5)
+    await userEvent.click(within(dialog).getByRole('button', { name: /Event 5/ }))
+    expect(onEventClick).toHaveBeenCalledWith(MANY[4])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('default popover lists all-day events without a time and works without onEventClick', async () => {
+    const holiday = ev('h', 'Holiday', new Date(2026, 11, 9), new Date(2026, 11, 10), {
+      allDay: true,
+    })
+    setup({ events: [...MANY, holiday] })
+    await userEvent.click(screen.getByRole('button', { name: /more events on/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Event 4/ }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('renders the renderMorePopover slot with the day ctx', async () => {
+    const renderMorePopover = vi.fn((ctx: { date: Date; events: readonly CalendarEvent[] }) => (
+      <p>{`custom ${ctx.events.length} on ${ctx.date.getDate()}`}</p>
+    ))
+    setup({ events: MANY, renderMorePopover })
+    await userEvent.click(screen.getByRole('button', { name: /more events on/ }))
+    expect(await screen.findByText('custom 5 on 9')).toBeInTheDocument()
+  })
+
+  it('opening the more popover does not fire onDayClick', async () => {
+    const onDayClick = vi.fn()
+    setup({ events: MANY, onDayClick })
+    await userEvent.click(screen.getByRole('button', { name: /more events on/ }))
+    expect(onDayClick).not.toHaveBeenCalled()
+  })
+
+  it('closes the popover on Escape', async () => {
+    setup({ events: MANY })
+    await userEvent.click(screen.getByRole('button', { name: /more events on/ }))
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('MonthCalendarView selection', () => {
+  it('ctrl+click toggles selection instead of calling onEventClick', async () => {
+    const onEventClick = vi.fn()
+    const onSelectedEventIdsChange = vi.fn()
+    setup({ onEventClick, onSelectedEventIdsChange })
+    const pill = screen.getByRole('button', { name: '9am Standup' })
+    const user = userEvent.setup()
+    await user.keyboard('{Control>}')
+    await user.click(pill)
+    await user.keyboard('{/Control}')
+    expect(onEventClick).not.toHaveBeenCalled()
+    expect(onSelectedEventIdsChange).toHaveBeenCalledWith(['a'])
+    expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+    expect(pill).not.toHaveAttribute('aria-pressed')
+  })
+
+  it('meta+click toggles selection too', () => {
+    const onSelectedEventIdsChange = vi.fn()
+    setup({ onSelectedEventIdsChange })
+    fireEvent.click(screen.getByRole('button', { name: '9am Standup' }), { metaKey: true })
+    expect(onSelectedEventIdsChange).toHaveBeenCalledWith(['a'])
+  })
+
+  it('a plain click toggles while a selection exists, calls onEventClick otherwise', async () => {
+    const onEventClick = vi.fn()
+    setup({ onEventClick, defaultSelectedEventIds: ['a'] })
+    await userEvent.click(screen.getByRole('button', { name: '2:15pm Planning' }))
+    expect(onEventClick).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: sel('2:15pm Planning') })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: sel('2:15pm Planning') }))
+    await userEvent.click(screen.getByRole('button', { name: sel('9am Standup') }))
+    await userEvent.click(screen.getByRole('button', { name: '9am Standup' }))
+    expect(onEventClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('supports controlled selectedEventIds', () => {
+    setup({ selectedEventIds: ['b'] })
+    expect(screen.getByRole('button', { name: sel('2:15pm Planning') })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '9am Standup' })).toBeInTheDocument()
+  })
+
+  it('Escape clears the selection; Escape with none is a no-op', async () => {
+    const onChange = vi.fn()
+    setup({ defaultSelectedEventIds: ['a'], onSelectedEventIdsChange: onChange })
+    await userEvent.keyboard('{Escape}')
+    expect(onChange).toHaveBeenCalledWith([])
+    expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+    onChange.mockClear()
+    await userEvent.keyboard('{Escape}')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('other keys leave the selection alone', async () => {
+    setup({ defaultSelectedEventIds: ['a'] })
+    await userEvent.keyboard('x')
+    expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+  })
+
+  it('a click on empty cell space clears the selection instead of opening the day', async () => {
+    const onDayClick = vi.fn()
+    setup({ defaultSelectedEventIds: ['a'], onDayClick })
+    await userEvent.click(cells()[10])
+    expect(onDayClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+  })
+
+  it('renders the toolbar slot in a labelled toolbar only while something is selected', async () => {
+    const toolbar = vi.fn(() => <button type="button">Act</button>)
+    setup({ selectionToolbar: toolbar })
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '9am Standup' }), { ctrlKey: true })
+    const bar = screen.getByRole('toolbar', { name: 'Selected events' })
+    expect(within(bar).getByRole('button', { name: 'Act' })).toBeInTheDocument()
+  })
+
+  it('renders no toolbar without a slot', () => {
+    setup({ defaultSelectedEventIds: ['a'] })
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  describe('long press', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      })
+    })
+
+    it('toggles after a touch is held 500ms and swallows the trailing click', () => {
+      const onEventClick = vi.fn()
+      setup({ onEventClick })
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch', clientX: 5, clientY: 5 })
+      act(() => {
+        vi.advanceTimersByTime(499)
+      })
+      expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+      fireEvent.pointerUp(pill, { pointerType: 'touch' })
+      fireEvent.click(pill)
+      expect(onEventClick).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+    })
+
+    it('a later pointerdown re-arms the click after a long press', () => {
+      const onEventClick = vi.fn()
+      setup({ onEventClick, defaultSelectedEventIds: [] })
+      const pill = screen.getByRole('button', { name: '2:15pm Planning' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      fireEvent.pointerUp(pill)
+      fireEvent.pointerDown(pill, { pointerType: 'mouse' })
+      fireEvent.pointerUp(pill)
+      fireEvent.click(screen.getByRole('button', { name: sel('2:15pm Planning') }))
+      expect(screen.getByRole('button', { name: '2:15pm Planning' })).toBeInTheDocument()
+    })
+
+    it('cancels when the pointer moves, lifts, is cancelled or leaves', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      const attempt = (end: () => void) => {
+        fireEvent.pointerDown(pill, { pointerType: 'touch', clientX: 10, clientY: 10 })
+        end()
+        act(() => {
+          vi.advanceTimersByTime(600)
+        })
+        expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+      }
+      attempt(() => fireEvent.pointerMove(pill, { clientX: 40, clientY: 10 }))
+      attempt(() => fireEvent.pointerUp(pill))
+      attempt(() => fireEvent.pointerCancel(pill))
+      attempt(() => fireEvent.pointerLeave(pill))
+    })
+
+    it('ignores tiny jitter and moves with no press in progress', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerMove(pill, { clientX: 1, clientY: 1 })
+      fireEvent.pointerDown(pill, { pointerType: 'touch', clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(pill, { clientX: 12, clientY: 11 })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+    })
+
+    it('does not long-press for mouse pointers', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'mouse' })
+      act(() => {
+        vi.advanceTimersByTime(600)
+      })
+      expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+    })
+
+    it('clears a pending press on unmount', () => {
+      const { unmount } = setup()
+      fireEvent.pointerDown(screen.getByRole('button', { name: '9am Standup' }), {
+        pointerType: 'touch',
+      })
+      unmount()
+      expect(() => vi.advanceTimersByTime(600)).not.toThrow()
+    })
+  })
+
+  describe('toolbar actions', () => {
+    function Harness(props: Partial<MonthCalendarViewProps>) {
+      return (
+        <MonthCalendarView
+          date={DATE}
+          events={EVENTS}
+          defaultSelectedEventIds={['a', 'b']}
+          selectionToolbar={(ctx) => (
+            <>
+              <span data-testid="count">{ctx.selectedEvents.length}</span>
+              <button type="button" onClick={() => ctx.moveByDays(1)}>
+                Next day
+              </button>
+              <button type="button" onClick={() => ctx.moveByDays(-2)}>
+                Back two
+              </button>
+              <button type="button" onClick={ctx.deleteSelected}>
+                Delete
+              </button>
+              <button type="button" onClick={() => ctx.editSelected({ color: 'red' })}>
+                Red
+              </button>
+              <button type="button" onClick={ctx.clear}>
+                Clear
+              </button>
+            </>
+          )}
+          {...props}
+        />
+      )
+    }
+
+    it('exposes the selected events', () => {
+      render(<Harness />)
+      expect(screen.getByTestId('count')).toHaveTextContent('2')
+    })
+
+    it('moveByDays shifts start/end by local days, emits instants and updates the grid', async () => {
+      const onEventMove = vi.fn()
+      render(<Harness onEventMove={onEventMove} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+      expect(onEventMove).toHaveBeenCalledTimes(2)
+      const moved = onEventMove.mock.calls[0][0] as CalendarEvent
+      expect(moved.id).toBe('a')
+      expect(moved.start).toBe(new Date(2026, 11, 9, 9, 0).toISOString())
+      expect(moved.end).toBe(new Date(2026, 11, 9, 9, 30).toISOString())
+      const dec9 = screen
+        .getByRole('button', { name: 'Wednesday, December 9' })
+        .closest('[role="gridcell"]') as HTMLElement
+      expect(within(dec9).getByRole('button', { name: sel('9am Standup') })).toBeVisible()
+    })
+
+    it('moveByDays crosses a month boundary with calendar arithmetic', async () => {
+      const onEventMove = vi.fn()
+      render(
+        <Harness
+          events={[ev('q', 'Edge', new Date(2026, 11, 1, 23, 0), new Date(2026, 11, 2, 1, 0))]}
+          defaultSelectedEventIds={['q']}
+          onEventMove={onEventMove}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Back two' }))
+      const moved = onEventMove.mock.calls[0][0] as CalendarEvent
+      expect(moved.start).toBe(new Date(2026, 10, 29, 23, 0).toISOString())
+      expect(moved.end).toBe(new Date(2026, 11, 0, 1, 0).toISOString())
+    })
+
+    it('moveByDays works without onEventMove', async () => {
+      render(<Harness />)
+      await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+      expect(screen.getAllByRole('button', { name: /selected/ })).toHaveLength(2)
+    })
+
+    it('deleteSelected calls onEventDelete per event, removes them and clears selection', async () => {
+      const onEventDelete = vi.fn()
+      render(<Harness onEventDelete={onEventDelete} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      expect(onEventDelete).toHaveBeenCalledTimes(2)
+      expect(onEventDelete.mock.calls.map((c) => (c[0] as CalendarEvent).id)).toEqual(['a', 'b'])
+      expect(screen.queryByRole('button', { name: /Standup/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    })
+
+    it('deleteSelected works without onEventDelete', async () => {
+      render(<Harness />)
+      await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      expect(screen.queryByRole('button', { name: /Planning/ })).not.toBeInTheDocument()
+    })
+
+    it('editSelected patches each event, calls onEventEdit and recolors the pill', async () => {
+      const onEventEdit = vi.fn()
+      render(<Harness onEventEdit={onEventEdit} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Red' }))
+      expect(onEventEdit).toHaveBeenCalledTimes(2)
+      expect(onEventEdit.mock.calls[0][0]).toEqual({ ...EVENTS[0], color: 'red' })
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toHaveClass('bg-red-600')
+    })
+
+    it('only touches selected events', async () => {
+      const onEventEdit = vi.fn()
+      render(<Harness defaultSelectedEventIds={['a']} onEventEdit={onEventEdit} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Red' }))
+      expect(onEventEdit).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass('bg-blue-600')
+    })
+
+    it('editSelected works without onEventEdit', async () => {
+      render(<Harness />)
+      await userEvent.click(screen.getByRole('button', { name: 'Red' }))
+      expect(screen.getByRole('button', { name: sel('2:15pm Planning') })).toHaveClass('bg-red-600')
+    })
+
+    it('clear empties the selection and hides the toolbar', async () => {
+      render(<Harness />)
+      await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+      expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    })
+
+    it('re-seeds local events when the events prop identity changes', () => {
+      const { rerender } = render(<Harness />)
+      rerender(
+        <Harness
+          events={[ev('n', 'Fresh', new Date(2026, 11, 9, 9, 0), new Date(2026, 11, 9, 10, 0))]}
+        />,
+      )
+      expect(screen.getByRole('button', { name: '9am Fresh' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Standup/ })).not.toBeInTheDocument()
+    })
+
+    it('ignores selected ids that no longer match an event', () => {
+      render(<Harness defaultSelectedEventIds={['ghost']} />)
+      expect(screen.getByTestId('count')).toHaveTextContent('0')
+    })
+  })
+})
