@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CalendarEventChip } from './calendar-event-chip'
@@ -1547,5 +1547,202 @@ describe('resting lock indicator (#242)', () => {
     )
     expect(screen.queryByText(', locked')).toBeNull()
     expect(container.querySelector('span[aria-hidden="true"].pointer-events-none')).toBeNull()
+  })
+})
+
+describe('multi-select (company-ops#33)', () => {
+  const TIMERS: Parameters<typeof vi.useFakeTimers>[0] = {
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('a selected chip draws a ring and names itself ", selected" without aria-pressed', () => {
+    const { container } = render(<CalendarEventChip event={event} style={style} selected />)
+    const trigger = screen.getByRole('button', { name: /team standup.*, selected$/i })
+    expect(trigger).not.toHaveAttribute('aria-pressed')
+    expect((container.firstChild as HTMLElement).className).toContain('ring-2')
+  })
+
+  it('an unselected chip has neither the ring nor the selected text', () => {
+    const { container } = render(<CalendarEventChip event={event} style={style} />)
+    expect(screen.queryByText(', selected')).toBeNull()
+    expect((container.firstChild as HTMLElement).className).not.toContain('ring-2')
+  })
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+  ])('%s+click toggles selection instead of opening the popover or firing onClick', (_, mod) => {
+    const onSelectToggle = vi.fn()
+    const onClick = vi.fn()
+    render(
+      <CalendarEventChip
+        event={event}
+        style={style}
+        onClick={onClick}
+        onSelectToggle={onSelectToggle}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /team standup/i }), mod)
+    expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a plain click still opens the popover and fires onClick when onSelectToggle is wired', () => {
+    const onSelectToggle = vi.fn()
+    const onClick = vi.fn()
+    render(
+      <CalendarEventChip
+        event={event}
+        style={style}
+        onClick={onClick}
+        onSelectToggle={onSelectToggle}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /team standup/i }))
+    expect(onSelectToggle).not.toHaveBeenCalled()
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+
+  it('Ctrl+click without onSelectToggle keeps opening the popover', () => {
+    render(<CalendarEventChip event={event} style={style} />)
+    fireEvent.click(screen.getByRole('button', { name: /team standup/i }), { ctrlKey: true })
+    expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+  })
+
+  it('Ctrl+Enter toggles selection from the keyboard without opening the popover', async () => {
+    const onSelectToggle = vi.fn()
+    const onClick = vi.fn()
+    render(
+      <CalendarEventChip
+        event={event}
+        style={style}
+        onClick={onClick}
+        onSelectToggle={onSelectToggle}
+      />,
+    )
+    screen.getByRole('button', { name: /team standup/i }).focus()
+    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+    expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a 500ms touch long-press toggles selection, and the click that ends it opens nothing', () => {
+    vi.useFakeTimers(TIMERS)
+    const onSelectToggle = vi.fn()
+    const onClick = vi.fn()
+    render(
+      <CalendarEventChip
+        event={event}
+        style={style}
+        onClick={onClick}
+        onSelectToggle={onSelectToggle}
+      />,
+    )
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(499))
+    expect(onSelectToggle).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(1))
+    expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
+    // The browser's contextmenu on a long press is suppressed.
+    expect(fireEvent.contextMenu(trigger)).toBe(false)
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+    fireEvent.click(trigger)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Suppression is one-shot: the next tap opens the popover.
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+    fireEvent.click(trigger)
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(onSelectToggle).toHaveBeenCalledOnce()
+  })
+
+  it('a long-press that leaves no click behind does not swallow the next tap', () => {
+    vi.useFakeTimers(TIMERS)
+    const onClick = vi.fn()
+    render(
+      <CalendarEventChip event={event} style={style} onClick={onClick} onSelectToggle={vi.fn()} />,
+    )
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(500))
+    // No click followed (e.g. the browser dropped it); the next press resets the guard.
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+    fireEvent.click(trigger)
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('a touch that moves past the slop, lifts or is cancelled before 500ms does not toggle', () => {
+    vi.useFakeTimers(TIMERS)
+    const onSelectToggle = vi.fn()
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={onSelectToggle} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(trigger, { pointerType: 'touch', clientX: 11, clientY: 11 })
+    fireEvent.pointerMove(trigger, { pointerType: 'touch', clientX: 10, clientY: 20 })
+    act(() => vi.advanceTimersByTime(600))
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+    act(() => vi.advanceTimersByTime(600))
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerCancel(trigger, { pointerType: 'touch' })
+    act(() => vi.advanceTimersByTime(600))
+    expect(onSelectToggle).not.toHaveBeenCalled()
+    // A plain contextmenu (no long press) is left alone.
+    expect(fireEvent.contextMenu(trigger)).toBe(true)
+  })
+
+  it('a held mouse press never toggles, and no long-press runs without onSelectToggle', () => {
+    vi.useFakeTimers(TIMERS)
+    const onSelectToggle = vi.fn()
+    const { rerender } = render(
+      <CalendarEventChip event={event} style={style} onSelectToggle={onSelectToggle} />,
+    )
+    fireEvent.pointerDown(screen.getByRole('button', { name: /team standup/i }), {
+      pointerType: 'mouse',
+    })
+    act(() => vi.advanceTimersByTime(600))
+    expect(onSelectToggle).not.toHaveBeenCalled()
+    rerender(<CalendarEventChip event={event} style={style} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch' })
+    act(() => vi.advanceTimersByTime(600))
+    fireEvent.click(trigger)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('a locked chip can still be long-pressed into the selection', () => {
+    vi.useFakeTimers(TIMERS)
+    const onSelectToggle = vi.fn()
+    const locked = { ...event, locked: true }
+    render(<CalendarEventChip event={locked} style={style} onSelectToggle={onSelectToggle} />)
+    fireEvent.pointerDown(screen.getByRole('button', { name: /team standup/i }), {
+      pointerType: 'touch',
+    })
+    act(() => vi.advanceTimersByTime(500))
+    expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(locked)
+  })
+
+  it('an unmount mid-press clears the long-press timer', () => {
+    vi.useFakeTimers(TIMERS)
+    const onSelectToggle = vi.fn()
+    const { unmount } = render(
+      <CalendarEventChip event={event} style={style} onSelectToggle={onSelectToggle} />,
+    )
+    fireEvent.pointerDown(screen.getByRole('button', { name: /team standup/i }), {
+      pointerType: 'touch',
+    })
+    unmount()
+    vi.advanceTimersByTime(600)
+    expect(onSelectToggle).not.toHaveBeenCalled()
   })
 })
