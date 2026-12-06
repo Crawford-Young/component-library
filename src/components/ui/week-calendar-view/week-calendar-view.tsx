@@ -4,7 +4,9 @@ import { buildOverlapLayout } from './overlap'
 import {
   CalendarEventChip,
   eventColorVariants,
+  useEventSelection,
   type CalendarEvent,
+  type EventSelectionContext,
 } from '@/components/ui/calendar-event-chip'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState } from './drag'
@@ -95,6 +97,28 @@ export interface WeekCalendarViewProps {
    * starting on a cell). The default 7-day week sets no `touch-action` at all.
    */
   readonly swipeNavigation?: boolean
+  /**
+   * Controlled selected event ids. Multi-select is opt-in: it turns on when any of
+   * `selectedEventIds`, `defaultSelectedEventIds`, `onSelectedEventIdsChange` or
+   * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Space
+   * and a 500ms touch long-press; a recurrence or overnight-overflow instance selects its base
+   * event id. Escape and a press on an empty grid cell clear the selection.
+   *
+   * Dragging a selected event while two or more are selected moves every selected event by the
+   * same local-day and wall-clock-minute delta (locked ones stay put), one `onEventMove` each.
+   */
+  readonly selectedEventIds?: readonly string[]
+  /** Initial selected ids when uncontrolled. */
+  readonly defaultSelectedEventIds?: readonly string[]
+  /** Fires with the next id list whenever the selection changes. */
+  readonly onSelectedEventIdsChange?: (ids: readonly string[]) => void
+  /**
+   * Rendered in a `role="toolbar"` named "Selected events" above the day headers while any id is
+   * selected. Its ctx actions fan out one `onEventMove` / `onEventDelete` / `onEventEdit` per
+   * selected event and update the view's local events; `moveByDays` shifts by local calendar
+   * days and emits real `toISOString()` instants.
+   */
+  readonly selectionToolbar?: (ctx: EventSelectionContext) => React.ReactNode
   readonly events: readonly CalendarEvent[]
   readonly hourStart?: number
   readonly hourCount?: number
@@ -206,6 +230,24 @@ function getSundayISO(date: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${dd}`
+}
+
+// Shift an instant by whole local days and wall-clock minutes; returns a real instant.
+function shiftWallClock(iso: string, days: number, minutes: number): string {
+  const d = new Date(iso)
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + days,
+    d.getHours(),
+    d.getMinutes() + minutes,
+    d.getSeconds(),
+    d.getMilliseconds(),
+  ).toISOString()
+}
+
+function minutesOfDay(d: Date): number {
+  return d.getHours() * 60 + d.getMinutes()
 }
 
 function getEventStyle(
@@ -595,6 +637,10 @@ export function WeekCalendarView({
   onDateChange,
   hideNav = false,
   swipeNavigation = true,
+  selectedEventIds,
+  defaultSelectedEventIds,
+  onSelectedEventIdsChange,
+  selectionToolbar,
   events,
   hourStart = 8,
   hourCount = 14,
@@ -769,6 +815,7 @@ export function WeekCalendarView({
   }
 
   function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
+    clearSelection()
     startSwipe(e)
     if (onEventCreate === undefined) return
     const slot =
@@ -873,10 +920,49 @@ export function WeekCalendarView({
     onEventResize?.(event)
   }
 
+  const selectionEnabled =
+    selectedEventIds !== undefined ||
+    defaultSelectedEventIds !== undefined ||
+    onSelectedEventIdsChange !== undefined ||
+    selectionToolbar !== undefined
+  const selection = useEventSelection({
+    selectedIds: selectedEventIds,
+    defaultSelectedIds: defaultSelectedEventIds,
+    onChange: onSelectedEventIdsChange,
+  })
+  const { ids: selectedIds, clear: clearSelection, toggle: toggleSelection } = selection
+  const selectedEvents = selectedIds
+    .map((id) => localEvents.find((e) => e.id === id))
+    .filter((e): e is CalendarEvent => e !== undefined)
+
+  function shiftEvent(event: CalendarEvent, days: number, minutes: number): CalendarEvent {
+    return {
+      ...event,
+      start: shiftWallClock(event.start, days, minutes),
+      end: shiftWallClock(event.end, days, minutes),
+    }
+  }
+
+  const selectionCtx: EventSelectionContext = {
+    selectedEvents,
+    clear: clearSelection,
+    moveByDays: (n) => {
+      for (const e of selectedEvents) handleEventMove(shiftEvent(e, n, 0))
+    },
+    deleteSelected: () => {
+      for (const e of selectedEvents) handleEventDelete(e)
+      clearSelection()
+    },
+    editSelected: (patch) => {
+      for (const e of selectedEvents) handleEventEdit({ ...e, ...patch })
+    },
+  }
+
   React.useEffect(() => {
     function onKey(e: KeyboardEvent): void {
       if (e.key === 'Escape') {
         dragActions.reset()
+        clearSelection()
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
         const history = deletedHistoryRef.current
         if (history.length > 0) {
@@ -890,7 +976,7 @@ export function WeekCalendarView({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dragActions, onEventRestore])
+  }, [dragActions, onEventRestore, clearSelection])
 
   const resolvedDayWindows =
     dayWindows !== undefined && dayWindows.length === DAYS_PER_WEEK ? dayWindows : undefined
@@ -1019,6 +1105,17 @@ export function WeekCalendarView({
         start: isoFromDate(newStart),
         end: isoFromDate(newEnd),
       })
+      const draggedId = dragMode.event.id
+      if (selectedIds.length > 1 && selectedIds.includes(draggedId)) {
+        // Group drag: the rest of the selection follows the dragged event's delta.
+        const from = new Date(dragMode.event.start)
+        const dayDelta = localDayDiff(from, newStart)
+        const minuteDelta = minutesOfDay(newStart) - minutesOfDay(from)
+        for (const e of selectedEvents) {
+          if (e.id === draggedId || e.locked === true) continue
+          handleEventMove(shiftEvent(e, dayDelta, minuteDelta))
+        }
+      }
     } else if (dragMode.type === 'resizing-end') {
       const dateStr = dragMode.isRecurDrag
         ? formatDateISO(new Date(dragMode.event.start))
@@ -1064,6 +1161,16 @@ export function WeekCalendarView({
     >
       {!hideNav && (
         <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />
+      )}
+
+      {selectionToolbar !== undefined && selectedIds.length > 0 && (
+        <div
+          role="toolbar"
+          aria-label="Selected events"
+          className="flex flex-wrap items-center gap-2 border-b px-2 py-1.5"
+        >
+          {selectionToolbar(selectionCtx)}
+        </div>
       )}
 
       {/* Day headers */}
@@ -1155,7 +1262,7 @@ export function WeekCalendarView({
                   )}
                   style={{ height: hourHeight, touchAction: cellTouchAction }}
                   onPointerDown={
-                    onEventCreate !== undefined || swipeActive
+                    onEventCreate !== undefined || swipeActive || selectionEnabled
                       ? (e) => handleCellPointerDown(e, dayIdx, i)
                       : undefined
                   }
@@ -1183,6 +1290,10 @@ export function WeekCalendarView({
                     className={isOverflow ? 'opacity-70' : undefined}
                     expanded={dayIdx === expandedDayIndex}
                     use24h={use24h}
+                    selected={selection.isSelected(originalId)}
+                    onSelectToggle={
+                      selectionEnabled ? () => toggleSelection(originalId) : undefined
+                    }
                     onClick={onEventClick}
                     onEdit={
                       isOverflow || onEventEdit === undefined

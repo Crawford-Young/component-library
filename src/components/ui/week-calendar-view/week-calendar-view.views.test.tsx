@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import type * as React from 'react'
+import type { CalendarEvent, EventSelectionContext } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView, type WeekCalendarDayCount } from './week-calendar-view'
 
 // Wednesday 2026-05-06; its week's Sunday is 2026-05-03.
@@ -653,6 +654,331 @@ describe('swipe navigation and touch-hold create', () => {
       )
       fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
       expect(ghostCount()).toBe(1)
+    })
+  })
+})
+
+describe('multi-select', () => {
+  const ALPHA: CalendarEvent = {
+    id: 'a',
+    title: 'Alpha',
+    start: '2026-05-06T09:00:00',
+    end: '2026-05-06T10:00:00',
+  }
+  const BRAVO: CalendarEvent = {
+    id: 'b',
+    title: 'Bravo',
+    start: '2026-05-07T11:00:00',
+    end: '2026-05-07T12:00:00',
+  }
+  const CHARLIE: CalendarEvent = {
+    id: 'c',
+    title: 'Charlie',
+    start: '2026-05-08T13:00:00',
+    end: '2026-05-08T14:00:00',
+    locked: true,
+  }
+  const RECUR: CalendarEvent = {
+    id: 'r',
+    title: 'Recurring',
+    start: '2026-05-06T15:00:00',
+    end: '2026-05-06T16:00:00',
+    recurrenceDays: ['Wed', 'Thu'],
+    recurrenceFrequency: 'weekly',
+  }
+  const EVENTS = [ALPHA, BRAVO, CHARLIE]
+
+  function chip(name: string, index = 0): HTMLElement {
+    return screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[index]
+  }
+  function ctrlClick(el: HTMLElement): void {
+    fireEvent.click(el, { ctrlKey: true })
+  }
+  function local(y: number, mo: number, d: number, h: number): string {
+    return new Date(y, mo, d, h, 0).toISOString()
+  }
+  function columnIndexOf(el: HTMLElement): number {
+    const cols = [...document.querySelectorAll('[data-drag-cell]')]
+      .map((c) => c.parentElement as HTMLElement)
+      .filter((c, i, all) => all.indexOf(c) === i)
+    return cols.findIndex((c) => c.contains(el))
+  }
+
+  function Toolbar(ctx: EventSelectionContext): React.ReactNode {
+    return (
+      <>
+        <span>{ctx.selectedEvents.map((e) => e.title).join(' + ')}</span>
+        <button type="button" onClick={() => ctx.moveByDays(1)}>
+          Move later
+        </button>
+        <button type="button" onClick={ctx.deleteSelected}>
+          Delete all
+        </button>
+        <button type="button" onClick={() => ctx.editSelected({ color: 'red' })}>
+          Paint red
+        </button>
+        <button type="button" onClick={ctx.clear}>
+          Done
+        </button>
+      </>
+    )
+  }
+
+  it('is off without selection props: Ctrl+click opens the popover and selects nothing', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={EVENTS} dayCount={4} />)
+    ctrlClick(chip('Alpha'))
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(chip('Alpha')).not.toHaveAccessibleName(/selected/)
+    expect(screen.getByRole('dialog', { name: 'Alpha' })).toBeInTheDocument()
+  })
+
+  it('Ctrl+click selects; the toolbar shows above the day headers with the selected events', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    ctrlClick(chip('Alpha'))
+    ctrlClick(chip('Bravo'))
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected events' })
+    expect(toolbar).toHaveTextContent('Alpha + Bravo')
+    expect(chip('Alpha')).toHaveAccessibleName(/, selected$/)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const header = screen.getByRole('button', { name: 'Wed 6' })
+    expect(toolbar.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const nav = screen.getByRole('button', { name: 'Next 4 days' })
+    expect(nav.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    ctrlClick(chip('Alpha'))
+    expect(toolbar).toHaveTextContent('Bravo')
+  })
+
+  it('Escape clears the selection', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+        onSelectedEventIdsChange={onChange}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(onChange).toHaveBeenCalledWith([])
+  })
+
+  it('a press on an empty grid cell clears the selection', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        defaultSelectedEventIds={['a', 'b']}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
+    fireEvent.pointerDown(document.querySelector('[data-drag-cell]')!, { pointerId: 1 })
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('controlled ids drive the chips; toggles only report', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        selectedEventIds={['b']}
+        onSelectedEventIdsChange={onChange}
+      />,
+    )
+    expect(chip('Bravo')).toHaveAccessibleName(/, selected$/)
+    ctrlClick(chip('Alpha'))
+    expect(onChange).toHaveBeenCalledWith(['b', 'a'])
+    expect(chip('Alpha')).not.toHaveAccessibleName(/selected/)
+  })
+
+  it('a recurrence instance selects its base event id, marking every instance', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[RECUR]}
+        dayCount={4}
+        onSelectedEventIdsChange={onChange}
+      />,
+    )
+    ctrlClick(chip('Recurring', 1))
+    expect(onChange).toHaveBeenCalledWith(['r'])
+    expect(chip('Recurring', 0)).toHaveAccessibleName(/, selected$/)
+    expect(chip('Recurring', 1)).toHaveAccessibleName(/, selected$/)
+  })
+
+  it('moveByDays shifts every selected event by local days as real instants', async () => {
+    const onMove = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a', 'b']}
+        selectionToolbar={Toolbar}
+        onEventMove={onMove}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Move later' }))
+    expect(onMove).toHaveBeenCalledTimes(2)
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'a', start: local(2026, 4, 7, 9), end: local(2026, 4, 7, 10) }),
+    )
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'b',
+        start: local(2026, 4, 8, 11),
+        end: local(2026, 4, 8, 12),
+      }),
+    )
+    expect(columnIndexOf(chip('Alpha'))).toBe(1)
+    expect(columnIndexOf(chip('Bravo'))).toBe(2)
+  })
+
+  it('deleteSelected removes every selected event once and closes the toolbar', async () => {
+    const onDelete = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a', 'c']}
+        selectionToolbar={Toolbar}
+        onEventDelete={onDelete}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Delete all' }))
+    expect(onDelete).toHaveBeenCalledTimes(2)
+    expect(onDelete).toHaveBeenCalledWith(ALPHA)
+    expect(onDelete).toHaveBeenCalledWith(CHARLIE)
+    expect(screen.queryByRole('button', { name: /^Alpha/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Charlie/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('editSelected patches every selected event', async () => {
+    const onEdit = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a', 'b']}
+        selectionToolbar={Toolbar}
+        onEventEdit={onEdit}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Paint red' }))
+    expect(onEdit).toHaveBeenCalledTimes(2)
+    expect(onEdit).toHaveBeenCalledWith({ ...ALPHA, color: 'red' })
+    expect(onEdit).toHaveBeenCalledWith({ ...BRAVO, color: 'red' })
+    expect(chip('Alpha').parentElement?.className).toContain('bg-red')
+  })
+
+  it('ctx.clear empties the selection', async () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  describe('group drag', () => {
+    // dayCount 4 from Wed, hours 8..22, 56px/hour → 14px per 15-min slot; Thursday is x 100..200.
+    function mockThursday(): void {
+      const thursdayCol = document.querySelectorAll('[data-drag-cell]')[14]?.parentElement
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        return this === thursdayCol ? rect(100, 200) : zeroRect
+      })
+    }
+    function dragAlphaToThursdayTen(): void {
+      const el = chip('Alpha')
+      fireEvent.pointerDown(el, { clientX: 10, clientY: 56 })
+      fireEvent.pointerMove(el, { clientX: 150, clientY: 112 })
+      expect(document.querySelectorAll('[data-testid="ghost-event"]')).toHaveLength(1)
+      fireEvent.pointerUp(el, { clientX: 150, clientY: 112 })
+    }
+
+    it('moves every unlocked selected event by the dragged day and minute delta', () => {
+      const onMove = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={EVENTS}
+          dayCount={4}
+          defaultSelectedEventIds={['a', 'b', 'c']}
+          onEventMove={onMove}
+        />,
+      )
+      mockThursday()
+      dragAlphaToThursdayTen()
+      expect(onMove).toHaveBeenCalledTimes(2)
+      expect(onMove).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'a', start: '2026-05-07T10:00:00' }),
+      )
+      expect(onMove).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'b',
+          start: local(2026, 4, 8, 12),
+          end: local(2026, 4, 8, 13),
+        }),
+      )
+      expect(columnIndexOf(chip('Bravo'))).toBe(2)
+      expect(columnIndexOf(chip('Charlie'))).toBe(2)
+    })
+
+    it('moves only the dragged event when it is the sole selection', () => {
+      const onMove = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={EVENTS}
+          dayCount={4}
+          defaultSelectedEventIds={['a']}
+          onEventMove={onMove}
+        />,
+      )
+      mockThursday()
+      dragAlphaToThursdayTen()
+      expect(onMove).toHaveBeenCalledOnce()
+    })
+
+    it('moves only the dragged event when it is not in the selection', () => {
+      const onMove = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[...EVENTS, { ...RECUR, recurrenceDays: undefined }]}
+          dayCount={4}
+          defaultSelectedEventIds={['b', 'r']}
+          onEventMove={onMove}
+        />,
+      )
+      mockThursday()
+      dragAlphaToThursdayTen()
+      expect(onMove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'a' }))
     })
   })
 })
