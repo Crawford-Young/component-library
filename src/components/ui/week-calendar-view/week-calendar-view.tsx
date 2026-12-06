@@ -65,6 +65,18 @@ export interface WeekCalendarViewProps {
    * inputs (`dayWindows`) always follow each column's real weekday.
    */
   readonly dayCount?: WeekCalendarDayCount
+  /**
+   * Controlled anchor date (local day). When set, the range always follows it (later changes
+   * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
+   */
+  readonly date?: Date
+  /**
+   * Fires on every navigation request — nav bar prev / next / today / select, or a swipe
+   * (`'prev'` / `'next'`) — with the requested anchor date. Uncontrolled views also move.
+   */
+  readonly onDateChange?: (date: Date, source: CalendarNavSource) => void
+  /** Hides the built-in nav bar (an app driving `date` from its own header). */
+  readonly hideNav?: boolean
   readonly events: readonly CalendarEvent[]
   readonly hourStart?: number
   readonly hourCount?: number
@@ -137,7 +149,9 @@ export interface WeekCalendarViewProps {
    * week's Sunday local-ISO date string (`getSundayISO` output, same shape
    * `defaultWeekStart` accepts). Does NOT fire on mount, and does NOT fire
    * for a `select`-source date change that stays within the currently
-   * displayed week (e.g. day-column expand).
+   * displayed week (e.g. day-column expand). Below 7 days the payload is the Sunday of the
+   * new range's first day, and it fires only when that Sunday changes. With a controlled
+   * `date` it fires on the navigation request; a parent-driven `date` change never fires it.
    */
   readonly onWeekChange?: (weekStart: string) => void
   /**
@@ -539,6 +553,9 @@ function formatDateISO(d: Date): string {
 export function WeekCalendarView({
   defaultWeekStart,
   dayCount = DAYS_PER_WEEK,
+  date,
+  onDateChange,
+  hideNav = false,
   events,
   hourStart = 8,
   hourCount = 14,
@@ -570,21 +587,23 @@ export function WeekCalendarView({
   renderEventPopover,
   className,
 }: WeekCalendarViewProps): React.JSX.Element {
-  const [navDate, setNavDate] = React.useState<Date>(() =>
+  const [internalDate, setInternalDate] = React.useState<Date>(() =>
     defaultWeekStart ? new Date(`${defaultWeekStart}T00:00:00`) : new Date(),
   )
+  const navDate = date ?? internalDate
   const isWeek = dayCount === DAYS_PER_WEEK
   // The displayed week's Sunday — the `onWeekChange` payload and, at 7 days, the range start.
   const currentWeek = getSundayISO(navDate)
   const rangeStart = isWeek ? currentWeek : formatDateISO(navDate)
 
-  function handleDateChange(date: Date, source?: CalendarNavSource): void {
-    setNavDate(date)
-    const nextWeek = getSundayISO(date)
+  function handleDateChange(next: Date, source: CalendarNavSource): void {
+    setInternalDate(next)
+    onDateChange?.(next, source)
+    const nextWeek = getSundayISO(next)
     if (nextWeek !== currentWeek) onWeekChange?.(nextWeek)
     if (source === 'select') {
       // The chosen day's column: its weekday in a week, the range start otherwise.
-      setExpandedDayIndex(isWeek ? date.getDay() : 0)
+      setExpandedDayIndex(isWeek ? next.getDay() : 0)
     } else {
       setExpandedDayIndex(null)
     }
@@ -912,7 +931,9 @@ export function WeekCalendarView({
       role="region"
       aria-label={regionLabel(dayCount)}
     >
-      <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />
+      {!hideNav && (
+        <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />
+      )}
 
       {/* Day headers */}
       <div className="grid border-b" style={{ gridTemplateColumns }}>

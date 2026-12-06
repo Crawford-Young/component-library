@@ -245,3 +245,67 @@ describe('dayCount', () => {
     )
   })
 })
+
+describe('date / onDateChange / hideNav', () => {
+  it('a controlled date anchors the range and follows later changes', () => {
+    const { rerender } = render(
+      <WeekCalendarView date={new Date(2026, 4, 6)} events={[]} dayCount={2} />,
+    )
+    expect(headerNames()).toEqual(['Wed 6', 'Thu 7'])
+    rerender(<WeekCalendarView date={new Date(2026, 4, 20)} events={[]} dayCount={2} />)
+    expect(headerNames()).toEqual(['Wed 20', 'Thu 21'])
+  })
+
+  it('a controlled date wins over defaultWeekStart', () => {
+    render(
+      <WeekCalendarView defaultWeekStart="2026-01-01" date={new Date(2026, 4, 6)} events={[]} />,
+    )
+    expect(headerNames()[0]).toBe('Sun 3')
+  })
+
+  it('controlled: nav reports the requested date and source but leaves the range to the parent', async () => {
+    const onDateChange = vi.fn()
+    render(
+      <WeekCalendarView
+        date={new Date(2026, 4, 6)}
+        events={[]}
+        dayCount={3}
+        onDateChange={onDateChange}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Next 3 days' }))
+    expect(onDateChange).toHaveBeenCalledOnce()
+    const [next, source] = onDateChange.mock.calls[0] as [Date, string]
+    expect(next.getDate()).toBe(9)
+    expect(source).toBe('next')
+    expect(headerNames()).toEqual(['Wed 6', 'Thu 7', 'Fri 8'])
+  })
+
+  it('controlled: the nav bar shows the controlled date', () => {
+    render(<WeekCalendarView date={new Date(2026, 4, 7)} events={[]} />)
+    expect(screen.getByLabelText('Day')).toHaveValue('7')
+    expect(screen.getByLabelText('Month')).toHaveValue('4')
+  })
+
+  it('uncontrolled: onDateChange fires and the range moves', async () => {
+    const onDateChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[]}
+        dayCount={1}
+        onDateChange={onDateChange}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+    expect(onDateChange).toHaveBeenCalledWith(expect.any(Date), 'prev')
+    expect(headerNames()).toEqual(['Tue 5'])
+  })
+
+  it('hideNav removes the nav bar', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} hideNav />)
+    expect(screen.queryByRole('button', { name: 'Next week' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Day')).not.toBeInTheDocument()
+    expect(headerNames()).toHaveLength(7)
+  })
+})
