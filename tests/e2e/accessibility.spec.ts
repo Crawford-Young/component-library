@@ -410,3 +410,38 @@ for (const { theme, hex, isDark } of popoverThemes) {
     expect(results.violations).toEqual([])
   })
 }
+
+// company-ops#34: FeedbackWidget renders its form in a portaled dialog outside #storybook-root
+// (and the error state only after a failed submit), so open it and sweep the dialog in both themes.
+const feedbackStories = [
+  { name: 'FeedbackWidget Default', id: 'feedback-feedbackwidget--default', needsClick: true },
+  { name: 'FeedbackWidget WithScreenshot', id: 'feedback-feedbackwidget--with-screenshot' },
+  { name: 'FeedbackWidget SubmitError', id: 'feedback-feedbackwidget--submit-error', alert: true },
+]
+
+for (const { name, id, needsClick, alert } of feedbackStories) {
+  for (const { theme, hex, isDark } of popoverThemes) {
+    test(`${name} dialog (${theme}) has no axe violations`, async ({ page }) => {
+      await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
+      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+        .toBe(isDark)
+      if (needsClick) {
+        await page.getByRole('button', { name: 'Report', exact: true }).click()
+      }
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toBeVisible({ timeout: 15_000 })
+      if (alert) {
+        await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 15_000 })
+      }
+      await dialog.evaluate((el) =>
+        Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => a))),
+      )
+
+      const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+
+      expect(results.violations).toEqual([])
+    })
+  }
+}

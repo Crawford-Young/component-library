@@ -33,8 +33,10 @@ check: lint typecheck test e2e
 build:
     pnpm build
 
-# Build a tiny Next consumer against dist/ and fail if it ships chart/panel code (#214)
+# Build a tiny Next consumer against dist/ and fail if it ships chart/panel code (#214);
+# first, fail if dist/feedback-server imports anything but node:crypto
 bundle-check:
+    node scripts/check-server-entry.mjs
     node scripts/check-bundle.mjs
 
 # Storybook build (CI)
