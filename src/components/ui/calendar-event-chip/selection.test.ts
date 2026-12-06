@@ -1,6 +1,66 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { useEventSelection } from './selection'
+import type { CalendarEvent } from './calendar-event-chip'
+import { gateLockedChange, useEventSelection } from './selection'
+
+describe('gateLockedChange', () => {
+  const free: CalendarEvent = { id: 'f', title: 'Free', start: 's', end: 'e' }
+  const fixed: CalendarEvent = { ...free, id: 'x', title: 'Fixed', locked: true }
+
+  it('applies every event without asking when none is locked', () => {
+    const confirm = vi.fn(() => false)
+    const apply = vi.fn()
+    gateLockedChange(confirm, 'move', [free], apply)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free])
+  })
+
+  it('skips locked events when no confirm is given', () => {
+    const apply = vi.fn()
+    gateLockedChange(undefined, 'delete', [free, fixed], apply)
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free])
+  })
+
+  it('asks with only the locked events and applies all on true', () => {
+    const confirm = vi.fn(() => true)
+    const apply = vi.fn()
+    gateLockedChange(confirm, 'edit', [free, fixed], apply)
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'edit', events: [fixed] })
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free, fixed])
+  })
+
+  it('applies only the unlocked events on false', () => {
+    const apply = vi.fn()
+    gateLockedChange(() => false, 'move', [fixed, free], apply)
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free])
+  })
+
+  it('waits for an async answer before applying', async () => {
+    let resolve: (ok: boolean) => void = () => {}
+    const apply = vi.fn()
+    gateLockedChange(
+      () =>
+        new Promise<boolean>((r) => {
+          resolve = r
+        }),
+      'move',
+      [free, fixed],
+      apply,
+    )
+    expect(apply).not.toHaveBeenCalled()
+    resolve(true)
+    await Promise.resolve()
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free, fixed])
+  })
+
+  it('treats a rejected async answer as false', async () => {
+    const apply = vi.fn()
+    gateLockedChange(() => Promise.reject(new Error('closed')), 'delete', [free, fixed], apply)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free])
+  })
+})
 
 describe('useEventSelection', () => {
   it('starts empty and toggles ids in and out (uncontrolled)', () => {

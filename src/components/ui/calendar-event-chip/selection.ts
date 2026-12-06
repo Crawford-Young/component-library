@@ -1,4 +1,5 @@
 import * as React from 'react'
+import type { CalendarEvent } from './calendar-event-chip'
 
 /**
  * Selected-event ids for a calendar view: controlled (`selectedIds`) or uncontrolled
@@ -58,18 +59,60 @@ export function useEventSelection({
 }
 
 /**
+ * What a calendar view passes to its `confirmLockedChange` prop before a user action touches a
+ * locked event. Versioned API: `events` holds only the locked events the action would change, as
+ * they are now (the base event for a recurrence instance).
+ */
+export interface LockedChangeContext {
+  /** `'move'`: a drag or `moveByDays`; `'delete'`; `'edit'`: a field change, resize included. */
+  readonly action: 'move' | 'delete' | 'edit'
+  readonly events: readonly CalendarEvent[]
+}
+
+/** A view's `confirmLockedChange` prop: `true` lets the action change the locked events too. */
+export type ConfirmLockedChange = (ctx: LockedChangeContext) => boolean | Promise<boolean>
+
+/**
+ * Decides which of `events` an action may change, then calls `apply` with them once. No locked
+ * event: all of them, without asking. Otherwise `confirm` gets the locked ones; `true` applies
+ * all, `false` (or a rejected promise) only the unlocked ones, and with no `confirm` locked events
+ * are skipped. An async answer is awaited before `apply` runs, so nothing changes optimistically.
+ */
+export function gateLockedChange(
+  confirm: ConfirmLockedChange | undefined,
+  action: LockedChangeContext['action'],
+  events: readonly CalendarEvent[],
+  apply: (allowed: readonly CalendarEvent[]) => void,
+): void {
+  const locked = events.filter((e) => e.locked === true)
+  if (locked.length === 0) {
+    apply(events)
+    return
+  }
+  const settle = (ok: boolean): void => {
+    apply(ok ? events : events.filter((e) => e.locked !== true))
+  }
+  if (confirm === undefined) {
+    settle(false)
+    return
+  }
+  const answer = confirm({ action, events: locked })
+  if (typeof answer === 'boolean') settle(answer)
+  else void answer.then(settle, () => settle(false))
+}
+
+/**
  * Context handed to the `selectionToolbar` slot. Every action fans out to the view's per-event
  * handlers (`onEventMove` / `onEventDelete` / `onEventEdit`), one call per selected event, and
- * updates the view's local events the same way a single-event action does.
+ * updates the view's local events the same way a single-event action does. Locked selected events
+ * are left alone unless the view's `confirmLockedChange` returns (or resolves) `true`.
  */
 export interface EventSelectionContext {
-  readonly selectedEvents: readonly import('./calendar-event-chip').CalendarEvent[]
+  readonly selectedEvents: readonly CalendarEvent[]
   readonly clear: () => void
   /** Shift every selected event by whole local calendar days (negative = earlier). */
   readonly moveByDays: (days: number) => void
   readonly deleteSelected: () => void
   /** Apply the same field patch (color, locked, …) to every selected event. */
-  readonly editSelected: (
-    patch: Partial<Omit<import('./calendar-event-chip').CalendarEvent, 'id'>>,
-  ) => void
+  readonly editSelected: (patch: Partial<Omit<CalendarEvent, 'id'>>) => void
 }

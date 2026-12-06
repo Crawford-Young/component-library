@@ -7,4 +7,10 @@ export type {
   RecurrenceFrequency,
 } from './calendar-event-chip'
 export { useEventSelection } from './selection'
-export type { EventSelection, EventSelectionContext, UseEventSelectionOptions } from './selection'
+export type {
+  ConfirmLockedChange,
+  EventSelection,
+  EventSelectionContext,
+  LockedChangeContext,
+  UseEventSelectionOptions,
+} from './selection'
