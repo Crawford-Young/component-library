@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
@@ -307,5 +307,352 @@ describe('date / onDateChange / hideNav', () => {
     expect(screen.queryByRole('button', { name: 'Next week' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Day')).not.toBeInTheDocument()
     expect(headerNames()).toHaveLength(7)
+  })
+})
+
+describe('swipe navigation and touch-hold create', () => {
+  const TOUCH = { pointerType: 'touch', pointerId: 7 } as const
+  const FAKE: Parameters<typeof vi.useFakeTimers>[0] = {
+    toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+  }
+
+  function cells(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-drag-cell]')]
+  }
+  function headerRow(): HTMLElement {
+    return screen.getByRole('button', { name: 'Wed 6' }).parentElement as HTMLElement
+  }
+  function ghostCount(): number {
+    return document.querySelectorAll('[data-testid="ghost-event"]').length
+  }
+  function useFakeClock(): void {
+    vi.useRealTimers()
+    vi.useFakeTimers(FAKE)
+    vi.setSystemTime(new Date(2026, 4, 6, 12))
+  }
+
+  describe('touch-action', () => {
+    it('below 7 days cells and the header row are pan-y so phones keep vertical scroll', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      expect(cells().every((c) => c.style.touchAction === 'pan-y')).toBe(true)
+      expect(headerRow().style.touchAction).toBe('pan-y')
+    })
+
+    it('the default 7-day week sets no touch-action', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
+      expect(cells().every((c) => c.style.touchAction === '')).toBe(true)
+      expect(headerRow().style.touchAction).toBe('')
+    })
+
+    it('swipeNavigation off with onEventCreate makes cells touch-action none (touch drag)', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      expect(cells().every((c) => c.style.touchAction === 'none')).toBe(true)
+      expect(headerRow().style.touchAction).toBe('')
+    })
+
+    it('swipeNavigation off without onEventCreate leaves cells alone', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+          hourCount={2}
+        />,
+      )
+      expect(cells().every((c) => c.style.touchAction === '')).toBe(true)
+    })
+  })
+
+  describe('swipe', () => {
+    it('a leftward touch swipe on a cell steps forward by dayCount', () => {
+      const onDateChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onDateChange={onDateChange}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 240, clientY: 110 })
+      expect(headerNames()).toEqual(['Sun 10', 'Mon 11', 'Tue 12', 'Wed 13'])
+      expect(onDateChange).toHaveBeenCalledWith(expect.any(Date), 'next')
+    })
+
+    it('a rightward touch swipe on the header row steps back by dayCount', () => {
+      const onDateChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={2}
+          onDateChange={onDateChange}
+        />,
+      )
+      const header = screen.getByRole('button', { name: 'Wed 6' })
+      fireEvent.pointerDown(header, { ...TOUCH, clientX: 100, clientY: 20 })
+      fireEvent.pointerUp(header, { ...TOUCH, clientX: 160, clientY: 20 })
+      expect(headerNames()).toEqual(['Mon 4', 'Tue 5'])
+      expect(onDateChange).toHaveBeenCalledWith(expect.any(Date), 'prev')
+    })
+
+    it.each([
+      ['too short', 40, 0],
+      ['too vertical', 60, 40],
+    ])('ignores a %s gesture', (_name, dx, dy) => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 300 - dx, clientY: 100 + dy })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('ignores a release from a different pointer', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, pointerId: 8, clientX: 100, clientY: 100 })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('ignores a mouse drag', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      const opts = { pointerType: 'mouse', pointerId: 1 }
+      fireEvent.pointerDown(cells()[0], { ...opts, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...opts, clientX: 100, clientY: 100 })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('a pointercancel (browser took the gesture) drops the swipe', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerCancel(cells()[0], TOUCH)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 100, clientY: 100 })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('does nothing with swipeNavigation off or at 7 days', () => {
+      const { unmount } = render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+        />,
+      )
+      const header = screen.getByRole('button', { name: 'Wed 6' })
+      fireEvent.pointerDown(header, { ...TOUCH, clientX: 300, clientY: 20 })
+      fireEvent.pointerUp(header, { ...TOUCH, clientX: 100, clientY: 20 })
+      expect(headerNames()[0]).toBe('Wed 6')
+      unmount()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} />)
+      const sun = screen.getByRole('button', { name: 'Sun 3' })
+      fireEvent.pointerDown(sun, { ...TOUCH, clientX: 300, clientY: 20 })
+      fireEvent.pointerUp(sun, { ...TOUCH, clientX: 100, clientY: 20 })
+      expect(headerNames()[0]).toBe('Sun 3')
+    })
+  })
+
+  describe('touch-hold create (swipe active)', () => {
+    it('a touch press only starts creating after a 250ms hold, then the drag creates', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(0)
+      act(() => vi.advanceTimersByTime(249))
+      expect(ghostCount()).toBe(0)
+      act(() => vi.advanceTimersByTime(1))
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('once armed, a far horizontal release still creates instead of swiping', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 100, clientY: 10 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 100, clientY: 10 })
+      expect(headerNames()[0]).toBe('Wed 6')
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('moving more than 10px before the hold cancels the create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 15, clientY: 15 })
+      act(() => vi.advanceTimersByTime(100))
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 10, clientY: 22 })
+      act(() => vi.advanceTimersByTime(300))
+      expect(ghostCount()).toBe(0)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 22 })
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+
+    it('a move from another pointer does not cancel the pending create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, pointerId: 9, clientX: 200, clientY: 200 })
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('lifting before the hold cancels the create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(500))
+      expect(ghostCount()).toBe(0)
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+
+    it('a second press replaces a still-pending one', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, pointerId: 9, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('pointercancel drops a pending or armed create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerCancel(cells()[0], TOUCH)
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(0)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerCancel(cells()[0], TOUCH)
+      expect(ghostCount()).toBe(0)
+    })
+
+    it('blocks native touch scrolling only while a held create is armed', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      const touchmove = (): Event => {
+        const ev = new Event('touchmove', { bubbles: true, cancelable: true })
+        cells()[0].dispatchEvent(ev)
+        return ev
+      }
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(touchmove().defaultPrevented).toBe(false)
+      act(() => vi.advanceTimersByTime(250))
+      expect(touchmove().defaultPrevented).toBe(true)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(touchmove().defaultPrevented).toBe(false)
+    })
+
+    it('unmounting clears a pending hold timer', () => {
+      useFakeClock()
+      const { unmount } = render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('a mouse press still creates immediately below 7 days', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { pointerType: 'mouse', pointerId: 1, clientY: 0 })
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('with swipeNavigation off a touch press creates immediately', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(1)
+    })
   })
 })

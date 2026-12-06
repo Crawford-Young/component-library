@@ -77,6 +77,24 @@ export interface WeekCalendarViewProps {
   readonly onDateChange?: (date: Date, source: CalendarNavSource) => void
   /** Hides the built-in nav bar (an app driving `date` from its own header). */
   readonly hideNav?: boolean
+  /**
+   * Touch swipe between ranges (default `true`; active only when `dayCount` < 7). A horizontal
+   * touch swipe that starts on the day headers or an empty grid cell and is released at least
+   * 48px from its start, with |dx| > 1.5 × |dy|, steps `dayCount` days (left = next, right =
+   * previous) and fires `onDateChange` with `'next'` / `'prev'`.
+   *
+   * While active, cells and the header row are `touch-action: pan-y`, so a phone still scrolls
+   * the hour grid vertically, and a touch drag-create needs a 250ms hold first: moving more than
+   * 10px before the hold, or lifting early, cancels the pending create. Once the hold arms the
+   * create, a non-passive `touchmove` listener calls `preventDefault` so the drag keeps creating
+   * instead of scrolling, and that gesture is never judged as a swipe. Mouse and pen presses
+   * still create immediately.
+   *
+   * `false` turns swipe off; with `onEventCreate` set the cells then become
+   * `touch-action: none`, so a touch drag creates immediately (at the cost of grid scrolling
+   * starting on a cell). The default 7-day week sets no `touch-action` at all.
+   */
+  readonly swipeNavigation?: boolean
   readonly events: readonly CalendarEvent[]
   readonly hourStart?: number
   readonly hourCount?: number
@@ -490,6 +508,14 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
+/** Horizontal travel (px) a touch release must reach to count as a swipe. */
+const SWIPE_MIN_PX = 48
+/** A swipe's |dx| must exceed this multiple of its |dy|. */
+const SWIPE_AXIS_RATIO = 1.5
+/** A touch press on a cell must be held this long (ms) before drag-create arms. */
+const TOUCH_HOLD_MS = 250
+/** Finger travel (px) before the hold that cancels a pending touch create. */
+const TOUCH_HOLD_SLOP_PX = 10
 
 function isProductionEnv(): boolean {
   return (
@@ -543,6 +569,18 @@ interface PendingDrag {
   readonly engage: () => void
 }
 
+/** Where a touch pointer went down. */
+interface TouchOrigin {
+  readonly pointerId: number
+  readonly x: number
+  readonly y: number
+}
+
+/** A touch create waiting out `TOUCH_HOLD_MS`. */
+interface PendingTouchCreate extends TouchOrigin {
+  readonly timer: ReturnType<typeof setTimeout>
+}
+
 function formatDateISO(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -556,6 +594,7 @@ export function WeekCalendarView({
   date,
   onDateChange,
   hideNav = false,
+  swipeNavigation = true,
   events,
   hourStart = 8,
   hourCount = 14,
@@ -674,6 +713,86 @@ export function WeekCalendarView({
   const gridRef = React.useRef<HTMLDivElement>(null)
   const dayColRefs = React.useRef<Array<HTMLDivElement | null>>([])
   const pendingDragRef = React.useRef<PendingDrag | null>(null)
+  const swipeActive = swipeNavigation && dayCount < DAYS_PER_WEEK
+  const cellTouchAction: React.CSSProperties['touchAction'] = swipeActive
+    ? 'pan-y'
+    : !swipeNavigation && onEventCreate !== undefined
+      ? 'none'
+      : undefined
+  const swipeOriginRef = React.useRef<TouchOrigin | null>(null)
+  const touchCreateRef = React.useRef<PendingTouchCreate | null>(null)
+  const touchCreateArmedRef = React.useRef(false)
+
+  function cancelTouchCreate(): void {
+    if (touchCreateRef.current !== null) clearTimeout(touchCreateRef.current.timer)
+    touchCreateRef.current = null
+  }
+
+  React.useEffect(() => {
+    const grid = gridRef.current!
+    // Non-passive so preventDefault can stop the page scrolling under an armed touch create.
+    function onTouchMove(e: TouchEvent): void {
+      if (touchCreateArmedRef.current) e.preventDefault()
+    }
+    grid.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => {
+      grid.removeEventListener('touchmove', onTouchMove)
+      if (touchCreateRef.current !== null) clearTimeout(touchCreateRef.current.timer)
+    }
+  }, [])
+
+  function startSwipe(e: React.PointerEvent): void {
+    if (swipeActive && e.pointerType === 'touch') {
+      swipeOriginRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+    }
+  }
+
+  function handleSwipeEnd(e: React.PointerEvent): void {
+    const origin = swipeOriginRef.current
+    swipeOriginRef.current = null
+    if (origin === null || origin.pointerId !== e.pointerId) return
+    const dx = e.clientX - origin.x
+    const dy = e.clientY - origin.y
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= SWIPE_AXIS_RATIO * Math.abs(dy)) return
+    const next = new Date(navDate)
+    next.setDate(next.getDate() + (dx < 0 ? dayCount : -dayCount))
+    handleDateChange(next, dx < 0 ? 'next' : 'prev')
+  }
+
+  function handleTouchCancel(): void {
+    swipeOriginRef.current = null
+    cancelTouchCreate()
+    if (touchCreateArmedRef.current) {
+      touchCreateArmedRef.current = false
+      dragActions.reset()
+    }
+  }
+
+  function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
+    startSwipe(e)
+    if (onEventCreate === undefined) return
+    const slot =
+      (effectiveHourStart + hourIdx) * SLOTS_PER_HOUR +
+      Math.floor((e.nativeEvent.offsetY / hourHeight) * SLOTS_PER_HOUR)
+    if (swipeActive && e.pointerType === 'touch') {
+      // Touch below 7 days: wait out the hold so a scroll or swipe never draws an event.
+      cancelTouchCreate()
+      touchCreateRef.current = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        timer: setTimeout(() => {
+          touchCreateRef.current = null
+          touchCreateArmedRef.current = true
+          swipeOriginRef.current = null
+          dragActions.startCreate(dayIdx, slot)
+        }, TOUCH_HOLD_MS),
+      }
+      return
+    }
+    dragActions.startCreate(dayIdx, slot)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
   const [pendingCreate, setPendingCreate] = React.useState<PendingCreate | null>(null)
   const openSeqRef = React.useRef(0)
 
@@ -823,6 +942,14 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerMove(e: React.PointerEvent): void {
+    const touchPending = touchCreateRef.current
+    if (
+      touchPending !== null &&
+      touchPending.pointerId === e.pointerId &&
+      Math.hypot(e.clientX - touchPending.x, e.clientY - touchPending.y) > TOUCH_HOLD_SLOP_PX
+    ) {
+      cancelTouchCreate()
+    }
     const pending = pendingDragRef.current
     if (pending !== null) {
       const dx = e.clientX - pending.originX
@@ -839,6 +966,8 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerUp(_e: React.PointerEvent): void {
+    cancelTouchCreate()
+    touchCreateArmedRef.current = false
     if (pendingDragRef.current !== null) {
       // Released without crossing the slop threshold → treat as a click, not a
       // move; the native click then opens the chip's popover.
@@ -930,13 +1059,19 @@ export function WeekCalendarView({
       )}
       role="region"
       aria-label={regionLabel(dayCount)}
+      onPointerUp={swipeActive ? handleSwipeEnd : undefined}
+      onPointerCancel={swipeActive ? handleTouchCancel : undefined}
     >
       {!hideNav && (
         <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />
       )}
 
       {/* Day headers */}
-      <div className="grid border-b" style={{ gridTemplateColumns }}>
+      <div
+        className="grid border-b"
+        style={{ gridTemplateColumns, touchAction: swipeActive ? 'pan-y' : undefined }}
+        onPointerDown={swipeActive ? startSwipe : undefined}
+      >
         <div className="border-r" aria-hidden />
         {days.map((day, i) => {
           const dayIsToday = isSameDay(day, today)
@@ -1018,16 +1153,10 @@ export function WeekCalendarView({
                     'border-b',
                     onEventCreate !== undefined && dragMode.type === 'idle' && 'cursor-crosshair',
                   )}
-                  style={{ height: hourHeight }}
+                  style={{ height: hourHeight, touchAction: cellTouchAction }}
                   onPointerDown={
-                    onEventCreate
-                      ? (e) => {
-                          const slot =
-                            (effectiveHourStart + i) * SLOTS_PER_HOUR +
-                            Math.floor((e.nativeEvent.offsetY / hourHeight) * SLOTS_PER_HOUR)
-                          dragActions.startCreate(dayIdx, slot)
-                          e.currentTarget.setPointerCapture(e.pointerId)
-                        }
+                    onEventCreate !== undefined || swipeActive
+                      ? (e) => handleCellPointerDown(e, dayIdx, i)
                       : undefined
                   }
                 />
