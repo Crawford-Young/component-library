@@ -142,6 +142,11 @@ export interface CalendarEventChipProps {
     shiftKey: boolean,
   ) => void
   readonly onResizeStart?: (event: CalendarEvent, edge: 'start' | 'end') => void
+  /**
+   * A locked chip still starts moves and resizes (and shows its resize strips). For a view that
+   * confirms locked changes itself (`confirmLockedChange`); default `false`, a locked chip is fixed.
+   */
+  readonly allowLockedDrag?: boolean
   readonly renderPopover?: (event: CalendarEvent) => React.ReactNode
   readonly className?: string
   readonly use24h?: boolean
@@ -373,6 +378,7 @@ export function CalendarEventChip({
   onDuplicate,
   onMoveStart,
   onResizeStart,
+  allowLockedDrag = false,
   renderPopover,
   className,
   use24h = false,
@@ -479,6 +485,7 @@ export function CalendarEventChip({
   const showCheckbox = event.completable === true && onToggleComplete !== undefined
   const showLock = onToggleLock !== undefined
   const isLocked = event.locked === true
+  const dragBlocked = isLocked && !allowLockedDrag
   const showStreak = event.streak !== undefined && event.streak > 0
   // A blank title would leave the trigger and the dialog unnamed — fall back to "Event".
   const isUntitled = event.title.trim() === ''
@@ -502,7 +509,7 @@ export function CalendarEventChip({
             type="button"
             className={cn(
               'block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-              onMoveStart !== undefined && !isLocked && 'cursor-grab',
+              onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
             )}
             onClick={(e) => {
               // preventDefault also stops the Radix trigger's own open toggle, which runs after
@@ -544,7 +551,7 @@ export function CalendarEventChip({
             }}
             onPointerDown={(e) => {
               startLongPress(e)
-              if (isLocked) return
+              if (dragBlocked) return
               const target = e.target as HTMLElement
               const resize = target.dataset.resize
               if (resize === 'start' || resize === 'end') {
@@ -597,7 +604,7 @@ export function CalendarEventChip({
             {!showTimeRange && <span className="sr-only">{`, ${timeRange}`}</span>}
             {isLocked && <span className="sr-only">, locked</span>}
             {selected && <span className="sr-only">, selected</span>}
-            {!isLocked && (
+            {!dragBlocked && (
               <>
                 <div
                   data-resize="start"

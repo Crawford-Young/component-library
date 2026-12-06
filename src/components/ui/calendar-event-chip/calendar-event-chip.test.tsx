@@ -1303,6 +1303,38 @@ describe('inline complete circle', () => {
         await userEvent.click(screen.getByRole('button', { name: /mark complete/i }))
         expect(onToggleComplete).toHaveBeenCalledWith(lockedEvent)
       })
+
+      describe('allowLockedDrag', () => {
+        it('lets a locked chip start a move and shows the grab cursor', () => {
+          const onMoveStart = vi.fn()
+          render(
+            <CalendarEventChip
+              event={lockedEvent}
+              style={style}
+              onMoveStart={onMoveStart}
+              allowLockedDrag
+            />,
+          )
+          const chip = screen.getByRole('button', { name: /team standup/i })
+          expect(chip.className).toContain('cursor-grab')
+          fireEvent.pointerDown(chip, { clientY: 250, clientX: 100 })
+          expect(onMoveStart).toHaveBeenCalledWith(lockedEvent, 250, 100, false)
+        })
+
+        it('renders the resize strips on a locked chip and starts a resize from them', () => {
+          const onResizeStart = vi.fn()
+          const { container } = render(
+            <CalendarEventChip
+              event={lockedEvent}
+              style={style}
+              onResizeStart={onResizeStart}
+              allowLockedDrag
+            />,
+          )
+          fireEvent.pointerDown(container.querySelector('[data-resize="end"]')!)
+          expect(onResizeStart).toHaveBeenCalledWith(lockedEvent, 'end')
+        })
+      })
     })
 
     it('a typed onToggleLock handler can read event.locked with no cast (compile-time proof)', () => {
