@@ -20,13 +20,27 @@ describe('isSensitiveParamName', () => {
     'Password',
     'auth',
     'oauth_state',
+    'X-Amz-Credential',
+    'X-Amz-Signature',
+    'sig',
+    'signature',
+    'session',
+    'sessionId',
+    'sid',
+    'jwt',
+    'pass',
+    'pwd',
+    'passwd',
   ])('flags %s', (name) => {
     expect(isSensitiveParamName(name)).toBe(true)
   })
 
-  it.each(['page', 'q', 'sort', 'id', 'week'])('keeps %s', (name) => {
-    expect(isSensitiveParamName(name)).toBe(false)
-  })
+  it.each(['page', 'q', 'sort', 'id', 'week', 'passenger', 'design', 'side'])(
+    'keeps %s',
+    (name) => {
+      expect(isSensitiveParamName(name)).toBe(false)
+    },
+  )
 })
 
 describe('redactUrl', () => {
@@ -40,7 +54,33 @@ describe('redactUrl', () => {
 
   it('replaces sensitive query values with [redacted] and keeps the rest', () => {
     expect(redactUrl('/cb?code=abc123&state=xyz&Access_Token=t0k&page=1&my_api_key=k&pass=1')).toBe(
-      `/cb?code=${REDACTED}&state=xyz&Access_Token=${REDACTED}&page=1&my_api_key=${REDACTED}&pass=1`,
+      `/cb?code=${REDACTED}&state=xyz&Access_Token=${REDACTED}&page=1&my_api_key=${REDACTED}&pass=${REDACTED}`,
+    )
+  })
+
+  it('redacts S3, Azure SAS and session-style params', () => {
+    const url =
+      '/u?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA%2F2026&X-Amz-Signature=ab12' +
+      '&sig=abc%2Bxyz&session=s1&sid=s2&jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc&pwd=h'
+    expect(redactUrl(url)).toBe(
+      `/u?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=${REDACTED}` +
+        `&X-Amz-Signature=${REDACTED}&sig=${REDACTED}&session=${REDACTED}&sid=${REDACTED}` +
+        `&jwt=${REDACTED}&pwd=${REDACTED}`,
+    )
+  })
+
+  it('redacts secret-looking path segments but keeps ordinary ones', () => {
+    const hex = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
+    expect(redactUrl(`/reset-password/${hex}/confirm`)).toBe(`/reset-password/${REDACTED}/confirm`)
+    expect(redactUrl('/api/v1/notifications/preferences/weekly-digest-settings')).toBe(
+      '/api/v1/notifications/preferences/weekly-digest-settings',
+    )
+  })
+
+  it('redacts secret-looking values of otherwise harmless params', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln'
+    expect(redactUrl(`/x?next=${jwt}&page=2&h=${'ab'.repeat(20)}`)).toBe(
+      `/x?next=${REDACTED}&page=2&h=${REDACTED}`,
     )
   })
 
@@ -113,6 +153,25 @@ describe('redactSecrets', () => {
     expect(
       redactSecrets('{"error":"bad","code":"E_AUTH","access_token":"abc","password": "pw"}'),
     ).toBe(`{"error":"bad","code":"E_AUTH","access_token":"${REDACTED}","password": "${REDACTED}"}`)
+  })
+
+  it('scrubs cookies logged as JSON, including array values', () => {
+    expect(redactSecrets(JSON.stringify({ headers: { cookie: 'sid=abc; session=s3' } }))).toBe(
+      `{"headers":{"cookie":"${REDACTED}"}}`,
+    )
+    expect(
+      redactSecrets(JSON.stringify({ 'set-cookie': ['sessionid=xyz; HttpOnly', 'b=2'] })),
+    ).toBe(`{"set-cookie":"${REDACTED}"}`)
+    expect(redactSecrets('Cookie: sid=abc')).toBe(`Cookie: ${REDACTED}`)
+  })
+
+  it('scrubs credential-like JSON fields and S3/SAS params in text', () => {
+    expect(redactSecrets('{"pwd":"a","jwt":"b","signature":"c","sid":"d","status":"ok"}')).toBe(
+      `{"pwd":"${REDACTED}","jwt":"${REDACTED}","signature":"${REDACTED}","sid":"${REDACTED}","status":"ok"}`,
+    )
+    expect(redactSecrets('GET /f?sig=abc&X-Amz-Signature=dead&pwd=x&passenger=2')).toBe(
+      `GET /f?sig=${REDACTED}&X-Amz-Signature=${REDACTED}&pwd=${REDACTED}&passenger=2`,
+    )
   })
 
   it('leaves ordinary text alone', () => {

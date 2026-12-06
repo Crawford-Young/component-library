@@ -8,8 +8,19 @@ const UNPARSEABLE_URL = '[unparseable url]'
 // Fallback origin for resolving relative URLs; only the path and query are ever kept.
 const DEFAULT_BASE = 'http://localhost'
 
-// Substring match on a query parameter name, case-insensitive.
-const SENSITIVE_PARAM = /token|key|secret|code|password|auth/i
+// Credential words matched anywhere in a name. `code` is separate: JSON error bodies carry
+// `"code": "E_X"`, so only the query-string patterns include it.
+const NAME_WORDS = 'token|key|secret|password|passwd|credential|signature|session|auth'
+// Short words that would over-match as substrings (`design`, `passenger`), so they only count
+// as a whole name or a `-`/`_` delimited part of one (`sig`, `X-Amz-Sig`, `access_pass`).
+const SHORT_WORDS = 'sig|sid|pass|pwd|jwt'
+const SHORT_NAME = `(?:[\\w-]*[_-])?(?:${SHORT_WORDS})`
+
+// Matching is case-insensitive.
+const SENSITIVE_PARAM = new RegExp(
+  `(?:${NAME_WORDS}|code)|^(?:[\\w-]*[_-])?(?:${SHORT_WORDS})(?:[_-][\\w-]*)?$`,
+  'i',
+)
 
 const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
   // Credential header lines: everything after the separator to the end of the line.
@@ -23,11 +34,21 @@ const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
   // JSON string fields named like a credential. `code` is left out on purpose: error bodies
   // routinely carry `"code": "E_SOMETHING"`, which is exactly what a bug report needs.
   [
-    /("[\w-]*(?:token|key|secret|password|auth)[\w-]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi,
+    new RegExp(
+      `("(?:[\\w-]*(?:${NAME_WORDS}|cookie)[\\w-]*|${SHORT_NAME}(?:[_-][\\w-]*)?)"\\s*:\\s*)` +
+        '(?:"(?:[^"\\\\]|\\\\.)*"|\\[[^\\]]*\\])',
+      'gi',
+    ),
     `$1"${REDACTED}"`,
   ],
   // Query-string style pairs inside free text (URLs in console messages).
-  [/\b([\w-]*(?:token|key|secret|code|password|auth)[\w-]*)=[^&\s"'#]+/gi, `$1=${REDACTED}`],
+  [
+    new RegExp(
+      `\\b([\\w-]*(?:${NAME_WORDS}|code)[\\w-]*|${SHORT_NAME}(?:[_-][\\w-]*)?)=[^&\\s"'#]+`,
+      'gi',
+    ),
+    `$1=${REDACTED}`,
+  ],
   [/\b[0-9a-f]{32,}\b/gi, REDACTED],
 ]
 
@@ -41,6 +62,11 @@ export function isSensitiveParamName(name: string): boolean {
   return SENSITIVE_PARAM.test(name)
 }
 
+/** `[redacted]` when `redactSecrets` finds something to scrub in `text`, else undefined. */
+function scrubbed(text: string): string | undefined {
+  return redactSecrets(text) === text ? undefined : REDACTED
+}
+
 /**
  * Path plus query of `input`, resolved against `base`; origin and hash are dropped and every
  * query value whose name looks like a credential becomes `[redacted]`.
@@ -52,11 +78,15 @@ export function redactUrl(input: string, base: string = DEFAULT_BASE): string {
   } catch {
     return UNPARSEABLE_URL
   }
-  const pairs = [...url.searchParams].map(
-    ([name, value]) =>
-      `${encodeURIComponent(name)}=${isSensitiveParamName(name) ? REDACTED : encodeURIComponent(value)}`,
-  )
-  return pairs.length > 0 ? `${url.pathname}?${pairs.join('&')}` : url.pathname
+  const path = url.pathname
+    .split('/')
+    .map((segment) => scrubbed(segment) ?? segment)
+    .join('/')
+  const pairs = [...url.searchParams].map(([name, value]) => {
+    const hidden = isSensitiveParamName(name) ? REDACTED : (scrubbed(value) ?? undefined)
+    return `${encodeURIComponent(name)}=${hidden ?? encodeURIComponent(value)}`
+  })
+  return pairs.length > 0 ? `${path}?${pairs.join('&')}` : path
 }
 
 /** Scrubs secret-looking substrings (tokens, keys, credential headers) out of free text. */

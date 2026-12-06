@@ -144,6 +144,20 @@ describe('buildIssueBody', () => {
     expect(body).not.toMatch(/@octocat|@me/)
   })
 
+  it('turns a lone carriage return in a table cell into a space', () => {
+    const base = report()
+    const body = buildIssueBody(
+      report({
+        context: {
+          ...base.context,
+          network: [{ ...base.context.network[1], path: '/a\rb\r\nc' }],
+        },
+      }),
+      {},
+    )
+    expect(body).toContain('| /a b c |')
+  })
+
   it('fences captured text with a fence it cannot close', () => {
     const base = report()
     const body = buildIssueBody(

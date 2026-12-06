@@ -18,7 +18,8 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
 const RANDOM_SUFFIX_BYTES = 4
 // Both end up in API paths and blob URLs unencoded, so only plain characters are allowed.
 const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/
-const BRANCH_PATTERN = /^(?!.*\.\.)[\w./-]+$/
+const BRANCH_SEGMENT = /^(?!\.{1,2}$)(?![\w.-]*\.lock$)[\w.-]+$/
+const LABELS_MENTION = /label/i
 
 /** The app-side policy: who may file, how often, and how the body is validated. */
 export interface FeedbackAdapter<Ctx> {
@@ -75,6 +76,13 @@ interface Setup {
 
 type Api = (step: string, method: string, path: string, body?: unknown) => Promise<Response>
 
+/** Git ref rules we can't afford to get wrong: no empty, `.`/`..` or `.lock` segments. */
+function isSafeBranch(branch: string): boolean {
+  return !branch.includes('..') && branch.split('/').every((part) => BRANCH_SEGMENT.test(part))
+}
+
+const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/')
+
 function configError(message: string): FeedbackError {
   return new FeedbackError(HTTP_INTERNAL_ERROR, 'config_error', message)
 }
@@ -92,7 +100,7 @@ async function resolveSetup(source: FeedbackHandlerConfigSource): Promise<Setup>
   const config = typeof source === 'function' ? await source() : source
   if (!REPO_PATTERN.test(config.repo)) throw configError('repo must be "owner/name"')
   const branch = config.assetsBranch ?? DEFAULT_ASSETS_BRANCH
-  if (!BRANCH_PATTERN.test(branch)) throw configError('assetsBranch has unsupported characters')
+  if (!isSafeBranch(branch)) throw configError('assetsBranch has unsupported characters')
   const fetchImpl = config.fetch ?? fetch
   const now = config.now ?? Date.now
   const getToken = createInstallationTokenSource({
@@ -121,7 +129,7 @@ async function parseReport<Ctx>(
 }
 
 async function ensureBranch(api: Api, branch: string): Promise<void> {
-  const lookup = await api('assets branch lookup', 'GET', `/branches/${branch}`)
+  const lookup = await api('assets branch lookup', 'GET', `/branches/${encodePath(branch)}`)
   if (lookup.ok) return
   if (lookup.status !== HTTP_NOT_FOUND) throw githubError('assets branch lookup', lookup.status)
 
@@ -131,7 +139,11 @@ async function ensureBranch(api: Api, branch: string): Promise<void> {
     : undefined
   if (!defaultBranch) throw githubError('repository lookup', repo.status)
 
-  const ref = await api('default branch lookup', 'GET', `/git/ref/heads/${defaultBranch}`)
+  const ref = await api(
+    'default branch lookup',
+    'GET',
+    `/git/ref/heads/${encodePath(defaultBranch)}`,
+  )
   const sha = ref.ok
     ? stringAt(await readJsonObject(ref, 'default branch lookup'), 'object', 'sha')
     : undefined
@@ -215,9 +227,13 @@ export function createFeedbackHandler<Ctx>(
       ...issueBody,
       labels: setup.config.labels ?? DEFAULT_LABELS,
     })
-    // 422: a label is missing and the token can't create it; file the issue unlabelled instead.
+    // 422 naming labels: one is missing and the token can't create it; file the issue unlabelled
+    // instead. Any other 422 (a bad title, say) would fail the same way, so it goes straight to 502.
     if (created.status === HTTP_UNPROCESSABLE) {
-      created = await api('issue creation', 'POST', '/issues', issueBody)
+      const detail = await created.text().catch(() => '')
+      if (LABELS_MENTION.test(detail)) {
+        created = await api('issue creation', 'POST', '/issues', issueBody)
+      }
     }
     if (!created.ok) throw githubError('issue creation', created.status)
     const issue = await readJsonObject(created, 'issue creation')

@@ -129,6 +129,9 @@ export function FeedbackWidget({
   const [titleError, setTitleError] = React.useState(false)
   const [status, setStatus] = React.useState<Status>(IDLE)
   const busyRef = React.useRef(false)
+  // Bumped on every close: a send that settles under an older value belongs to a dialog that is
+  // gone, so its result must not leak into the next one.
+  const dialogEpochRef = React.useRef(0)
   const returnFocusRef = React.useRef<HTMLElement | null>(null)
   const titleRef = React.useRef<HTMLInputElement>(null)
   const ids = React.useId()
@@ -161,11 +164,15 @@ export function FeedbackWidget({
 
   const openOnMount = React.useRef(defaultOpen)
   React.useEffect(() => {
-    if (openOnMount.current) open()
+    if (openOnMount.current) {
+      openOnMount.current = false
+      open()
+    }
   }, [open])
 
   // Radix only ever asks to close here: the widget opens through `open`, not a DialogTrigger.
   function close(): void {
+    dialogEpochRef.current += 1
     setIsOpen(false)
     if (status.kind === 'sent') setDraft(emptyDraft(undefined))
     setStatus(IDLE)
@@ -197,11 +204,13 @@ export function FeedbackWidget({
       ...(current.screenshot === undefined ? {} : { screenshot: current.screenshot }),
       context: current.context,
     }
+    const epoch = dialogEpochRef.current
     setStatus({ kind: 'sending' })
     try {
       const result = await onSubmit(report)
-      setStatus({ kind: 'sent', url: result?.url })
+      if (epoch === dialogEpochRef.current) setStatus({ kind: 'sent', url: result?.url })
     } catch (error) {
+      if (epoch !== dialogEpochRef.current) return
       setStatus({
         kind: 'error',
         message: error instanceof Error ? error.message : GENERIC_ERROR,
@@ -282,13 +291,15 @@ export function FeedbackWidget({
                 className="flex flex-col gap-4"
               >
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={titleId}>Title</Label>
+                  <Label htmlFor={titleId}>Title (required)</Label>
                   <Input
                     ref={titleRef}
                     id={titleId}
                     value={draft.title}
                     onChange={update('title')}
                     disabled={sending}
+                    required
+                    aria-required="true"
                     aria-invalid={titleError || undefined}
                     aria-describedby={titleError ? titleErrorId : undefined}
                   />

@@ -51,7 +51,7 @@ function clipEscaped(text: string, max: number): string {
 }
 
 function cell(text: string): string {
-  return clipEscaped(text.replace(/\r?\n/g, ' '), CELL_CLIP)
+  return clipEscaped(text.replace(/\r\n|[\r\n]/g, ' '), CELL_CLIP)
 }
 
 /** Drops the oldest items until `render` fits `budget` (binary search; length is monotonic). */

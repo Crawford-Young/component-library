@@ -179,7 +179,7 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     console.warn('seen by the shared capture')
 
     await openDialog(user)
-    await user.type(screen.getByLabelText('Title'), 'Default path')
+    await user.type(screen.getByLabelText('Title (required)'), 'Default path')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
 
     await screen.findByText('Report sent.')
@@ -230,9 +230,42 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     })
 
     await screen.findByRole('dialog')
-    expect(screen.getByLabelText('Title')).toHaveValue('Prefilled')
+    expect(screen.getByLabelText('Title (required)')).toHaveValue('Prefilled')
     expect(screen.getByLabelText('What happened?')).toHaveValue('Body')
     expect(screen.getByLabelText('Expected vs actual (optional)')).toHaveValue('E vs A')
+  })
+
+  it('does not reopen on a later prop change once the owner closed it', async () => {
+    const capture = fakeCapture()
+    const captureScreenshot = vi.fn(async () => SHOT)
+    const onSubmit = vi.fn<FeedbackWidgetProps['onSubmit']>(async () => undefined)
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <FeedbackWidget
+        defaultOpen
+        buildSha="a"
+        capture={capture}
+        onSubmit={onSubmit}
+        captureScreenshot={captureScreenshot}
+      />,
+    )
+    await screen.findByRole('dialog')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    rerender(
+      <FeedbackWidget
+        defaultOpen
+        buildSha="b"
+        capture={capture}
+        onSubmit={onSubmit}
+        captureScreenshot={captureScreenshot}
+      />,
+    )
+    await act(async () => undefined)
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(captureScreenshot).toHaveBeenCalledTimes(1)
   })
 
   it('ignores a second open while capturing', async () => {
@@ -260,7 +293,7 @@ describe('FeedbackWidget — form', () => {
     const { user, onSubmit } = setup({ buildSha: 'abc1234' })
     await openDialog(user)
 
-    await user.type(screen.getByLabelText('Title'), '  Week view blank  ')
+    await user.type(screen.getByLabelText('Title (required)'), '  Week view blank  ')
     await user.type(screen.getByLabelText('What happened?'), 'Nothing rendered')
     await user.type(screen.getByLabelText('Expected vs actual (optional)'), 'Events vs empty')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
@@ -287,7 +320,7 @@ describe('FeedbackWidget — form', () => {
     await user.click(screen.getByRole('button', { name: 'Remove screenshot' }))
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.getByText('No screenshot will be sent.')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Title'), 'Only a title')
+    await user.type(screen.getByLabelText('Title (required)'), 'Only a title')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
 
     expect(onSubmit).toHaveBeenCalledWith({
@@ -303,11 +336,11 @@ describe('FeedbackWidget — form', () => {
     const { user, onSubmit } = setup()
     await openDialog(user)
 
-    await user.type(screen.getByLabelText('Title'), '   ')
+    await user.type(screen.getByLabelText('Title (required)'), '   ')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
 
     expect(onSubmit).not.toHaveBeenCalled()
-    const title = screen.getByLabelText('Title')
+    const title = screen.getByLabelText('Title (required)')
     expect(title).toHaveAttribute('aria-invalid', 'true')
     expect(title).toHaveAccessibleDescription('Add a title.')
     expect(title).toHaveFocus()
@@ -320,12 +353,12 @@ describe('FeedbackWidget — form', () => {
     const pending = deferred<void>()
     const { user } = setup({ onSubmit: vi.fn(() => pending.promise) })
     await openDialog(user)
-    await user.type(screen.getByLabelText('Title'), 'T')
+    await user.type(screen.getByLabelText('Title (required)'), 'T')
 
     await user.click(screen.getByRole('button', { name: 'Send report' }))
 
     expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled()
-    expect(screen.getByLabelText('Title')).toBeDisabled()
+    expect(screen.getByLabelText('Title (required)')).toBeDisabled()
     await act(async () => pending.resolve())
     expect(await screen.findByText('Report sent.')).toBeInTheDocument()
   })
@@ -338,13 +371,13 @@ describe('FeedbackWidget — form', () => {
       .mockResolvedValueOnce(undefined)
     const { user } = setup({ onSubmit })
     await openDialog(user)
-    await user.type(screen.getByLabelText('Title'), 'Retry me')
+    await user.type(screen.getByLabelText('Title (required)'), 'Retry me')
 
     await user.click(screen.getByRole('button', { name: 'Send report' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       "Couldn't send the report: GitHub said 502",
     )
-    expect(screen.getByLabelText('Title')).toHaveValue('Retry me')
+    expect(screen.getByLabelText('Title (required)')).toHaveValue('Retry me')
 
     await user.click(screen.getByRole('button', { name: 'Send report' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -359,15 +392,59 @@ describe('FeedbackWidget — form', () => {
   it('cancel keeps the draft, returns focus to the trigger and recaptures on reopen', async () => {
     const { user, captureScreenshot } = setup()
     await openDialog(user)
-    await user.type(screen.getByLabelText('Title'), 'Draft')
+    await user.type(screen.getByLabelText('Title (required)'), 'Draft')
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Report' })).toHaveFocus()
     await openDialog(user)
-    expect(screen.getByLabelText('Title')).toHaveValue('Draft')
+    expect(screen.getByLabelText('Title (required)')).toHaveValue('Draft')
     expect(captureScreenshot).toHaveBeenCalledTimes(2)
+  })
+
+  it('marks the title as required, like the optional field is marked optional', async () => {
+    const { user } = setup()
+    await openDialog(user)
+
+    const title = screen.getByLabelText('Title (required)')
+    expect(title).toBeRequired()
+    expect(title).toHaveAttribute('aria-required', 'true')
+  })
+
+  it('ignores a send that settles after Cancel and starts the reopened form fresh', async () => {
+    const pending = deferred<{ url: string }>()
+    const onSubmit = vi.fn(() => pending.promise)
+    const { user } = setup({ onSubmit })
+    await openDialog(user)
+    await user.type(screen.getByLabelText('Title (required)'), 'Slow one')
+    await user.click(screen.getByRole('button', { name: 'Send report' }))
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await openDialog(user)
+    await act(async () => pending.resolve({ url: 'https://github.com/o/r/issues/1' }))
+
+    expect(screen.queryByText('Report sent.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Title (required)')).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Send report' })).toBeEnabled()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a send that fails after Escape', async () => {
+    const pending = deferred<void>()
+    const { user } = setup({ onSubmit: vi.fn(() => pending.promise) })
+    await openDialog(user)
+    await user.type(screen.getByLabelText('Title (required)'), 'Slow one')
+    await user.click(screen.getByRole('button', { name: 'Send report' }))
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await openDialog(user)
+    await act(async () => pending.reject(new Error('late failure')))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send report' })).toBeEnabled()
   })
 
   it('Escape closes the dialog', async () => {
@@ -382,7 +459,7 @@ describe('FeedbackWidget — form', () => {
   it('after success, Close resets the form for the next report', async () => {
     const { user } = setup()
     await openDialog(user)
-    await user.type(screen.getByLabelText('Title'), 'Sent one')
+    await user.type(screen.getByLabelText('Title (required)'), 'Sent one')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
     await screen.findByText('Report sent.')
 
@@ -390,7 +467,7 @@ describe('FeedbackWidget — form', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await openDialog(user)
 
-    expect(screen.getByLabelText('Title')).toHaveValue('')
+    expect(screen.getByLabelText('Title (required)')).toHaveValue('')
     expect(screen.queryByText('Report sent.')).not.toBeInTheDocument()
   })
 
@@ -404,7 +481,7 @@ describe('FeedbackWidget — form', () => {
   it('has no axe violations in the error state', async () => {
     const { user } = setup({ onSubmit: vi.fn(async () => Promise.reject(new Error('x'))) })
     await openDialog(user)
-    await user.type(screen.getByLabelText('Title'), 'T')
+    await user.type(screen.getByLabelText('Title (required)'), 'T')
     await user.click(screen.getByRole('button', { name: 'Send report' }))
     await screen.findByRole('alert')
 

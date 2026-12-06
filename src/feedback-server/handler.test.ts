@@ -247,6 +247,21 @@ describe('createFeedbackHandler', () => {
     )
   })
 
+  it('encodes the default branch name per path segment in the ref lookup', async () => {
+    const github = fakeGitHub({
+      ...missingBranch,
+      'GET /repos/acme/feedback': () => json({ default_branch: 'release/v1#2' }),
+      'GET /repos/acme/feedback/git/ref/heads/release/v1%232': () =>
+        json({ object: { sha: 'def456' } }),
+    })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await handle(report({ screenshot: `data:image/png;base64,${PNG_BASE64}` }), ADMIN)
+    expect(github.routes()).toContain('GET /repos/acme/feedback/git/ref/heads/release/v1%232')
+    expect(
+      github.calls.find((c) => c.route === 'POST /repos/acme/feedback/git/refs')?.body,
+    ).toEqual({ ref: 'refs/heads/feedback-assets', sha: 'def456' })
+  })
+
   it('answers a non-admin with 404 before rate limiting, parsing or calling GitHub', async () => {
     const github = fakeGitHub()
     const rateLimit = vi.fn(() => true)
@@ -434,7 +449,13 @@ describe('createFeedbackHandler', () => {
     const github = fakeGitHub({
       'POST /repos/acme/feedback/issues': () =>
         ++attempts === 1
-          ? json({ message: 'Validation Failed' }, 422)
+          ? json(
+              {
+                message: 'Validation Failed',
+                errors: [{ resource: 'Issue', field: 'labels', code: 'invalid' }],
+              },
+              422,
+            )
           : json({ html_url: ISSUE_URL, number: 7 }, 201),
     })
     const handle = createFeedbackHandler(config(github.fetchMock))
@@ -446,9 +467,46 @@ describe('createFeedbackHandler', () => {
     expect(issues[1].body?.title).toBe('Save fails')
   })
 
+  it('answers 502 without retrying when a 422 does not mention labels', async () => {
+    const github = fakeGitHub({
+      'POST /repos/acme/feedback/issues': () =>
+        json({ message: 'Validation Failed', errors: [{ field: 'title', code: 'invalid' }] }, 422),
+    })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await expect(handle(report(), ADMIN)).rejects.toMatchObject({ status: 502 })
+    expect(github.calls.filter((c) => c.route.endsWith('/issues'))).toHaveLength(1)
+  })
+
+  it('answers 502 without retrying when a 422 body is not JSON', async () => {
+    const github = fakeGitHub({
+      'POST /repos/acme/feedback/issues': () => new Response('nope', { status: 422 }),
+    })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await expect(handle(report(), ADMIN)).rejects.toMatchObject({ status: 502 })
+    expect(github.calls.filter((c) => c.route.endsWith('/issues'))).toHaveLength(1)
+  })
+
+  it('answers 502 without retrying when a 422 body cannot be read', async () => {
+    const unreadable = (): Response =>
+      Object.assign(new Response(null, { status: 422 }), {
+        text: () => Promise.reject(new Error('stream broke')),
+      })
+    const github = fakeGitHub({ 'POST /repos/acme/feedback/issues': unreadable })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await expect(handle(report(), ADMIN)).rejects.toMatchObject({ status: 502 })
+    expect(github.calls.filter((c) => c.route.endsWith('/issues'))).toHaveLength(1)
+  })
+
   it('answers 502 when the unlabelled retry also fails', async () => {
     const github = fakeGitHub({
-      'POST /repos/acme/feedback/issues': () => json({ message: 'Validation Failed' }, 422),
+      'POST /repos/acme/feedback/issues': () =>
+        json(
+          {
+            message: 'Validation Failed',
+            errors: [{ resource: 'Issue', field: 'labels', code: 'invalid' }],
+          },
+          422,
+        ),
     })
     const handle = createFeedbackHandler(config(github.fetchMock))
     await expect(handle(report(), ADMIN)).rejects.toMatchObject({ status: 502 })
@@ -459,6 +517,14 @@ describe('createFeedbackHandler', () => {
     ['a repo without an owner', { repo: 'feedback' }],
     ['a repo with a path segment', { repo: 'acme/feedback/../x' }],
     ['an assets branch with unsafe characters', { assetsBranch: 'a b?' }],
+    ['an assets branch with a . segment', { assetsBranch: 'a/./b' }],
+    ['an assets branch with a .. segment', { assetsBranch: 'a/../b' }],
+    ['an assets branch of just .', { assetsBranch: '.' }],
+    ['an assets branch with a trailing slash', { assetsBranch: 'assets/' }],
+    ['an assets branch with a leading slash', { assetsBranch: '/assets' }],
+    ['an assets branch with an empty segment', { assetsBranch: 'a//b' }],
+    ['an assets branch ending in .lock', { assetsBranch: 'shots.lock' }],
+    ['an assets branch with a .lock segment', { assetsBranch: 'a.lock/b' }],
     ['a malformed private key', { privateKey: 'nope' }],
   ])('rejects %s as a config error', async (_label, overrides) => {
     const github = fakeGitHub()
