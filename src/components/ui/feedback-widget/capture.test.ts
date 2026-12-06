@@ -432,7 +432,7 @@ describe('default target and shared capture', () => {
     releaseB()
 
     expect(shared.isInstalled()).toBe(false)
-    expect(shared.snapshot().console.at(-1)?.message).toBe('captured by the shared buffer')
+    expect(shared.snapshot().console.slice(-1)[0]?.message).toBe('captured by the shared buffer')
     shared.clear()
   })
 })
