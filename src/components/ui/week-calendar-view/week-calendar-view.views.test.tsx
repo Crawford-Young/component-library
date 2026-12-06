@@ -2,8 +2,16 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as React from 'react'
-import type { CalendarEvent, EventSelectionContext } from '@/components/ui/calendar-event-chip'
-import { WeekCalendarView, type WeekCalendarDayCount } from './week-calendar-view'
+import type {
+  CalendarEvent,
+  EventSelectionContext,
+  LockedChangeContext,
+} from '@/components/ui/calendar-event-chip'
+import {
+  WeekCalendarView,
+  type WeekCalendarDayCount,
+  type WeekCalendarViewProps as WeekProps,
+} from './week-calendar-view'
 
 // Wednesday 2026-05-06; its week's Sunday is 2026-05-03.
 const WED = '2026-05-06'
@@ -849,14 +857,14 @@ describe('multi-select', () => {
     expect(columnIndexOf(chip('Bravo'))).toBe(2)
   })
 
-  it('deleteSelected removes every selected event once and closes the toolbar', async () => {
+  it('deleteSelected removes every selected unlocked event once and closes the toolbar', async () => {
     const onDelete = vi.fn()
     render(
       <WeekCalendarView
         defaultWeekStart={WED}
         events={EVENTS}
         dayCount={4}
-        defaultSelectedEventIds={['a', 'c']}
+        defaultSelectedEventIds={['a', 'b', 'c']}
         selectionToolbar={Toolbar}
         onEventDelete={onDelete}
       />,
@@ -864,9 +872,9 @@ describe('multi-select', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete all' }))
     expect(onDelete).toHaveBeenCalledTimes(2)
     expect(onDelete).toHaveBeenCalledWith(ALPHA)
-    expect(onDelete).toHaveBeenCalledWith(CHARLIE)
+    expect(onDelete).toHaveBeenCalledWith(BRAVO)
     expect(screen.queryByRole('button', { name: /^Alpha/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Charlie/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Charlie/ })).toBeInTheDocument()
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   })
 
@@ -979,6 +987,371 @@ describe('multi-select', () => {
       mockThursday()
       dragAlphaToThursdayTen()
       expect(onMove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'a' }))
+    })
+  })
+
+  describe('confirmLockedChange', () => {
+    type Confirm = (ctx: LockedChangeContext) => boolean | Promise<boolean>
+    const yes = (): boolean => true
+    const no = (): boolean => false
+    const ids = (fn: ReturnType<typeof vi.fn>): string[] =>
+      fn.mock.calls.map((c) => (c[0] as CalendarEvent).id)
+    function deferred(): { confirm: Confirm; answer: (ok: boolean) => Promise<void> } {
+      let resolve: (ok: boolean) => void = () => {}
+      return {
+        confirm: () =>
+          new Promise<boolean>((r) => {
+            resolve = r
+          }),
+        answer: async (ok) => {
+          await act(async () => resolve(ok))
+        },
+      }
+    }
+    function mockThursday(): void {
+      const thursdayCol = document.querySelectorAll('[data-drag-cell]')[14]?.parentElement
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        return this === thursdayCol ? rect(100, 200) : zeroRect
+      })
+    }
+    // Press at 9:00 (y 56), release on Thursday 10:00 (x 150, y 112).
+    function dragToThursdayTen(el: HTMLElement, shiftKey = false): void {
+      fireEvent.pointerDown(el, { clientX: 10, clientY: 56, shiftKey })
+      fireEvent.pointerMove(el, { clientX: 150, clientY: 112 })
+      fireEvent.pointerUp(el, { clientX: 150, clientY: 112 })
+    }
+    function cluster(name: string): HTMLElement {
+      return chip(name).parentElement!
+    }
+
+    describe('toolbar actions', () => {
+      function renderToolbar(confirm?: Confirm, ids = ['a', 'c']) {
+        const handlers = { onEventMove: vi.fn(), onEventDelete: vi.fn(), onEventEdit: vi.fn() }
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={EVENTS}
+            dayCount={4}
+            defaultSelectedEventIds={ids}
+            selectionToolbar={(ctx) => (
+              <>
+                {Toolbar(ctx)}
+                <button type="button" onClick={() => ctx.editSelected({ locked: false })}>
+                  Unlock all
+                </button>
+              </>
+            )}
+            confirmLockedChange={confirm}
+            {...handlers}
+          />,
+        )
+        return handlers
+      }
+      const click = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+
+      it('absent: moveByDays and editSelected skip locked events, an unlock patch included', async () => {
+        const h = renderToolbar()
+        await click('Move later')
+        await click('Paint red')
+        await click('Unlock all')
+        expect(ids(h.onEventMove)).toEqual(['a'])
+        expect(ids(h.onEventEdit)).toEqual(['a', 'a'])
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+        expect(chip('Charlie')).toHaveAccessibleName(/, locked/)
+      })
+
+      it('true: every action reaches locked events; the prop names the action', async () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const h = renderToolbar(confirm)
+        await click('Move later')
+        expect(confirm).toHaveBeenLastCalledWith({ action: 'move', events: [CHARLIE] })
+        expect(ids(h.onEventMove)).toEqual(['a', 'c'])
+        expect(columnIndexOf(chip('Charlie'))).toBe(3)
+        await click('Paint red')
+        expect(confirm).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            action: 'edit',
+            events: [expect.objectContaining({ id: 'c' })],
+          }),
+        )
+        expect(ids(h.onEventEdit)).toEqual(['a', 'c'])
+        await click('Delete all')
+        expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'delete' }))
+        expect(ids(h.onEventDelete)).toEqual(['a', 'c'])
+        expect(screen.queryByRole('button', { name: /^Charlie/ })).not.toBeInTheDocument()
+      })
+
+      it('false: actions reach only the unlocked events', async () => {
+        const h = renderToolbar(no)
+        await click('Move later')
+        await click('Unlock all')
+        await click('Delete all')
+        expect(ids(h.onEventMove)).toEqual(['a'])
+        expect(ids(h.onEventEdit)).toEqual(['a'])
+        expect(ids(h.onEventDelete)).toEqual(['a'])
+        expect(chip('Charlie')).toHaveAccessibleName(/, locked/)
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      })
+
+      it('async: nothing changes until the answer, then the answer applies', async () => {
+        const d = deferred()
+        const h = renderToolbar(d.confirm)
+        await click('Delete all')
+        expect(h.onEventDelete).not.toHaveBeenCalled()
+        expect(screen.getByRole('toolbar')).toBeInTheDocument()
+        expect(chip('Alpha')).toBeInTheDocument()
+        await d.answer(true)
+        expect(ids(h.onEventDelete)).toEqual(['a', 'c'])
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      })
+
+      it('never asks for an unlocked-only selection', async () => {
+        const confirm = vi.fn<Confirm>(no)
+        const h = renderToolbar(confirm, ['a', 'b'])
+        await click('Move later')
+        expect(confirm).not.toHaveBeenCalled()
+        expect(ids(h.onEventMove)).toEqual(['a', 'b'])
+      })
+    })
+
+    describe('single drag-move', () => {
+      function renderDrag(confirm?: Confirm) {
+        const onMove = vi.fn()
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={EVENTS}
+            dayCount={4}
+            onEventMove={onMove}
+            confirmLockedChange={confirm}
+          />,
+        )
+        mockThursday()
+        return onMove
+      }
+
+      it('absent: a locked chip does not start a drag', () => {
+        const onMove = renderDrag()
+        dragToThursdayTen(chip('Charlie'))
+        expect(onMove).not.toHaveBeenCalled()
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+      })
+
+      it('true: a locked chip drags and moves after confirming', () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const onMove = renderDrag(confirm)
+        dragToThursdayTen(chip('Charlie'))
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'move', events: [CHARLIE] })
+        expect(onMove).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ id: 'c', start: '2026-05-07T10:00:00' }),
+        )
+        expect(columnIndexOf(chip('Charlie'))).toBe(1)
+      })
+
+      it('false: the locked event stays put', () => {
+        const onMove = renderDrag(no)
+        dragToThursdayTen(chip('Charlie'))
+        expect(onMove).not.toHaveBeenCalled()
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+      })
+
+      it('async: the move lands only after the answer resolves', async () => {
+        const d = deferred()
+        const onMove = renderDrag(d.confirm)
+        dragToThursdayTen(chip('Charlie'))
+        expect(onMove).not.toHaveBeenCalled()
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+        await d.answer(true)
+        expect(onMove).toHaveBeenCalledOnce()
+        expect(columnIndexOf(chip('Charlie'))).toBe(1)
+      })
+
+      it('an unlocked drag never asks', () => {
+        const confirm = vi.fn<Confirm>(no)
+        const onMove = renderDrag(confirm)
+        dragToThursdayTen(chip('Alpha'))
+        expect(confirm).not.toHaveBeenCalled()
+        expect(onMove).toHaveBeenCalledOnce()
+      })
+    })
+
+    describe('group drag', () => {
+      function renderGroup(confirm: Confirm) {
+        const onMove = vi.fn()
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={EVENTS}
+            dayCount={4}
+            defaultSelectedEventIds={['a', 'b', 'c']}
+            onEventMove={onMove}
+            confirmLockedChange={confirm}
+          />,
+        )
+        mockThursday()
+        return onMove
+      }
+
+      it('true: the locked selected event follows the dragged one', () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const onMove = renderGroup(confirm)
+        dragToThursdayTen(chip('Alpha'))
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'move', events: [CHARLIE] })
+        expect(ids(onMove)).toEqual(['a', 'b', 'c'])
+        expect(onMove).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'c', start: local(2026, 4, 9, 14) }),
+        )
+      })
+
+      it('false: a dragged locked event stays while the unlocked ones follow it', () => {
+        const onMove = renderGroup(no)
+        dragToThursdayTen(chip('Charlie'))
+        expect(ids(onMove)).toEqual(['a', 'b'])
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+        expect(onMove).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'a', start: local(2026, 4, 5, 6) }),
+        )
+      })
+    })
+
+    describe('resize and recurrence-select', () => {
+      function renderLocked(confirm: Confirm | undefined, extra: Partial<WeekProps> = {}) {
+        const handlers = { onEventResize: vi.fn(), onEventEdit: vi.fn() }
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={[CHARLIE]}
+            dayCount={4}
+            confirmLockedChange={confirm}
+            {...handlers}
+            {...extra}
+          />,
+        )
+        return handlers
+      }
+      function resizeEnd(): void {
+        const strip = document.querySelector('[data-resize="end"]')!
+        fireEvent.pointerDown(strip, { pointerId: 1 })
+        fireEvent.pointerMove(strip, { pointerId: 1, clientY: 300 })
+        fireEvent.pointerUp(strip, { pointerId: 1 })
+      }
+
+      it('absent: a locked chip has no resize strips', () => {
+        renderLocked(undefined)
+        expect(document.querySelector('[data-resize="end"]')).not.toBeInTheDocument()
+      })
+
+      it('true: a locked resize asks as an edit and lands', () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const h = renderLocked(confirm)
+        resizeEnd()
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'edit', events: [CHARLIE] })
+        expect(h.onEventResize).toHaveBeenCalledOnce()
+      })
+
+      it('false: a locked resize is a no-op', () => {
+        const h = renderLocked(no)
+        resizeEnd()
+        expect(h.onEventResize).not.toHaveBeenCalled()
+      })
+
+      it('a start-edge resize is gated the same way', () => {
+        const h = renderLocked(no)
+        const strip = document.querySelector('[data-resize="start"]')!
+        fireEvent.pointerDown(strip, { pointerId: 1 })
+        fireEvent.pointerUp(strip, { pointerId: 1 })
+        expect(h.onEventResize).not.toHaveBeenCalled()
+      })
+
+      it('shift+drag recurrence-select on a locked event asks as an edit', () => {
+        const confirm = vi.fn<Confirm>(no)
+        const h = renderLocked(confirm)
+        const el = chip('Charlie')
+        fireEvent.pointerDown(el, { clientX: 10, clientY: 56, shiftKey: true })
+        fireEvent.pointerUp(el, { clientX: 10, clientY: 56 })
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'edit', events: [CHARLIE] })
+        expect(h.onEventEdit).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('single chip edit and delete', () => {
+      const LOCKED_RECUR: CalendarEvent = { ...RECUR, locked: true }
+      function renderChips(confirm?: Confirm) {
+        const handlers = { onEventEdit: vi.fn(), onEventDelete: vi.fn() }
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={[...EVENTS, LOCKED_RECUR]}
+            dayCount={4}
+            confirmLockedChange={confirm}
+            {...handlers}
+          />,
+        )
+        return handlers
+      }
+      async function quickEditSave(name: string, index = 0): Promise<void> {
+        const root = screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[index]
+        await userEvent.click(
+          within(root.parentElement!).getByRole('button', { name: 'Quick edit' }),
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      }
+      const quickDelete = (name: string, index = 0) =>
+        userEvent.click(
+          within(
+            screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[index].parentElement!,
+          ).getByRole('button', { name: 'Quick delete' }),
+        )
+
+      it('absent: a locked chip edits and deletes as before', async () => {
+        const h = renderChips()
+        await quickEditSave('Charlie')
+        expect(ids(h.onEventEdit)).toEqual(['c'])
+        await userEvent.click(
+          within(cluster('Charlie')).getByRole('button', { name: 'Quick delete' }),
+        )
+        expect(ids(h.onEventDelete)).toEqual(['c'])
+      })
+
+      it('true: a locked chip edit and delete ask first, then act', async () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const h = renderChips(confirm)
+        await quickEditSave('Charlie')
+        expect(confirm).toHaveBeenLastCalledWith({ action: 'edit', events: [CHARLIE] })
+        expect(ids(h.onEventEdit)).toEqual(['c'])
+        await quickDelete('Recurring', 1)
+        expect(confirm).toHaveBeenLastCalledWith({ action: 'delete', events: [LOCKED_RECUR] })
+        expect(h.onEventDelete).toHaveBeenCalledExactlyOnceWith(LOCKED_RECUR)
+        expect(screen.queryByRole('button', { name: /^Recurring/ })).not.toBeInTheDocument()
+      })
+
+      it('false: a locked chip edit or delete is a no-op', async () => {
+        const h = renderChips(no)
+        await quickEditSave('Recurring', 1)
+        await quickDelete('Charlie')
+        expect(h.onEventEdit).not.toHaveBeenCalled()
+        expect(h.onEventDelete).not.toHaveBeenCalled()
+        expect(chip('Charlie')).toBeInTheDocument()
+      })
+
+      it('async: the delete waits for the answer', async () => {
+        const d = deferred()
+        const h = renderChips(d.confirm)
+        await quickDelete('Charlie')
+        expect(chip('Charlie')).toBeInTheDocument()
+        await d.answer(true)
+        expect(h.onEventDelete).toHaveBeenCalledExactlyOnceWith(CHARLIE)
+      })
+
+      it('an unlocked chip never asks', async () => {
+        const confirm = vi.fn<Confirm>(no)
+        const h = renderChips(confirm)
+        await quickDelete('Alpha')
+        expect(confirm).not.toHaveBeenCalled()
+        expect(ids(h.onEventDelete)).toEqual(['a'])
+      })
     })
   })
 })

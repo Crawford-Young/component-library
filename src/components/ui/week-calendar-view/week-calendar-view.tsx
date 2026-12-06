@@ -7,7 +7,9 @@ import {
   useEventSelection,
   type CalendarEvent,
   type EventSelectionContext,
+  type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
+import { gateLockedChange } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState } from './drag'
 import { GhostEvent } from './ghost-event'
@@ -48,6 +50,7 @@ export type {
   CalendarEvent,
   CalendarEventColor,
   DayOfWeek,
+  LockedChangeContext,
   RecurrenceFrequency,
 } from '@/components/ui/calendar-event-chip'
 
@@ -105,7 +108,8 @@ export interface WeekCalendarViewProps {
    * event id. Escape and a press on an empty grid cell clear the selection.
    *
    * Dragging a selected event while two or more are selected moves every selected event by the
-   * same local-day and wall-clock-minute delta (locked ones stay put), one `onEventMove` each.
+   * same local-day and wall-clock-minute delta, one `onEventMove` each. Locked ones stay put unless
+   * `confirmLockedChange` approves.
    */
   readonly selectedEventIds?: readonly string[]
   /** Initial selected ids when uncontrolled. */
@@ -116,9 +120,24 @@ export interface WeekCalendarViewProps {
    * Rendered in a `role="toolbar"` named "Selected events" above the day headers while any id is
    * selected. Its ctx actions fan out one `onEventMove` / `onEventDelete` / `onEventEdit` per
    * selected event and update the view's local events; `moveByDays` shifts by local calendar
-   * days and emits real `toISOString()` instants.
+   * days and emits real `toISOString()` instants. Locked selected events are skipped unless
+   * `confirmLockedChange` approves.
    */
   readonly selectionToolbar?: (ctx: EventSelectionContext) => React.ReactNode
+  /**
+   * Opt-in confirmation that lets a person change locked events. Called with the locked events a
+   * user action would touch: a drag-move or group drag and `moveByDays` (`'move'`), a resize, a
+   * shift+drag recurrence-select, a chip popover edit and `editSelected` (`'edit'`; a patch that
+   * only flips `locked` counts), a chip delete and `deleteSelected` (`'delete'`). `true` (or a
+   * promise resolving `true`) applies the action to every event, locked ones included; `false`
+   * applies it to the unlocked ones only, so a single locked event is left as it was. An async
+   * answer is awaited with no optimistic change; an action without locked events never asks.
+   *
+   * With it, a locked chip can be dragged and resized (each gated). Absent: locked chips cannot
+   * be dragged or resized, selection actions and group drags skip them, and a chip's own popover
+   * edit / delete works as before; the lock toggle is never gated.
+   */
+  readonly confirmLockedChange?: (ctx: LockedChangeContext) => boolean | Promise<boolean>
   readonly events: readonly CalendarEvent[]
   readonly hourStart?: number
   readonly hourCount?: number
@@ -641,6 +660,7 @@ export function WeekCalendarView({
   defaultSelectedEventIds,
   onSelectedEventIdsChange,
   selectionToolbar,
+  confirmLockedChange,
   events,
   hourStart = 8,
   hourCount = 14,
@@ -943,18 +963,46 @@ export function WeekCalendarView({
     }
   }
 
+  // Run `apply` once the locked-change gate lets the action touch `event`.
+  function gateOne(
+    action: LockedChangeContext['action'],
+    event: CalendarEvent,
+    apply: () => void,
+  ): void {
+    gateLockedChange(confirmLockedChange, action, [event], (allowed) => {
+      if (allowed.length > 0) apply()
+    })
+  }
+
+  // A chip's own popover edit / delete: ungated without `confirmLockedChange`, as before.
+  function gateChip(action: 'edit' | 'delete', baseId: string, apply: () => void): void {
+    if (confirmLockedChange === undefined) apply()
+    else
+      gateOne(
+        action,
+        localEvents.find((e) => e.id === baseId)!,
+        apply,
+      )
+  }
+
   const selectionCtx: EventSelectionContext = {
     selectedEvents,
     clear: clearSelection,
     moveByDays: (n) => {
-      for (const e of selectedEvents) handleEventMove(shiftEvent(e, n, 0))
+      gateLockedChange(confirmLockedChange, 'move', selectedEvents, (allowed) => {
+        for (const e of allowed) handleEventMove(shiftEvent(e, n, 0))
+      })
     },
     deleteSelected: () => {
-      for (const e of selectedEvents) handleEventDelete(e)
-      clearSelection()
+      gateLockedChange(confirmLockedChange, 'delete', selectedEvents, (allowed) => {
+        for (const e of allowed) handleEventDelete(e)
+        clearSelection()
+      })
     },
     editSelected: (patch) => {
-      for (const e of selectedEvents) handleEventEdit({ ...e, ...patch })
+      gateLockedChange(confirmLockedChange, 'edit', selectedEvents, (allowed) => {
+        for (const e of allowed) handleEventEdit({ ...e, ...patch })
+      })
     },
   }
 
@@ -1100,32 +1148,37 @@ export function WeekCalendarView({
         : formatDateISO(days[dragMode.dayIdx])
       const newStart = new Date(slotToTime(slotStart, dateStr))
       const newEnd = new Date(newStart.getTime() + durationMs)
-      handleEventMove({
-        ...dragMode.event,
+      const dragged = dragMode.event
+      const moved: CalendarEvent = {
+        ...dragged,
         start: isoFromDate(newStart),
         end: isoFromDate(newEnd),
-      })
-      const draggedId = dragMode.event.id
-      if (selectedIds.length > 1 && selectedIds.includes(draggedId)) {
-        // Group drag: the rest of the selection follows the dragged event's delta.
-        const from = new Date(dragMode.event.start)
-        const dayDelta = localDayDiff(from, newStart)
-        const minuteDelta = minutesOfDay(newStart) - minutesOfDay(from)
-        for (const e of selectedEvents) {
-          if (e.id === draggedId || e.locked === true) continue
-          handleEventMove(shiftEvent(e, dayDelta, minuteDelta))
-        }
       }
+      // Group drag: the rest of the selection follows the dragged event's delta.
+      const group =
+        selectedIds.length > 1 && selectedIds.includes(dragged.id)
+          ? selectedEvents.filter((e) => e.id !== dragged.id)
+          : []
+      const from = new Date(dragged.start)
+      const dayDelta = localDayDiff(from, newStart)
+      const minuteDelta = minutesOfDay(newStart) - minutesOfDay(from)
+      gateLockedChange(confirmLockedChange, 'move', [dragged, ...group], (allowed) => {
+        for (const e of allowed) {
+          handleEventMove(e === dragged ? moved : shiftEvent(e, dayDelta, minuteDelta))
+        }
+      })
     } else if (dragMode.type === 'resizing-end') {
       const dateStr = dragMode.isRecurDrag
         ? formatDateISO(new Date(dragMode.event.start))
         : formatDateISO(days[dragMode.dayIdx])
-      handleEventResize({ ...dragMode.event, end: slotToTime(dragMode.currentSlot + 1, dateStr) })
+      const resized = { ...dragMode.event, end: slotToTime(dragMode.currentSlot + 1, dateStr) }
+      gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
       const dateStr = dragMode.isRecurDrag
         ? formatDateISO(new Date(dragMode.event.start))
         : formatDateISO(days[dragMode.dayIdx])
-      handleEventResize({ ...dragMode.event, start: slotToTime(dragMode.currentSlot, dateStr) })
+      const resized = { ...dragMode.event, start: slotToTime(dragMode.currentSlot, dateStr) }
+      gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
       const dragMax = Math.max(dragMode.startDayIdx, dragMode.currentDayIdx)
@@ -1139,11 +1192,12 @@ export function WeekCalendarView({
       )
       const existing = dragMode.event.recurrenceDays ?? []
       const recurrenceDays = [...new Set([...existing, ...draggedDays])]
-      handleEventEdit({
+      const edited: CalendarEvent = {
         ...dragMode.event,
         recurrenceDays,
         recurrenceFrequency: dragMode.event.recurrenceFrequency ?? 'weekly',
-      })
+      }
+      gateOne('edit', dragMode.event, () => handleEventEdit(edited))
     }
     dragActions.reset()
   }
@@ -1298,52 +1352,54 @@ export function WeekCalendarView({
                     onEdit={
                       isOverflow || onEventEdit === undefined
                         ? undefined
-                        : (editedEvent) => {
-                            if (!isRecur) {
-                              handleEventEdit(editedEvent)
-                              return
-                            }
-                            // The chip's handleSave emits real toISOString() instants, so the
-                            // edited instance's intended wall-clock time must be read via
-                            // Date getters (never `.substring(10)`, which is the instant's
-                            // UTC-written clock, not the viewer's local one) and anchored to
-                            // the ORIGINAL event's local calendar day (via Date getters, not
-                            // `.substring(0, 10)` on its own possibly offset-bearing ISO).
-                            const original = localEvents.find((e) => e.id === originalId)!
-                            const origAnchor = new Date(original.start)
-                            const editedStart = new Date(editedEvent.start)
-                            const editedEnd = new Date(editedEvent.end)
-                            const endDayOffset = localDayDiff(editedStart, editedEnd)
-                            handleEventEdit({
-                              ...editedEvent,
-                              id: originalId,
-                              start: new Date(
-                                origAnchor.getFullYear(),
-                                origAnchor.getMonth(),
-                                origAnchor.getDate(),
-                                editedStart.getHours(),
-                                editedStart.getMinutes(),
-                              ).toISOString(),
-                              end: new Date(
-                                origAnchor.getFullYear(),
-                                origAnchor.getMonth(),
-                                origAnchor.getDate() + endDayOffset,
-                                editedEnd.getHours(),
-                                editedEnd.getMinutes(),
-                              ).toISOString(),
+                        : (editedEvent) =>
+                            gateChip('edit', originalId, () => {
+                              if (!isRecur) {
+                                handleEventEdit(editedEvent)
+                                return
+                              }
+                              // The chip's handleSave emits real toISOString() instants, so the
+                              // edited instance's intended wall-clock time must be read via
+                              // Date getters (never `.substring(10)`, which is the instant's
+                              // UTC-written clock, not the viewer's local one) and anchored to
+                              // the ORIGINAL event's local calendar day (via Date getters, not
+                              // `.substring(0, 10)` on its own possibly offset-bearing ISO).
+                              const original = localEvents.find((e) => e.id === originalId)!
+                              const origAnchor = new Date(original.start)
+                              const editedStart = new Date(editedEvent.start)
+                              const editedEnd = new Date(editedEvent.end)
+                              const endDayOffset = localDayDiff(editedStart, editedEnd)
+                              handleEventEdit({
+                                ...editedEvent,
+                                id: originalId,
+                                start: new Date(
+                                  origAnchor.getFullYear(),
+                                  origAnchor.getMonth(),
+                                  origAnchor.getDate(),
+                                  editedStart.getHours(),
+                                  editedStart.getMinutes(),
+                                ).toISOString(),
+                                end: new Date(
+                                  origAnchor.getFullYear(),
+                                  origAnchor.getMonth(),
+                                  origAnchor.getDate() + endDayOffset,
+                                  editedEnd.getHours(),
+                                  editedEnd.getMinutes(),
+                                ).toISOString(),
+                              })
                             })
-                          }
                     }
                     onDelete={
                       isOverflow || onEventDelete === undefined
                         ? undefined
-                        : (deletedEvent) => {
-                            if (!isRecur) {
-                              handleEventDelete(deletedEvent)
-                              return
-                            }
-                            handleEventDelete(localEvents.find((e) => e.id === originalId)!)
-                          }
+                        : (deletedEvent) =>
+                            gateChip('delete', originalId, () => {
+                              if (!isRecur) {
+                                handleEventDelete(deletedEvent)
+                                return
+                              }
+                              handleEventDelete(localEvents.find((e) => e.id === originalId)!)
+                            })
                     }
                     onToggleComplete={
                       isOverflow || onEventToggleComplete === undefined
@@ -1392,6 +1448,7 @@ export function WeekCalendarView({
                           }
                     }
                     renderPopover={isRecur || isOverflow ? undefined : renderEventPopover}
+                    allowLockedDrag={confirmLockedChange !== undefined}
                     onMoveStart={
                       isOverflow
                         ? undefined
