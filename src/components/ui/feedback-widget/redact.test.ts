@@ -45,12 +45,43 @@ describe('isSensitiveParamName', () => {
     expect(isSensitiveParamName(name)).toBe(true)
   })
 
-  it.each(['page', 'q', 'sort', 'id', 'week', 'passenger', 'design', 'side', 'sidebar', 'signal'])(
-    'keeps %s',
-    (name) => {
-      expect(isSensitiveParamName(name)).toBe(false)
-    },
-  )
+  it.each([
+    'api_key',
+    'x-api-key',
+    'X-API-KEY',
+    'XAPIKey',
+    'authorization',
+    'Proxy-Authorization',
+    'auth_token',
+    'refreshTokenValue',
+    'accessTokenValue',
+    'clientSecretValue',
+    'x_csrf',
+    'X-XSRF-TOKEN',
+    'sessionid',
+    'apikeys',
+  ])('flags %s as a credential name part', (name) => {
+    expect(isSensitiveParamName(name)).toBe(true)
+  })
+
+  it.each([
+    'page',
+    'q',
+    'sort',
+    'id',
+    'week',
+    'passenger',
+    'design',
+    'side',
+    'sidebar',
+    'signal',
+    'author',
+    'monkey',
+    'keyboard',
+    'authored_by',
+  ])('keeps %s', (name) => {
+    expect(isSensitiveParamName(name)).toBe(false)
+  })
 })
 
 describe('redactUrl', () => {
@@ -111,6 +142,36 @@ describe('redactUrl', () => {
 
   it('returns a placeholder for an unparseable URL instead of the raw string', () => {
     expect(redactUrl('http://[::1', 'not a base')).toBe('[unparseable url]')
+  })
+
+  it('keeps query names that merely contain auth or key', () => {
+    expect(redactUrl('/p?monkey=4&keyboard=5&author=bo&apiKey=k&auth_token=t')).toBe(
+      `/p?monkey=4&keyboard=5&author=bo&apiKey=${REDACTED}&auth_token=${REDACTED}`,
+    )
+  })
+
+  it('cuts a long URL to 2,000 characters and says how much was dropped', () => {
+    const url = `/p?q=${'w'.repeat(10_000)}`
+    expect(redactUrl(url)).toBe(`/p?q=${'w'.repeat(1995)}… [truncated 8005 chars]`)
+  })
+
+  it('cuts a long percent-encoded result too, keeping it far under the server field limit', () => {
+    const out = redactUrl(`/p?q=${'<'.repeat(3000)}`)
+    expect(out.startsWith('/p?q=%3C%3C')).toBe(true)
+    expect(out).toMatch(/… \[truncated \d+ chars\]$/)
+    expect(out.length).toBeLessThan(2100)
+  })
+
+  it('reduces a data: URI to its MIME type and length', () => {
+    const uri = `data:image/png;base64,${'A'.repeat(5000)}`
+    expect(redactUrl(uri)).toBe(`data:image/png;… [${uri.length} chars]`)
+    expect(redactUrl('DATA:,hello')).toBe('data:;… [11 chars]')
+  })
+
+  it('redacts a credential query value even when the raw cut lands inside it', () => {
+    const url = `/p?token=${'S3CRET'.repeat(2000)}&page=2`
+    // 8,000 raw characters are parsed; the rest (with `page`) is dropped and counted.
+    expect(redactUrl(url)).toBe(`/p?token=${REDACTED}… [truncated ${url.length - 8000} chars]`)
   })
 })
 
@@ -306,12 +367,6 @@ describe('redactSecrets', () => {
     expect(redactSecrets(text)).toBe(text)
   })
 
-  it('redacts a JSON string nested past the decode limit as a whole', () => {
-    let text = JSON.stringify({ token: 'S3CRETVALUE' })
-    for (let level = 0; level < 6; level += 1) text = JSON.stringify({ wrap: text })
-    expect(redactSecrets(text)).not.toContain('S3CRETVALUE')
-  })
-
   it('redacts the rest of an unterminated value after a credential key', () => {
     expect(redactSecrets('{"token": "S3CRETVALUE')).toBe(`{"token": "${REDACTED}"`)
     expect(redactSecrets('{"token": "S3CRETVALUE\nnext line')).toBe(
@@ -362,6 +417,165 @@ describe('redactSecrets', () => {
   })
 })
 
+describe('redactSecrets — JSON keys found by their local shape', () => {
+  const S = 'S3CRETVALUE'
+
+  it.each([
+    [`Upload failed for 27" monitor.png {"cookie":"${S}"}`, `{"cookie":"${REDACTED}"}`],
+    [`Got "ok response {"refreshTokenValue":"${S}"}`, `{"refreshTokenValue":"${REDACTED}"}`],
+    [`He said "hi {"signature":"${S}"}`, `{"signature":"${REDACTED}"}`],
+    [`He said "hi {"sessionCookie":["${S}"]}`, `{"sessionCookie":"${REDACTED}"}`],
+    [`Error parsing "foo {"session":{"id":"${S}"}}`, `{"session":"${REDACTED}"}`],
+  ])('finds the key after an unbalanced quote: %s', (input, tail) => {
+    const out = redactSecrets(input)
+    expect(out).not.toContain(S)
+    expect(out.endsWith(tail)).toBe(true)
+  })
+
+  it('redacts token, secret and credential name parts, cookie, signature and csrf keys', () => {
+    expect(
+      redactSecrets(
+        `{"accessTokenValue":"${S}","clientSecretValue":"${S}","x_csrf":"${S}",` +
+          `"awsCredentialId":"${S}","cookie":"${S}","signature":"${S}","ok":"y"}`,
+      ),
+    ).toBe(
+      `{"accessTokenValue":"${REDACTED}","clientSecretValue":"${REDACTED}",` +
+        `"x_csrf":"${REDACTED}","awsCredentialId":"${REDACTED}","cookie":"${REDACTED}",` +
+        `"signature":"${REDACTED}","ok":"y"}`,
+    )
+  })
+
+  it('keeps keys that merely contain auth or key, and still redacts real ones', () => {
+    const plain = '{"author":"Bob","monkey":"x","keyboard":"y"}'
+    expect(redactSecrets(plain)).toBe(plain)
+    expect(
+      redactSecrets(
+        `{"apiKey":"${S}","api_key":"${S}","x-api-key":"${S}","authorization":"${S}",` +
+          `"auth_token":"${S}"}`,
+      ),
+    ).toBe(
+      `{"apiKey":"${REDACTED}","api_key":"${REDACTED}","x-api-key":"${REDACTED}",` +
+        `"authorization":"${REDACTED}","auth_token":"${REDACTED}"}`,
+    )
+  })
+
+  it('accepts spaces and tabs around the colon', () => {
+    expect(redactSecrets(`{"token" :\t"${S}"}`)).toBe(`{"token" :\t"${REDACTED}"}`)
+  })
+
+  it('does not treat a key with a backslash or a quote run inside a value as a key', () => {
+    const text = '{"path":"C:\\\\","note":"say \\"token\\" twice","n":1}'
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  it('redacts JSON nested many levels deep inside strings and keeps the rest exactly', () => {
+    let text = JSON.stringify({ token: S, page: 2 })
+    let expected = JSON.stringify({ token: REDACTED, page: 2 })
+    for (let level = 0; level < 7; level += 1) {
+      text = JSON.stringify({ wrap: text, n: level })
+      expected = JSON.stringify({ wrap: expected, n: level })
+    }
+    expect(redactSecrets(text)).toBe(expected)
+  })
+
+  it('redacts nested JSON in an outer string that never closes', () => {
+    expect(redactSecrets(`{"data":"{\\"token\\":\\"${S}\\",\\"pad\\":\\"xx`)).toBe(
+      `{"data":"{\\"token\\":\\"${REDACTED}\\",\\"pad\\":\\"xx`,
+    )
+    expect(redactSecrets(`{"data":"{\\"token\\":\\"${S}`)).toBe(
+      `{"data":"{\\"token\\":\\"${REDACTED}\\"`,
+    )
+  })
+
+  it('redacts nested JSON in an outer string JSON.parse rejects, keeping the rest', () => {
+    expect(redactSecrets(`{"data":"{\\"token\\":\\"${S}\\"}\\x"}`)).toBe(
+      `{"data":"{\\"token\\":\\"${REDACTED}\\"}\\x"}`,
+    )
+    expect(redactSecrets(`{"data":"{\\"token\\":\\"${S}\\"}\t"}`)).toBe(
+      `{"data":"{\\"token\\":\\"${REDACTED}\\"}\t"}`,
+    )
+  })
+
+  it('redacts an escaped key-value pair standing alone in text', () => {
+    expect(redactSecrets(`body: \\"token\\":\\"${S}\\"`)).toBe(
+      `body: \\"token\\":\\"${REDACTED}\\"`,
+    )
+  })
+
+  it('redacts nested object, array and scalar values and stops at the enclosing string', () => {
+    const inner = JSON.stringify({ secret: { v: S, w: '}' }, tokens: [S, ']'], pwd: 123, ok: 1 })
+    expect(redactSecrets(JSON.stringify({ body: inner }))).toBe(
+      JSON.stringify({
+        body: JSON.stringify({ secret: REDACTED, tokens: REDACTED, pwd: REDACTED, ok: 1 }),
+      }),
+    )
+    // The nested object never closes: its value ends where the outer string does.
+    expect(redactSecrets(`{"body":"{\\"secret\\":{\\"v\\":\\"${S}","n":1}`)).toBe(
+      `{"body":"{\\"secret\\":\\"${REDACTED}\\"","n":1}`,
+    )
+    expect(redactSecrets(`{"body":"{\\"secret\\":\\"${S}","n":1}`)).toBe(
+      `{"body":"{\\"secret\\":\\"${REDACTED}\\"","n":1}`,
+    )
+  })
+
+  it('skips deeper escaped quotes inside a credential value', () => {
+    expect(redactSecrets('{"token":"say \\"hi\\"","secret":[\\"x\\"],"n":1}')).toBe(
+      `{"token":"${REDACTED}","secret":"${REDACTED}","n":1}`,
+    )
+  })
+
+  it('leaves a nested credential key alone when its value is not at the same level', () => {
+    const text = '{"body":"{\\"token\\":\\\\\\"x\\\\\\"}"}'
+    expect(redactSecrets(text)).toBe(text)
+  })
+})
+
+describe('redactSecrets — prose and HTML', () => {
+  const S = 'S3CRETVALUE'
+
+  it('redacts token, secret and credential name parts, cookie and signature in prose', () => {
+    expect(redactSecrets(`clientSecretValue: ${S}`)).toBe(`clientSecretValue: ${REDACTED}`)
+    expect(redactSecrets(`refreshTokenValue=${S}`)).toBe(`refreshTokenValue=${REDACTED}`)
+    expect(redactSecrets(`x_csrf: ${S}`)).toBe(`x_csrf: ${REDACTED}`)
+    expect(redactSecrets(`{ accessTokenValue: '${S}' }`)).toBe(`{ accessTokenValue: ${REDACTED} }`)
+    expect(redactSecrets(`signature: ${S}`)).toBe(`signature: ${REDACTED}`)
+    expect(redactSecrets(`the cookie ${S} expired`)).toBe(`the cookie ${REDACTED} expired`)
+    expect(redactSecrets(`bad signature ${S}`)).toBe(`bad signature ${REDACTED}`)
+  })
+
+  it('redacts the value of a credential-named HTML input or meta tag', () => {
+    expect(redactSecrets(`<input name="password" value="${S}">`)).toBe(
+      `<input name="password" value="${REDACTED}">`,
+    )
+    expect(redactSecrets(`<input type="hidden" name='csrf_token' value='${S}' />`)).toBe(
+      `<input type="hidden" name='csrf_token' value='${REDACTED}' />`,
+    )
+    expect(redactSecrets(`<meta name="api-key" content="${S}">`)).toBe(
+      `<meta name="api-key" content="${REDACTED}">`,
+    )
+    expect(redactSecrets(`<input type="password" id="pw" value="${S}">`)).toBe(
+      `<input type="password" id="pw" value="${REDACTED}">`,
+    )
+  })
+
+  it('keeps the value of an ordinary HTML input', () => {
+    const html = '<input name="email" value="bo@example.com">'
+    expect(redactSecrets(html)).toBe(html)
+  })
+
+  it('does not read a quoted credential word followed by another word as name and value', () => {
+    expect(redactSecrets('the "password" field is required')).toBe(
+      'the "password" field is required',
+    )
+  })
+})
+
+/** 10,000 copies of JSON-in-a-string where every level holds a credential key. */
+function nestedCredentials(): string[] {
+  const COPIES = 10_000
+  return Array.from({ length: COPIES }, () => JSON.stringify({ a: JSON.stringify({ token: 'c' }) }))
+}
+
 describe('redactSecrets — linear time', () => {
   const RUN = 200_000
   // Generous: each case takes a few ms when linear, and 19-40 s with the old quadratic regexes.
@@ -385,6 +599,15 @@ describe('redactSecrets — linear time', () => {
     ['quotes', '"'.repeat(RUN)],
     ['keys', '"a":'.repeat(RUN / 4)],
     ['escaped strings', `"${'\\"'.repeat(RUN / 2)}"`],
+    ['backslash run', `${'\\'.repeat(RUN)}"`],
+    ['backslash runs and quotes', '\\\\\\"'.repeat(RUN / 4)],
+    ['escaped keys', '\\"a\\":'.repeat(RUN / 6)],
+    ['escaped credential keys', '{\\"token\\":{'.repeat(RUN / 12)],
+    ['stray quote then keys', `5" ${'"a":"b",'.repeat(RUN / 8)}`],
+    ['long key-like strings', `"${'a'.repeat(RUN)}"`],
+    ['html tags', '<input name="password" value="'.repeat(RUN / 30)],
+    ['open tag', `<a ${'name="x" '.repeat(RUN / 10)}`],
+    ['nested JSON with credentials', JSON.stringify(JSON.stringify(nestedCredentials()))],
   ])('%s finishes in linear time', (_label, input) => {
     const started = performance.now()
     redactSecrets(input)
@@ -407,20 +630,35 @@ describe('redactAndTruncate', () => {
     )
   })
 
-  it('redacts only a window of the raw text, cut back to a token boundary', () => {
-    // Window = 4 × 30 = 120 raw chars; it ends 7 chars into the hex, which is dropped whole so
-    // no fragment too short to look secret is shown once the token value collapses.
+  it('redacts the whole text before it cuts, so a secret far past the limit never shows', () => {
     const hex = 'deadbeef'.repeat(5)
     const text = `{"token":"${'x'.repeat(100)}"} ${hex}`
-    expect(redactAndTruncate(text, 30)).toBe(`{"token":"${REDACTED}"} … [truncated 40 chars]`)
+    expect(redactAndTruncate(text, 30)).toBe(`{"token":"${REDACTED}"} [redact… [truncated 3 chars]`)
   })
 
-  it('keeps a whole token when the window ends right after it', () => {
+  it('redacts a long stringified-JSON field whose credential sits past 4× the limit', () => {
+    const S = 'S3CRETVALUE'
+    const body = JSON.stringify({
+      error: 'bad',
+      detail: JSON.stringify({ token: S, trace: 'x'.repeat(9000) }),
+    })
+    const out = redactAndTruncate(body, 2000)
+    expect(out).not.toContain(S)
+    expect(out.startsWith(`{"error":"bad","detail":"{\\"token\\":\\"${REDACTED}\\"`)).toBe(true)
+    expect(out).toMatch(/… \[truncated \d+ chars\]$/)
+  })
+
+  it('drops input past the redaction cap and counts it', () => {
+    const text = `password: hunter2 ${'word '.repeat(300_000)}`
+    // `hunter2` (7 chars) became `[redacted]` (10): the clean text is 3 chars longer.
+    expect(redactAndTruncate(text, 23)).toBe(
+      `password: ${REDACTED} wo… [truncated ${text.length + 3 - 23} chars]`,
+    )
+  })
+
+  it('cuts at the limit even inside a word', () => {
     expect(redactAndTruncate('abcd efgh', 1)).toBe('a… [truncated 8 chars]')
-  })
-
-  it('cuts a window with no boundary nearby at the window edge', () => {
-    expect(redactAndTruncate('a'.repeat(1000), 5)).toBe('aaaaa… [truncated 995 chars]')
+    expect(redactAndTruncate('w'.repeat(1000), 5)).toBe('wwwww… [truncated 995 chars]')
   })
 })
 
@@ -451,5 +689,28 @@ describe('formatConsoleArgs', () => {
     expect(formatConsoleArgs([circular, () => 1, Symbol('s')])).toBe(
       '[object Object] () => 1 Symbol(s)',
     )
+  })
+
+  it('never throws on hostile values', () => {
+    const badStack = new Error('m')
+    Object.defineProperty(badStack, 'stack', {
+      get() {
+        throw new Error('stack getter')
+      },
+    })
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+    const bare: Record<string, unknown> = Object.create(null) as Record<string, unknown>
+    bare.self = bare
+    const throwingJson = {
+      toJSON() {
+        throw new Error('toJSON')
+      },
+    }
+    expect(formatConsoleArgs([badStack])).toBe('Error: m')
+    expect(formatConsoleArgs([proxy])).toBe('[unprintable object]')
+    expect(formatConsoleArgs([bare])).toBe('[unprintable object]')
+    expect(formatConsoleArgs([{ n: BigInt(10) }, BigInt(7)])).toBe('[object Object] 7')
+    expect(formatConsoleArgs([throwingJson])).toBe('[object Object]')
   })
 })

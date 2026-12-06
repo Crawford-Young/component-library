@@ -1,8 +1,12 @@
-import { formatConsoleArgs, redactAndTruncate, redactUrl } from './redact'
+import { formatConsoleArgs, redactAndTruncate, redactUrl, truncate } from './redact'
 import type { FeedbackConsoleEntry, FeedbackContext, FeedbackNetworkEntry } from './types'
 
 const DEFAULT_LIMIT = 50
 const DEFAULT_BODY_LIMIT = 2000
+// The server rejects context strings over 8,000 characters (`FIELD_MAX`), so a kept body or
+// console line plus its `… [truncated N chars]` marker must stay under it.
+const MAX_BODY_LIMIT = 7900
+const MAX_METHOD_LENGTH = 64
 const HTTP_ERROR_STATUS = 400
 const NETWORK_ERROR = 'network error'
 
@@ -37,8 +41,9 @@ export interface FeedbackCaptureOptions {
   /** Entries kept per buffer (network, console). Default 50. */
   readonly limit?: number
   /**
-   * Max characters of an error body or console line. Default 2000. Redaction reads at most 4×
-   * this many raw characters; the rest is dropped unscanned.
+   * Max characters of an error body or console line. Default 2000; values above 7,900 are
+   * clamped so a line plus its truncation marker fits the server's 8,000-character field limit.
+   * The whole text (up to 1,000,000 characters) is redacted before it is cut.
    */
   readonly bodyLimit?: number
   /** Globals to patch. Default `window`; capture is a no-op without a window (SSR). */
@@ -80,7 +85,7 @@ function fetchTarget(input: RequestInfo | URL): { readonly url: string; readonly
 
 export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): FeedbackCapture {
   const limit = options.limit ?? DEFAULT_LIMIT
-  const bodyLimit = options.bodyLimit ?? DEFAULT_BODY_LIMIT
+  const bodyLimit = Math.min(options.bodyLimit ?? DEFAULT_BODY_LIMIT, MAX_BODY_LIMIT)
   const now = options.now ?? Date.now
   const network: MutableNetworkEntry[] = []
   const consoleEntries: FeedbackConsoleEntry[] = []
@@ -91,13 +96,12 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     options.target ??
     (typeof window === 'undefined' ? undefined : (window as unknown as FeedbackCaptureTarget))
 
-  // Redacts only a window of the raw text (a few times `bodyLimit`), so a huge response body or
-  // logged object costs no more to scrub than a small one in patched console.error and fetch.
+  // Redacts the whole text first: a cut before redaction could split a credential from its key.
   const scrub = (text: string): string => redactAndTruncate(text, bodyLimit)
 
   function startEntry(method: string, url: string, base: string | undefined): MutableNetworkEntry {
     const entry: MutableNetworkEntry = {
-      method: method.toUpperCase(),
+      method: truncate(method.toUpperCase(), MAX_METHOD_LENGTH),
       path: redactUrl(url, base),
       status: null,
       durationMs: 0,
@@ -187,11 +191,12 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     for (const level of ['error', 'warn'] as const satisfies readonly ConsoleLevel[]) {
       const original = targetConsole[level]
       targetConsole[level] = (...args: unknown[]): void => {
-        pushBounded(
-          consoleEntries,
-          { level, message: scrub(formatConsoleArgs(args)), at: new Date(now()).toISOString() },
-          limit,
-        )
+        try {
+          const message = scrub(formatConsoleArgs(args))
+          pushBounded(consoleEntries, { level, message, at: new Date(now()).toISOString() }, limit)
+        } catch {
+          // Capture is best effort: the app's console call must never fail because of it.
+        }
         original.apply(targetConsole, args)
       }
       restorers.push(() => {

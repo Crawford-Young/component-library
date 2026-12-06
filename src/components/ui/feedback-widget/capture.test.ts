@@ -170,6 +170,28 @@ describe('createFeedbackCapture — fetch', () => {
     expect(c.snapshot().network[0]?.errorBody).toBe('offline')
   })
 
+  it('caps long URLs, data: URIs and methods so one request cannot fail the report', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
+    h.target.location = { href: `https://app.example.com/a?q=${'z'.repeat(20_000)}` }
+    const c = capture(h)
+    c.install()
+
+    await h.target.fetch!(`/search?q=${'y'.repeat(50_000)}`)
+    await h.target.fetch!(`data:text/plain;base64,${'QUJD'.repeat(10_000)}`)
+    await h.target.fetch!('/m', { method: 'X'.repeat(10_000) })
+
+    const { route, network } = c.snapshot()
+    const FIELD_MAX = 8000
+    expect(route.length).toBeLessThan(FIELD_MAX)
+    expect(route).toMatch(/^\/a\?q=z+… \[truncated \d+ chars\]$/)
+    expect(network[0]?.path.length).toBeLessThan(FIELD_MAX)
+    expect(network[0]?.path).toMatch(/… \[truncated \d+ chars\]$/)
+    expect(network[1]?.path).toBe('data:text/plain;… [40023 chars]')
+    expect(network[2]?.method.length).toBeLessThan(FIELD_MAX)
+    expect(network[2]?.method).toMatch(/^X+… \[truncated \d+ chars\]$/)
+  })
+
   it('keeps only the newest `limit` entries', async () => {
     const h = makeHarness()
     h.fetchMock.mockImplementation(async () => new Response(null, { status: 200 }))
@@ -278,17 +300,77 @@ describe('createFeedbackCapture — console', () => {
     expect(warn?.at).toBe('2026-12-06T12:00:01.000Z')
   })
 
-  it('redacts only a window of a huge line, so the cost is bounded by the body limit', () => {
+  it('redacts the whole line before cutting it, so a late secret never shows', () => {
     const h = makeHarness()
-    const c = capture(h, { bodyLimit: 100 })
+    const c = capture(h)
     c.install()
 
-    const started = performance.now()
-    h.target.console.error(`token: S3CRETVALUE ${'a'.repeat(200_000)}`)
+    // The credential sits inside a stringified-JSON field longer than 4× the body limit.
+    const detail = JSON.stringify({ token: 'S3CRETVALUE', trace: 'x'.repeat(9000) })
+    h.target.console.error('request failed', { error: 'bad', detail })
 
-    // The window (4 × 100 raw chars) ends inside the run of `a`s, so it is cut back to the space.
-    expect(performance.now() - started).toBeLessThan(50)
-    expect(c.snapshot().console[0]?.message).toBe(`token: ${REDACTED} … [truncated 200000 chars]`)
+    const message = c.snapshot().console[0]?.message ?? ''
+    expect(message).not.toContain('S3CRETVALUE')
+    expect(
+      message.startsWith(`request failed {"error":"bad","detail":"{\\"token\\":\\"${REDACTED}`),
+    ).toBe(true)
+  })
+
+  it('redacts a long error body whole before cutting it', async () => {
+    const h = makeHarness()
+    const detail = JSON.stringify({ token: 'S3CRETVALUE', trace: 'x'.repeat(9000) })
+    h.fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'bad', detail }), { status: 500 }),
+    )
+    const c = capture(h)
+    c.install()
+
+    await h.target.fetch!('/api/fail')
+
+    await vi.waitFor(() => expect(c.snapshot().network[0]?.errorBody).toBeDefined())
+    expect(c.snapshot().network[0]?.errorBody).not.toContain('S3CRETVALUE')
+  })
+
+  it('clamps bodyLimit so a line plus its truncation marker fits the server field limit', () => {
+    const h = makeHarness()
+    const c = capture(h, { bodyLimit: 100_000 })
+    c.install()
+
+    h.target.console.warn('w '.repeat(20_000))
+
+    const message = c.snapshot().console[0]?.message ?? ''
+    expect(message.startsWith('w w ')).toBe(true)
+    expect(message).toMatch(/… \[truncated \d+ chars\]$/)
+    expect(message.length).toBeLessThan(8000)
+  })
+
+  it('never throws from the patched console and always calls the original', () => {
+    const h = makeHarness()
+    const c = createFeedbackCapture({ target: h.target, now: () => Number.NaN })
+    c.install()
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+
+    expect(() => h.target.console.error('bad clock')).not.toThrow()
+    expect(() => h.target.console.warn(proxy)).not.toThrow()
+
+    expect(h.errorMock).toHaveBeenCalledWith('bad clock')
+    // A revoked Proxy can't go through deep equality, so compare identity.
+    expect(h.warnMock.mock.calls[0]?.[0] === proxy).toBe(true)
+    expect(c.snapshot().console).toEqual([])
+  })
+
+  it('records a hostile console argument without throwing', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+
+    h.target.console.error('failed:', proxy)
+
+    expect(h.errorMock.mock.calls[0]?.[1] === proxy).toBe(true)
+    expect(c.snapshot().console[0]?.message).toBe('failed: [unprintable object]')
   })
 
   it('keeps only the newest `limit` console lines', () => {
