@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  REDACTED,
+  formatConsoleArgs,
+  isSensitiveParamName,
+  redactSecrets,
+  redactUrl,
+  truncate,
+} from './redact'
+
+describe('isSensitiveParamName', () => {
+  it.each([
+    'token',
+    'access_token',
+    'apiKey',
+    'API_KEY',
+    'client_secret',
+    'code',
+    'Password',
+    'auth',
+    'oauth_state',
+  ])('flags %s', (name) => {
+    expect(isSensitiveParamName(name)).toBe(true)
+  })
+
+  it.each(['page', 'q', 'sort', 'id', 'week'])('keeps %s', (name) => {
+    expect(isSensitiveParamName(name)).toBe(false)
+  })
+})
+
+describe('redactUrl', () => {
+  it('keeps only the path for an absolute URL, dropping origin and hash', () => {
+    expect(redactUrl('https://api.example.com/v1/items#frag')).toBe('/v1/items')
+  })
+
+  it('resolves a relative URL against the base and drops the base origin', () => {
+    expect(redactUrl('items?page=2', 'https://app.example.com/dash/')).toBe('/dash/items?page=2')
+  })
+
+  it('replaces sensitive query values with [redacted] and keeps the rest', () => {
+    expect(redactUrl('/cb?code=abc123&state=xyz&Access_Token=t0k&page=1&my_api_key=k&pass=1')).toBe(
+      `/cb?code=${REDACTED}&state=xyz&Access_Token=${REDACTED}&page=1&my_api_key=${REDACTED}&pass=1`,
+    )
+  })
+
+  it('redacts a sensitive param that repeats', () => {
+    expect(redactUrl('/x?token=a&token=b')).toBe(`/x?token=${REDACTED}&token=${REDACTED}`)
+  })
+
+  it('percent-encodes kept values safely', () => {
+    expect(redactUrl('/s?q=a b&x=<y>')).toBe('/s?q=a%20b&x=%3Cy%3E')
+  })
+
+  it('returns a placeholder for an unparseable URL instead of the raw string', () => {
+    expect(redactUrl('http://[::1', 'not a base')).toBe('[unparseable url]')
+  })
+})
+
+describe('redactSecrets', () => {
+  it('scrubs Bearer tokens', () => {
+    expect(redactSecrets('Authorization failed for Bearer abc.def-ghi_123')).toBe(
+      `Authorization failed for Bearer ${REDACTED}`,
+    )
+  })
+
+  it('scrubs credential header lines', () => {
+    expect(redactSecrets('cookie: sid=1; other=2')).toBe(`cookie: ${REDACTED}`)
+    expect(redactSecrets('Set-Cookie=abc')).toBe(`Set-Cookie: ${REDACTED}`)
+    expect(redactSecrets('authorization: Basic Zm9vOmJhcg==')).toBe(`authorization: ${REDACTED}`)
+  })
+
+  it('scrubs GitHub tokens', () => {
+    const classic = `ghp_${'a1B2'.repeat(9)}`
+    const pat = `github_pat_${'11AB_cd'.repeat(6)}`
+    const server = `ghs_${'Z9'.repeat(18)}`
+    expect(redactSecrets(`t=${classic} p ${pat} s ${server}`)).toBe(
+      `t=${REDACTED} p ${REDACTED} s ${REDACTED}`,
+    )
+  })
+
+  it('scrubs JWTs', () => {
+    expect(redactSecrets('jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl end')).toBe(
+      `jwt ${REDACTED} end`,
+    )
+  })
+
+  it('scrubs long hex strings', () => {
+    expect(redactSecrets(`sha ${'deadbeef'.repeat(5)} done`)).toBe(`sha ${REDACTED} done`)
+  })
+
+  it('scrubs long mixed-case base64-looking strings', () => {
+    expect(redactSecrets('key QWxhZGRpbjpvcGVuIHNlc2FtZQ1234567890abcXYZ== tail')).toBe(
+      `key ${REDACTED} tail`,
+    )
+  })
+
+  it('keeps long words that do not look random', () => {
+    const path = '/api/v1/notifications/preferences/weekly-digest-settings'
+    expect(redactSecrets(path)).toBe(path)
+    expect(redactSecrets('supercalifragilisticexpialidocious_and_more_letters')).toBe(
+      'supercalifragilisticexpialidocious_and_more_letters',
+    )
+  })
+
+  it('scrubs sensitive query params embedded in text', () => {
+    expect(redactSecrets('GET /cb?code=abc&page=2&apiKey=zz failed')).toBe(
+      `GET /cb?code=${REDACTED}&page=2&apiKey=${REDACTED} failed`,
+    )
+  })
+
+  it('scrubs sensitive JSON string fields but keeps error codes', () => {
+    expect(
+      redactSecrets('{"error":"bad","code":"E_AUTH","access_token":"abc","password": "pw"}'),
+    ).toBe(`{"error":"bad","code":"E_AUTH","access_token":"${REDACTED}","password": "${REDACTED}"}`)
+  })
+
+  it('leaves ordinary text alone', () => {
+    expect(redactSecrets('Failed to load week 2026-12-06: 500')).toBe(
+      'Failed to load week 2026-12-06: 500',
+    )
+  })
+})
+
+describe('truncate', () => {
+  it('returns short text unchanged', () => {
+    expect(truncate('abc', 5)).toBe('abc')
+  })
+
+  it('cuts long text and says how much was dropped', () => {
+    expect(truncate('abcdefgh', 3)).toBe('abc… [truncated 5 chars]')
+  })
+})
+
+describe('formatConsoleArgs', () => {
+  it('joins strings, numbers and nullish values with spaces', () => {
+    expect(formatConsoleArgs(['a', 1, null, undefined, true])).toBe('a 1 null undefined true')
+  })
+
+  it('formats an Error with its stack when present', () => {
+    const err = new Error('boom')
+    err.stack = 'Error: boom\n    at x.ts:1'
+    expect(formatConsoleArgs(['failed:', err])).toBe('failed: Error: boom\n    at x.ts:1')
+  })
+
+  it('formats an Error without a stack as name: message', () => {
+    const err = new TypeError('bad')
+    err.stack = undefined
+    expect(formatConsoleArgs([err])).toBe('TypeError: bad')
+  })
+
+  it('JSON-encodes plain objects', () => {
+    expect(formatConsoleArgs([{ a: 1 }])).toBe('{"a":1}')
+  })
+
+  it('falls back to String() for values JSON cannot encode', () => {
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    expect(formatConsoleArgs([circular, () => 1, Symbol('s')])).toBe(
+      '[object Object] () => 1 Symbol(s)',
+    )
+  })
+})

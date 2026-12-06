@@ -1,0 +1,256 @@
+import { formatConsoleArgs, redactSecrets, redactUrl, truncate } from './redact'
+import type { FeedbackConsoleEntry, FeedbackContext, FeedbackNetworkEntry } from './types'
+
+const DEFAULT_LIMIT = 50
+const DEFAULT_BODY_LIMIT = 2000
+const HTTP_ERROR_STATUS = 400
+const NETWORK_ERROR = 'network error'
+
+type ConsoleLevel = FeedbackConsoleEntry['level']
+type ConsoleMethod = (...args: unknown[]) => void
+
+/** The XHR surface the capture touches: `open`/`send` are patched on the prototype. */
+export interface FeedbackXhr extends EventTarget {
+  readonly status: number
+  readonly responseType: string
+  readonly responseText: string
+}
+
+interface FeedbackXhrPrototype {
+  open(this: FeedbackXhr, ...args: unknown[]): void
+  send(this: FeedbackXhr, ...args: unknown[]): void
+}
+
+/** The globals the capture patches and reads. Defaults to `window`; tests pass a fake. */
+export interface FeedbackCaptureTarget {
+  fetch?: typeof fetch
+  XMLHttpRequest?: { readonly prototype: FeedbackXhrPrototype }
+  console: { error: ConsoleMethod; warn: ConsoleMethod }
+  location?: { readonly href: string }
+  navigator?: { readonly userAgent: string }
+  innerWidth?: number
+  innerHeight?: number
+  devicePixelRatio?: number
+}
+
+export interface FeedbackCaptureOptions {
+  /** Entries kept per buffer (network, console). Default 50. */
+  readonly limit?: number
+  /** Max characters of an error body or console line. Default 2000. */
+  readonly bodyLimit?: number
+  /** Globals to patch. Default `window`; capture is a no-op without a window (SSR). */
+  readonly target?: FeedbackCaptureTarget
+  /** Clock in epoch ms. Default `Date.now`. */
+  readonly now?: () => number
+}
+
+export interface FeedbackCapture {
+  /**
+   * Patches fetch, XHR and console.error/warn. Reference-counted: the globals are patched once
+   * however often this is called, and restored when every returned release has run.
+   */
+  install(): () => void
+  isInstalled(): boolean
+  /** The buffers plus route, viewport, user agent and the given build SHA. */
+  snapshot(buildSha?: string | null): FeedbackContext
+  clear(): void
+}
+
+type MutableNetworkEntry = { -readonly [K in keyof FeedbackNetworkEntry]: FeedbackNetworkEntry[K] }
+
+const NOOP = (): void => undefined
+
+function pushBounded<T>(buffer: T[], item: T, limit: number): void {
+  buffer.push(item)
+  if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
+}
+
+function describeFailure(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+}
+
+function fetchTarget(input: RequestInfo | URL): { readonly url: string; readonly method?: string } {
+  if (typeof input === 'string') return { url: input }
+  if ('href' in input) return { url: input.href }
+  return { url: input.url, method: input.method }
+}
+
+export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): FeedbackCapture {
+  const limit = options.limit ?? DEFAULT_LIMIT
+  const bodyLimit = options.bodyLimit ?? DEFAULT_BODY_LIMIT
+  const now = options.now ?? Date.now
+  const network: MutableNetworkEntry[] = []
+  const consoleEntries: FeedbackConsoleEntry[] = []
+  let holds = 0
+  let restore: () => void = NOOP
+
+  const resolveTarget = (): FeedbackCaptureTarget | undefined =>
+    options.target ??
+    (typeof window === 'undefined' ? undefined : (window as unknown as FeedbackCaptureTarget))
+
+  const scrub = (text: string): string => truncate(redactSecrets(text), bodyLimit)
+
+  function startEntry(method: string, url: string, base: string | undefined): MutableNetworkEntry {
+    const entry: MutableNetworkEntry = {
+      method: method.toUpperCase(),
+      path: redactUrl(url, base),
+      status: null,
+      durationMs: 0,
+      startedAt: new Date(now()).toISOString(),
+    }
+    pushBounded(network, entry, limit)
+    return entry
+  }
+
+  function finishEntry(entry: MutableNetworkEntry, started: number, status: number | null): void {
+    entry.status = status
+    entry.durationMs = now() - started
+  }
+
+  function patch(target: FeedbackCaptureTarget): () => void {
+    const restorers: (() => void)[] = []
+    const base = target.location?.href
+
+    const originalFetch = target.fetch
+    if (originalFetch) {
+      target.fetch = async (input, init) => {
+        const { url, method } = fetchTarget(input)
+        const started = now()
+        const entry = startEntry(init?.method ?? method ?? 'GET', url, base)
+        let response: Response
+        try {
+          response = await originalFetch.call(target, input, init)
+        } catch (error) {
+          finishEntry(entry, started, null)
+          entry.errorBody = scrub(describeFailure(error))
+          throw error
+        }
+        finishEntry(entry, started, response.status)
+        if (response.status >= HTTP_ERROR_STATUS) {
+          // Read a clone in the background: the caller gets its response unread and undelayed.
+          response
+            .clone()
+            .text()
+            .then((body) => {
+              entry.errorBody = scrub(body)
+            }, NOOP)
+        }
+        return response
+      }
+      restorers.push(() => {
+        target.fetch = originalFetch
+      })
+    }
+
+    const xhrProto = target.XMLHttpRequest?.prototype
+    if (xhrProto) {
+      const { open, send } = xhrProto
+      const opened = new WeakMap<FeedbackXhr, { readonly method: string; readonly url: string }>()
+      xhrProto.open = function (this: FeedbackXhr, ...args: unknown[]): void {
+        opened.set(this, { method: String(args[0]), url: String(args[1]) })
+        open.apply(this, args)
+      }
+      xhrProto.send = function (this: FeedbackXhr, ...args: unknown[]): void {
+        const request = opened.get(this)
+        if (request) {
+          const started = now()
+          const entry = startEntry(request.method, request.url, base)
+          this.addEventListener(
+            'loadend',
+            () => {
+              const status = this.status === 0 ? null : this.status
+              finishEntry(entry, started, status)
+              if (status === null) entry.errorBody = NETWORK_ERROR
+              else if (
+                status >= HTTP_ERROR_STATUS &&
+                (this.responseType === '' || this.responseType === 'text')
+              )
+                entry.errorBody = scrub(this.responseText)
+            },
+            { once: true },
+          )
+        }
+        send.apply(this, args)
+      }
+      restorers.push(() => {
+        xhrProto.open = open
+        xhrProto.send = send
+      })
+    }
+
+    const targetConsole = target.console
+    for (const level of ['error', 'warn'] as const satisfies readonly ConsoleLevel[]) {
+      const original = targetConsole[level]
+      targetConsole[level] = (...args: unknown[]): void => {
+        pushBounded(
+          consoleEntries,
+          { level, message: scrub(formatConsoleArgs(args)), at: new Date(now()).toISOString() },
+          limit,
+        )
+        original.apply(targetConsole, args)
+      }
+      restorers.push(() => {
+        targetConsole[level] = original
+      })
+    }
+
+    return () => {
+      for (const undo of restorers) undo()
+    }
+  }
+
+  return {
+    install() {
+      const target = resolveTarget()
+      if (!target) return NOOP
+      holds += 1
+      if (holds === 1) restore = patch(target)
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        holds -= 1
+        if (holds === 0) {
+          restore()
+          restore = NOOP
+        }
+      }
+    },
+    isInstalled: () => holds > 0,
+    snapshot(buildSha = null) {
+      const target = resolveTarget()
+      return {
+        route: target?.location ? redactUrl(target.location.href) : '/',
+        viewport: {
+          width: target?.innerWidth ?? 0,
+          height: target?.innerHeight ?? 0,
+          devicePixelRatio: target?.devicePixelRatio ?? 1,
+        },
+        userAgent: target?.navigator?.userAgent ?? '',
+        buildSha,
+        network: network.map((entry) => ({ ...entry })),
+        console: consoleEntries.map((entry) => ({ ...entry })),
+      }
+    },
+    clear() {
+      network.length = 0
+      consoleEntries.length = 0
+    },
+  }
+}
+
+let shared: FeedbackCapture | undefined
+
+/** The app-wide capture `installFeedbackCapture` installs and `FeedbackWidget` reads. */
+export function getFeedbackCapture(): FeedbackCapture {
+  shared ??= createFeedbackCapture()
+  return shared
+}
+
+/**
+ * Starts the shared capture as early as possible (e.g. in a root client component's effect) so
+ * requests made before the owner opens the widget are in the report. Returns a release.
+ */
+export function installFeedbackCapture(): () => void {
+  return getFeedbackCapture().install()
+}

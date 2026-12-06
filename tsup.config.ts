@@ -4,6 +4,8 @@ import { defineConfig } from 'tsup'
 const PUBLIC_ENTRIES = {
   index: 'src/index.ts',
   'tailwind/index': 'src/tailwind/index.ts',
+  // Server-only (node:crypto); shares no runtime code with the components.
+  'feedback-server/index': 'src/feedback-server/index.ts',
 } as const
 
 // Internal entries only: not in package.json `exports`, so not public API.
