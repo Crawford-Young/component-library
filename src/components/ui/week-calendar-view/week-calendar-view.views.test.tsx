@@ -1,0 +1,247 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import { WeekCalendarView, type WeekCalendarDayCount } from './week-calendar-view'
+
+// Wednesday 2026-05-06; its week's Sunday is 2026-05-03.
+const WED = '2026-05-06'
+
+const zeroRect = {
+  left: 0,
+  right: 0,
+  top: 0,
+  bottom: 0,
+  width: 0,
+  height: 0,
+  x: 0,
+  y: 0,
+  toJSON: () => ({}),
+} as DOMRect
+
+function rect(left: number, right: number): DOMRect {
+  return { ...zeroRect, left, right, x: left, width: right - left, bottom: 1000, height: 1000 }
+}
+
+function headerNames(): string[] {
+  return within(screen.getByRole('region'))
+    .getAllByRole('button')
+    .map((b) => b.textContent ?? '')
+    .filter((t) => /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+$/.test(t))
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+describe('dayCount', () => {
+  it('accepts every count 1..7 as WeekCalendarDayCount', () => {
+    const counts: WeekCalendarDayCount[] = [1, 2, 3, 4, 5, 6, 7]
+    expect(counts).toHaveLength(7)
+  })
+
+  it('defaults to a 7-day Sunday-first week named "Week calendar"', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} />)
+    expect(screen.getByRole('region', { name: 'Week calendar' })).toBeInTheDocument()
+    expect(headerNames()).toEqual(['Sun 3', 'Mon 4', 'Tue 5', 'Wed 6', 'Thu 7', 'Fri 8', 'Sat 9'])
+  })
+
+  it('dayCount 7 still starts on the anchor week Sunday', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={7} />)
+    expect(headerNames()[0]).toBe('Sun 3')
+  })
+
+  it('dayCount 1 shows only the anchor day, named "Day calendar", with day-step nav', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={1} />)
+    expect(screen.getByRole('region', { name: 'Day calendar' })).toBeInTheDocument()
+    expect(headerNames()).toEqual(['Wed 6'])
+    expect(screen.getByRole('button', { name: 'Previous day' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeInTheDocument()
+  })
+
+  it('dayCount 4 starts at the anchor itself and is named "4-day calendar"', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+    expect(screen.getByRole('region', { name: '4-day calendar' })).toBeInTheDocument()
+    expect(headerNames()).toEqual(['Wed 6', 'Thu 7', 'Fri 8', 'Sat 9'])
+  })
+
+  it('renders one column of drag cells per day', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[]}
+        dayCount={3}
+        hourCount={5}
+        onEventCreate={vi.fn()}
+      />,
+    )
+    expect(document.querySelectorAll('[data-drag-cell]')).toHaveLength(15)
+  })
+
+  it('steps the range by dayCount days with the nav bar', async () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next 4 days' }))
+    expect(headerNames()).toEqual(['Sun 10', 'Mon 11', 'Tue 12', 'Wed 13'])
+    await userEvent.click(screen.getByRole('button', { name: 'Previous 4 days' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Previous 4 days' }))
+    expect(headerNames()).toEqual(['Sat 2', 'Sun 3', 'Mon 4', 'Tue 5'])
+  })
+
+  it('shows only events inside the displayed range', () => {
+    const evts: CalendarEvent[] = [
+      { id: 'a', title: 'Monday thing', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      {
+        id: 'b',
+        title: 'Thursday thing',
+        start: '2026-05-07T09:00:00',
+        end: '2026-05-07T10:00:00',
+      },
+    ]
+    render(<WeekCalendarView defaultWeekStart={WED} events={evts} dayCount={2} />)
+    expect(screen.queryByRole('button', { name: /monday thing/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /thursday thing/i })).toBeInTheDocument()
+  })
+
+  it('a nav select below 7 days starts the range at the chosen day and expands it', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={3} />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    expect(headerNames()).toEqual(['Wed 13', 'Thu 14', 'Fri 15'])
+    expect(screen.getByRole('button', { name: 'Wed 13' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  describe('onWeekChange below 7 days', () => {
+    it('fires with the new range start Sunday when it changes', async () => {
+      const onWeekChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onWeekChange={onWeekChange}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Next 4 days' }))
+      expect(onWeekChange).toHaveBeenCalledExactlyOnceWith('2026-05-10')
+    })
+
+    it('does not fire when the range start stays in the same week', async () => {
+      const onWeekChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart="2026-05-03"
+          events={[]}
+          dayCount={3}
+          onWeekChange={onWeekChange}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Next 3 days' }))
+      expect(headerNames()[0]).toBe('Wed 6')
+      expect(onWeekChange).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('per-weekday windows follow the real weekday', () => {
+    const UNIFORM = Array.from({ length: 7 }, () => ({ wake: 9, sleep: 17 }))
+    // Friday (Sun-first index 5) stays up until 23.
+    const NIGHT_OWL = UNIFORM.map((w, i) => (i === 5 ? { wake: 9, sleep: 23 } : w))
+
+    it('shades a column by its own weekday window, not its column index', () => {
+      // Range Fri 8 .. Sat 9: Friday fills the union (no shade), Saturday shades 17->23.
+      render(
+        <WeekCalendarView
+          defaultWeekStart="2026-05-08"
+          events={[]}
+          dayCount={2}
+          dayWindows={NIGHT_OWL}
+        />,
+      )
+      const cols = [...document.querySelectorAll('[data-drag-cell]')]
+        .map((c) => c.parentElement as HTMLElement)
+        .filter((c, i, all) => all.indexOf(c) === i)
+      expect(cols).toHaveLength(2)
+      expect(cols[0].querySelectorAll('[data-testid="sleep-region"]')).toHaveLength(0)
+      expect(cols[1].querySelectorAll('[data-testid="sleep-region"]')).toHaveLength(1)
+    })
+
+    it('blocks a drag-create by the start column weekday window', () => {
+      const onCreate = vi.fn()
+      // Range Fri 8 .. Sat 9, grid 9..23 (14 rows). Row 10 (19:00) is awake on Friday
+      // only; a Saturday start there is asleep and must not open the create popover.
+      render(
+        <WeekCalendarView
+          defaultWeekStart="2026-05-08"
+          events={[]}
+          dayCount={2}
+          dayWindows={NIGHT_OWL}
+          onEventCreate={onCreate}
+        />,
+      )
+      const cells = document.querySelectorAll('[data-drag-cell]')
+      expect(cells).toHaveLength(28)
+      fireEvent.pointerDown(cells[14 + 10], { pointerId: 1, clientY: 0 })
+      fireEvent.pointerUp(cells[14 + 10], { pointerId: 1 })
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+      fireEvent.pointerDown(cells[10], { pointerId: 1, clientY: 0 })
+      fireEvent.pointerUp(cells[10], { pointerId: 1 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+  })
+
+  it('drag-create across two columns of a 4-day view creates on each dragged day', async () => {
+    const onCreate = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[]}
+        dayCount={4}
+        hourCount={14}
+        onEventCreate={onCreate}
+      />,
+    )
+    const cells = document.querySelectorAll('[data-drag-cell]')
+    const thursdayCol = cells[14]?.parentElement
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this === thursdayCol ? rect(100, 200) : zeroRect
+    })
+    fireEvent.pointerDown(cells[0], { pointerId: 1, clientY: 0 })
+    fireEvent.pointerMove(cells[0], { pointerId: 1, clientX: 150, clientY: 0 })
+    fireEvent.pointerUp(cells[0], { pointerId: 1 })
+    await userEvent.type(screen.getByLabelText('Event title'), 'Span')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(onCreate).toHaveBeenCalledOnce()
+    const created = onCreate.mock.calls[0][0] as CalendarEvent
+    expect(created.recurrenceDays).toEqual(['Wed', 'Thu'])
+    expect(new Date(created.start).getDate()).toBe(6)
+  })
+
+  it('shift+drag recurrence-select maps columns to real weekdays below 7 days', () => {
+    const onEdit = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        dayCount={3}
+        events={[
+          { id: 'r', title: 'Recur me', start: '2026-05-06T09:00:00', end: '2026-05-06T10:00:00' },
+        ]}
+        onEventEdit={onEdit}
+      />,
+    )
+    const cells = document.querySelectorAll('[data-drag-cell]')
+    const fridayCol = cells[28]?.parentElement
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this === fridayCol ? rect(200, 300) : zeroRect
+    })
+    const chip = screen.getByRole('button', { name: /recur me/i })
+    fireEvent.pointerDown(chip, { clientY: 0, clientX: 10, shiftKey: true })
+    fireEvent.pointerMove(chip, { clientY: 0, clientX: 250 })
+    fireEvent.pointerUp(chip)
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r', recurrenceDays: ['Wed', 'Thu', 'Fri'] }),
+    )
+  })
+})

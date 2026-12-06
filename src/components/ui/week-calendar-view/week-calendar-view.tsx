@@ -49,8 +49,22 @@ export type {
   RecurrenceFrequency,
 } from '@/components/ui/calendar-event-chip'
 
+/** Days a `WeekCalendarView` shows side by side: 7 is a Sunday-first week, 1 a single day. */
+export type WeekCalendarDayCount = 1 | 2 | 3 | 4 | 5 | 6 | 7
+
 export interface WeekCalendarViewProps {
+  /**
+   * Initial anchor date (`YYYY-MM-DD`, local). At `dayCount` 7 the range starts on that date's
+   * Sunday; below 7 it starts on the date itself.
+   */
   readonly defaultWeekStart?: string
+  /**
+   * Days shown side by side, 1..7 (default 7). At 7 the range is the anchor's Sunday-first week;
+   * below 7 it starts on the anchor day, and the nav bar steps by `dayCount` days. The region is
+   * named "Week calendar" at 7, "Day calendar" at 1 and "N-day calendar" otherwise. Per-weekday
+   * inputs (`dayWindows`) always follow each column's real weekday.
+   */
+  readonly dayCount?: WeekCalendarDayCount
   readonly events: readonly CalendarEvent[]
   readonly hourStart?: number
   readonly hourCount?: number
@@ -420,13 +434,19 @@ function eventDurationSlots(event: CalendarEvent): number {
   return Math.round(ms / (SLOT_MINS * 60 * 1_000))
 }
 
-function getWeekDays(weekStart: string): Date[] {
-  const start = new Date(`${weekStart}T00:00:00`)
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(start)
-    d.setDate(start.getDate() + i)
+// `count` consecutive local days from `start` (`YYYY-MM-DD`).
+function getRangeDays(start: string, count: number): Date[] {
+  const first = new Date(`${start}T00:00:00`)
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(first)
+    d.setDate(first.getDate() + i)
     return d
   })
+}
+
+function regionLabel(dayCount: number): string {
+  if (dayCount === DAYS_PER_WEEK) return 'Week calendar'
+  return dayCount === 1 ? 'Day calendar' : `${dayCount}-day calendar`
 }
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -518,6 +538,7 @@ function formatDateISO(d: Date): string {
 
 export function WeekCalendarView({
   defaultWeekStart,
+  dayCount = DAYS_PER_WEEK,
   events,
   hourStart = 8,
   hourCount = 14,
@@ -549,28 +570,27 @@ export function WeekCalendarView({
   renderEventPopover,
   className,
 }: WeekCalendarViewProps): React.JSX.Element {
-  const [currentWeek, setCurrentWeek] = React.useState<string>(() =>
-    defaultWeekStart
-      ? getSundayISO(new Date(`${defaultWeekStart}T00:00:00`))
-      : getSundayISO(new Date()),
-  )
   const [navDate, setNavDate] = React.useState<Date>(() =>
     defaultWeekStart ? new Date(`${defaultWeekStart}T00:00:00`) : new Date(),
   )
+  const isWeek = dayCount === DAYS_PER_WEEK
+  // The displayed week's Sunday — the `onWeekChange` payload and, at 7 days, the range start.
+  const currentWeek = getSundayISO(navDate)
+  const rangeStart = isWeek ? currentWeek : formatDateISO(navDate)
 
   function handleDateChange(date: Date, source?: CalendarNavSource): void {
     setNavDate(date)
     const nextWeek = getSundayISO(date)
     if (nextWeek !== currentWeek) onWeekChange?.(nextWeek)
-    setCurrentWeek(nextWeek)
     if (source === 'select') {
-      setExpandedDayIndex(date.getDay())
+      // The chosen day's column: its weekday in a week, the range start otherwise.
+      setExpandedDayIndex(isWeek ? date.getDay() : 0)
     } else {
       setExpandedDayIndex(null)
     }
   }
 
-  const days = React.useMemo(() => getWeekDays(currentWeek), [currentWeek])
+  const days = React.useMemo(() => getRangeDays(rangeStart, dayCount), [rangeStart, dayCount])
   const [today, setToday] = React.useState(() => new Date())
   React.useEffect(() => {
     const msUntilMidnight = () => {
@@ -601,11 +621,11 @@ export function WeekCalendarView({
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
 
   const gridTemplateColumns = React.useMemo(() => {
-    const cols = Array.from({ length: 7 }, (_, i) => (i === expandedDayIndex ? '3fr' : '1fr')).join(
-      ' ',
-    )
+    const cols = Array.from({ length: dayCount }, (_, i) =>
+      i === expandedDayIndex ? '3fr' : '1fr',
+    ).join(' ')
     return `3rem ${cols}`
-  }, [expandedDayIndex])
+  }, [expandedDayIndex, dayCount])
 
   const [dragMode, dragActions] = useDragState()
 
@@ -813,7 +833,7 @@ export function WeekCalendarView({
 
       if (resolvedDayWindows !== undefined) {
         const startTime = startSlot / SLOTS_PER_HOUR
-        const win = resolvedDayWindows[dragMode.startDayIdx]
+        const win = resolvedDayWindows[days[dragMode.startDayIdx].getDay()]
         if (startTime < win.wake || startTime >= win.sleep) {
           dragActions.reset()
           return
@@ -890,9 +910,9 @@ export function WeekCalendarView({
         className,
       )}
       role="region"
-      aria-label="Week calendar"
+      aria-label={regionLabel(dayCount)}
     >
-      <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} />
+      <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />
 
       {/* Day headers */}
       <div className="grid border-b" style={{ gridTemplateColumns }}>
@@ -917,7 +937,7 @@ export function WeekCalendarView({
               )}
               onClick={() => setExpandedDayIndex((prev) => (prev === i ? null : i))}
             >
-              <div>{DAY_LABELS[i]}</div>{' '}
+              <div>{DAY_LABELS[day.getDay()]}</div>{' '}
               <div className="text-muted-foreground">{day.getDate()}</div>
             </button>
           )
@@ -1237,7 +1257,7 @@ export function WeekCalendarView({
                 )}
               {resolvedDayWindows !== undefined ? (
                 <SleepBand
-                  awakeWindow={resolvedDayWindows[dayIdx]}
+                  awakeWindow={resolvedDayWindows[day.getDay()]}
                   hourStart={effectiveHourStart}
                   hourCount={effectiveHourCount}
                   hourHeight={hourHeight}
