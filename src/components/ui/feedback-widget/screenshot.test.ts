@@ -41,7 +41,11 @@ describe('captureFeedbackScreenshot', () => {
     expect(node).toBe(document.documentElement)
     expect(options.width).toBe(800)
     expect(options.height).toBe(600)
-    expect(options.style?.transform).toBe('translate(-10px, -250px)')
+    // Margins, not a transform: a transform makes the clone the containing block of `position:
+    // fixed` elements and they would render at the top of the document, outside the crop.
+    expect(options.style?.marginLeft).toBe('-10px')
+    expect(options.style?.marginTop).toBe('-250px')
+    expect(options.style?.transform).toBeUndefined()
     expect(options.cacheBust).toBe(true)
   })
 

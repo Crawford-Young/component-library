@@ -35,8 +35,10 @@ export async function captureFeedbackScreenshot(
           width: window.innerWidth,
           height: window.innerHeight,
           style: {
-            transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
-            transformOrigin: 'top left',
+            // Not a transform: that would make the clone the containing block of `position: fixed`
+            // elements, placing them at the top of the document (cropped out) instead of the viewport.
+            marginLeft: `${-window.scrollX}px`,
+            marginTop: `${-window.scrollY}px`,
           },
         }
       : {}),
