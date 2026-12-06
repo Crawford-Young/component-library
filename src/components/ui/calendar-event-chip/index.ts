@@ -6,3 +6,5 @@ export type {
   DayOfWeek,
   RecurrenceFrequency,
 } from './calendar-event-chip'
+export { useEventSelection } from './selection'
+export type { EventSelection, EventSelectionContext, UseEventSelectionOptions } from './selection'
