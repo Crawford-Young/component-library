@@ -1633,6 +1633,16 @@ describe('multi-select (company-ops#33)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('Cmd+Space toggles selection from the keyboard too', () => {
+    const onSelectToggle = vi.fn()
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={onSelectToggle} />)
+    fireEvent.keyDown(screen.getByRole('button', { name: /team standup/i }), {
+      key: ' ',
+      metaKey: true,
+    })
+    expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
+  })
+
   it('a 500ms touch long-press toggles selection, and the click that ends it opens nothing', () => {
     vi.useFakeTimers(TIMERS)
     const onSelectToggle = vi.fn()
