@@ -101,6 +101,21 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('FeedbackWidget — screenshotScope', () => {
+  it.each<[FeedbackWidgetProps['screenshotScope'], () => HTMLElement]>([
+    [undefined, () => document.documentElement],
+    ['viewport', () => document.documentElement],
+    ['page', () => document.body],
+  ])('scope %s renders the matching root through the default capture', async (scope, root) => {
+    const user = userEvent.setup()
+    render(<FeedbackWidget onSubmit={vi.fn()} capture={fakeCapture()} screenshotScope={scope} />)
+
+    await openDialog(user)
+
+    expect(toPng.mock.calls[0]?.[0]).toBe(root())
+  })
+})
+
 describe('FeedbackWidget — trigger and capture lifecycle', () => {
   it('renders a Report button marked out of the screenshot, with the given className', () => {
     setup({ className: 'fixed bottom-4' })

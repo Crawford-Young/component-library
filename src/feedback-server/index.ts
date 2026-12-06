@@ -13,6 +13,7 @@ export {
   type FeedbackHandler,
   type FeedbackHandlerConfig,
   type FeedbackHandlerConfigSource,
+  type FeedbackHandlerOptions,
   type FeedbackIssue,
 } from './handler'
 export { normalizePrivateKey } from './private-key'

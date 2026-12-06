@@ -1,20 +1,44 @@
 /** Elements carrying this attribute (the widget's own trigger and dialog) are left out of shots. */
 export const FEEDBACK_WIDGET_ATTR = 'data-feedback-widget'
 
-// 1x keeps the PNG small enough to post through a serverless route body limit.
-const SCREENSHOT_PIXEL_RATIO = 1
+// Capped at 2x: sharper than 1x for what the owner sees, still small enough to post through a
+// serverless route body limit.
+const MAX_PIXEL_RATIO = 2
+
+/** `viewport` (default): what is on screen right now. `page`: the whole document body. */
+export type FeedbackScreenshotScope = 'viewport' | 'page'
+
+export interface FeedbackScreenshotOptions {
+  readonly scope?: FeedbackScreenshotScope
+}
 
 /**
- * Renders `root` (default `document.body`) to a PNG data URL with `html-to-image`. The library is
- * a regular dependency (as an optional peer it broke consumer builds that never use the widget:
- * bundlers resolve the import even in unused chunks) loaded with a dynamic `import()` on first
- * capture, so it sits in a lazy chunk that apps which never open the widget never download.
+ * Renders the page to a PNG data URL with `html-to-image`, at `min(devicePixelRatio, 2)`. By
+ * default only the visible viewport (the document shifted by the scroll offset and cropped to the
+ * window size); `{ scope: 'page' }` renders the whole `document.body`. A given `root` is always
+ * rendered whole. The library is a regular dependency (as an optional peer it broke consumer
+ * builds that never use the widget: bundlers resolve the import even in unused chunks) loaded with
+ * a dynamic `import()` on first capture, so apps that never open the widget never download it.
  */
-export async function captureFeedbackScreenshot(root?: HTMLElement): Promise<string> {
+export async function captureFeedbackScreenshot(
+  root?: HTMLElement,
+  options: FeedbackScreenshotOptions = {},
+): Promise<string> {
   const { toPng } = await import('html-to-image')
-  return toPng(root ?? document.body, {
-    pixelRatio: SCREENSHOT_PIXEL_RATIO,
+  const viewport = root === undefined && (options.scope ?? 'viewport') === 'viewport'
+  return toPng(root ?? (viewport ? document.documentElement : document.body), {
+    pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
     cacheBust: true,
     filter: (node: Node) => !(node instanceof Element && node.hasAttribute(FEEDBACK_WIDGET_ATTR)),
+    ...(viewport
+      ? {
+          width: window.innerWidth,
+          height: window.innerHeight,
+          style: {
+            transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
+            transformOrigin: 'top left',
+          },
+        }
+      : {}),
   })
 }

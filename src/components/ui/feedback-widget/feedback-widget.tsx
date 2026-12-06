@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import { getFeedbackCapture, type FeedbackCapture } from './capture'
-import { captureFeedbackScreenshot } from './screenshot'
+import { captureFeedbackScreenshot, type FeedbackScreenshotScope } from './screenshot'
 import type { FeedbackContext, FeedbackReport } from './types'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -65,8 +65,13 @@ export interface FeedbackWidgetProps {
   readonly renderTrigger?: (ctx: FeedbackWidgetTriggerContext) => React.ReactNode
   /** Buffers to read. Default: the shared capture `installFeedbackCapture` starts. */
   readonly capture?: FeedbackCapture
-  /** Screenshot source. Default: `html-to-image` on `document.body`, loaded on first use. */
+  /** Screenshot source. Default: `html-to-image` on the visible viewport, loaded on first use. */
   readonly captureScreenshot?: () => Promise<string>
+  /**
+   * What the default screenshot covers: the visible `viewport` (default) or the whole `page`.
+   * Ignored when `captureScreenshot` is given.
+   */
+  readonly screenshotScope?: FeedbackScreenshotScope
   /** Capture and open the form on mount. */
   readonly defaultOpen?: boolean
   readonly defaultValues?: Partial<FeedbackDraft>
@@ -96,8 +101,6 @@ const emptyDraft = (defaults: Partial<FeedbackDraft> | undefined): FeedbackDraft
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
-const defaultScreenshot = (): Promise<string> => captureFeedbackScreenshot()
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function FeedbackWidget({
@@ -106,11 +109,19 @@ export function FeedbackWidget({
   className,
   renderTrigger,
   capture: captureProp,
-  captureScreenshot = defaultScreenshot,
+  captureScreenshot: captureScreenshotProp,
+  screenshotScope,
   defaultOpen = false,
   defaultValues,
 }: FeedbackWidgetProps): React.JSX.Element {
   const capture = captureProp ?? getFeedbackCapture()
+  const captureScreenshot = React.useCallback(
+    (): Promise<string> =>
+      captureScreenshotProp
+        ? captureScreenshotProp()
+        : captureFeedbackScreenshot(undefined, { scope: screenshotScope }),
+    [captureScreenshotProp, screenshotScope],
+  )
   const [isOpen, setIsOpen] = React.useState(false)
   const [capturing, setCapturing] = React.useState(false)
   const [session, setSession] = React.useState<Session | null>(null)

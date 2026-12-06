@@ -39,7 +39,7 @@ export function isAdminEmail(
 
 /**
  * Reads the feedback env contract. Throws one 500 `config_error` naming every missing or blank
- * variable (never their values). Call it inside the `createFeedbackHandler` thunk so a build
+ * variable (never their values). Call it inside the `createFeedbackHandler` `config` thunk so a build
  * without the env still succeeds. Pass `process.env` (taken as an argument so the published
  * types don't depend on `@types/node`).
  */

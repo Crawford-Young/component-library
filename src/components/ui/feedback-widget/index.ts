@@ -9,5 +9,10 @@ export {
   type FeedbackXhr,
 } from './capture'
 export { isSensitiveParamName, redactSecrets, redactUrl } from './redact'
-export { FEEDBACK_WIDGET_ATTR, captureFeedbackScreenshot } from './screenshot'
+export {
+  FEEDBACK_WIDGET_ATTR,
+  captureFeedbackScreenshot,
+  type FeedbackScreenshotOptions,
+  type FeedbackScreenshotScope,
+} from './screenshot'
 export type * from './types'

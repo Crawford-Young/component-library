@@ -3,7 +3,12 @@ import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import type { FeedbackReport } from '../components/ui/feedback-widget/types'
 import { FeedbackError } from './errors'
-import { createFeedbackHandler, type FeedbackHandlerConfig } from './handler'
+import {
+  createFeedbackHandler,
+  type FeedbackAdapter,
+  type FeedbackHandlerConfig,
+  type FeedbackHandlerOptions,
+} from './handler'
 
 // Generated per run: a committed private key would trip secret scanners.
 const { privateKey } = generateKeyPairSync('rsa', {
@@ -84,10 +89,10 @@ function report(overrides: Partial<FeedbackReport> = {}): FeedbackReport {
   }
 }
 
-function config(
+function plainConfig(
   fetchMock: typeof fetch,
-  overrides: Partial<FeedbackHandlerConfig<Ctx>> = {},
-): FeedbackHandlerConfig<Ctx> {
+  overrides: Partial<FeedbackHandlerConfig> = {},
+): FeedbackHandlerConfig {
   return {
     appId: '42',
     privateKey,
@@ -95,8 +100,18 @@ function config(
     repo: 'acme/feedback',
     fetch: fetchMock,
     now: () => NOW_MS,
-    adapter: { isAdmin: (ctx) => ctx.email === ADMIN.email },
     ...overrides,
+  }
+}
+
+function config(
+  fetchMock: typeof fetch,
+  overrides: Partial<FeedbackHandlerConfig> & { adapter?: FeedbackAdapter<Ctx> } = {},
+): FeedbackHandlerOptions<Ctx> {
+  const { adapter, ...rest } = overrides
+  return {
+    adapter: adapter ?? { isAdmin: (ctx) => ctx.email === ADMIN.email },
+    config: () => plainConfig(fetchMock, rest),
   }
 }
 
@@ -351,10 +366,13 @@ describe('createFeedbackHandler', () => {
   it('resolves a config thunk lazily, once, and retries it after a failure', async () => {
     const github = fakeGitHub()
     const thunk = vi
-      .fn<() => Promise<FeedbackHandlerConfig<Ctx>>>()
+      .fn<() => Promise<FeedbackHandlerConfig>>()
       .mockRejectedValueOnce(new FeedbackError(500, 'config_error', 'Missing feedback env: X'))
-      .mockResolvedValue(config(github.fetchMock))
-    const handle = createFeedbackHandler(thunk)
+      .mockResolvedValue(plainConfig(github.fetchMock))
+    const handle = createFeedbackHandler<Ctx>({
+      adapter: { isAdmin: () => true },
+      config: thunk,
+    })
     expect(thunk).not.toHaveBeenCalled()
     await expect(handle(report(), ADMIN)).rejects.toMatchObject({ code: 'config_error' })
     await handle(report(), ADMIN)
@@ -364,11 +382,80 @@ describe('createFeedbackHandler', () => {
 
   it('accepts a synchronous thunk', async () => {
     const github = fakeGitHub()
-    const handle = createFeedbackHandler(() => config(github.fetchMock))
+    const handle = createFeedbackHandler<Ctx>({
+      adapter: { isAdmin: () => true },
+      config: () => plainConfig(github.fetchMock),
+    })
     await expect(handle(report(), ADMIN)).resolves.toMatchObject({ issueNumber: 7 })
   })
 
-  it.each<[string, Partial<FeedbackHandlerConfig<Ctx>>]>([
+  const throwingConfig = (): FeedbackHandlerConfig => {
+    throw new FeedbackError(500, 'config_error', 'Missing feedback env: FEEDBACK_REPO')
+  }
+
+  it('answers a non-admin with 404 without resolving the config, even if it would throw', async () => {
+    const config = vi.fn(throwingConfig)
+    const handle = createFeedbackHandler<Ctx>({
+      adapter: { isAdmin: (ctx) => ctx.email === ADMIN.email },
+      config,
+    })
+    await expect(handle(report(), { email: 'x@example.com' })).rejects.toMatchObject({
+      status: 404,
+      code: 'not_found',
+    })
+    expect(config).not.toHaveBeenCalled()
+  })
+
+  it('answers an admin with 500 when the config cannot be resolved', async () => {
+    const handle = createFeedbackHandler<Ctx>({
+      adapter: { isAdmin: () => true },
+      config: throwingConfig,
+    })
+    await expect(handle(report(), ADMIN)).rejects.toMatchObject({
+      status: 500,
+      code: 'config_error',
+    })
+  })
+
+  it('resolves the config after rate limiting and parsing', async () => {
+    const config = vi.fn(throwingConfig)
+    const rateLimited = createFeedbackHandler<Ctx>({
+      adapter: { isAdmin: () => true, rateLimit: () => false },
+      config,
+    })
+    await expect(rateLimited(report(), ADMIN)).rejects.toMatchObject({ status: 429 })
+    const invalid = createFeedbackHandler<Ctx>({ adapter: { isAdmin: () => true }, config })
+    await expect(invalid({ title: '' }, ADMIN)).rejects.toMatchObject({ status: 400 })
+    expect(config).not.toHaveBeenCalled()
+  })
+
+  it('retries issue creation without labels when GitHub answers 422', async () => {
+    let attempts = 0
+    const github = fakeGitHub({
+      'POST /repos/acme/feedback/issues': () =>
+        ++attempts === 1
+          ? json({ message: 'Validation Failed' }, 422)
+          : json({ html_url: ISSUE_URL, number: 7 }, 201),
+    })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await expect(handle(report(), ADMIN)).resolves.toEqual({ issueUrl: ISSUE_URL, issueNumber: 7 })
+    const issues = github.calls.filter((c) => c.route === 'POST /repos/acme/feedback/issues')
+    expect(issues).toHaveLength(2)
+    expect(issues[0].body?.labels).toEqual(['feedback', 'for:claude-web'])
+    expect(issues[1].body).not.toHaveProperty('labels')
+    expect(issues[1].body?.title).toBe('Save fails')
+  })
+
+  it('answers 502 when the unlabelled retry also fails', async () => {
+    const github = fakeGitHub({
+      'POST /repos/acme/feedback/issues': () => json({ message: 'Validation Failed' }, 422),
+    })
+    const handle = createFeedbackHandler(config(github.fetchMock))
+    await expect(handle(report(), ADMIN)).rejects.toMatchObject({ status: 502 })
+    expect(github.calls.filter((c) => c.route.endsWith('/issues'))).toHaveLength(2)
+  })
+
+  it.each<[string, Partial<FeedbackHandlerConfig>]>([
     ['a repo without an owner', { repo: 'feedback' }],
     ['a repo with a path segment', { repo: 'acme/feedback/../x' }],
     ['an assets branch with unsafe characters', { assetsBranch: 'a b?' }],
@@ -387,11 +474,8 @@ describe('createFeedbackHandler', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(github.fetchMock)
     try {
       const handle = createFeedbackHandler<Ctx>({
-        appId: '42',
-        privateKey,
-        installationId: '777',
-        repo: 'acme/feedback',
         adapter: { isAdmin: () => true },
+        config: { appId: '42', privateKey, installationId: '777', repo: 'acme/feedback' },
       })
       await expect(handle(report(), ADMIN)).resolves.toMatchObject({ issueNumber: 7 })
       expect(fetchSpy).toHaveBeenCalled()

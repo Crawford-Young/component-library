@@ -33,14 +33,13 @@ export interface FeedbackAdapter<Ctx> {
   parse?(raw: unknown): FeedbackReport | Promise<FeedbackReport>
 }
 
-export interface FeedbackHandlerConfig<Ctx> {
+export interface FeedbackHandlerConfig {
   readonly appId: string
   /** Raw PEM, PEM with literal `\n`, or base64 of the PEM (see `normalizePrivateKey`). */
   readonly privateKey: string
   readonly installationId: string
   /** `owner/name` of the repo issues are filed in. */
   readonly repo: string
-  readonly adapter: FeedbackAdapter<Ctx>
   /** Defaults to `['feedback', 'for:claude-web']`. */
   readonly labels?: readonly string[]
   /** Branch screenshots are committed to; created from the default branch if missing. */
@@ -49,10 +48,15 @@ export interface FeedbackHandlerConfig<Ctx> {
   readonly now?: () => number
 }
 
-/** A config, or a thunk resolved on the first request (so env reads don't run at build time). */
-export type FeedbackHandlerConfigSource<Ctx> =
-  | FeedbackHandlerConfig<Ctx>
-  | (() => FeedbackHandlerConfig<Ctx> | Promise<FeedbackHandlerConfig<Ctx>>)
+/** A config, or a thunk resolved on the first allowed request (so env reads don't run at build). */
+export type FeedbackHandlerConfigSource =
+  FeedbackHandlerConfig | (() => FeedbackHandlerConfig | Promise<FeedbackHandlerConfig>)
+
+export interface FeedbackHandlerOptions<Ctx> {
+  /** The app-side policy. Lives outside `config` so the admin check never needs the config. */
+  readonly adapter: FeedbackAdapter<Ctx>
+  readonly config: FeedbackHandlerConfigSource
+}
 
 export interface FeedbackIssue {
   readonly issueUrl: string
@@ -61,8 +65,8 @@ export interface FeedbackIssue {
 
 export type FeedbackHandler<Ctx> = (raw: unknown, ctx: Ctx) => Promise<FeedbackIssue>
 
-interface Setup<Ctx> {
-  readonly config: FeedbackHandlerConfig<Ctx>
+interface Setup {
+  readonly config: FeedbackHandlerConfig
   readonly fetch: typeof fetch
   readonly now: () => number
   readonly branch: string
@@ -84,7 +88,7 @@ function stringAt(value: unknown, ...keys: string[]): string | undefined {
   return typeof current === 'string' ? current : undefined
 }
 
-async function resolveSetup<Ctx>(source: FeedbackHandlerConfigSource<Ctx>): Promise<Setup<Ctx>> {
+async function resolveSetup(source: FeedbackHandlerConfigSource): Promise<Setup> {
   const config = typeof source === 'function' ? await source() : source
   if (!REPO_PATTERN.test(config.repo)) throw configError('repo must be "owner/name"')
   const branch = config.assetsBranch ?? DEFAULT_ASSETS_BRANCH
@@ -144,11 +148,7 @@ async function ensureBranch(api: Api, branch: string): Promise<void> {
 }
 
 /** Commits the PNG to the assets branch and returns its inline-image URL. */
-async function uploadScreenshot<Ctx>(
-  setup: Setup<Ctx>,
-  api: Api,
-  dataUrl: string,
-): Promise<string> {
+async function uploadScreenshot(setup: Setup, api: Api, dataUrl: string): Promise<string> {
   await ensureBranch(api, setup.branch)
   const stamp = new Date(setup.now()).toISOString().replace(/[:.]/g, '-')
   const path = `feedback/${stamp}-${randomBytes(RANDOM_SUFFIX_BYTES).toString('hex')}.png`
@@ -163,22 +163,18 @@ async function uploadScreenshot<Ctx>(
 
 /**
  * Builds the server side of `FeedbackWidget`: `(raw, ctx) => { issueUrl, issueNumber }`. Order:
- * `adapter.isAdmin` (404) → `adapter.rateLimit` (429) → parse (400). A screenshot is committed to
- * the assets branch and embedded inline; if that fails the issue is still filed with a note.
- * Pair it with `feedbackErrorResponse` in the route's `catch`.
+ * `adapter.isAdmin` (404, before the config is touched, so a non-admin never learns whether the
+ * config is valid) → `adapter.rateLimit` (429) → parse (400) → resolve `config` (500) → GitHub. A
+ * screenshot is committed to the assets branch and embedded inline; if that fails the issue is
+ * still filed with a note. Pair it with `feedbackErrorResponse` in the route's `catch`.
  */
 export function createFeedbackHandler<Ctx>(
-  source: FeedbackHandlerConfigSource<Ctx>,
+  options: FeedbackHandlerOptions<Ctx>,
 ): FeedbackHandler<Ctx> {
-  let ready: Promise<Setup<Ctx>> | undefined
+  const { adapter } = options
+  let ready: Promise<Setup> | undefined
 
   return async (raw, ctx) => {
-    ready ??= resolveSetup(source).catch((error: unknown) => {
-      ready = undefined
-      throw error
-    })
-    const setup = await ready
-    const { adapter } = setup.config
     if (!(await adapter.isAdmin(ctx))) {
       throw new FeedbackError(HTTP_NOT_FOUND, 'not_found', 'Not found')
     }
@@ -187,6 +183,11 @@ export function createFeedbackHandler<Ctx>(
     }
     const report = await parseReport(adapter, raw)
 
+    ready ??= resolveSetup(options.config).catch((error: unknown) => {
+      ready = undefined
+      throw error
+    })
+    const setup = await ready
     const token = await setup.getToken()
     const api: Api = (step, method, path, body) =>
       githubFetch(setup.fetch, step, `${GITHUB_API}/repos/${setup.config.repo}${path}`, {
@@ -206,11 +207,18 @@ export function createFeedbackHandler<Ctx>(
       }
     }
 
-    const created = await api('issue creation', 'POST', '/issues', {
+    const issueBody = {
       title: report.title,
       body: buildIssueBody(report, { screenshotUrl, screenshotNote }),
+    }
+    let created = await api('issue creation', 'POST', '/issues', {
+      ...issueBody,
       labels: setup.config.labels ?? DEFAULT_LABELS,
     })
+    // 422: a label is missing and the token can't create it; file the issue unlabelled instead.
+    if (created.status === HTTP_UNPROCESSABLE) {
+      created = await api('issue creation', 'POST', '/issues', issueBody)
+    }
     if (!created.ok) throw githubError('issue creation', created.status)
     const issue = await readJsonObject(created, 'issue creation')
     const issueUrl = stringAt(issue, 'html_url')
