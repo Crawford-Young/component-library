@@ -55,7 +55,11 @@ export interface FeedbackWidgetTriggerContext {
 }
 
 export interface FeedbackWidgetProps {
-  /** Posts the report to the app's own (admin-gated) route. Reject to show an error. */
+  /**
+   * Posts the report to the app's own (admin-gated) route. Reject to show an error. Must
+   * settle: the dialog can't be closed while a report is sending, so apply your own timeout
+   * (e.g. `fetch(url, { signal: AbortSignal.timeout(30_000) })`) rather than letting it hang.
+   */
   readonly onSubmit: (report: FeedbackReport) => Promise<FeedbackSubmitResult | void>
   /** Build or commit identifier attached to the report. */
   readonly buildSha?: string

@@ -278,6 +278,19 @@ describe('createFeedbackCapture — console', () => {
     expect(warn?.at).toBe('2026-12-06T12:00:01.000Z')
   })
 
+  it('redacts only a window of a huge line, so the cost is bounded by the body limit', () => {
+    const h = makeHarness()
+    const c = capture(h, { bodyLimit: 100 })
+    c.install()
+
+    const started = performance.now()
+    h.target.console.error(`token: S3CRETVALUE ${'a'.repeat(200_000)}`)
+
+    // The window (4 × 100 raw chars) ends inside the run of `a`s, so it is cut back to the space.
+    expect(performance.now() - started).toBeLessThan(50)
+    expect(c.snapshot().console[0]?.message).toBe(`token: ${REDACTED} … [truncated 200000 chars]`)
+  })
+
   it('keeps only the newest `limit` console lines', () => {
     const h = makeHarness()
     const c = capture(h, { limit: 2 })

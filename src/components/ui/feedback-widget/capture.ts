@@ -1,4 +1,4 @@
-import { formatConsoleArgs, redactSecrets, redactUrl, truncate } from './redact'
+import { formatConsoleArgs, redactAndTruncate, redactUrl } from './redact'
 import type { FeedbackConsoleEntry, FeedbackContext, FeedbackNetworkEntry } from './types'
 
 const DEFAULT_LIMIT = 50
@@ -36,7 +36,10 @@ export interface FeedbackCaptureTarget {
 export interface FeedbackCaptureOptions {
   /** Entries kept per buffer (network, console). Default 50. */
   readonly limit?: number
-  /** Max characters of an error body or console line. Default 2000. */
+  /**
+   * Max characters of an error body or console line. Default 2000. Redaction reads at most 4×
+   * this many raw characters; the rest is dropped unscanned.
+   */
   readonly bodyLimit?: number
   /** Globals to patch. Default `window`; capture is a no-op without a window (SSR). */
   readonly target?: FeedbackCaptureTarget
@@ -88,7 +91,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     options.target ??
     (typeof window === 'undefined' ? undefined : (window as unknown as FeedbackCaptureTarget))
 
-  const scrub = (text: string): string => truncate(redactSecrets(text), bodyLimit)
+  // Redacts only a window of the raw text (a few times `bodyLimit`), so a huge response body or
+  // logged object costs no more to scrub than a small one in patched console.error and fetch.
+  const scrub = (text: string): string => redactAndTruncate(text, bodyLimit)
 
   function startEntry(method: string, url: string, base: string | undefined): MutableNetworkEntry {
     const entry: MutableNetworkEntry = {

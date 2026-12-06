@@ -241,8 +241,9 @@ export function createFeedbackHandler<Ctx>(
       ...issueBody,
       labels: setup.config.labels ?? DEFAULT_LABELS,
     })
-    // 422 on the labels (a `Label` resource or `labels` field error): one is missing and the token can't create it; file the issue unlabelled
-    // instead. Any other 422 (a bad title, say) would fail the same way, so it goes straight to 502.
+    // A 422 on the labels (a `Label` resource or `labels` field error) means one is missing and
+    // the token can't create it: file the issue unlabelled instead. Any other 422 (a bad title,
+    // say) would fail the same way, so it goes straight to 502.
     if (created.status === HTTP_UNPROCESSABLE) {
       const detail = await created.text().catch(() => '')
       if (isLabelError(detail)) {

@@ -4,9 +4,9 @@ import {
   REDACTED,
   formatConsoleArgs,
   isSensitiveParamName,
+  redactAndTruncate,
   redactSecrets,
   redactUrl,
-  truncate,
 } from './redact'
 
 describe('isSensitiveParamName', () => {
@@ -264,15 +264,163 @@ describe('redactSecrets', () => {
       'Failed to load week 2026-12-06: 500',
     )
   })
+
+  it('redacts a credential key whose value is an array of objects or of arrays', () => {
+    expect(redactSecrets('{"tokens":[{"value":"S3CRETVALUE"}]}')).toBe(`{"tokens":"${REDACTED}"}`)
+    expect(redactSecrets('{"apiKeys":[{"id":1,"value":"S3CRETVALUE"}],"n":2}')).toBe(
+      `{"apiKeys":"${REDACTED}","n":2}`,
+    )
+    expect(redactSecrets('{"tokens":[["S3CRETVALUE"]]}')).toBe(`{"tokens":"${REDACTED}"}`)
+  })
+
+  it('redacts a credential key whose value nests objects two levels deep', () => {
+    expect(redactSecrets('{"session":{"user":{"id":"S3CRETVALUE"}},"ok":1}')).toBe(
+      `{"session":"${REDACTED}","ok":1}`,
+    )
+    expect(redactSecrets('{"credentials":{"aws":{"value":"S3CRETVALUE"}}}')).toBe(
+      `{"credentials":"${REDACTED}"}`,
+    )
+  })
+
+  it('finds credential keys at any depth under harmless ones', () => {
+    expect(redactSecrets('{"a":{"b":[{"c":{"token":"S3CRETVALUE"}}]},"d":"e"}')).toBe(
+      `{"a":{"b":[{"c":{"token":"${REDACTED}"}}]},"d":"e"}`,
+    )
+  })
+
+  it('redacts JSON carried inside a JSON string, two levels down', () => {
+    const inner = JSON.stringify({ token: 'S3CRETVALUE', page: 2 })
+    expect(redactSecrets(JSON.stringify({ body: inner }))).toBe(
+      JSON.stringify({ body: JSON.stringify({ token: REDACTED, page: 2 }) }),
+    )
+    const twice = JSON.stringify({ outer: JSON.stringify({ inner }) })
+    expect(redactSecrets(twice)).toBe(
+      JSON.stringify({
+        outer: JSON.stringify({ inner: JSON.stringify({ token: REDACTED, page: 2 }) }),
+      }),
+    )
+  })
+
+  it('keeps a JSON string with escaped quotes but no credential unchanged', () => {
+    const text = JSON.stringify({ message: 'He said "hi" twice', nested: '{"page":2}' })
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  it('redacts a JSON string nested past the decode limit as a whole', () => {
+    let text = JSON.stringify({ token: 'S3CRETVALUE' })
+    for (let level = 0; level < 6; level += 1) text = JSON.stringify({ wrap: text })
+    expect(redactSecrets(text)).not.toContain('S3CRETVALUE')
+  })
+
+  it('redacts the rest of an unterminated value after a credential key', () => {
+    expect(redactSecrets('{"token": "S3CRETVALUE')).toBe(`{"token": "${REDACTED}"`)
+    expect(redactSecrets('{"token": "S3CRETVALUE\nnext line')).toBe(
+      `{"token": "${REDACTED}"\nnext line`,
+    )
+    expect(redactSecrets('{"tokens": [1, {"a": "S3CRETVALUE"')).toBe(`{"tokens": "${REDACTED}"`)
+  })
+
+  it('catches pass, sig, session, credential, auth and key in prose', () => {
+    expect(redactSecrets('pass: S3CRETVALUE')).toBe(`pass: ${REDACTED}`)
+    expect(redactSecrets('sig: S3CRETVALUE')).toBe(`sig: ${REDACTED}`)
+    expect(redactSecrets('session: S3CRETVALUE')).toBe(`session: ${REDACTED}`)
+    expect(redactSecrets('credential: S3CRETVALUE')).toBe(`credential: ${REDACTED}`)
+    expect(redactSecrets('auth: S3CRETVALUE')).toBe(`auth: ${REDACTED}`)
+    expect(redactSecrets('key: S3CRETVALUE')).toBe(`key: ${REDACTED}`)
+    expect(redactSecrets('userSession: S3 x-auth: S4 keys: S5')).toBe(
+      `userSession: ${REDACTED} x-auth: ${REDACTED} keys: ${REDACTED}`,
+    )
+  })
+
+  it('does not redact words that merely contain a short credential word', () => {
+    const text =
+      'author: Jane monkey: banana keyboard: qwerty passenger: 2 design: x signal: go ' +
+      'Warning: Each child in a list should have a unique "key" prop. unique key prop'
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  it('keeps a JSON string whose escapes do not decode', () => {
+    expect(redactSecrets('{"m":"bad \\x escape \\"q\\""}')).toBe('{"m":"bad \\x escape \\"q\\""}')
+  })
+
+  it('redacts a bracketed prose value whole and an open quoted one to the line end', () => {
+    expect(redactSecrets("{'tokens': ['a', 'b'], 'n': 1}")).toBe(`{'tokens': ${REDACTED}, 'n': 1}`)
+    expect(redactSecrets("password: 'hunter2\nnext")).toBe(`password: ${REDACTED}\nnext`)
+    expect(redactSecrets('passwd="hunter2')).toBe(`passwd=${REDACTED}`)
+  })
+
+  it('leaves a credential word with no value after it alone', () => {
+    expect(redactSecrets('token: , next')).toBe('token: , next')
+  })
+
+  it('caps very long input and says how much was left unscanned', () => {
+    const text = `token: S3CRETVALUE ${'word '.repeat(300_000)}`
+    const out = redactSecrets(text)
+    expect(out.startsWith(`token: ${REDACTED} word`)).toBe(true)
+    expect(out).toMatch(/… \[truncated \d+ chars\]$/)
+    expect(out.length).toBeLessThan(text.length)
+  })
 })
 
-describe('truncate', () => {
+describe('redactSecrets — linear time', () => {
+  const RUN = 200_000
+  // Generous: each case takes a few ms when linear, and 19-40 s with the old quadratic regexes.
+  const BUDGET_MS = 150
+
+  it.each([
+    ['word chars', 'a'.repeat(RUN)],
+    ['hex', `${'f'.repeat(RUN)}g`],
+    ['base64', 'Ab1'.repeat(RUN / 3)],
+    ['dotted names', 'a.'.repeat(RUN / 2)],
+    ['bracketed names', '[a]'.repeat(RUN / 3)],
+    ['kebab-case', 'a-'.repeat(RUN / 2)],
+    ['credential kebab', 'tok-'.repeat(RUN / 4)],
+    ['jwt-like kebab', 'eyJ-'.repeat(RUN / 4)],
+    ['chained pairs', 'a=b.'.repeat(RUN / 4)],
+    ['open array after a key', `{"token": [${'a'.repeat(5000)}`],
+    ['open array, long', `{"token": [${'a'.repeat(RUN)}`],
+    ['unclosed string after a key', `{"token": "${'a'.repeat(RUN)}`],
+    ['spaces after a credential word', `password${' '.repeat(RUN)}`],
+    ['credential prose', 'password '.repeat(RUN / 9)],
+    ['quotes', '"'.repeat(RUN)],
+    ['keys', '"a":'.repeat(RUN / 4)],
+    ['escaped strings', `"${'\\"'.repeat(RUN / 2)}"`],
+  ])('%s finishes in linear time', (_label, input) => {
+    const started = performance.now()
+    redactSecrets(input)
+    expect(performance.now() - started).toBeLessThan(BUDGET_MS)
+  })
+})
+
+describe('redactAndTruncate', () => {
   it('returns short text unchanged', () => {
-    expect(truncate('abc', 5)).toBe('abc')
+    expect(redactAndTruncate('abc', 5)).toBe('abc')
   })
 
   it('cuts long text and says how much was dropped', () => {
-    expect(truncate('abcdefgh', 3)).toBe('abc… [truncated 5 chars]')
+    expect(redactAndTruncate('abcdefgh', 3)).toBe('abc… [truncated 5 chars]')
+  })
+
+  it('redacts before it truncates', () => {
+    expect(redactAndTruncate('password: hunter2 and more', 20)).toBe(
+      `password: ${REDACTED}… [truncated 9 chars]`,
+    )
+  })
+
+  it('redacts only a window of the raw text, cut back to a token boundary', () => {
+    // Window = 4 × 30 = 120 raw chars; it ends 7 chars into the hex, which is dropped whole so
+    // no fragment too short to look secret is shown once the token value collapses.
+    const hex = 'deadbeef'.repeat(5)
+    const text = `{"token":"${'x'.repeat(100)}"} ${hex}`
+    expect(redactAndTruncate(text, 30)).toBe(`{"token":"${REDACTED}"} … [truncated 40 chars]`)
+  })
+
+  it('keeps a whole token when the window ends right after it', () => {
+    expect(redactAndTruncate('abcd efgh', 1)).toBe('a… [truncated 8 chars]')
+  })
+
+  it('cuts a window with no boundary nearby at the window edge', () => {
+    expect(redactAndTruncate('a'.repeat(1000), 5)).toBe('aaaaa… [truncated 995 chars]')
   })
 })
 
