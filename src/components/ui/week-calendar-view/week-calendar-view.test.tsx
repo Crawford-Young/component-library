@@ -1447,7 +1447,7 @@ describe('drag to create', () => {
     vi.restoreAllMocks()
   })
 
-  it('multi-day drag synthesizes recurrenceDays from the drawn slot span in the create handler', async () => {
+  it('multi-day drag creates one separate one-off event per dragged day', async () => {
     const onCreate = vi.fn()
     render(
       <WeekCalendarView
@@ -1490,18 +1490,25 @@ describe('drag to create', () => {
     })
     // Start drag in day 0, move into day 1 → currentDayIdx=1, startDayIdx=0 → multi-day path
     fireEvent.pointerDown(rows[0], { pointerId: 1, clientY: 0 })
-    fireEvent.pointerMove(rows[0], { pointerId: 1, clientX: 150, clientY: 0 })
-    fireEvent.pointerUp(rows[0], { pointerId: 1 })
+    fireEvent.pointerMove(rows[0], { pointerId: 1, clientX: 150, clientY: 0, shiftKey: true })
+    fireEvent.pointerUp(rows[0], { pointerId: 1, shiftKey: true })
     expect(screen.getByLabelText('Event title')).toBeInTheDocument()
     // Create form has no recurrence controls to touch anymore.
     expect(screen.queryAllByRole('button', { name: /^Day: / })).toHaveLength(0)
     await userEvent.type(screen.getByLabelText('Event title'), 'Multi-day event')
     await userEvent.click(screen.getByRole('button', { name: /create/i }))
-    // The span (Sun + Mon) is synthesized into recurrenceDays by the view.
-    expect(onCreate).toHaveBeenCalledOnce()
-    expect(onCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ recurrenceDays: expect.arrayContaining(['Sun', 'Mon']) }),
-    )
+    // Sun + Mon each get their own one-off event, same time range, no series fields.
+    expect(onCreate).toHaveBeenCalledTimes(2)
+    const [first, second] = onCreate.mock.calls.map((c) => c[0] as CalendarEvent)
+    expect(new Date(first.start).getDate()).toBe(3)
+    expect(new Date(second.start).getDate()).toBe(4)
+    expect(new Date(second.start).getHours()).toBe(new Date(first.start).getHours())
+    expect(new Date(second.end).getDate()).toBe(4)
+    expect(first.title).toBe('Multi-day event')
+    for (const e of [first, second]) {
+      expect(e.recurrenceDays).toBeUndefined()
+      expect(e.recurrenceFrequency).toBeUndefined()
+    }
     vi.restoreAllMocks()
   })
 })
@@ -2115,7 +2122,7 @@ describe('drag-to-create multi-day', () => {
     fireEvent.pointerUp(cells[0], { pointerId: 1 })
   })
 
-  it('multi-day drag fires onEventCreate once with recurrenceDays (no duplicate callbacks)', async () => {
+  it('multi-day drag fires onEventCreate once per dragged day, one-off each', async () => {
     const onCreate = vi.fn()
     render(
       <WeekCalendarView
@@ -2132,17 +2139,61 @@ describe('drag-to-create multi-day', () => {
     // pointerDown on Mon (startDayIdx=1) + pointerMove (JSDOM getPointerDayIdx=0) = currentDayIdx=0
     // pendingCreate: startDayIdx=0, currentDayIdx=1 → multi-day branch
     fireEvent.pointerDown(cells[14], { pointerId: 1, clientY: 0 })
-    fireEvent.pointerMove(cells[14], { pointerId: 1, clientY: 0, clientX: 0 })
-    fireEvent.pointerUp(cells[14], { pointerId: 1 })
+    fireEvent.pointerMove(cells[14], { pointerId: 1, clientY: 0, clientX: 0, shiftKey: true })
+    fireEvent.pointerUp(cells[14], { pointerId: 1, shiftKey: true })
     expect(screen.getByLabelText('Event title')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Event title'), 'Multi-day')
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
-    // Callback fires ONCE regardless of how many days the drag spans
-    expect(onCreate).toHaveBeenCalledOnce()
-    // Event has recurrenceDays covering the dragged span
-    expect(onCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ recurrenceDays: expect.arrayContaining(['Sun', 'Mon']) }),
+    // One callback per dragged day (Sun, Mon), none carrying a series
+    expect(onCreate).toHaveBeenCalledTimes(2)
+    expect(onCreate.mock.calls.map((c) => new Date(c[0].start).getDate())).toEqual([3, 4])
+    expect(onCreate.mock.calls.every((c) => c[0].recurrenceDays === undefined)).toBe(true)
+  })
+})
+
+describe('plain drag-to-create stays on the start day', () => {
+  it('creates a single-day event when the pointer crosses into another column without Shift', async () => {
+    const onCreate = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-03"
+        events={[]}
+        hourStart={8}
+        hourCount={14}
+        hourHeight={56}
+        onEventCreate={onCreate}
+      />,
     )
+    const rows = document.querySelectorAll('[data-drag-cell]')
+    const day1Col = rows[14]?.parentElement
+    const zero = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const r =
+        this === day1Col ? { ...zero, left: 100, right: 200, width: 100, bottom: 500 } : zero
+      return { ...r, toJSON: () => ({}) } as DOMRect
+    })
+    fireEvent.pointerDown(rows[0], { pointerId: 1, clientY: 0 })
+    fireEvent.pointerMove(rows[0], { pointerId: 1, clientX: 150, clientY: 0 })
+    expect(document.querySelectorAll('[data-testid="ghost-event"]')).toHaveLength(1)
+    fireEvent.pointerUp(rows[0], { pointerId: 1 })
+    await userEvent.type(screen.getByLabelText('Event title'), 'One day')
+    await userEvent.click(screen.getByRole('button', { name: /create/i }))
+    expect(onCreate).toHaveBeenCalledOnce()
+    expect(onCreate.mock.calls[0][0].recurrenceDays).toBeUndefined()
+    vi.restoreAllMocks()
+  })
+
+  it('drops back to one day when Shift is released before pointer up', () => {
+    render(<WeekCalendarView defaultWeekStart="2026-05-03" events={[]} onEventCreate={vi.fn()} />)
+    const cells = document.querySelectorAll('[data-drag-cell]')
+    fireEvent.pointerDown(cells[14], { pointerId: 1, clientY: 0 })
+    fireEvent.pointerMove(cells[14], { pointerId: 1, clientY: 0, clientX: 0, shiftKey: true })
+    expect(document.querySelectorAll('[data-testid="ghost-event"]')).toHaveLength(2)
+    fireEvent.pointerUp(cells[14], { pointerId: 1 })
+    expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    expect(screen.queryByText(/2 days/i)).not.toBeInTheDocument()
   })
 })
 

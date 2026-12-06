@@ -254,7 +254,7 @@ export const CreateEventPopover: Story = {
     docs: {
       description: {
         story:
-          'The create popover WeekCalendarView opens after a drag-to-create gesture. Recurring creation moved app-side, so this surface carries no Repeat / Days / repeat-count controls — just title, color, all-day, times, location, and description.',
+          'The create popover WeekCalendarView opens after a drag-to-create gesture (a plain drag creates within its start day only; Shift+drag creates a separate one-off event on each day it crosses). Recurring creation moved app-side, so this surface carries no Repeat / Days / repeat-count controls — just title, color, all-day, times, location, and description.',
       },
     },
   },
@@ -796,4 +796,151 @@ export const ResyncToken: Story = {
     },
   },
   render: () => <ResyncTokenDemo />,
+}
+
+const VIEW_EVENTS: readonly CalendarEvent[] = [
+  {
+    id: 'v1',
+    title: 'Standup',
+    start: '2026-05-04T09:00:00',
+    end: '2026-05-04T09:30:00',
+    color: 'blue',
+  },
+  {
+    id: 'v2',
+    title: 'Design review',
+    start: '2026-05-05T14:00:00',
+    end: '2026-05-05T15:30:00',
+    color: 'violet',
+  },
+  {
+    id: 'v3',
+    title: 'Planning',
+    start: '2026-05-06T10:00:00',
+    end: '2026-05-06T11:00:00',
+    color: 'green',
+  },
+  {
+    id: 'v4',
+    title: 'Retro',
+    start: '2026-05-07T15:00:00',
+    end: '2026-05-07T16:00:00',
+    color: 'amber',
+  },
+]
+
+export const DayView: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`dayCount={1}`: a single day column starting on the anchor date. The nav bar steps one day at a time.',
+      },
+    },
+  },
+  args: {
+    dayCount: 1,
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    events: VIEW_EVENTS,
+  },
+}
+
+export const FourDayView: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`dayCount={4}`: four columns starting on the anchor date; prev / next step four days.',
+      },
+    },
+  },
+  args: {
+    dayCount: 4,
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    events: VIEW_EVENTS,
+  },
+}
+
+const SELECTION_EVENTS: readonly CalendarEvent[] = VIEW_EVENTS
+
+export const Selection: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Multi-select is opt-in via `selectionToolbar`. Ctrl/Cmd+click chips (or long-press on touch) to select; the toolbar offers moves, delete and clear through the selection ctx. Escape or a press on an empty cell clears.',
+      },
+    },
+  },
+  args: {
+    dayCount: 4,
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    events: SELECTION_EVENTS,
+    selectionToolbar: (ctx) => (
+      <>
+        <span className="text-xs text-muted-foreground">{ctx.selectedEvents.length} selected</span>
+        <button
+          type="button"
+          className="rounded border px-2 py-1 text-xs"
+          onClick={() => ctx.moveByDays(1)}
+        >
+          Move +1 day
+        </button>
+        <button
+          type="button"
+          className="rounded border px-2 py-1 text-xs"
+          onClick={ctx.deleteSelected}
+        >
+          Delete
+        </button>
+        <button type="button" className="rounded border px-2 py-1 text-xs" onClick={ctx.clear}>
+          Clear
+        </button>
+      </>
+    ),
+  },
+}
+
+function formatDay(d: Date): string {
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+function TouchSwipeDemo(): React.JSX.Element {
+  const [date, setDate] = React.useState(() => new Date(2026, 4, 4))
+  const end = new Date(date)
+  end.setDate(end.getDate() + 3)
+  return (
+    <div className="flex flex-col gap-2">
+      <p data-testid="visible-range" className="text-sm font-medium">
+        {formatDay(date)} – {formatDay(end)}
+      </p>
+      <WeekCalendarView
+        dayCount={4}
+        date={date}
+        onDateChange={(next) => setDate(next)}
+        hideNav
+        hourStart={8}
+        hourCount={10}
+        events={VIEW_EVENTS}
+      />
+    </div>
+  )
+}
+
+export const TouchSwipe: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Phone-style 4-day view with the built-in nav hidden and `date` driven by the app. Swipe left / right on a day header or empty cell (touch) to step four days; the range above follows.',
+      },
+    },
+  },
+  render: () => <TouchSwipeDemo />,
 }

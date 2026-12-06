@@ -4,8 +4,13 @@ import { buildOverlapLayout } from './overlap'
 import {
   CalendarEventChip,
   eventColorVariants,
+  useEventSelection,
   type CalendarEvent,
+  type EventSelectionContext,
+  type ConfirmLockedChange,
+  type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
+import { gateLockedChange } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState } from './drag'
 import { GhostEvent } from './ghost-event'
@@ -46,11 +51,94 @@ export type {
   CalendarEvent,
   CalendarEventColor,
   DayOfWeek,
+  LockedChangeContext,
   RecurrenceFrequency,
 } from '@/components/ui/calendar-event-chip'
 
+/** Days a `WeekCalendarView` shows side by side: 7 is a Sunday-first week, 1 a single day. */
+export type WeekCalendarDayCount = 1 | 2 | 3 | 4 | 5 | 6 | 7
+
 export interface WeekCalendarViewProps {
+  /**
+   * Initial anchor date (`YYYY-MM-DD`, local). At `dayCount` 7 the range starts on that date's
+   * Sunday; below 7 it starts on the date itself.
+   */
   readonly defaultWeekStart?: string
+  /**
+   * Days shown side by side, 1..7 (default 7). At 7 the range is the anchor's Sunday-first week;
+   * below 7 it starts on the anchor day, and the nav bar steps by `dayCount` days. The region is
+   * named "Week calendar" at 7, "Day calendar" at 1 and "N-day calendar" otherwise. Per-weekday
+   * inputs (`dayWindows`) always follow each column's real weekday.
+   */
+  readonly dayCount?: WeekCalendarDayCount
+  /**
+   * Controlled anchor date (local day). When set, the range always follows it (later changes
+   * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
+   */
+  readonly date?: Date
+  /**
+   * Fires on every navigation request — nav bar prev / next / today / select, or a swipe
+   * (`'prev'` / `'next'`) — with the requested anchor date. Uncontrolled views also move.
+   */
+  readonly onDateChange?: (date: Date, source: CalendarNavSource) => void
+  /** Hides the built-in nav bar (an app driving `date` from its own header). */
+  readonly hideNav?: boolean
+  /**
+   * Touch swipe between ranges (default `true`; active only when `dayCount` < 7). A horizontal
+   * touch swipe that starts on the day headers or an empty grid cell and is released at least
+   * 48px from its start, with |dx| > 1.5 × |dy|, steps `dayCount` days (left = next, right =
+   * previous) and fires `onDateChange` with `'next'` / `'prev'`.
+   *
+   * While active, cells and the header row are `touch-action: pan-y`, so a phone still scrolls
+   * the hour grid vertically, and a touch drag-create needs a 250ms hold first: moving more than
+   * 10px before the hold, or lifting early, cancels the pending create. Once the hold arms the
+   * create, a non-passive `touchmove` listener calls `preventDefault` so the drag keeps creating
+   * instead of scrolling, and that gesture is never judged as a swipe. Mouse and pen presses
+   * still create immediately.
+   *
+   * `false` turns swipe off; with `onEventCreate` set the cells then become
+   * `touch-action: none`, so a touch drag creates immediately (at the cost of grid scrolling
+   * starting on a cell). The default 7-day week sets no `touch-action` at all.
+   */
+  readonly swipeNavigation?: boolean
+  /**
+   * Controlled selected event ids. Multi-select is opt-in: it turns on when any of
+   * `selectedEventIds`, `defaultSelectedEventIds`, `onSelectedEventIdsChange` or
+   * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space
+   * and a 500ms touch long-press; a recurrence or overnight-overflow instance selects its base
+   * event id. Escape and a press on an empty grid cell clear the selection.
+   *
+   * Dragging a selected event while two or more are selected moves every selected event by the
+   * same local-day and wall-clock-minute delta, one `onEventMove` each. Locked ones stay put unless
+   * `confirmLockedChange` approves.
+   */
+  readonly selectedEventIds?: readonly string[]
+  /** Initial selected ids when uncontrolled. */
+  readonly defaultSelectedEventIds?: readonly string[]
+  /** Fires with the next id list whenever the selection changes. */
+  readonly onSelectedEventIdsChange?: (ids: readonly string[]) => void
+  /**
+   * Rendered in a `role="toolbar"` named "Selected events" above the day headers while any id is
+   * selected. Its ctx actions fan out one `onEventMove` / `onEventDelete` / `onEventEdit` per
+   * selected event and update the view's local events; `moveByDays` shifts by local calendar
+   * days and emits real `toISOString()` instants. Locked selected events are skipped unless
+   * `confirmLockedChange` approves.
+   */
+  readonly selectionToolbar?: (ctx: EventSelectionContext) => React.ReactNode
+  /**
+   * Opt-in confirmation that lets a person change locked events. Called with the locked events a
+   * user action would touch: a drag-move or group drag and `moveByDays` (`'move'`), a resize, a
+   * shift+drag recurrence-select, a chip popover edit and `editSelected` (`'edit'`; a patch that
+   * only flips `locked` counts), a chip delete and `deleteSelected` (`'delete'`). `true` (or a
+   * promise resolving `true`) applies the action to every event, locked ones included; `false`
+   * applies it to the unlocked ones only, so a single locked event is left as it was. An async
+   * answer is awaited with no optimistic change; an action without locked events never asks.
+   *
+   * With it, a locked chip can be dragged and resized (each gated). Absent: locked chips cannot
+   * be dragged or resized, selection actions and group drags skip them, and a chip's own popover
+   * edit / delete runs ungated; the lock toggle is never gated.
+   */
+  readonly confirmLockedChange?: ConfirmLockedChange
   readonly events: readonly CalendarEvent[]
   readonly hourStart?: number
   readonly hourCount?: number
@@ -123,7 +211,9 @@ export interface WeekCalendarViewProps {
    * week's Sunday local-ISO date string (`getSundayISO` output, same shape
    * `defaultWeekStart` accepts). Does NOT fire on mount, and does NOT fire
    * for a `select`-source date change that stays within the currently
-   * displayed week (e.g. day-column expand).
+   * displayed week (e.g. day-column expand). Below 7 days the payload is the Sunday of the
+   * new range's first day, and it fires only when that Sunday changes. With a controlled
+   * `date` it fires on the navigation request; a parent-driven `date` change never fires it.
    */
   readonly onWeekChange?: (weekStart: string) => void
   /**
@@ -160,6 +250,24 @@ function getSundayISO(date: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${dd}`
+}
+
+// Shift an instant by whole local days and wall-clock minutes; returns a real instant.
+function shiftWallClock(iso: string, days: number, minutes: number): string {
+  const d = new Date(iso)
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + days,
+    d.getHours(),
+    d.getMinutes() + minutes,
+    d.getSeconds(),
+    d.getMilliseconds(),
+  ).toISOString()
+}
+
+function minutesOfDay(d: Date): number {
+  return d.getHours() * 60 + d.getMinutes()
 }
 
 function getEventStyle(
@@ -420,13 +528,19 @@ function eventDurationSlots(event: CalendarEvent): number {
   return Math.round(ms / (SLOT_MINS * 60 * 1_000))
 }
 
-function getWeekDays(weekStart: string): Date[] {
-  const start = new Date(`${weekStart}T00:00:00`)
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(start)
-    d.setDate(start.getDate() + i)
+// `count` consecutive local days from `start` (`YYYY-MM-DD`).
+function getRangeDays(start: string, count: number): Date[] {
+  const first = new Date(`${start}T00:00:00`)
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(first)
+    d.setDate(first.getDate() + i)
     return d
   })
+}
+
+function regionLabel(dayCount: number): string {
+  if (dayCount === DAYS_PER_WEEK) return 'Week calendar'
+  return dayCount === 1 ? 'Day calendar' : `${dayCount}-day calendar`
 }
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -456,6 +570,14 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
+/** Horizontal travel (px) a touch release must reach to count as a swipe. */
+const SWIPE_MIN_PX = 48
+/** A swipe's |dx| must exceed this multiple of its |dy|. */
+const SWIPE_AXIS_RATIO = 1.5
+/** A touch press on a cell must be held this long (ms) before drag-create arms. */
+const TOUCH_HOLD_MS = 250
+/** Finger travel (px) before the hold that cancels a pending touch create. */
+const TOUCH_HOLD_SLOP_PX = 10
 
 function isProductionEnv(): boolean {
   return (
@@ -509,6 +631,18 @@ interface PendingDrag {
   readonly engage: () => void
 }
 
+/** Where a touch pointer went down. */
+interface TouchOrigin {
+  readonly pointerId: number
+  readonly x: number
+  readonly y: number
+}
+
+/** A touch create waiting out `TOUCH_HOLD_MS`. */
+interface PendingTouchCreate extends TouchOrigin {
+  readonly timer: ReturnType<typeof setTimeout>
+}
+
 function formatDateISO(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -516,8 +650,23 @@ function formatDateISO(d: Date): string {
   return `${y}-${m}-${dd}`
 }
 
+/**
+ * Time-grid calendar (1-7 day columns). Dragging across empty cells creates an event:
+ * a plain mouse / pen / touch hold-drag stays in the start day (time range only),
+ * Shift held during the drag creates across the days it crosses.
+ */
 export function WeekCalendarView({
   defaultWeekStart,
+  dayCount = DAYS_PER_WEEK,
+  date,
+  onDateChange,
+  hideNav = false,
+  swipeNavigation = true,
+  selectedEventIds,
+  defaultSelectedEventIds,
+  onSelectedEventIdsChange,
+  selectionToolbar,
+  confirmLockedChange,
   events,
   hourStart = 8,
   hourCount = 14,
@@ -549,28 +698,29 @@ export function WeekCalendarView({
   renderEventPopover,
   className,
 }: WeekCalendarViewProps): React.JSX.Element {
-  const [currentWeek, setCurrentWeek] = React.useState<string>(() =>
-    defaultWeekStart
-      ? getSundayISO(new Date(`${defaultWeekStart}T00:00:00`))
-      : getSundayISO(new Date()),
-  )
-  const [navDate, setNavDate] = React.useState<Date>(() =>
+  const [internalDate, setInternalDate] = React.useState<Date>(() =>
     defaultWeekStart ? new Date(`${defaultWeekStart}T00:00:00`) : new Date(),
   )
+  const navDate = date ?? internalDate
+  const isWeek = dayCount === DAYS_PER_WEEK
+  // The displayed week's Sunday — the `onWeekChange` payload and, at 7 days, the range start.
+  const currentWeek = getSundayISO(navDate)
+  const rangeStart = isWeek ? currentWeek : formatDateISO(navDate)
 
-  function handleDateChange(date: Date, source?: CalendarNavSource): void {
-    setNavDate(date)
-    const nextWeek = getSundayISO(date)
+  function handleDateChange(next: Date, source: CalendarNavSource): void {
+    setInternalDate(next)
+    onDateChange?.(next, source)
+    const nextWeek = getSundayISO(next)
     if (nextWeek !== currentWeek) onWeekChange?.(nextWeek)
-    setCurrentWeek(nextWeek)
     if (source === 'select') {
-      setExpandedDayIndex(date.getDay())
+      // The chosen day's column: its weekday in a week, the range start otherwise.
+      setExpandedDayIndex(isWeek ? next.getDay() : 0)
     } else {
       setExpandedDayIndex(null)
     }
   }
 
-  const days = React.useMemo(() => getWeekDays(currentWeek), [currentWeek])
+  const days = React.useMemo(() => getRangeDays(rangeStart, dayCount), [rangeStart, dayCount])
   const [today, setToday] = React.useState(() => new Date())
   React.useEffect(() => {
     const msUntilMidnight = () => {
@@ -601,11 +751,11 @@ export function WeekCalendarView({
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
 
   const gridTemplateColumns = React.useMemo(() => {
-    const cols = Array.from({ length: 7 }, (_, i) => (i === expandedDayIndex ? '3fr' : '1fr')).join(
-      ' ',
-    )
+    const cols = Array.from({ length: dayCount }, (_, i) =>
+      i === expandedDayIndex ? '3fr' : '1fr',
+    ).join(' ')
     return `3rem ${cols}`
-  }, [expandedDayIndex])
+  }, [expandedDayIndex, dayCount])
 
   const [dragMode, dragActions] = useDragState()
 
@@ -635,6 +785,86 @@ export function WeekCalendarView({
   const gridRef = React.useRef<HTMLDivElement>(null)
   const dayColRefs = React.useRef<Array<HTMLDivElement | null>>([])
   const pendingDragRef = React.useRef<PendingDrag | null>(null)
+  const swipeActive = swipeNavigation && dayCount < DAYS_PER_WEEK
+  const cellTouchAction: React.CSSProperties['touchAction'] = swipeActive
+    ? 'pan-y'
+    : !swipeNavigation && onEventCreate !== undefined
+      ? 'none'
+      : undefined
+  const swipeOriginRef = React.useRef<TouchOrigin | null>(null)
+  const touchCreateRef = React.useRef<PendingTouchCreate | null>(null)
+  const touchCreateArmedRef = React.useRef(false)
+
+  function cancelTouchCreate(): void {
+    if (touchCreateRef.current !== null) clearTimeout(touchCreateRef.current.timer)
+    touchCreateRef.current = null
+  }
+
+  React.useEffect(() => {
+    const grid = gridRef.current!
+    // Non-passive so preventDefault can stop the page scrolling under an armed touch create.
+    function onTouchMove(e: TouchEvent): void {
+      if (touchCreateArmedRef.current) e.preventDefault()
+    }
+    grid.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => {
+      grid.removeEventListener('touchmove', onTouchMove)
+      if (touchCreateRef.current !== null) clearTimeout(touchCreateRef.current.timer)
+    }
+  }, [])
+
+  function startSwipe(e: React.PointerEvent): void {
+    if (swipeActive && e.pointerType === 'touch') {
+      swipeOriginRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+    }
+  }
+
+  function handleSwipeEnd(e: React.PointerEvent): void {
+    const origin = swipeOriginRef.current
+    swipeOriginRef.current = null
+    if (origin === null || origin.pointerId !== e.pointerId) return
+    const dx = e.clientX - origin.x
+    const dy = e.clientY - origin.y
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= SWIPE_AXIS_RATIO * Math.abs(dy)) return
+    const next = new Date(navDate)
+    next.setDate(next.getDate() + (dx < 0 ? dayCount : -dayCount))
+    handleDateChange(next, dx < 0 ? 'next' : 'prev')
+  }
+
+  function handleTouchCancel(): void {
+    swipeOriginRef.current = null
+    cancelTouchCreate()
+    touchCreateArmedRef.current = false
+    pendingDragRef.current = null
+    dragActions.reset()
+  }
+
+  function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
+    clearSelection()
+    startSwipe(e)
+    if (onEventCreate === undefined) return
+    const slot =
+      (effectiveHourStart + hourIdx) * SLOTS_PER_HOUR +
+      Math.floor((e.nativeEvent.offsetY / hourHeight) * SLOTS_PER_HOUR)
+    if (swipeActive && e.pointerType === 'touch') {
+      // Touch below 7 days: wait out the hold so a scroll or swipe never draws an event.
+      cancelTouchCreate()
+      touchCreateRef.current = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        timer: setTimeout(() => {
+          touchCreateRef.current = null
+          touchCreateArmedRef.current = true
+          swipeOriginRef.current = null
+          dragActions.startCreate(dayIdx, slot)
+        }, TOUCH_HOLD_MS),
+      }
+      return
+    }
+    dragActions.startCreate(dayIdx, slot)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
   const [pendingCreate, setPendingCreate] = React.useState<PendingCreate | null>(null)
   const openSeqRef = React.useRef(0)
 
@@ -715,10 +945,79 @@ export function WeekCalendarView({
     onEventResize?.(event)
   }
 
+  const selectionEnabled =
+    selectedEventIds !== undefined ||
+    defaultSelectedEventIds !== undefined ||
+    onSelectedEventIdsChange !== undefined ||
+    selectionToolbar !== undefined
+  const selection = useEventSelection({
+    selectedIds: selectedEventIds,
+    defaultSelectedIds: defaultSelectedEventIds,
+    onChange: onSelectedEventIdsChange,
+  })
+  const { ids: selectedIds, clear: clearSelection, toggle: toggleSelection } = selection
+  const selectedEvents = selectedIds
+    .map((id) => localEvents.find((e) => e.id === id))
+    .filter((e): e is CalendarEvent => e !== undefined)
+
+  function shiftEvent(event: CalendarEvent, days: number, minutes: number): CalendarEvent {
+    return {
+      ...event,
+      start: shiftWallClock(event.start, days, minutes),
+      end: shiftWallClock(event.end, days, minutes),
+    }
+  }
+
+  // Run `apply` once the locked-change gate lets the action touch `event`.
+  function gateOne(
+    action: LockedChangeContext['action'],
+    event: CalendarEvent,
+    apply: () => void,
+  ): void {
+    gateLockedChange(confirmLockedChange, action, [event], (allowed) => {
+      if (allowed.length > 0) apply()
+    })
+  }
+
+  // A chip's own popover edit / delete: ungated without `confirmLockedChange`, as before.
+  function gateChip(action: 'edit' | 'delete', baseId: string, apply: () => void): void {
+    if (confirmLockedChange === undefined) apply()
+    else
+      gateOne(
+        action,
+        localEvents.find((e) => e.id === baseId)!,
+        apply,
+      )
+  }
+
+  const selectionCtx: EventSelectionContext = {
+    selectedEvents,
+    clear: clearSelection,
+    moveByDays: (n) => {
+      gateLockedChange(confirmLockedChange, 'move', selectedEvents, (allowed) => {
+        for (const e of allowed) handleEventMove(shiftEvent(e, n, 0))
+      })
+    },
+    deleteSelected: () => {
+      gateLockedChange(confirmLockedChange, 'delete', selectedEvents, (allowed) => {
+        for (const e of allowed) handleEventDelete(e)
+        clearSelection()
+      })
+    },
+    editSelected: (patch) => {
+      gateLockedChange(confirmLockedChange, 'edit', selectedEvents, (allowed) => {
+        for (const e of allowed) handleEventEdit({ ...e, ...patch })
+      })
+    },
+  }
+
   React.useEffect(() => {
     function onKey(e: KeyboardEvent): void {
       if (e.key === 'Escape') {
+        // Escape that closed a popover or dialog elsewhere is already handled.
+        if (e.defaultPrevented) return
         dragActions.reset()
+        if (selectedIds.length > 0) clearSelection()
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
         const history = deletedHistoryRef.current
         if (history.length > 0) {
@@ -732,7 +1031,7 @@ export function WeekCalendarView({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dragActions, onEventRestore])
+  }, [dragActions, onEventRestore, clearSelection, selectedIds.length])
 
   const resolvedDayWindows =
     dayWindows !== undefined && dayWindows.length === DAYS_PER_WEEK ? dayWindows : undefined
@@ -784,6 +1083,14 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerMove(e: React.PointerEvent): void {
+    const touchPending = touchCreateRef.current
+    if (
+      touchPending !== null &&
+      touchPending.pointerId === e.pointerId &&
+      Math.hypot(e.clientX - touchPending.x, e.clientY - touchPending.y) > TOUCH_HOLD_SLOP_PX
+    ) {
+      cancelTouchCreate()
+    }
     const pending = pendingDragRef.current
     if (pending !== null) {
       const dx = e.clientX - pending.originX
@@ -796,10 +1103,12 @@ export function WeekCalendarView({
     }
     const slot = pointerToSlot(e.clientY)
     const dayIdx = getPointerDayIdx(e.clientX)
-    dragActions.updateSlot(dayIdx, slot)
+    dragActions.updateSlot(dayIdx, slot, e.shiftKey)
   }
 
-  function handleGridPointerUp(_e: React.PointerEvent): void {
+  function handleGridPointerUp(e: React.PointerEvent): void {
+    cancelTouchCreate()
+    touchCreateArmedRef.current = false
     if (pendingDragRef.current !== null) {
       // Released without crossing the slop threshold → treat as a click, not a
       // move; the native click then opens the chip's popover.
@@ -809,11 +1118,13 @@ export function WeekCalendarView({
     if (dragMode.type === 'creating') {
       const startSlot = Math.min(dragMode.startSlot, dragMode.currentSlot)
       const endSlot = Math.max(dragMode.startSlot, dragMode.currentSlot) + 1
-      const minDayIdx = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
+      // Plain drag = one day; Shift at release keeps the days the drag crossed.
+      const endDayIdx = e.shiftKey ? dragMode.currentDayIdx : dragMode.startDayIdx
+      const minDayIdx = Math.min(dragMode.startDayIdx, endDayIdx)
 
       if (resolvedDayWindows !== undefined) {
         const startTime = startSlot / SLOTS_PER_HOUR
-        const win = resolvedDayWindows[dragMode.startDayIdx]
+        const win = resolvedDayWindows[days[dragMode.startDayIdx].getDay()]
         if (startTime < win.wake || startTime >= win.sleep) {
           dragActions.reset()
           return
@@ -827,8 +1138,8 @@ export function WeekCalendarView({
       }
 
       openPendingCreate({
-        startDayIdx: Math.min(dragMode.startDayIdx, dragMode.currentDayIdx),
-        currentDayIdx: Math.max(dragMode.startDayIdx, dragMode.currentDayIdx),
+        startDayIdx: minDayIdx,
+        currentDayIdx: Math.max(dragMode.startDayIdx, endDayIdx),
         date: formatDateISO(days[minDayIdx]),
         startSlot,
         endSlot,
@@ -846,21 +1157,40 @@ export function WeekCalendarView({
         : formatDateISO(days[dragMode.dayIdx])
       const newStart = new Date(slotToTime(slotStart, dateStr))
       const newEnd = new Date(newStart.getTime() + durationMs)
-      handleEventMove({
-        ...dragMode.event,
-        start: isoFromDate(newStart),
-        end: isoFromDate(newEnd),
+      const dragged = dragMode.event
+      // Group drag: the rest of the selection follows the dragged event's delta.
+      const group =
+        selectedIds.length > 1 && selectedIds.includes(dragged.id)
+          ? selectedEvents.filter((e) => e.id !== dragged.id)
+          : []
+      // A group reports every event as an instant (followers are shifted that way); a lone
+      // move keeps the local wall-clock string.
+      const format = group.length > 0 ? (d: Date): string => d.toISOString() : isoFromDate
+      const moved: CalendarEvent = {
+        ...dragged,
+        start: format(newStart),
+        end: format(newEnd),
+      }
+      const from = new Date(dragged.start)
+      const dayDelta = localDayDiff(from, newStart)
+      const minuteDelta = minutesOfDay(newStart) - minutesOfDay(from)
+      gateLockedChange(confirmLockedChange, 'move', [dragged, ...group], (allowed) => {
+        for (const e of allowed) {
+          handleEventMove(e === dragged ? moved : shiftEvent(e, dayDelta, minuteDelta))
+        }
       })
     } else if (dragMode.type === 'resizing-end') {
       const dateStr = dragMode.isRecurDrag
         ? formatDateISO(new Date(dragMode.event.start))
         : formatDateISO(days[dragMode.dayIdx])
-      handleEventResize({ ...dragMode.event, end: slotToTime(dragMode.currentSlot + 1, dateStr) })
+      const resized = { ...dragMode.event, end: slotToTime(dragMode.currentSlot + 1, dateStr) }
+      gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
       const dateStr = dragMode.isRecurDrag
         ? formatDateISO(new Date(dragMode.event.start))
         : formatDateISO(days[dragMode.dayIdx])
-      handleEventResize({ ...dragMode.event, start: slotToTime(dragMode.currentSlot, dateStr) })
+      const resized = { ...dragMode.event, start: slotToTime(dragMode.currentSlot, dateStr) }
+      gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
       const dragMax = Math.max(dragMode.startDayIdx, dragMode.currentDayIdx)
@@ -874,11 +1204,12 @@ export function WeekCalendarView({
       )
       const existing = dragMode.event.recurrenceDays ?? []
       const recurrenceDays = [...new Set([...existing, ...draggedDays])]
-      handleEventEdit({
+      const edited: CalendarEvent = {
         ...dragMode.event,
         recurrenceDays,
         recurrenceFrequency: dragMode.event.recurrenceFrequency ?? 'weekly',
-      })
+      }
+      gateOne('edit', dragMode.event, () => handleEventEdit(edited))
     }
     dragActions.reset()
   }
@@ -890,12 +1221,30 @@ export function WeekCalendarView({
         className,
       )}
       role="region"
-      aria-label="Week calendar"
+      aria-label={regionLabel(dayCount)}
+      onPointerUp={swipeActive ? handleSwipeEnd : undefined}
+      onPointerCancel={handleTouchCancel}
     >
-      <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} />
+      {!hideNav && (
+        <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />
+      )}
+
+      {selectionToolbar !== undefined && selectedIds.length > 0 && (
+        <div
+          role="toolbar"
+          aria-label="Selected events"
+          className="flex flex-wrap items-center gap-2 border-b px-2 py-1.5"
+        >
+          {selectionToolbar(selectionCtx)}
+        </div>
+      )}
 
       {/* Day headers */}
-      <div className="grid border-b" style={{ gridTemplateColumns }}>
+      <div
+        className="grid border-b"
+        style={{ gridTemplateColumns, touchAction: swipeActive ? 'pan-y' : undefined }}
+        onPointerDown={swipeActive ? startSwipe : undefined}
+      >
         <div className="border-r" aria-hidden />
         {days.map((day, i) => {
           const dayIsToday = isSameDay(day, today)
@@ -917,7 +1266,7 @@ export function WeekCalendarView({
               )}
               onClick={() => setExpandedDayIndex((prev) => (prev === i ? null : i))}
             >
-              <div>{DAY_LABELS[i]}</div>{' '}
+              <div>{DAY_LABELS[day.getDay()]}</div>{' '}
               <div className="text-muted-foreground">{day.getDate()}</div>
             </button>
           )
@@ -977,16 +1326,10 @@ export function WeekCalendarView({
                     'border-b',
                     onEventCreate !== undefined && dragMode.type === 'idle' && 'cursor-crosshair',
                   )}
-                  style={{ height: hourHeight }}
+                  style={{ height: hourHeight, touchAction: cellTouchAction }}
                   onPointerDown={
-                    onEventCreate
-                      ? (e) => {
-                          const slot =
-                            (effectiveHourStart + i) * SLOTS_PER_HOUR +
-                            Math.floor((e.nativeEvent.offsetY / hourHeight) * SLOTS_PER_HOUR)
-                          dragActions.startCreate(dayIdx, slot)
-                          e.currentTarget.setPointerCapture(e.pointerId)
-                        }
+                    onEventCreate !== undefined || swipeActive || selectionEnabled
+                      ? (e) => handleCellPointerDown(e, dayIdx, i)
                       : undefined
                   }
                 />
@@ -1013,56 +1356,62 @@ export function WeekCalendarView({
                     className={isOverflow ? 'opacity-70' : undefined}
                     expanded={dayIdx === expandedDayIndex}
                     use24h={use24h}
+                    selected={selection.isSelected(originalId)}
+                    onSelectToggle={
+                      selectionEnabled ? () => toggleSelection(originalId) : undefined
+                    }
                     onClick={onEventClick}
                     onEdit={
                       isOverflow || onEventEdit === undefined
                         ? undefined
-                        : (editedEvent) => {
-                            if (!isRecur) {
-                              handleEventEdit(editedEvent)
-                              return
-                            }
-                            // The chip's handleSave emits real toISOString() instants, so the
-                            // edited instance's intended wall-clock time must be read via
-                            // Date getters (never `.substring(10)`, which is the instant's
-                            // UTC-written clock, not the viewer's local one) and anchored to
-                            // the ORIGINAL event's local calendar day (via Date getters, not
-                            // `.substring(0, 10)` on its own possibly offset-bearing ISO).
-                            const original = localEvents.find((e) => e.id === originalId)!
-                            const origAnchor = new Date(original.start)
-                            const editedStart = new Date(editedEvent.start)
-                            const editedEnd = new Date(editedEvent.end)
-                            const endDayOffset = localDayDiff(editedStart, editedEnd)
-                            handleEventEdit({
-                              ...editedEvent,
-                              id: originalId,
-                              start: new Date(
-                                origAnchor.getFullYear(),
-                                origAnchor.getMonth(),
-                                origAnchor.getDate(),
-                                editedStart.getHours(),
-                                editedStart.getMinutes(),
-                              ).toISOString(),
-                              end: new Date(
-                                origAnchor.getFullYear(),
-                                origAnchor.getMonth(),
-                                origAnchor.getDate() + endDayOffset,
-                                editedEnd.getHours(),
-                                editedEnd.getMinutes(),
-                              ).toISOString(),
+                        : (editedEvent) =>
+                            gateChip('edit', originalId, () => {
+                              if (!isRecur) {
+                                handleEventEdit(editedEvent)
+                                return
+                              }
+                              // The chip's handleSave emits real toISOString() instants, so the
+                              // edited instance's intended wall-clock time must be read via
+                              // Date getters (never `.substring(10)`, which is the instant's
+                              // UTC-written clock, not the viewer's local one) and anchored to
+                              // the ORIGINAL event's local calendar day (via Date getters, not
+                              // `.substring(0, 10)` on its own possibly offset-bearing ISO).
+                              const original = localEvents.find((e) => e.id === originalId)!
+                              const origAnchor = new Date(original.start)
+                              const editedStart = new Date(editedEvent.start)
+                              const editedEnd = new Date(editedEvent.end)
+                              const endDayOffset = localDayDiff(editedStart, editedEnd)
+                              handleEventEdit({
+                                ...editedEvent,
+                                id: originalId,
+                                start: new Date(
+                                  origAnchor.getFullYear(),
+                                  origAnchor.getMonth(),
+                                  origAnchor.getDate(),
+                                  editedStart.getHours(),
+                                  editedStart.getMinutes(),
+                                ).toISOString(),
+                                end: new Date(
+                                  origAnchor.getFullYear(),
+                                  origAnchor.getMonth(),
+                                  origAnchor.getDate() + endDayOffset,
+                                  editedEnd.getHours(),
+                                  editedEnd.getMinutes(),
+                                ).toISOString(),
+                              })
                             })
-                          }
                     }
                     onDelete={
                       isOverflow || onEventDelete === undefined
                         ? undefined
-                        : (deletedEvent) => {
-                            if (!isRecur) {
-                              handleEventDelete(deletedEvent)
-                              return
-                            }
-                            handleEventDelete(localEvents.find((e) => e.id === originalId)!)
-                          }
+                        : (deletedEvent) =>
+                            gateChip('delete', originalId, () => {
+                              if (!isRecur) {
+                                handleEventDelete(deletedEvent)
+                                return
+                              }
+                              handleEventDelete(localEvents.find((e) => e.id === originalId)!)
+                            })
                     }
                     onToggleComplete={
                       isOverflow || onEventToggleComplete === undefined
@@ -1111,6 +1460,7 @@ export function WeekCalendarView({
                           }
                     }
                     renderPopover={isRecur || isOverflow ? undefined : renderEventPopover}
+                    allowLockedDrag={confirmLockedChange !== undefined}
                     onMoveStart={
                       isOverflow
                         ? undefined
@@ -1237,7 +1587,7 @@ export function WeekCalendarView({
                 )}
               {resolvedDayWindows !== undefined ? (
                 <SleepBand
-                  awakeWindow={resolvedDayWindows[dayIdx]}
+                  awakeWindow={resolvedDayWindows[day.getDay()]}
                   hourStart={effectiveHourStart}
                   hourCount={effectiveHourCount}
                   hourHeight={hourHeight}
@@ -1311,19 +1661,16 @@ export function WeekCalendarView({
                         if (minIdx === maxIdx) {
                           handleEventCreate(event)
                         } else {
-                          // Multi-day drag-create: the create form no longer carries any
-                          // recurrence fields (recurring creation moved app-side), so the
-                          // fan-out days are synthesized here from the drawn slot span alone.
-                          // This drives WeekCalendarView's still-functional display fan-out.
-                          const spanDays = Array.from(
-                            { length: maxIdx - minIdx + 1 },
-                            (_, i) => DAY_ABBR[days[minIdx + i].getDay()],
-                          )
-                          handleEventCreate({
-                            ...event,
-                            recurrenceDays: [...new Set(spanDays)],
-                            recurrenceFrequency: 'weekly',
-                          })
+                          // Shift+drag across days: one separate one-off event per dragged
+                          // day, same wall-clock range, local-day instants (no series fields;
+                          // a weekly repeat is the app's choice, not the drag's).
+                          for (let i = 0; i <= maxIdx - minIdx; i++) {
+                            handleEventCreate({
+                              ...event,
+                              start: shiftWallClock(event.start, i, 0),
+                              end: shiftWallClock(event.end, i, 0),
+                            })
+                          }
                         }
                         closePendingCreate(false)
                       }}

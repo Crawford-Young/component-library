@@ -56,7 +56,11 @@ export interface DragActions {
     currentSlot: number,
     isRecurDrag?: boolean,
   ) => void
-  updateSlot: (dayIdx: number, slot: number) => void
+  /**
+   * `multiDay` (Shift held) lets a `creating` drag follow the pointer across day
+   * columns; without it the drag stays on its start day.
+   */
+  updateSlot: (dayIdx: number, slot: number, multiDay?: boolean) => void
   reset: () => void
 }
 
@@ -93,9 +97,12 @@ export function useDragState(): [DragMode, DragActions] {
       startResizeStart(event, dayIdx, currentSlot, isRecurDrag = false) {
         setMode({ type: 'resizing-start', event, dayIdx, currentSlot, isRecurDrag })
       },
-      updateSlot(dayIdx, slot) {
+      updateSlot(dayIdx, slot, multiDay = false) {
         setMode((prev) => {
-          if (prev.type === 'creating') return { ...prev, currentDayIdx: dayIdx, currentSlot: slot }
+          if (prev.type === 'creating') {
+            const currentDayIdx = multiDay ? dayIdx : prev.startDayIdx
+            return { ...prev, currentDayIdx, currentSlot: slot }
+          }
           if (prev.type === 'moving') return { ...prev, dayIdx, currentSlot: slot }
           if (prev.type === 'resizing-end') return { ...prev, currentSlot: slot }
           if (prev.type === 'resizing-start') return { ...prev, currentSlot: slot }

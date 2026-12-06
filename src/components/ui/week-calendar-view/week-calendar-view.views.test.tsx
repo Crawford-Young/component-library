@@ -1,0 +1,1465 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as React from 'react'
+import type {
+  CalendarEvent,
+  EventSelectionContext,
+  LockedChangeContext,
+} from '@/components/ui/calendar-event-chip'
+import {
+  WeekCalendarView,
+  type WeekCalendarDayCount,
+  type WeekCalendarViewProps as WeekProps,
+} from './week-calendar-view'
+
+// Wednesday 2026-05-06; its week's Sunday is 2026-05-03.
+const WED = '2026-05-06'
+
+const zeroRect = {
+  left: 0,
+  right: 0,
+  top: 0,
+  bottom: 0,
+  width: 0,
+  height: 0,
+  x: 0,
+  y: 0,
+  toJSON: () => ({}),
+} as DOMRect
+
+function rect(left: number, right: number): DOMRect {
+  return { ...zeroRect, left, right, x: left, width: right - left, bottom: 1000, height: 1000 }
+}
+
+function headerNames(): string[] {
+  return within(screen.getByRole('region'))
+    .getAllByRole('button')
+    .map((b) => b.textContent ?? '')
+    .filter((t) => /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+$/.test(t))
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+describe('dayCount', () => {
+  it('accepts every count 1..7 as WeekCalendarDayCount', () => {
+    const counts: WeekCalendarDayCount[] = [1, 2, 3, 4, 5, 6, 7]
+    expect(counts).toHaveLength(7)
+  })
+
+  it('defaults to a 7-day Sunday-first week named "Week calendar"', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} />)
+    expect(screen.getByRole('region', { name: 'Week calendar' })).toBeInTheDocument()
+    expect(headerNames()).toEqual(['Sun 3', 'Mon 4', 'Tue 5', 'Wed 6', 'Thu 7', 'Fri 8', 'Sat 9'])
+  })
+
+  it('dayCount 7 still starts on the anchor week Sunday', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={7} />)
+    expect(headerNames()[0]).toBe('Sun 3')
+  })
+
+  it('dayCount 1 shows only the anchor day, named "Day calendar", with day-step nav', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={1} />)
+    expect(screen.getByRole('region', { name: 'Day calendar' })).toBeInTheDocument()
+    expect(headerNames()).toEqual(['Wed 6'])
+    expect(screen.getByRole('button', { name: 'Previous day' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeInTheDocument()
+  })
+
+  it('dayCount 4 starts at the anchor itself and is named "4-day calendar"', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+    expect(screen.getByRole('region', { name: '4-day calendar' })).toBeInTheDocument()
+    expect(headerNames()).toEqual(['Wed 6', 'Thu 7', 'Fri 8', 'Sat 9'])
+  })
+
+  it('renders one column of drag cells per day', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[]}
+        dayCount={3}
+        hourCount={5}
+        onEventCreate={vi.fn()}
+      />,
+    )
+    expect(document.querySelectorAll('[data-drag-cell]')).toHaveLength(15)
+  })
+
+  it('steps the range by dayCount days with the nav bar', async () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next 4 days' }))
+    expect(headerNames()).toEqual(['Sun 10', 'Mon 11', 'Tue 12', 'Wed 13'])
+    await userEvent.click(screen.getByRole('button', { name: 'Previous 4 days' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Previous 4 days' }))
+    expect(headerNames()).toEqual(['Sat 2', 'Sun 3', 'Mon 4', 'Tue 5'])
+  })
+
+  it('shows only events inside the displayed range', () => {
+    const evts: CalendarEvent[] = [
+      { id: 'a', title: 'Monday thing', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      {
+        id: 'b',
+        title: 'Thursday thing',
+        start: '2026-05-07T09:00:00',
+        end: '2026-05-07T10:00:00',
+      },
+    ]
+    render(<WeekCalendarView defaultWeekStart={WED} events={evts} dayCount={2} />)
+    expect(screen.queryByRole('button', { name: /monday thing/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /thursday thing/i })).toBeInTheDocument()
+  })
+
+  it('a nav select below 7 days starts the range at the chosen day and expands it', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={3} />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    expect(headerNames()).toEqual(['Wed 13', 'Thu 14', 'Fri 15'])
+    expect(screen.getByRole('button', { name: 'Wed 13' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  describe('onWeekChange below 7 days', () => {
+    it('fires with the new range start Sunday when it changes', async () => {
+      const onWeekChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onWeekChange={onWeekChange}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Next 4 days' }))
+      expect(onWeekChange).toHaveBeenCalledExactlyOnceWith('2026-05-10')
+    })
+
+    it('does not fire when the range start stays in the same week', async () => {
+      const onWeekChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart="2026-05-03"
+          events={[]}
+          dayCount={3}
+          onWeekChange={onWeekChange}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Next 3 days' }))
+      expect(headerNames()[0]).toBe('Wed 6')
+      expect(onWeekChange).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('per-weekday windows follow the real weekday', () => {
+    const UNIFORM = Array.from({ length: 7 }, () => ({ wake: 9, sleep: 17 }))
+    // Friday (Sun-first index 5) stays up until 23.
+    const NIGHT_OWL = UNIFORM.map((w, i) => (i === 5 ? { wake: 9, sleep: 23 } : w))
+
+    it('shades a column by its own weekday window, not its column index', () => {
+      // Range Fri 8 .. Sat 9: Friday fills the union (no shade), Saturday shades 17->23.
+      render(
+        <WeekCalendarView
+          defaultWeekStart="2026-05-08"
+          events={[]}
+          dayCount={2}
+          dayWindows={NIGHT_OWL}
+        />,
+      )
+      const cols = [...document.querySelectorAll('[data-drag-cell]')]
+        .map((c) => c.parentElement as HTMLElement)
+        .filter((c, i, all) => all.indexOf(c) === i)
+      expect(cols).toHaveLength(2)
+      expect(cols[0].querySelectorAll('[data-testid="sleep-region"]')).toHaveLength(0)
+      expect(cols[1].querySelectorAll('[data-testid="sleep-region"]')).toHaveLength(1)
+    })
+
+    it('blocks a drag-create by the start column weekday window', () => {
+      const onCreate = vi.fn()
+      // Range Fri 8 .. Sat 9, grid 9..23 (14 rows). Row 10 (19:00) is awake on Friday
+      // only; a Saturday start there is asleep and must not open the create popover.
+      render(
+        <WeekCalendarView
+          defaultWeekStart="2026-05-08"
+          events={[]}
+          dayCount={2}
+          dayWindows={NIGHT_OWL}
+          onEventCreate={onCreate}
+        />,
+      )
+      const cells = document.querySelectorAll('[data-drag-cell]')
+      expect(cells).toHaveLength(28)
+      fireEvent.pointerDown(cells[14 + 10], { pointerId: 1, clientY: 0 })
+      fireEvent.pointerUp(cells[14 + 10], { pointerId: 1 })
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+      fireEvent.pointerDown(cells[10], { pointerId: 1, clientY: 0 })
+      fireEvent.pointerUp(cells[10], { pointerId: 1 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+  })
+
+  it('Shift+drag-create across two columns of a 4-day view creates on each dragged day', async () => {
+    const onCreate = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[]}
+        dayCount={4}
+        hourCount={14}
+        onEventCreate={onCreate}
+      />,
+    )
+    const cells = document.querySelectorAll('[data-drag-cell]')
+    const thursdayCol = cells[14]?.parentElement
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this === thursdayCol ? rect(100, 200) : zeroRect
+    })
+    fireEvent.pointerDown(cells[0], { pointerId: 1, clientY: 0 })
+    fireEvent.pointerMove(cells[0], { pointerId: 1, clientX: 150, clientY: 0, shiftKey: true })
+    fireEvent.pointerUp(cells[0], { pointerId: 1, shiftKey: true })
+    await userEvent.type(screen.getByLabelText('Event title'), 'Span')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(onCreate).toHaveBeenCalledTimes(2)
+    const [wed, thu] = onCreate.mock.calls.map((c) => c[0] as CalendarEvent)
+    expect(new Date(wed.start).getDate()).toBe(6)
+    expect(new Date(thu.start).getDate()).toBe(7)
+    expect(new Date(thu.end).getDate()).toBe(7)
+    expect(wed.recurrenceDays).toBeUndefined()
+    expect(thu.recurrenceFrequency).toBeUndefined()
+  })
+
+  it('shift+drag recurrence-select maps columns to real weekdays below 7 days', () => {
+    const onEdit = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        dayCount={3}
+        events={[
+          { id: 'r', title: 'Recur me', start: '2026-05-06T09:00:00', end: '2026-05-06T10:00:00' },
+        ]}
+        onEventEdit={onEdit}
+      />,
+    )
+    const cells = document.querySelectorAll('[data-drag-cell]')
+    const fridayCol = cells[28]?.parentElement
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this === fridayCol ? rect(200, 300) : zeroRect
+    })
+    const chip = screen.getByRole('button', { name: /recur me/i })
+    fireEvent.pointerDown(chip, { clientY: 0, clientX: 10, shiftKey: true })
+    fireEvent.pointerMove(chip, { clientY: 0, clientX: 250 })
+    fireEvent.pointerUp(chip)
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r', recurrenceDays: ['Wed', 'Thu', 'Fri'] }),
+    )
+  })
+})
+
+describe('date / onDateChange / hideNav', () => {
+  it('a controlled date anchors the range and follows later changes', () => {
+    const { rerender } = render(
+      <WeekCalendarView date={new Date(2026, 4, 6)} events={[]} dayCount={2} />,
+    )
+    expect(headerNames()).toEqual(['Wed 6', 'Thu 7'])
+    rerender(<WeekCalendarView date={new Date(2026, 4, 20)} events={[]} dayCount={2} />)
+    expect(headerNames()).toEqual(['Wed 20', 'Thu 21'])
+  })
+
+  it('a controlled date wins over defaultWeekStart', () => {
+    render(
+      <WeekCalendarView defaultWeekStart="2026-01-01" date={new Date(2026, 4, 6)} events={[]} />,
+    )
+    expect(headerNames()[0]).toBe('Sun 3')
+  })
+
+  it('controlled: nav reports the requested date and source but leaves the range to the parent', async () => {
+    const onDateChange = vi.fn()
+    render(
+      <WeekCalendarView
+        date={new Date(2026, 4, 6)}
+        events={[]}
+        dayCount={3}
+        onDateChange={onDateChange}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Next 3 days' }))
+    expect(onDateChange).toHaveBeenCalledOnce()
+    const [next, source] = onDateChange.mock.calls[0] as [Date, string]
+    expect(next.getDate()).toBe(9)
+    expect(source).toBe('next')
+    expect(headerNames()).toEqual(['Wed 6', 'Thu 7', 'Fri 8'])
+  })
+
+  it('controlled: the nav bar shows the controlled date', () => {
+    render(<WeekCalendarView date={new Date(2026, 4, 7)} events={[]} />)
+    expect(screen.getByLabelText('Day')).toHaveValue('7')
+    expect(screen.getByLabelText('Month')).toHaveValue('4')
+  })
+
+  it('uncontrolled: onDateChange fires and the range moves', async () => {
+    const onDateChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[]}
+        dayCount={1}
+        onDateChange={onDateChange}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+    expect(onDateChange).toHaveBeenCalledWith(expect.any(Date), 'prev')
+    expect(headerNames()).toEqual(['Tue 5'])
+  })
+
+  it('hideNav removes the nav bar', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} hideNav />)
+    expect(screen.queryByRole('button', { name: 'Next week' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Day')).not.toBeInTheDocument()
+    expect(headerNames()).toHaveLength(7)
+  })
+})
+
+describe('swipe navigation and touch-hold create', () => {
+  const TOUCH = { pointerType: 'touch', pointerId: 7 } as const
+  const FAKE: Parameters<typeof vi.useFakeTimers>[0] = {
+    toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+  }
+
+  function cells(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-drag-cell]')]
+  }
+  function headerRow(): HTMLElement {
+    return screen.getByRole('button', { name: 'Wed 6' }).parentElement as HTMLElement
+  }
+  function ghostCount(): number {
+    return document.querySelectorAll('[data-testid="ghost-event"]').length
+  }
+  function useFakeClock(): void {
+    vi.useRealTimers()
+    vi.useFakeTimers(FAKE)
+    vi.setSystemTime(new Date(2026, 4, 6, 12))
+  }
+
+  describe('touch-action', () => {
+    it('below 7 days cells and the header row are pan-y so phones keep vertical scroll', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      expect(cells().every((c) => c.style.touchAction === 'pan-y')).toBe(true)
+      expect(headerRow().style.touchAction).toBe('pan-y')
+    })
+
+    it('the default 7-day week sets no touch-action', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
+      expect(cells().every((c) => c.style.touchAction === '')).toBe(true)
+      expect(headerRow().style.touchAction).toBe('')
+    })
+
+    it('swipeNavigation off with onEventCreate makes cells touch-action none (touch drag)', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      expect(cells().every((c) => c.style.touchAction === 'none')).toBe(true)
+      expect(headerRow().style.touchAction).toBe('')
+    })
+
+    it('swipeNavigation off without onEventCreate leaves cells alone', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+          hourCount={2}
+        />,
+      )
+      expect(cells().every((c) => c.style.touchAction === '')).toBe(true)
+    })
+  })
+
+  describe('swipe', () => {
+    it('a leftward touch swipe on a cell steps forward by dayCount', () => {
+      const onDateChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onDateChange={onDateChange}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 240, clientY: 110 })
+      expect(headerNames()).toEqual(['Sun 10', 'Mon 11', 'Tue 12', 'Wed 13'])
+      expect(onDateChange).toHaveBeenCalledWith(expect.any(Date), 'next')
+    })
+
+    it('a rightward touch swipe on the header row steps back by dayCount', () => {
+      const onDateChange = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={2}
+          onDateChange={onDateChange}
+        />,
+      )
+      const header = screen.getByRole('button', { name: 'Wed 6' })
+      fireEvent.pointerDown(header, { ...TOUCH, clientX: 100, clientY: 20 })
+      fireEvent.pointerUp(header, { ...TOUCH, clientX: 160, clientY: 20 })
+      expect(headerNames()).toEqual(['Mon 4', 'Tue 5'])
+      expect(onDateChange).toHaveBeenCalledWith(expect.any(Date), 'prev')
+    })
+
+    it.each([
+      ['too short', 40, 0],
+      ['too vertical', 60, 40],
+    ])('ignores a %s gesture', (_name, dx, dy) => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 300 - dx, clientY: 100 + dy })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('ignores a release from a different pointer', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, pointerId: 8, clientX: 100, clientY: 100 })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('ignores a mouse drag', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      const opts = { pointerType: 'mouse', pointerId: 1 }
+      fireEvent.pointerDown(cells()[0], { ...opts, clientX: 300, clientY: 100 })
+      fireEvent.pointerUp(cells()[0], { ...opts, clientX: 100, clientY: 100 })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('a pointercancel (browser took the gesture) drops the swipe', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} dayCount={4} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 100 })
+      fireEvent.pointerCancel(cells()[0], TOUCH)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 100, clientY: 100 })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+
+    it('does nothing with swipeNavigation off or at 7 days', () => {
+      const { unmount } = render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+        />,
+      )
+      const header = screen.getByRole('button', { name: 'Wed 6' })
+      fireEvent.pointerDown(header, { ...TOUCH, clientX: 300, clientY: 20 })
+      fireEvent.pointerUp(header, { ...TOUCH, clientX: 100, clientY: 20 })
+      expect(headerNames()[0]).toBe('Wed 6')
+      unmount()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} />)
+      const sun = screen.getByRole('button', { name: 'Sun 3' })
+      fireEvent.pointerDown(sun, { ...TOUCH, clientX: 300, clientY: 20 })
+      fireEvent.pointerUp(sun, { ...TOUCH, clientX: 100, clientY: 20 })
+      expect(headerNames()[0]).toBe('Sun 3')
+    })
+  })
+
+  describe('touch-hold create (swipe active)', () => {
+    it('a touch press only starts creating after a 250ms hold, then the drag creates', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(0)
+      act(() => vi.advanceTimersByTime(249))
+      expect(ghostCount()).toBe(0)
+      act(() => vi.advanceTimersByTime(1))
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('once armed, a far horizontal release still creates instead of swiping', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 100, clientY: 10 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 100, clientY: 10 })
+      expect(headerNames()[0]).toBe('Wed 6')
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('moving more than 10px before the hold cancels the create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 15, clientY: 15 })
+      act(() => vi.advanceTimersByTime(100))
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 10, clientY: 22 })
+      act(() => vi.advanceTimersByTime(300))
+      expect(ghostCount()).toBe(0)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 22 })
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+
+    it('a move from another pointer does not cancel the pending create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, pointerId: 9, clientX: 200, clientY: 200 })
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('lifting before the hold cancels the create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(500))
+      expect(ghostCount()).toBe(0)
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+
+    it('a second press replaces a still-pending one', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, pointerId: 9, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('pointercancel drops a pending or armed create', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerCancel(cells()[0], TOUCH)
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(0)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerCancel(cells()[0], TOUCH)
+      expect(ghostCount()).toBe(0)
+    })
+
+    it('blocks native touch scrolling only while a held create is armed', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      const touchmove = (): Event => {
+        const ev = new Event('touchmove', { bubbles: true, cancelable: true })
+        cells()[0].dispatchEvent(ev)
+        return ev
+      }
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(touchmove().defaultPrevented).toBe(false)
+      act(() => vi.advanceTimersByTime(250))
+      expect(touchmove().defaultPrevented).toBe(true)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(touchmove().defaultPrevented).toBe(false)
+    })
+
+    it('unmounting clears a pending hold timer', () => {
+      useFakeClock()
+      const { unmount } = render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('a mouse press still creates immediately below 7 days', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { pointerType: 'mouse', pointerId: 1, clientY: 0 })
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('with swipeNavigation off a touch press creates immediately', () => {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={4}
+          swipeNavigation={false}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(1)
+    })
+  })
+})
+
+describe('multi-select', () => {
+  const ALPHA: CalendarEvent = {
+    id: 'a',
+    title: 'Alpha',
+    start: '2026-05-06T09:00:00',
+    end: '2026-05-06T10:00:00',
+  }
+  const BRAVO: CalendarEvent = {
+    id: 'b',
+    title: 'Bravo',
+    start: '2026-05-07T11:00:00',
+    end: '2026-05-07T12:00:00',
+  }
+  const CHARLIE: CalendarEvent = {
+    id: 'c',
+    title: 'Charlie',
+    start: '2026-05-08T13:00:00',
+    end: '2026-05-08T14:00:00',
+    locked: true,
+  }
+  const RECUR: CalendarEvent = {
+    id: 'r',
+    title: 'Recurring',
+    start: '2026-05-06T15:00:00',
+    end: '2026-05-06T16:00:00',
+    recurrenceDays: ['Wed', 'Thu'],
+    recurrenceFrequency: 'weekly',
+  }
+  const EVENTS = [ALPHA, BRAVO, CHARLIE]
+
+  function chip(name: string, index = 0): HTMLElement {
+    return screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[index]
+  }
+  function ctrlClick(el: HTMLElement): void {
+    fireEvent.click(el, { ctrlKey: true })
+  }
+  function local(y: number, mo: number, d: number, h: number): string {
+    return new Date(y, mo, d, h, 0).toISOString()
+  }
+  function columnIndexOf(el: HTMLElement): number {
+    const cols = [...document.querySelectorAll('[data-drag-cell]')]
+      .map((c) => c.parentElement as HTMLElement)
+      .filter((c, i, all) => all.indexOf(c) === i)
+    return cols.findIndex((c) => c.contains(el))
+  }
+
+  function Toolbar(ctx: EventSelectionContext): React.ReactNode {
+    return (
+      <>
+        <span>{ctx.selectedEvents.map((e) => e.title).join(' + ')}</span>
+        <button type="button" onClick={() => ctx.moveByDays(1)}>
+          Move later
+        </button>
+        <button type="button" onClick={ctx.deleteSelected}>
+          Delete all
+        </button>
+        <button type="button" onClick={() => ctx.editSelected({ color: 'red' })}>
+          Paint red
+        </button>
+        <button type="button" onClick={ctx.clear}>
+          Done
+        </button>
+      </>
+    )
+  }
+
+  it('is off without selection props: Ctrl+click opens the popover and selects nothing', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={EVENTS} dayCount={4} />)
+    ctrlClick(chip('Alpha'))
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(chip('Alpha')).not.toHaveAccessibleName(/selected/)
+    expect(screen.getByRole('dialog', { name: 'Alpha' })).toBeInTheDocument()
+  })
+
+  it('Ctrl+click selects; the toolbar shows above the day headers with the selected events', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    ctrlClick(chip('Alpha'))
+    ctrlClick(chip('Bravo'))
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected events' })
+    expect(toolbar).toHaveTextContent('Alpha + Bravo')
+    expect(chip('Alpha')).toHaveAccessibleName(/, selected$/)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const header = screen.getByRole('button', { name: 'Wed 6' })
+    expect(toolbar.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const nav = screen.getByRole('button', { name: 'Next 4 days' })
+    expect(nav.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    ctrlClick(chip('Alpha'))
+    expect(toolbar).toHaveTextContent('Bravo')
+  })
+
+  it('Escape clears the selection', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+        onSelectedEventIdsChange={onChange}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(onChange).toHaveBeenCalledWith([])
+  })
+
+  it('a press on an empty grid cell clears the selection', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        defaultSelectedEventIds={['a', 'b']}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
+    fireEvent.pointerDown(document.querySelector('[data-drag-cell]')!, { pointerId: 1 })
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('controlled ids drive the chips; toggles only report', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        selectedEventIds={['b']}
+        onSelectedEventIdsChange={onChange}
+      />,
+    )
+    expect(chip('Bravo')).toHaveAccessibleName(/, selected$/)
+    ctrlClick(chip('Alpha'))
+    expect(onChange).toHaveBeenCalledWith(['b', 'a'])
+    expect(chip('Alpha')).not.toHaveAccessibleName(/selected/)
+  })
+
+  it('a recurrence instance selects its base event id, marking every instance', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[RECUR]}
+        dayCount={4}
+        onSelectedEventIdsChange={onChange}
+      />,
+    )
+    ctrlClick(chip('Recurring', 1))
+    expect(onChange).toHaveBeenCalledWith(['r'])
+    expect(chip('Recurring', 0)).toHaveAccessibleName(/, selected$/)
+    expect(chip('Recurring', 1)).toHaveAccessibleName(/, selected$/)
+  })
+
+  it('moveByDays shifts every selected event by local days as real instants', async () => {
+    const onMove = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a', 'b']}
+        selectionToolbar={Toolbar}
+        onEventMove={onMove}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Move later' }))
+    expect(onMove).toHaveBeenCalledTimes(2)
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'a', start: local(2026, 4, 7, 9), end: local(2026, 4, 7, 10) }),
+    )
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'b',
+        start: local(2026, 4, 8, 11),
+        end: local(2026, 4, 8, 12),
+      }),
+    )
+    expect(columnIndexOf(chip('Alpha'))).toBe(1)
+    expect(columnIndexOf(chip('Bravo'))).toBe(2)
+  })
+
+  it('deleteSelected removes every selected unlocked event once and closes the toolbar', async () => {
+    const onDelete = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a', 'b', 'c']}
+        selectionToolbar={Toolbar}
+        onEventDelete={onDelete}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Delete all' }))
+    expect(onDelete).toHaveBeenCalledTimes(2)
+    expect(onDelete).toHaveBeenCalledWith(ALPHA)
+    expect(onDelete).toHaveBeenCalledWith(BRAVO)
+    expect(screen.queryByRole('button', { name: /^Alpha/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Charlie/ })).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('editSelected patches every selected event', async () => {
+    const onEdit = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a', 'b']}
+        selectionToolbar={Toolbar}
+        onEventEdit={onEdit}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Paint red' }))
+    expect(onEdit).toHaveBeenCalledTimes(2)
+    expect(onEdit).toHaveBeenCalledWith({ ...ALPHA, color: 'red' })
+    expect(onEdit).toHaveBeenCalledWith({ ...BRAVO, color: 'red' })
+    expect(chip('Alpha').parentElement?.className).toContain('bg-red')
+  })
+
+  it('ctx.clear empties the selection', async () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+        selectionToolbar={Toolbar}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  describe('group drag', () => {
+    // dayCount 4 from Wed, hours 8..22, 56px/hour → 14px per 15-min slot; Thursday is x 100..200.
+    function mockThursday(): void {
+      const thursdayCol = document.querySelectorAll('[data-drag-cell]')[14]?.parentElement
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        return this === thursdayCol ? rect(100, 200) : zeroRect
+      })
+    }
+    function dragAlphaToThursdayTen(): void {
+      const el = chip('Alpha')
+      fireEvent.pointerDown(el, { clientX: 10, clientY: 56 })
+      fireEvent.pointerMove(el, { clientX: 150, clientY: 112 })
+      expect(document.querySelectorAll('[data-testid="ghost-event"]')).toHaveLength(1)
+      fireEvent.pointerUp(el, { clientX: 150, clientY: 112 })
+    }
+
+    it('moves every unlocked selected event by the dragged day and minute delta', () => {
+      const onMove = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={EVENTS}
+          dayCount={4}
+          defaultSelectedEventIds={['a', 'b', 'c']}
+          onEventMove={onMove}
+        />,
+      )
+      mockThursday()
+      dragAlphaToThursdayTen()
+      expect(onMove).toHaveBeenCalledTimes(2)
+      expect(onMove).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'a', start: local(2026, 4, 7, 10) }),
+      )
+      expect(onMove).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'b',
+          start: local(2026, 4, 8, 12),
+          end: local(2026, 4, 8, 13),
+        }),
+      )
+      expect(columnIndexOf(chip('Bravo'))).toBe(2)
+      expect(columnIndexOf(chip('Charlie'))).toBe(2)
+    })
+
+    it('moves only the dragged event when it is the sole selection', () => {
+      const onMove = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={EVENTS}
+          dayCount={4}
+          defaultSelectedEventIds={['a']}
+          onEventMove={onMove}
+        />,
+      )
+      mockThursday()
+      dragAlphaToThursdayTen()
+      expect(onMove).toHaveBeenCalledOnce()
+    })
+
+    it('moves only the dragged event when it is not in the selection', () => {
+      const onMove = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[...EVENTS, { ...RECUR, recurrenceDays: undefined }]}
+          dayCount={4}
+          defaultSelectedEventIds={['b', 'r']}
+          onEventMove={onMove}
+        />,
+      )
+      mockThursday()
+      dragAlphaToThursdayTen()
+      expect(onMove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'a' }))
+    })
+  })
+
+  describe('confirmLockedChange', () => {
+    type Confirm = (ctx: LockedChangeContext) => boolean | Promise<boolean>
+    const yes = (): boolean => true
+    const no = (): boolean => false
+    const ids = (fn: ReturnType<typeof vi.fn>): string[] =>
+      fn.mock.calls.map((c) => (c[0] as CalendarEvent).id)
+    function deferred(): { confirm: Confirm; answer: (ok: boolean) => Promise<void> } {
+      let resolve: (ok: boolean) => void = () => {}
+      return {
+        confirm: () =>
+          new Promise<boolean>((r) => {
+            resolve = r
+          }),
+        answer: async (ok) => {
+          await act(async () => resolve(ok))
+        },
+      }
+    }
+    function mockThursday(): void {
+      const thursdayCol = document.querySelectorAll('[data-drag-cell]')[14]?.parentElement
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        return this === thursdayCol ? rect(100, 200) : zeroRect
+      })
+    }
+    // Press at 9:00 (y 56), release on Thursday 10:00 (x 150, y 112).
+    function dragToThursdayTen(el: HTMLElement, shiftKey = false): void {
+      fireEvent.pointerDown(el, { clientX: 10, clientY: 56, shiftKey })
+      fireEvent.pointerMove(el, { clientX: 150, clientY: 112 })
+      fireEvent.pointerUp(el, { clientX: 150, clientY: 112 })
+    }
+    function cluster(name: string): HTMLElement {
+      return chip(name).parentElement!
+    }
+
+    describe('toolbar actions', () => {
+      function renderToolbar(confirm?: Confirm, ids = ['a', 'c']) {
+        const handlers = { onEventMove: vi.fn(), onEventDelete: vi.fn(), onEventEdit: vi.fn() }
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={EVENTS}
+            dayCount={4}
+            defaultSelectedEventIds={ids}
+            selectionToolbar={(ctx) => (
+              <>
+                {Toolbar(ctx)}
+                <button type="button" onClick={() => ctx.editSelected({ locked: false })}>
+                  Unlock all
+                </button>
+              </>
+            )}
+            confirmLockedChange={confirm}
+            {...handlers}
+          />,
+        )
+        return handlers
+      }
+      const click = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+
+      it('absent: moveByDays and editSelected skip locked events, an unlock patch included', async () => {
+        const h = renderToolbar()
+        await click('Move later')
+        await click('Paint red')
+        await click('Unlock all')
+        expect(ids(h.onEventMove)).toEqual(['a'])
+        expect(ids(h.onEventEdit)).toEqual(['a', 'a'])
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+        expect(chip('Charlie')).toHaveAccessibleName(/, locked/)
+      })
+
+      it('true: every action reaches locked events; the prop names the action', async () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const h = renderToolbar(confirm)
+        await click('Move later')
+        expect(confirm).toHaveBeenLastCalledWith({ action: 'move', events: [CHARLIE] })
+        expect(ids(h.onEventMove)).toEqual(['a', 'c'])
+        expect(columnIndexOf(chip('Charlie'))).toBe(3)
+        await click('Paint red')
+        expect(confirm).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            action: 'edit',
+            events: [expect.objectContaining({ id: 'c' })],
+          }),
+        )
+        expect(ids(h.onEventEdit)).toEqual(['a', 'c'])
+        await click('Delete all')
+        expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'delete' }))
+        expect(ids(h.onEventDelete)).toEqual(['a', 'c'])
+        expect(screen.queryByRole('button', { name: /^Charlie/ })).not.toBeInTheDocument()
+      })
+
+      it('false: actions reach only the unlocked events', async () => {
+        const h = renderToolbar(no)
+        await click('Move later')
+        await click('Unlock all')
+        await click('Delete all')
+        expect(ids(h.onEventMove)).toEqual(['a'])
+        expect(ids(h.onEventEdit)).toEqual(['a'])
+        expect(ids(h.onEventDelete)).toEqual(['a'])
+        expect(chip('Charlie')).toHaveAccessibleName(/, locked/)
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      })
+
+      it('async: nothing changes until the answer, then the answer applies', async () => {
+        const d = deferred()
+        const h = renderToolbar(d.confirm)
+        await click('Delete all')
+        expect(h.onEventDelete).not.toHaveBeenCalled()
+        expect(screen.getByRole('toolbar')).toBeInTheDocument()
+        expect(chip('Alpha')).toBeInTheDocument()
+        await d.answer(true)
+        expect(ids(h.onEventDelete)).toEqual(['a', 'c'])
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      })
+
+      it('never asks for an unlocked-only selection', async () => {
+        const confirm = vi.fn<Confirm>(no)
+        const h = renderToolbar(confirm, ['a', 'b'])
+        await click('Move later')
+        expect(confirm).not.toHaveBeenCalled()
+        expect(ids(h.onEventMove)).toEqual(['a', 'b'])
+      })
+    })
+
+    describe('single drag-move', () => {
+      function renderDrag(confirm?: Confirm) {
+        const onMove = vi.fn()
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={EVENTS}
+            dayCount={4}
+            onEventMove={onMove}
+            confirmLockedChange={confirm}
+          />,
+        )
+        mockThursday()
+        return onMove
+      }
+
+      it('absent: a locked chip does not start a drag', () => {
+        const onMove = renderDrag()
+        dragToThursdayTen(chip('Charlie'))
+        expect(onMove).not.toHaveBeenCalled()
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+      })
+
+      it('true: a locked chip drags and moves after confirming', () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const onMove = renderDrag(confirm)
+        dragToThursdayTen(chip('Charlie'))
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'move', events: [CHARLIE] })
+        expect(onMove).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ id: 'c', start: '2026-05-07T10:00:00' }),
+        )
+        expect(columnIndexOf(chip('Charlie'))).toBe(1)
+      })
+
+      it('false: the locked event stays put', () => {
+        const onMove = renderDrag(no)
+        dragToThursdayTen(chip('Charlie'))
+        expect(onMove).not.toHaveBeenCalled()
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+      })
+
+      it('async: the move lands only after the answer resolves', async () => {
+        const d = deferred()
+        const onMove = renderDrag(d.confirm)
+        dragToThursdayTen(chip('Charlie'))
+        expect(onMove).not.toHaveBeenCalled()
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+        await d.answer(true)
+        expect(onMove).toHaveBeenCalledOnce()
+        expect(columnIndexOf(chip('Charlie'))).toBe(1)
+      })
+
+      it('an unlocked drag never asks', () => {
+        const confirm = vi.fn<Confirm>(no)
+        const onMove = renderDrag(confirm)
+        dragToThursdayTen(chip('Alpha'))
+        expect(confirm).not.toHaveBeenCalled()
+        expect(onMove).toHaveBeenCalledOnce()
+      })
+    })
+
+    describe('group drag', () => {
+      function renderGroup(confirm: Confirm) {
+        const onMove = vi.fn()
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={EVENTS}
+            dayCount={4}
+            defaultSelectedEventIds={['a', 'b', 'c']}
+            onEventMove={onMove}
+            confirmLockedChange={confirm}
+          />,
+        )
+        mockThursday()
+        return onMove
+      }
+
+      it('true: the locked selected event follows the dragged one', () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const onMove = renderGroup(confirm)
+        dragToThursdayTen(chip('Alpha'))
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'move', events: [CHARLIE] })
+        expect(ids(onMove)).toEqual(['a', 'b', 'c'])
+        expect(onMove).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'c', start: local(2026, 4, 9, 14) }),
+        )
+      })
+
+      it('false: a dragged locked event stays while the unlocked ones follow it', () => {
+        const onMove = renderGroup(no)
+        dragToThursdayTen(chip('Charlie'))
+        expect(ids(onMove)).toEqual(['a', 'b'])
+        expect(columnIndexOf(chip('Charlie'))).toBe(2)
+        expect(onMove).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'a', start: local(2026, 4, 5, 6) }),
+        )
+      })
+    })
+
+    describe('resize and recurrence-select', () => {
+      function renderLocked(confirm: Confirm | undefined, extra: Partial<WeekProps> = {}) {
+        const handlers = { onEventResize: vi.fn(), onEventEdit: vi.fn() }
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={[CHARLIE]}
+            dayCount={4}
+            confirmLockedChange={confirm}
+            {...handlers}
+            {...extra}
+          />,
+        )
+        return handlers
+      }
+      function resizeEnd(): void {
+        const strip = document.querySelector('[data-resize="end"]')!
+        fireEvent.pointerDown(strip, { pointerId: 1 })
+        fireEvent.pointerMove(strip, { pointerId: 1, clientY: 300 })
+        fireEvent.pointerUp(strip, { pointerId: 1 })
+      }
+
+      it('absent: a locked chip has no resize strips', () => {
+        renderLocked(undefined)
+        expect(document.querySelector('[data-resize="end"]')).not.toBeInTheDocument()
+      })
+
+      it('true: a locked resize asks as an edit and lands', () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const h = renderLocked(confirm)
+        resizeEnd()
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'edit', events: [CHARLIE] })
+        expect(h.onEventResize).toHaveBeenCalledOnce()
+      })
+
+      it('false: a locked resize is a no-op', () => {
+        const h = renderLocked(no)
+        resizeEnd()
+        expect(h.onEventResize).not.toHaveBeenCalled()
+      })
+
+      it('a start-edge resize is gated the same way', () => {
+        const h = renderLocked(no)
+        const strip = document.querySelector('[data-resize="start"]')!
+        fireEvent.pointerDown(strip, { pointerId: 1 })
+        fireEvent.pointerUp(strip, { pointerId: 1 })
+        expect(h.onEventResize).not.toHaveBeenCalled()
+      })
+
+      it('shift+drag recurrence-select on a locked event asks as an edit', () => {
+        const confirm = vi.fn<Confirm>(no)
+        const h = renderLocked(confirm)
+        const el = chip('Charlie')
+        fireEvent.pointerDown(el, { clientX: 10, clientY: 56, shiftKey: true })
+        fireEvent.pointerUp(el, { clientX: 10, clientY: 56 })
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'edit', events: [CHARLIE] })
+        expect(h.onEventEdit).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('single chip edit and delete', () => {
+      const LOCKED_RECUR: CalendarEvent = { ...RECUR, locked: true }
+      function renderChips(confirm?: Confirm) {
+        const handlers = { onEventEdit: vi.fn(), onEventDelete: vi.fn() }
+        render(
+          <WeekCalendarView
+            defaultWeekStart={WED}
+            events={[...EVENTS, LOCKED_RECUR]}
+            dayCount={4}
+            confirmLockedChange={confirm}
+            {...handlers}
+          />,
+        )
+        return handlers
+      }
+      async function quickEditSave(name: string, index = 0): Promise<void> {
+        const root = screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[index]
+        await userEvent.click(
+          within(root.parentElement!).getByRole('button', { name: 'Quick edit' }),
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      }
+      const quickDelete = (name: string, index = 0) =>
+        userEvent.click(
+          within(
+            screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[index].parentElement!,
+          ).getByRole('button', { name: 'Quick delete' }),
+        )
+
+      it('absent: a locked chip edits and deletes as before', async () => {
+        const h = renderChips()
+        await quickEditSave('Charlie')
+        expect(ids(h.onEventEdit)).toEqual(['c'])
+        await userEvent.click(
+          within(cluster('Charlie')).getByRole('button', { name: 'Quick delete' }),
+        )
+        expect(ids(h.onEventDelete)).toEqual(['c'])
+      })
+
+      it('true: a locked chip edit and delete ask first, then act', async () => {
+        const confirm = vi.fn<Confirm>(yes)
+        const h = renderChips(confirm)
+        await quickEditSave('Charlie')
+        expect(confirm).toHaveBeenLastCalledWith({ action: 'edit', events: [CHARLIE] })
+        expect(ids(h.onEventEdit)).toEqual(['c'])
+        await quickDelete('Recurring', 1)
+        expect(confirm).toHaveBeenLastCalledWith({ action: 'delete', events: [LOCKED_RECUR] })
+        expect(h.onEventDelete).toHaveBeenCalledExactlyOnceWith(LOCKED_RECUR)
+        expect(screen.queryByRole('button', { name: /^Recurring/ })).not.toBeInTheDocument()
+      })
+
+      it('false: a locked chip edit or delete is a no-op', async () => {
+        const h = renderChips(no)
+        await quickEditSave('Recurring', 1)
+        await quickDelete('Charlie')
+        expect(h.onEventEdit).not.toHaveBeenCalled()
+        expect(h.onEventDelete).not.toHaveBeenCalled()
+        expect(chip('Charlie')).toBeInTheDocument()
+      })
+
+      it('async: the delete waits for the answer', async () => {
+        const d = deferred()
+        const h = renderChips(d.confirm)
+        await quickDelete('Charlie')
+        expect(chip('Charlie')).toBeInTheDocument()
+        await d.answer(true)
+        expect(h.onEventDelete).toHaveBeenCalledExactlyOnceWith(CHARLIE)
+      })
+
+      it('an unlocked chip never asks', async () => {
+        const confirm = vi.fn<Confirm>(no)
+        const h = renderChips(confirm)
+        await quickDelete('Alpha')
+        expect(confirm).not.toHaveBeenCalled()
+        expect(ids(h.onEventDelete)).toEqual(['a'])
+      })
+    })
+  })
+})
+
+describe('pointercancel clears every drag mode', () => {
+  const TOUCH = { pointerType: 'touch', pointerId: 7 } as const
+  const EVENT: CalendarEvent = {
+    id: 'e1',
+    title: 'Standup',
+    start: '2026-05-06T09:00:00',
+    end: '2026-05-06T10:00:00',
+  }
+  function cells(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-drag-cell]')]
+  }
+  function ghostCount(): number {
+    return document.querySelectorAll('[data-testid="ghost-event"]').length
+  }
+
+  it('a cancelled chip drag never moves the event on a later cell tap', () => {
+    const onEventMove = vi.fn()
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { ...TOUCH, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(chip, { ...TOUCH, clientX: 100, clientY: 124 })
+    fireEvent.pointerCancel(chip, TOUCH)
+    fireEvent.pointerDown(cells()[0], { clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(cells()[0], { clientX: 10, clientY: 10 })
+    expect(onEventMove).not.toHaveBeenCalled()
+  })
+
+  it('a cancelled press on a chip does not engage a drag on the next move', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { ...TOUCH, clientX: 100, clientY: 100 })
+    fireEvent.pointerCancel(chip, TOUCH)
+    fireEvent.pointerMove(cells()[0], { clientX: 100, clientY: 140 })
+    expect(ghostCount()).toBe(0)
+  })
+
+  it('a cancelled 7-day touch press on a cell leaves no ghost', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
+    fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+    expect(ghostCount()).toBe(1)
+    fireEvent.pointerCancel(cells()[0], TOUCH)
+    expect(ghostCount()).toBe(0)
+    fireEvent.pointerMove(cells()[1], { ...TOUCH, clientX: 50, clientY: 40 })
+    expect(ghostCount()).toBe(0)
+  })
+})
+
+describe('a confirmLockedChange that throws', () => {
+  it('counts as a refusal and the drag still resets', () => {
+    const locked: CalendarEvent = {
+      id: 'l1',
+      title: 'Locked one',
+      start: '2026-05-06T09:00:00',
+      end: '2026-05-06T10:00:00',
+      locked: true,
+    }
+    const onEventMove = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[locked]}
+        onEventMove={onEventMove}
+        confirmLockedChange={() => {
+          throw new Error('boom')
+        }}
+      />,
+    )
+    const chip = screen.getByRole('button', { name: /locked one/i })
+    const cell = document.querySelectorAll<HTMLElement>('[data-drag-cell]')[0]
+    fireEvent.pointerDown(chip, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(chip, { clientX: 100, clientY: 124 })
+    fireEvent.pointerUp(cell, { clientX: 100, clientY: 124 })
+    expect(onEventMove).not.toHaveBeenCalled()
+    expect(document.querySelectorAll('[data-testid="ghost-event"]')).toHaveLength(0)
+  })
+})
+
+describe('Escape with a prevented event', () => {
+  it('keeps the selection when something else already handled Escape', () => {
+    const swallow = (e: KeyboardEvent): void => e.preventDefault()
+    window.addEventListener('keydown', swallow)
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[
+          {
+            id: 'e1',
+            title: 'Standup',
+            start: '2026-05-06T09:00:00',
+            end: '2026-05-06T10:00:00',
+          },
+        ]}
+        defaultSelectedEventIds={['e1']}
+        onSelectedEventIdsChange={onChange}
+        selectionToolbar={() => <span>tools</span>}
+      />,
+    )
+    fireEvent.keyDown(window, { key: 'Escape', cancelable: true })
+    window.removeEventListener('keydown', swallow)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
+  })
+})
