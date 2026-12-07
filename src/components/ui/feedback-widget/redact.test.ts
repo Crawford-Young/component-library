@@ -579,7 +579,8 @@ function nestedCredentials(): string[] {
 describe('redactSecrets — linear time', () => {
   const RUN = 200_000
   // Generous: each case takes a few ms when linear, and 19-40 s with the old quadratic regexes.
-  const BUDGET_MS = 150
+  // Shared CI runners measured 165-237 ms against the previous 150 ms budget (main red on it).
+  const BUDGET_MS = 1000
 
   it.each([
     ['word chars', 'a'.repeat(RUN)],
