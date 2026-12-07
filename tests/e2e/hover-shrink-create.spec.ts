@@ -19,6 +19,7 @@ const RESTORE_MID_MS = 60
 const RESTORE_START_MS = 20
 const WALK_STEPS = 6
 const WIDTH_STABLE_PX = 1
+const WIDTH_SETTLED_PX = 0.01
 const PRESS_BELOW_TOP_PX = 2
 const CHIP_START_HOUR = 9
 
@@ -168,7 +169,16 @@ test.describe('with motion allowed', () => {
     await expect
       .poll(async () => (await box(page)).width / before.width)
       .toBeLessThan(SHRINK_RATIO + RATIO_TOLERANCE)
-    const shrunk = (await box(page)).width
+    // The ratio poll passes mid-transition; wait for the width to stop moving before pinning it.
+    let shrunk = (await box(page)).width
+    await expect
+      .poll(async () => {
+        const w = (await box(page)).width
+        const settled = Math.abs(w - shrunk) < WIDTH_SETTLED_PX
+        shrunk = w
+        return settled
+      })
+      .toBe(true)
     // Leave, then come back onto the shrunk chip's edge just as it starts growing back: the
     // strip is under the pointer again while the live box is still barely wider than shrunk.
     await page.mouse.move(before.x + before.width + 80, midY)
