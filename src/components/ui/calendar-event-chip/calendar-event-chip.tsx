@@ -161,6 +161,14 @@ export interface CalendarEventChipProps {
    * Absent: those gestures behave exactly as before (Ctrl+click opens the popover).
    */
   readonly onSelectToggle?: (event: CalendarEvent) => void
+  /**
+   * Renders an `aria-hidden`, unfocusable strip down the chip's right edge, below the 24px quick-action
+   * cluster (which would otherwise cover it) and above the bottom resize corner; on a chip too short for
+   * that (about 30 minutes) it shrinks to the last 4px at the bottom edge. A mouse or pen pointer
+   * entering it calls this with the chip's bounding box at that moment; touch never does. The view
+   * uses it to shrink the chip and free area beside it for a drag-create. Absent: no strip.
+   */
+  readonly onEdgeHover?: (chipRect: DOMRect) => void
 }
 
 /** A touch held this long (ms) without moving toggles the chip's selection. */
@@ -384,6 +392,7 @@ export function CalendarEventChip({
   use24h = false,
   selected = false,
   onSelectToggle,
+  onEdgeHover,
 }: CalendarEventChipProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
   const [side, setSide] = React.useState<'right' | 'bottom'>('right')
@@ -618,6 +627,18 @@ export function CalendarEventChip({
                   className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
                 />
               </>
+            )}
+            {onEdgeHover !== undefined && (
+              <div
+                data-hover-edge=""
+                aria-hidden="true"
+                className="absolute right-0 top-6 w-2 bottom-[clamp(0px,calc(100%-28px),6px)]"
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+                    onEdgeHover(rootRef.current!.getBoundingClientRect())
+                  }
+                }}
+              />
             )}
           </button>
         </PopoverTrigger>

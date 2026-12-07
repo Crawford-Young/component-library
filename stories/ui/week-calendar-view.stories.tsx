@@ -944,3 +944,47 @@ export const TouchSwipe: Story = {
   },
   render: () => <TouchSwipeDemo />,
 }
+
+export const HoverShrinkCreate: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'With `hoverShrinkCreate`, hovering the right edge of a chip with a mouse or pen shrinks it to 70% of its column slot, and a normal drag in the freed area creates an event beside it. The chip restores when the pointer leaves it or a drag starts or ends. Touch is unchanged, and `prefers-reduced-motion` resizes instantly with no transition. Needs `onEventCreate`; default off. The edge strip starts below the quick-action cluster; on a 30-minute chip (`Quick sync`) only the last 4px of the right edge is hoverable.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hoverShrinkCreate: true,
+    onEventCreate: () => {},
+    onEventMove: () => {},
+    onEventResize: () => {},
+    onEventEdit: () => {},
+    // Wired so the quick-action cluster (and its lock button) shows on every chip.
+    onEventToggleLock: () => {},
+    events: [
+      {
+        id: 'hs1',
+        title: 'Planning block',
+        start: '2026-05-06T09:00:00',
+        end: '2026-05-06T12:00:00',
+        color: 'indigo',
+      },
+      {
+        id: 'hs2',
+        title: 'Lunch',
+        start: '2026-05-06T13:00:00',
+        end: '2026-05-06T14:00:00',
+        color: 'green',
+      },
+      {
+        id: 'hs3',
+        title: 'Quick sync',
+        start: '2026-05-07T09:00:00',
+        end: '2026-05-07T09:30:00',
+        color: 'blue',
+      },
+    ],
+  },
+}

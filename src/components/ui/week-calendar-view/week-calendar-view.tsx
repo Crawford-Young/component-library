@@ -174,6 +174,13 @@ export interface WeekCalendarViewProps {
   readonly onEventDuplicate?: (event: CalendarEvent) => void
   readonly onEventCreate?: (event: EventCreateSubmitPayload) => void
   /**
+   * Hovering the right edge of an event chip with a mouse or pen shrinks it to 70% of its
+   * column slot, so the freed area takes a normal drag-create (needs `onEventCreate`). Touch is
+   * unchanged. The chip restores when the pointer leaves it, and when a drag starts or ends.
+   * Default `false`: no edge strip is rendered and chips are untouched.
+   */
+  readonly hoverShrinkCreate?: boolean
+  /**
    * Controlled reopen of the create popover with an activity preselected. A
    * transition to a non-null value opens the popover at `slot` (day/time derived
    * from the ISO bounds via local getters); `null`/absent leaves the uncontrolled
@@ -270,12 +277,38 @@ function minutesOfDay(d: Date): number {
   return d.getHours() * 60 + d.getMinutes()
 }
 
+/** A hover-shrunk chip keeps this share of its overlap-slot width. */
+const HOVER_SHRINK_RATIO = 0.7
+
+/** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
+interface ShrunkChip {
+  readonly id: string
+  readonly rect: DOMRect
+}
+
+/**
+ * The chip's unshrunk box from layout: left and width from its day column and overlap slot (as
+ * `getEventStyle` places them), top and height from the live box, which a width change never moves.
+ * The live box itself can be part-grown while a restore transition runs.
+ */
+function layoutBox(
+  columnRect: DOMRect,
+  column: number,
+  totalColumns: number,
+  live: DOMRect,
+): DOMRect {
+  const left = columnRect.left + (column / totalColumns) * columnRect.width + 1
+  const width = columnRect.width / totalColumns - 2
+  return new DOMRect(left, live.top, width, live.height)
+}
+
 function getEventStyle(
   column: number,
   totalColumns: number,
   hourStart: number,
   hourCount: number,
   event: CalendarEvent,
+  widthRatio = 1,
 ): React.CSSProperties {
   const start = new Date(event.start)
   const end = new Date(event.end)
@@ -291,7 +324,7 @@ function getEventStyle(
   const rawHeight = ((clampedEnd.getTime() - clampedStart.getTime()) / totalMs) * 100
   const height = Math.max(rawHeight, minHeight)
   const left = (column / totalColumns) * 100
-  const width = (1 / totalColumns) * 100
+  const width = (widthRatio / totalColumns) * 100
   return {
     position: 'absolute',
     top: `${top}%`,
@@ -682,6 +715,7 @@ export function WeekCalendarView({
   onEventEditActivity,
   onEventDuplicate,
   onEventCreate,
+  hoverShrinkCreate = false,
   createRequest,
   onCreateRequestDismiss,
   createActivityOptions,
@@ -758,6 +792,10 @@ export function WeekCalendarView({
   }, [expandedDayIndex, dayCount])
 
   const [dragMode, dragActions] = useDragState()
+  const [shrunk, setShrunk] = React.useState<ShrunkChip | null>(null)
+  const edgeHoverEnabled = hoverShrinkCreate && onEventCreate !== undefined
+  // Turning the feature off drops any shrink, so turning it back on starts clean.
+  if (!edgeHoverEnabled && shrunk !== null) setShrunk(null)
 
   // resyncToken: re-seed localEvents from the current `events` prop on identity change.
   // Deferred while a drag is active so an in-flight drag's local optimistic state isn't
@@ -1083,6 +1121,16 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerMove(e: React.PointerEvent): void {
+    if (
+      shrunk !== null &&
+      dragMode.type === 'idle' &&
+      (e.clientX < shrunk.rect.left ||
+        e.clientX > shrunk.rect.right ||
+        e.clientY < shrunk.rect.top ||
+        e.clientY > shrunk.rect.bottom)
+    ) {
+      setShrunk(null)
+    }
     const touchPending = touchCreateRef.current
     if (
       touchPending !== null &&
@@ -1107,6 +1155,7 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerUp(e: React.PointerEvent): void {
+    setShrunk(null)
     cancelTouchCreate()
     touchCreateArmedRef.current = false
     if (pendingDragRef.current !== null) {
@@ -1285,6 +1334,7 @@ export function WeekCalendarView({
         style={{ gridTemplateColumns }}
         onPointerMove={handleGridPointerMove}
         onPointerUp={handleGridPointerUp}
+        onPointerLeave={edgeHoverEnabled ? () => setShrunk(null) : undefined}
       >
         <div className="relative flex flex-col">
           {todayInWeek && (
@@ -1344,6 +1394,7 @@ export function WeekCalendarView({
                   effectiveHourStart,
                   effectiveHourCount,
                   evt,
+                  edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
                 )
                 const isOverflow = isOverflowEvent(evt.id)
                 const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
@@ -1353,7 +1404,32 @@ export function WeekCalendarView({
                     key={evt.id}
                     event={evt}
                     style={evtStyle}
-                    className={isOverflow ? 'opacity-70' : undefined}
+                    className={cn(
+                      isOverflow && 'opacity-70',
+                      edgeHoverEnabled && 'motion-safe:transition-[width] motion-safe:duration-150',
+                    )}
+                    onEdgeHover={
+                      edgeHoverEnabled
+                        ? (rect) => {
+                            // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
+                            if (
+                              dragMode.type === 'idle' &&
+                              pendingDragRef.current === null &&
+                              shrunk?.id !== evt.id
+                            ) {
+                              setShrunk({
+                                id: evt.id,
+                                rect: layoutBox(
+                                  dayColRefs.current[dayIdx]!.getBoundingClientRect(),
+                                  column,
+                                  totalColumns,
+                                  rect,
+                                ),
+                              })
+                            }
+                          }
+                        : undefined
+                    }
                     expanded={dayIdx === expandedDayIndex}
                     use24h={use24h}
                     selected={selection.isSelected(originalId)}
@@ -1465,6 +1541,7 @@ export function WeekCalendarView({
                       isOverflow
                         ? undefined
                         : (ev, clientY, clientX, shiftKey) => {
+                            setShrunk(null)
                             if (shiftKey && onEventEdit !== undefined) {
                               const source = isRecur
                                 ? localEvents.find((e) => e.id === originalId)!
@@ -1498,6 +1575,7 @@ export function WeekCalendarView({
                       isOverflow || onEventResize === undefined
                         ? undefined
                         : (ev, edge) => {
+                            setShrunk(null)
                             const baseEvent = isRecur
                               ? localEvents.find((e) => e.id === originalId)!
                               : ev
