@@ -12,6 +12,8 @@ const RATIO_TOLERANCE = 0.03
 const EDGE_INSET_PX = 3
 const FREED_AREA_RATIO = 0.85
 const DRAG_PX = 40
+const PRESS_BELOW_TOP_PX = 2
+const CHIP_START_HOUR = 9
 
 const themes = [
   { theme: 'dark', hex: '09090b', isDark: true },
@@ -58,12 +60,18 @@ test('a drag in the freed area creates an event beside the chip', async ({ page 
   await hoverEdge(page)
   await expect.poll(async () => (await box(page)).width).toBeLessThan(before.width * 0.75)
   const x = before.x + before.width * FREED_AREA_RATIO
-  const y = before.y + 20
+  // The chip starts at 9:00, so a press at its top edge lands in the 9:00 slot.
+  const y = before.y + PRESS_BELOW_TOP_PX
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x, y + DRAG_PX, { steps: 4 })
   await page.mouse.up()
   await expect(page.getByLabel('Event title')).toBeVisible()
+  // Created beside the chip, in its own slot.
+  await expect(page.locator('#create-event-start')).toHaveValue(
+    new RegExp(`^0?${CHIP_START_HOUR}$`),
+  )
+  await expect(page.getByRole('spinbutton', { name: /start.*minute/i })).toHaveValue(/^0?0$/)
   // The chip is back to full width once the gesture ends.
   await expect.poll(async () => Math.abs((await box(page)).width - before.width)).toBeLessThan(1)
 })

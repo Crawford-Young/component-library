@@ -222,7 +222,8 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
       />,
     )
     enter(strips()[0])
-    const cell = document.querySelector('[data-drag-cell]')!
+    // The cell beside the chip: Wednesday's 9:00 row (day 3 of 7, row 1 of 14 from 8am).
+    const cell = document.querySelectorAll('[data-drag-cell]')[3 * 14 + 1]
     fireEvent.pointerDown(cell, { pointerId: 1, pointerType: 'mouse', clientX: 190, clientY: 70 })
     // Pointer leaves the stored rect mid create-drag: the chip must not jump back.
     fireEvent.pointerMove(grid(), { clientX: 400, clientY: 300, pointerId: 1 })
@@ -232,6 +233,45 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
     await userEvent.type(screen.getByLabelText('Event title'), 'New')
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     expect(onCreate).toHaveBeenCalledTimes(1)
+    const draft = onCreate.mock.calls[0][0] as { start: string; end: string }
+    const start = new Date(draft.start)
+    expect([start.getFullYear(), start.getMonth(), start.getDate()]).toEqual([2026, 4, 6])
+    expect([start.getHours(), start.getMinutes()]).toEqual([9, 0])
+    expect(new Date(draft.end).getTime()).toBeGreaterThan(start.getTime())
+  })
+
+  it('a repeat strip-enter while shrunk keeps the first, unshrunk rect', () => {
+    const smaller = { ...CHIP_RECT, right: 150, width: 50 } as DOMRect
+    let current = CHIP_RECT
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.classList.contains('group') ? current : zeroRect
+    })
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[solo]}
+        onEventCreate={vi.fn()}
+        hoverShrinkCreate
+      />,
+    )
+    enter(strips()[0])
+    current = smaller
+    enter(strips()[0])
+    // Inside the ORIGINAL rect (freed area), outside the smaller one.
+    fireEvent.pointerMove(grid(), { clientX: 190, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(70% - 2px)')
+  })
+
+  it('turning the prop off un-shrinks a shrunk chip', () => {
+    mockChipRect()
+    const props = { defaultWeekStart: WED, events: [solo], onEventCreate: vi.fn() }
+    const { rerender } = render(<WeekCalendarView {...props} hoverShrinkCreate />)
+    enter(strips()[0])
+    expect(chipRoot(/standup/i).style.width).toBe('calc(70% - 2px)')
+    rerender(<WeekCalendarView {...props} hoverShrinkCreate={false} />)
+    expect(chipRoot(/standup/i).style.width).toBe('calc(100% - 2px)')
   })
 
   it('does not shrink while a create drag is active', () => {

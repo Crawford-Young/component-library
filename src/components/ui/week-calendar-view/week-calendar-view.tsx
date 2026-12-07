@@ -778,10 +778,6 @@ export function WeekCalendarView({
   const [dragMode, dragActions] = useDragState()
   const [shrunk, setShrunk] = React.useState<ShrunkChip | null>(null)
   const edgeHoverEnabled = hoverShrinkCreate && onEventCreate !== undefined
-  // A move/resize/recurrence drag releases the shrunk chip; a create drag keeps it until release.
-  React.useEffect(() => {
-    if (dragMode.type !== 'idle' && dragMode.type !== 'creating') setShrunk(null)
-  }, [dragMode.type])
 
   // resyncToken: re-seed localEvents from the current `events` prop on identity change.
   // Deferred while a drag is active so an in-flight drag's local optimistic state isn't
@@ -1380,7 +1376,7 @@ export function WeekCalendarView({
                   effectiveHourStart,
                   effectiveHourCount,
                   evt,
-                  shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
+                  edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
                 )
                 const isOverflow = isOverflowEvent(evt.id)
                 const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
@@ -1397,7 +1393,12 @@ export function WeekCalendarView({
                     onEdgeHover={
                       edgeHoverEnabled
                         ? (rect) => {
-                            if (dragMode.type === 'idle' && pendingDragRef.current === null) {
+                            // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
+                            if (
+                              dragMode.type === 'idle' &&
+                              pendingDragRef.current === null &&
+                              shrunk?.id !== evt.id
+                            ) {
                               setShrunk({ id: evt.id, rect })
                             }
                           }
