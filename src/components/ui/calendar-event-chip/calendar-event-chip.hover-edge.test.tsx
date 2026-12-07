@@ -26,15 +26,17 @@ describe('CalendarEventChip right-edge hover strip', () => {
     expect(strip()).toBeNull()
   })
 
-  it('renders an aria-hidden, unfocusable right-edge strip inside the corners of the resize strips', () => {
+  it('renders an aria-hidden, unfocusable right-edge strip below the quick-action cluster', () => {
     render(<CalendarEventChip event={event} style={style} onEdgeHover={vi.fn()} />)
     const el = strip()!
     expect(el).toHaveAttribute('aria-hidden', 'true')
     expect(el).not.toHaveAttribute('tabindex')
     expect(el.className).toContain('absolute')
     expect(el.className).toContain('right-0')
-    expect(el.className).toContain('top-1.5')
-    expect(el.className).toContain('bottom-1.5')
+    // Starts below the 24px quick-action cluster (z-10) so that cluster never covers it.
+    expect(el.className).toContain('top-6')
+    // Keeps the 6px bottom resize corner, shrinking to the chip's last 4px on a short chip.
+    expect(el.className).toContain('bottom-[clamp(0px,calc(100%-28px),6px)]')
     expect(el.className).toContain('w-2')
   })
 

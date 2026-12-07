@@ -286,6 +286,22 @@ interface ShrunkChip {
   readonly rect: DOMRect
 }
 
+/**
+ * The chip's unshrunk box from layout: left and width from its day column and overlap slot (as
+ * `getEventStyle` places them), top and height from the live box, which a width change never moves.
+ * The live box itself can be part-grown while a restore transition runs.
+ */
+function layoutBox(
+  columnRect: DOMRect,
+  column: number,
+  totalColumns: number,
+  live: DOMRect,
+): DOMRect {
+  const left = columnRect.left + (column / totalColumns) * columnRect.width + 1
+  const width = columnRect.width / totalColumns - 2
+  return new DOMRect(left, live.top, width, live.height)
+}
+
 function getEventStyle(
   column: number,
   totalColumns: number,
@@ -778,6 +794,8 @@ export function WeekCalendarView({
   const [dragMode, dragActions] = useDragState()
   const [shrunk, setShrunk] = React.useState<ShrunkChip | null>(null)
   const edgeHoverEnabled = hoverShrinkCreate && onEventCreate !== undefined
+  // Turning the feature off drops any shrink, so turning it back on starts clean.
+  if (!edgeHoverEnabled && shrunk !== null) setShrunk(null)
 
   // resyncToken: re-seed localEvents from the current `events` prop on identity change.
   // Deferred while a drag is active so an in-flight drag's local optimistic state isn't
@@ -1399,7 +1417,15 @@ export function WeekCalendarView({
                               pendingDragRef.current === null &&
                               shrunk?.id !== evt.id
                             ) {
-                              setShrunk({ id: evt.id, rect })
+                              setShrunk({
+                                id: evt.id,
+                                rect: layoutBox(
+                                  dayColRefs.current[dayIdx]!.getBoundingClientRect(),
+                                  column,
+                                  totalColumns,
+                                  rect,
+                                ),
+                              })
                             }
                           }
                         : undefined

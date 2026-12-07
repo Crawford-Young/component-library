@@ -162,7 +162,9 @@ export interface CalendarEventChipProps {
    */
   readonly onSelectToggle?: (event: CalendarEvent) => void
   /**
-   * Renders an `aria-hidden`, unfocusable strip down the chip's right edge. A mouse or pen pointer
+   * Renders an `aria-hidden`, unfocusable strip down the chip's right edge, below the 24px quick-action
+   * cluster (which would otherwise cover it) and above the bottom resize corner; on a chip too short for
+   * that (about 30 minutes) it shrinks to the last 4px at the bottom edge. A mouse or pen pointer
    * entering it calls this with the chip's bounding box at that moment; touch never does. The view
    * uses it to shrink the chip and free area beside it for a drag-create. Absent: no strip.
    */
@@ -630,7 +632,7 @@ export function CalendarEventChip({
               <div
                 data-hover-edge=""
                 aria-hidden="true"
-                className="absolute bottom-1.5 right-0 top-1.5 w-2"
+                className="absolute right-0 top-6 w-2 bottom-[clamp(0px,calc(100%-28px),6px)]"
                 onPointerEnter={(e) => {
                   if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
                     onEdgeHover(rootRef.current!.getBoundingClientRect())

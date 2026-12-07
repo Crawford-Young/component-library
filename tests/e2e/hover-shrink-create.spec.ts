@@ -12,6 +12,13 @@ const RATIO_TOLERANCE = 0.03
 const EDGE_INSET_PX = 3
 const FREED_AREA_RATIO = 0.85
 const DRAG_PX = 40
+const SHRUNK_MAX_RATIO = 0.75
+const CLUSTER_CLEARANCE_PX = 30
+const SHORT_CHIP_EDGE_PX = 2
+const RESTORE_MID_MS = 60
+const RESTORE_START_MS = 20
+const WALK_STEPS = 6
+const WIDTH_STABLE_PX = 1
 const PRESS_BELOW_TOP_PX = 2
 const CHIP_START_HOUR = 9
 
@@ -34,6 +41,9 @@ const chipRoot = (page: Page) =>
 async function box(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
   return (await chipRoot(page).boundingBox())!
 }
+
+const shortChip = (page: Page) =>
+  page.getByRole('button', { name: /Quick sync/ }).locator('xpath=..')
 
 async function hoverEdge(page: Page): Promise<void> {
   const b = await box(page)
@@ -58,7 +68,9 @@ test('a drag in the freed area creates an event beside the chip', async ({ page 
   await openStory(page)
   const before = await box(page)
   await hoverEdge(page)
-  await expect.poll(async () => (await box(page)).width).toBeLessThan(before.width * 0.75)
+  await expect
+    .poll(async () => (await box(page)).width)
+    .toBeLessThan(before.width * SHRUNK_MAX_RATIO)
   const x = before.x + before.width * FREED_AREA_RATIO
   // The chip starts at 9:00, so a press at its top edge lands in the 9:00 slot.
   const y = before.y + PRESS_BELOW_TOP_PX
@@ -89,7 +101,9 @@ test('reduced motion resizes with no running animation; no-preference animates w
   // Instant: no animation or transition is running on the chip at any point after the hover.
   const running = await root.evaluate((el) => el.getAnimations().length)
   expect(running).toBe(0)
-  await expect.poll(async () => (await box(page)).width).toBeLessThan(before.width * 0.75)
+  await expect
+    .poll(async () => (await box(page)).width)
+    .toBeLessThan(before.width * SHRUNK_MAX_RATIO)
 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const animated = await root.evaluate((el) => {
@@ -110,3 +124,64 @@ for (const { theme, hex, isDark } of themes) {
     expect(shrunk.violations).toEqual([])
   })
 }
+
+test('a 30-minute chip shrinks only from the last 4px of its edge, below the cluster', async ({
+  page,
+}) => {
+  await openStory(page)
+  const root = shortChip(page)
+  const before = (await root.boundingBox())!
+  // Level with the quick-action cluster the strip is covered: nothing happens.
+  await page.mouse.move(before.x + before.width - EDGE_INSET_PX, before.y + before.height / 2 - 8)
+  await page.waitForTimeout(RESTORE_MID_MS)
+  expect((await root.boundingBox())!.width).toBeCloseTo(before.width, 0)
+  // In the 4px strip under the cluster it shrinks.
+  await page.mouse.move(
+    before.x + before.width - EDGE_INSET_PX,
+    before.y + before.height - SHORT_CHIP_EDGE_PX,
+  )
+  await expect
+    .poll(async () => (await root.boundingBox())!.width / before.width)
+    .toBeLessThan(SHRUNK_MAX_RATIO)
+})
+
+test('a tall chip shrinks from just below the quick-action cluster', async ({ page }) => {
+  await openStory(page)
+  const before = await box(page)
+  await page.mouse.move(before.x + before.width - EDGE_INSET_PX, before.y + CLUSTER_CLEARANCE_PX)
+  await expect
+    .poll(async () => (await box(page)).width)
+    .toBeLessThan(before.width * SHRUNK_MAX_RATIO)
+})
+
+test.describe('with motion allowed', () => {
+  test.use({ reducedMotion: 'no-preference' })
+
+  test('shrinks, survives a quick return mid-restore, and holds width across the freed area', async ({
+    page,
+  }) => {
+    await openStory(page)
+    const before = await box(page)
+    const edgeX = before.x + before.width - EDGE_INSET_PX
+    const midY = before.y + before.height / 2
+    await page.mouse.move(edgeX, midY)
+    await expect
+      .poll(async () => (await box(page)).width / before.width)
+      .toBeLessThan(SHRINK_RATIO + RATIO_TOLERANCE)
+    const shrunk = (await box(page)).width
+    // Leave, then come back onto the shrunk chip's edge just as it starts growing back: the
+    // strip is under the pointer again while the live box is still barely wider than shrunk.
+    await page.mouse.move(before.x + before.width + 80, midY)
+    await page.waitForTimeout(RESTORE_START_MS)
+    await page.mouse.move(before.x + shrunk - EDGE_INSET_PX, midY)
+    await expect
+      .poll(async () => Math.abs((await box(page)).width - shrunk))
+      .toBeLessThan(WIDTH_STABLE_PX)
+    // Walk through the freed area: the width never changes.
+    for (let i = 0; i <= WALK_STEPS; i++) {
+      const x = before.x + before.width * (FREED_AREA_RATIO + (0.1 * i) / WALK_STEPS)
+      await page.mouse.move(x, midY)
+      expect(Math.abs((await box(page)).width - shrunk)).toBeLessThan(WIDTH_STABLE_PX)
+    }
+  })
+})

@@ -41,10 +41,28 @@ const overlapping: CalendarEvent[] = [
   { id: 'b', title: 'Review', start: '2026-05-06T09:30:00', end: '2026-05-06T10:30:00' },
 ]
 
-function mockChipRect(): void {
+// The day column the chip sits in: with one full-width chip, its layout box is the column
+// inset by the 1px left / 2px width margins getEventStyle applies, i.e. CHIP_RECT.
+const COLUMN_RECT: DOMRect = {
+  ...zeroRect,
+  left: CHIP_RECT.left - 1,
+  right: CHIP_RECT.right + 1,
+  top: 0,
+  bottom: 1000,
+  x: CHIP_RECT.left - 1,
+  width: CHIP_RECT.width + 2,
+  height: 1000,
+}
+
+function mockRects(live: () => DOMRect = () => CHIP_RECT): void {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    return this.classList.contains('group') ? CHIP_RECT : zeroRect
+    if (this.classList.contains('group')) return live()
+    return this.querySelector(':scope > [data-drag-cell]') !== null ? COLUMN_RECT : zeroRect
   })
+}
+
+function mockChipRect(): void {
+  mockRects()
 }
 
 const chipRoot = (name: RegExp): HTMLElement =>
@@ -240,14 +258,9 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
     expect(new Date(draft.end).getTime()).toBeGreaterThan(start.getTime())
   })
 
-  it('a repeat strip-enter while shrunk keeps the first, unshrunk rect', () => {
-    const smaller = { ...CHIP_RECT, right: 150, width: 50 } as DOMRect
+  it('a repeat strip-enter while shrunk keeps the first rect', () => {
     let current = CHIP_RECT
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      return this.classList.contains('group') ? current : zeroRect
-    })
+    mockRects(() => current)
     render(
       <WeekCalendarView
         defaultWeekStart={WED}
@@ -257,11 +270,60 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
       />,
     )
     enter(strips()[0])
-    current = smaller
+    current = { ...CHIP_RECT, right: 150, width: 50 } as DOMRect
     enter(strips()[0])
     // Inside the ORIGINAL rect (freed area), outside the smaller one.
     fireEvent.pointerMove(grid(), { clientX: 190, clientY: 70, pointerId: 1 })
     expect(chipRoot(/standup/i).style.width).toBe('calc(70% - 2px)')
+  })
+
+  it('stores the layout box, not a part-grown live box, when re-entering mid-restore', () => {
+    // Mid-transition the live chip is only 50px wide, though its slot is 100px.
+    mockRects(() => ({ ...CHIP_RECT, right: 150, width: 50 }) as DOMRect)
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[solo]}
+        onEventCreate={vi.fn()}
+        hoverShrinkCreate
+      />,
+    )
+    enter(strips()[0])
+    // 190 is inside the slot's layout box (100..200) but outside the live one (100..150).
+    fireEvent.pointerMove(grid(), { clientX: 190, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(70% - 2px)')
+    // Top and bottom still come from the live box; past them it restores.
+    fireEvent.pointerMove(grid(), { clientX: 190, clientY: 500, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(100% - 2px)')
+  })
+
+  it('derives the layout box from the overlap column', () => {
+    // Two overlapping chips: the second sits in the right half of the day column.
+    mockRects()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={overlapping}
+        onEventCreate={vi.fn()}
+        hoverShrinkCreate
+      />,
+    )
+    enter(strips()[1])
+    // Review's layout box: column 99..201 split in two, then inset 1px left / 2px wide = 151..200.
+    fireEvent.pointerMove(grid(), { clientX: 160, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/review/i).style.width).toBe('calc(35% - 2px)')
+    fireEvent.pointerMove(grid(), { clientX: 120, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/review/i).style.width).toBe('calc(50% - 2px)')
+  })
+
+  it('does not bring back a shrink from before the prop was turned off', () => {
+    mockChipRect()
+    const props = { defaultWeekStart: WED, events: [solo], onEventCreate: vi.fn() }
+    const { rerender } = render(<WeekCalendarView {...props} hoverShrinkCreate />)
+    enter(strips()[0])
+    rerender(<WeekCalendarView {...props} hoverShrinkCreate={false} />)
+    rerender(<WeekCalendarView {...props} hoverShrinkCreate />)
+    expect(chipRoot(/standup/i).style.width).toBe('calc(100% - 2px)')
   })
 
   it('turning the prop off un-shrinks a shrunk chip', () => {
