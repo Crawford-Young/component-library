@@ -16,7 +16,10 @@ const SHRUNK_MAX_RATIO = 0.75
 const CLUSTER_CLEARANCE_PX = 30
 const SHORT_CHIP_EDGE_PX = 2
 const RESTORE_MID_MS = 60
-const RESTORE_START_MS = 20
+const SLOW_TRANSITION_MS = 2000
+const STRIP_CENTER_PX = 4
+const SLOW_POLL_MS = 8000
+const RESTORING_PX = 3
 const WALK_STEPS = 6
 const WIDTH_STABLE_PX = 1
 const WIDTH_SETTLED_PX = 0.01
@@ -162,30 +165,34 @@ test.describe('with motion allowed', () => {
     page,
   }) => {
     await openStory(page)
+    // Stretch the width transition so "mid-restore" lasts long enough to act in on a loaded CI box.
+    await page.addStyleTag({
+      content: `[class*="transition-[width]"] { transition-duration: ${SLOW_TRANSITION_MS}ms !important; }`,
+    })
     const before = await box(page)
     const edgeX = before.x + before.width - EDGE_INSET_PX
     const midY = before.y + before.height / 2
     await page.mouse.move(edgeX, midY)
+    let shrunk = before.width
     await expect
-      .poll(async () => (await box(page)).width / before.width)
-      .toBeLessThan(SHRINK_RATIO + RATIO_TOLERANCE)
-    // The ratio poll passes mid-transition; wait for the width to stop moving before pinning it.
-    let shrunk = (await box(page)).width
-    await expect
-      .poll(async () => {
-        const w = (await box(page)).width
-        const settled = Math.abs(w - shrunk) < WIDTH_SETTLED_PX
-        shrunk = w
-        return settled
-      })
+      .poll(
+        async () => {
+          const w = (await box(page)).width
+          const settled =
+            w < before.width * SHRUNK_MAX_RATIO && Math.abs(w - shrunk) < WIDTH_SETTLED_PX
+          shrunk = w
+          return settled
+        },
+        { timeout: SLOW_POLL_MS },
+      )
       .toBe(true)
-    // Leave, then come back onto the shrunk chip's edge just as it starts growing back: the
-    // strip is under the pointer again while the live box is still barely wider than shrunk.
+    // Leave and wait until the chip is visibly growing back, then come back onto its live edge: the
+    // strip is under the pointer again while the box is still between shrunk and full width.
     await page.mouse.move(before.x + before.width + 80, midY)
-    await page.waitForTimeout(RESTORE_START_MS)
-    await page.mouse.move(before.x + shrunk - EDGE_INSET_PX, midY)
+    await expect.poll(async () => (await box(page)).width).toBeGreaterThan(shrunk + RESTORING_PX)
+    await page.mouse.move(before.x + (await box(page)).width - STRIP_CENTER_PX, midY)
     await expect
-      .poll(async () => Math.abs((await box(page)).width - shrunk))
+      .poll(async () => Math.abs((await box(page)).width - shrunk), { timeout: SLOW_POLL_MS })
       .toBeLessThan(WIDTH_STABLE_PX)
     // Walk through the freed area: the width never changes.
     for (let i = 0; i <= WALK_STEPS; i++) {
