@@ -9,7 +9,9 @@ const STORY = 'feedback-feedbackwidget--default'
 const BROKEN_IMAGE = 'https://unreachable.example.test/avatar.png'
 
 test('a report still gets its screenshot when an image fetch fails', async ({ page }) => {
-  await page.route(BROKEN_IMAGE, (route) => route.abort('failed'))
+  // Trailing `*`: html-to-image cache-busts its fetch with `?<timestamp>`, and a string glob is
+  // anchored, so the bare URL would only abort the page's own load.
+  await page.route(`${BROKEN_IMAGE}*`, (route) => route.abort('failed'))
   await page.goto(`/iframe.html?id=${STORY}&viewMode=story`)
   await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
   await page.evaluate((src) => {
