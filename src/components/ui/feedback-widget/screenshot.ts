@@ -5,6 +5,11 @@ export const FEEDBACK_WIDGET_ATTR = 'data-feedback-widget'
 // serverless route body limit.
 const MAX_PIXEL_RATIO = 2
 
+// A 1x1 transparent PNG: drawn in place of an `<img>` whose fetch fails (CSP `connect-src`, CORS,
+// offline), so one blocked avatar leaves a blank box instead of rejecting the whole capture.
+const TRANSPARENT_PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
 /** `viewport` (default): what is on screen right now. `page`: the whole document body. */
 export type FeedbackScreenshotScope = 'viewport' | 'page'
 
@@ -29,6 +34,8 @@ export async function captureFeedbackScreenshot(
   return toPng(root ?? (viewport ? document.documentElement : document.body), {
     pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
     cacheBust: true,
+    imagePlaceholder: TRANSPARENT_PIXEL,
+    onImageErrorHandler: () => undefined,
     filter: (node: Node) => !(node instanceof Element && node.hasAttribute(FEEDBACK_WIDGET_ATTR)),
     ...(viewport
       ? {

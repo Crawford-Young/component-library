@@ -94,6 +94,13 @@ interface Session {
 }
 
 const IDLE: Status = { kind: 'idle' }
+/** Why a capture failed, by name only: a message or URL could carry page data. */
+function describeFailure(error: unknown): string {
+  if (error instanceof Event) return `Event(${error.type})`
+  if (error instanceof Error) return error.name
+  return 'unknown'
+}
+
 const SCREENSHOT_ALT = 'Screenshot of the page'
 const GENERIC_ERROR = 'Something went wrong.'
 
@@ -153,7 +160,9 @@ export function FeedbackWidget({
     void captureScreenshot()
       .then(
         (shot): string | undefined => shot,
-        (): undefined => undefined,
+        (error: unknown): undefined => {
+          console.warn('Feedback screenshot failed:', describeFailure(error))
+        },
       )
       .then((screenshot) => {
         busyRef.current = false

@@ -12,6 +12,8 @@ interface PngOptions {
   readonly pixelRatio: number
   readonly cacheBust: boolean
   readonly filter: (node: Node) => boolean
+  readonly imagePlaceholder?: string
+  readonly onImageErrorHandler?: () => unknown
 }
 
 beforeEach(() => {
@@ -83,6 +85,14 @@ describe('captureFeedbackScreenshot', () => {
     expect(filter(widget)).toBe(false)
     expect(filter(document.createElement('div'))).toBe(true)
     expect(filter(document.createTextNode('text'))).toBe(true)
+  })
+
+  it('draws a failed image blank instead of rejecting the capture', async () => {
+    await captureFeedbackScreenshot()
+    const options = toPng.mock.calls[0]?.[1] as PngOptions
+
+    expect(options.imagePlaceholder).toMatch(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
+    expect(options.onImageErrorHandler?.()).toBeUndefined()
   })
 
   it('propagates a rendering failure', async () => {

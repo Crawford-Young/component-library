@@ -169,6 +169,21 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     expect(screen.getByText('Screenshot unavailable.')).toBeInTheDocument()
   })
 
+  it.each<[string, () => unknown, string]>([
+    ['an Error', () => new TypeError('secret https://example.test/a.png'), 'TypeError'],
+    ['an Event', () => new Event('error'), 'Event(error)'],
+    ['anything else', () => 'https://example.test/a.png', 'unknown'],
+  ])('warns by name only when capture rejects with %s', async (_label, reason, name) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { user } = setup({ captureScreenshot: vi.fn(async () => Promise.reject(reason())) })
+
+    await openDialog(user)
+
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith('Feedback screenshot failed:', name)
+    warn.mockRestore()
+  })
+
   it('uses html-to-image and the shared capture by default', async () => {
     const shared = getFeedbackCapture()
     shared.clear()
