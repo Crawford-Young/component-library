@@ -988,3 +988,156 @@ export const HoverShrinkCreate: Story = {
     ],
   },
 }
+
+// A packed week (#268): an all-day Work block with 5-minute Water reminders inside it, 15-minute
+// routines back to back, events starting inside Work, and two same-start imported items.
+function denseDay(day: string, prefix: string): CalendarEvent[] {
+  return [
+    {
+      id: `${prefix}-work`,
+      title: 'Work',
+      start: `${day}T08:30:00`,
+      end: `${day}T17:00:00`,
+      color: 'indigo',
+      locked: true,
+    },
+    ...['10:00', '12:30', '15:00'].map((t, i) => ({
+      id: `${prefix}-water-${i}`,
+      title: 'Water',
+      start: `${day}T${t}:00`,
+      end: `${day}T${t.slice(0, 3)}${String(Number(t.slice(3)) + 5).padStart(2, '0')}:00`,
+      color: 'blue' as const,
+      completable: true,
+    })),
+  ]
+}
+
+const DENSE_EVENTS: readonly CalendarEvent[] = [
+  ...denseDay('2026-05-04', 'mon'),
+  {
+    id: 'mon-stretch',
+    title: 'Stretch',
+    start: '2026-05-04T06:30:00',
+    end: '2026-05-04T06:45:00',
+    color: 'green',
+    completable: true,
+  },
+  {
+    id: 'mon-breakfast',
+    title: 'Breakfast',
+    start: '2026-05-04T06:45:00',
+    end: '2026-05-04T07:00:00',
+    color: 'amber',
+    completable: true,
+  },
+  {
+    id: 'mon-shower',
+    title: 'Shower',
+    start: '2026-05-04T07:00:00',
+    end: '2026-05-04T07:15:00',
+    color: 'violet',
+    completable: true,
+  },
+  {
+    id: 'mon-sync',
+    title: 'Team sync',
+    start: '2026-05-04T13:30:00',
+    end: '2026-05-04T14:30:00',
+    color: 'green',
+  },
+  ...denseDay('2026-05-05', 'tue'),
+  {
+    id: 'tue-lunch',
+    title: 'Lunch',
+    start: '2026-05-05T12:00:00',
+    end: '2026-05-05T12:45:00',
+    color: 'amber',
+  },
+  {
+    id: 'tue-game-1',
+    title: 'Team A at Team B',
+    start: '2026-05-05T18:00:00',
+    end: '2026-05-05T19:00:00',
+    color: 'rose',
+  },
+  {
+    id: 'tue-game-2',
+    title: 'Team A at Team B',
+    start: '2026-05-05T18:00:00',
+    end: '2026-05-05T19:00:00',
+    color: 'violet',
+  },
+  ...denseDay('2026-05-06', 'wed'),
+  {
+    id: 'wed-design',
+    title: 'Design review',
+    start: '2026-05-06T10:30:00',
+    end: '2026-05-06T11:30:00',
+    color: 'violet',
+  },
+  {
+    id: 'wed-code',
+    title: 'Code review',
+    start: '2026-05-06T10:45:00',
+    end: '2026-05-06T11:45:00',
+    color: 'green',
+  },
+  {
+    id: 'thu-stretch',
+    title: 'Stretch',
+    start: '2026-05-07T07:00:00',
+    end: '2026-05-07T07:15:00',
+    color: 'green',
+    completable: true,
+  },
+  {
+    id: 'thu-breakfast',
+    title: 'Breakfast',
+    start: '2026-05-07T07:15:00',
+    end: '2026-05-07T07:30:00',
+    color: 'amber',
+    completable: true,
+  },
+  {
+    id: 'thu-shower',
+    title: 'Shower',
+    start: '2026-05-07T07:30:00',
+    end: '2026-05-07T07:45:00',
+    color: 'violet',
+    completable: true,
+  },
+  {
+    id: 'thu-gym',
+    title: 'Gym',
+    start: '2026-05-07T17:30:00',
+    end: '2026-05-07T18:30:00',
+    color: 'rose',
+    completable: true,
+  },
+  ...denseDay('2026-05-08', 'fri'),
+]
+
+export const DenseWeek: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A packed week (#268) with every chip handler wired. Work keeps its full width; an event starting inside it renders on top, indented from the left; only events starting within 30 minutes of each other share columns. Events under 30 minutes are one-line chips (title and start time). The complete and lock buttons reveal on hover or focus; a fixed event shows its lock at rest.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 6,
+    hourCount: 14,
+    events: DENSE_EVENTS,
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    onEventToggleComplete: () => {},
+    onEventToggleLock: () => {},
+  },
+}
+
+export const DenseDay: Story = {
+  args: { ...DenseWeek.args, dayCount: 1 },
+}
