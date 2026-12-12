@@ -321,7 +321,7 @@ function getEventStyle(
   const clampedEnd = end > dayEnd ? dayEnd : end
   const totalMs = hourCount * MS_PER_HOUR
   const top = ((clampedStart.getTime() - dayStart.getTime()) / totalMs) * 100
-  const minHeight = (MIN_VISUAL_MINUTES / 60 / hourCount) * 100
+  const minHeight = (MIN_VISUAL_MINUTES / MINUTES_PER_HOUR / hourCount) * 100
   const rawHeight = ((clampedEnd.getTime() - clampedStart.getTime()) / totalMs) * 100
   const height = Math.max(rawHeight, minHeight)
   return {
@@ -591,6 +591,7 @@ function formatHour(hour: number, use24h: boolean): string {
 }
 
 const MS_PER_HOUR = 3_600_000
+const MINUTES_PER_HOUR = 60
 const SLOTS_PER_HOUR = 4
 const SLOT_MINS = 15
 const DAYS_PER_WEEK = 7
@@ -1558,8 +1559,8 @@ export function WeekCalendarView({
                                 const baseEvent = isRecur
                                   ? localEvents.find((e) => e.id === originalId)!
                                   : ev
-                                const slot = pointerToSlot(clientY)
-                                const slotOffset = Math.max(0, slot - timeToSlot(ev.start))
+                                const pressSlot = pointerToSlot(clientY)
+                                const slotOffset = Math.max(0, pressSlot - timeToSlot(ev.start))
                                 // Arm the move but defer engagement until the pointer
                                 // crosses DRAG_SLOP_PX, so a stationary press stays a
                                 // click that opens the popover.
@@ -1571,7 +1572,7 @@ export function WeekCalendarView({
                                       baseEvent,
                                       dayIdx,
                                       slotOffset,
-                                      slot,
+                                      pressSlot,
                                       isRecur,
                                     ),
                                 }

@@ -1833,6 +1833,7 @@ describe('multi-select (company-ops#33)', () => {
 // (happy-dom has no layout or media); `tests/e2e/calendar-a11y.spec.ts` reads it in a browser.
 describe('dense calendar chips (#268)', () => {
   const COARSE = '[@media(pointer:coarse)]'
+  const FINE = '[@media(pointer:fine)]'
   const quarter: CalendarEvent = {
     id: 'q',
     title: 'Stretch',
@@ -1918,7 +1919,7 @@ describe('dense calendar chips (#268)', () => {
       )
       const row = screen.getByText('Stretch').parentElement!
       // Complete + lock wired: two 24px buttons.
-      expect(row).toHaveClass('sm:group-hover:pr-12')
+      expect(row).toHaveClass(`sm:${FINE}:group-hover:pr-12`)
     })
 
     it('a one-line chip is not in a grid: no start time, title only', () => {
@@ -1945,7 +1946,10 @@ describe('dense calendar chips (#268)', () => {
       )
       const title = screen.getByText('Team standup')
       expect(title.className).not.toMatch(/(^|\s)(sm:)?pr-(4|6|12)(\s|$)/)
-      expect(title).toHaveClass('sm:group-hover:pr-12', 'sm:group-focus-within:pr-12')
+      expect(title).toHaveClass(
+        `sm:${FINE}:group-hover:pr-12`,
+        `sm:${FINE}:group-focus-within:pr-12`,
+      )
     })
 
     it('reserves the 24px lock at rest for a locked chip with the lock wired', () => {
@@ -1980,6 +1984,16 @@ describe('dense calendar chips (#268)', () => {
       onToggleLock: vi.fn(),
     }
     const completable = { ...event, completable: true }
+
+    it('scopes the hover / focus reserve to fine pointers, so a coarse 44px reserve wins', () => {
+      // A tablet keeps hover / focus-within sticky after a tap; an unscoped sm:group-hover:pr-12
+      // (0,3,0) would beat the coarse pr-[88px] (0,1,0) and the title would run under the
+      // selected chip's 44px buttons.
+      render(<CalendarEventChip event={completable} style={style} {...allHandlers} selected />)
+      const title = screen.getByText('Team standup')
+      expect(title.className).not.toMatch(/(^|\s)sm:group-(hover|focus-within):pr-/)
+      expect(title).toHaveClass(`sm:${FINE}:group-hover:pr-24`, `${COARSE}:pr-[88px]`)
+    })
 
     it('keeps the cluster hidden at rest', () => {
       render(<CalendarEventChip event={completable} style={style} {...allHandlers} />)

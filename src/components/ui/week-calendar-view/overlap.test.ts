@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildOverlapLayout, type PositionedEvent } from './overlap'
+import { buildOverlapLayout, MIN_VISUAL_MINUTES, type PositionedEvent } from './overlap'
 
 interface TestEvent {
   readonly id: string
@@ -12,6 +12,38 @@ const e = (id: string, start: string, end: string): TestEvent => ({ id, start, e
 const DAY = '2026-05-04'
 const at = (id: string, from: string, to: string): TestEvent =>
   e(id, `${DAY}T${from}:00`, `${DAY}T${to}:00`)
+
+const EPS = 1e-9
+const MS_PER_MINUTE = 60_000
+
+/** Seeded PRNG (mulberry32), so the random layouts are the same on every run. */
+function mulberry32(seed: number): () => number {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function minuteIso(minutes: number): string {
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0')
+  const mm = String(minutes % 60).padStart(2, '0')
+  return `${DAY}T${hh}:${mm}:00`
+}
+
+/** Overlap on the drawn height, which is never under MIN_VISUAL_MINUTES. */
+function visuallyOverlap(a: TestEvent, b: TestEvent): boolean {
+  const span = (x: TestEvent): [number, number] => {
+    const start = new Date(x.start).getTime()
+    const end = Math.max(new Date(x.end).getTime(), start + MIN_VISUAL_MINUTES * MS_PER_MINUTE)
+    return [start, end]
+  }
+  const [as, ae] = span(a)
+  const [bs, be] = span(b)
+  return as < be && bs < ae
+}
 
 function box(
   result: readonly PositionedEvent<TestEvent>[],
@@ -160,7 +192,70 @@ describe('buildOverlapLayout', () => {
     ])
     expectBox(result, 'a', 0, 1 / 2)
     expectBox(result, 'b', 1 / 2, 1 / 2)
-    expectBox(result, 'c', 1 / 3, 2 / 3)
+    // c nests inside b, the topmost event it overlaps: [1/2 + 1/6, 1]
+    expectBox(result, 'c', 2 / 3, 1 / 3)
+  })
+
+  it('nests a new group inside the topmost event it overlaps, never covering its title', () => {
+    // Reviewer probe: measured from the day column, c sat at [1/3, 1] and covered b entirely.
+    const result = buildOverlapLayout([
+      at('a', '09:00', '11:00'),
+      at('b', '09:29', '11:00'),
+      at('c', '09:30', '10:30'),
+    ])
+    expectBox(result, 'a', 0, 1 / 2)
+    expectBox(result, 'b', 1 / 2, 1 / 2)
+    expectBox(result, 'c', 2 / 3, 1 / 3)
+  })
+
+  it('nests an event starting inside a split group in its topmost column', () => {
+    const result = buildOverlapLayout([
+      at('work', '08:30', '17:00'),
+      at('design', '10:30', '11:30'),
+      at('code', '10:45', '11:45'),
+      at('water', '11:00', '11:05'),
+    ])
+    expectBox(result, 'work', 0, 1)
+    expectBox(result, 'design', 1 / 3, 1 / 3)
+    expectBox(result, 'code', 2 / 3, 1 / 3)
+    // inside code [2/3, 1]: left 2/3 + 1/9
+    expectBox(result, 'water', 7 / 9, 2 / 9)
+  })
+
+  it('places a new group with no earlier overlapping event across the whole column', () => {
+    const result = buildOverlapLayout([at('a', '09:00', '09:30'), at('b', '10:00', '10:30')])
+    expectBox(result, 'b', 0, 1)
+  })
+
+  it('never lets a higher event cover the left third of one it overlaps (random layouts)', () => {
+    const random = mulberry32(268)
+    const LAYOUTS = 500
+    const STEP_MINUTES = 5
+    const DAY_STEPS = 12 * 12
+    const MAX_DURATION_STEPS = 48
+    for (let n = 0; n < LAYOUTS; n++) {
+      const count = 2 + Math.floor(random() * 9)
+      const events: TestEvent[] = []
+      for (let i = 0; i < count; i++) {
+        const startMin = 8 * 60 + Math.floor(random() * DAY_STEPS) * STEP_MINUTES
+        const duration = (1 + Math.floor(random() * MAX_DURATION_STEPS)) * STEP_MINUTES
+        events.push(e(`${n}-${i}`, minuteIso(startMin), minuteIso(startMin + duration)))
+      }
+      const result = buildOverlapLayout(events)
+      for (const a of result) {
+        expect(a.left).toBeGreaterThanOrEqual(0)
+        expect(a.left + a.width).toBeLessThanOrEqual(1 + EPS)
+        for (const b of result) {
+          if (b.zIndex <= a.zIndex || !visuallyOverlap(a.event, b.event)) continue
+          const disjoint = b.left >= a.left + a.width - EPS || b.left + b.width <= a.left + EPS
+          const clearOfTitle = a.left + a.width / 3 <= b.left + EPS
+          expect(
+            disjoint || clearOfTitle,
+            `layout ${n}: ${b.event.id} covers the left third of ${a.event.id}`,
+          ).toBe(true)
+        }
+      }
+    }
   })
 
   it('puts longer events first on a tied start, so the shorter sits on top', () => {

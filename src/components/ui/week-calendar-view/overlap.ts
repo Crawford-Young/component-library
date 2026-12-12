@@ -19,13 +19,17 @@ const MS_PER_MINUTE = 60_000
 export const MIN_VISUAL_MINUTES = 15
 /** Events starting less than this far after a group's first event share its columns. */
 const GROUP_WINDOW_MINUTES = 30
-/** Each indent level keeps this share of the width left by the level above it. */
-const INDENT_KEEP = 2 / 3
+/** A nested group is indented by this share of the event it nests in, clearing its title. */
+const INDENT_SHARE = 1 / 3
 
-interface Placed<T> {
-  readonly event: T
+/** A drawn time span in epoch milliseconds. */
+interface Span {
   readonly start: number
   readonly end: number
+}
+
+interface Placed<T> extends Span {
+  readonly event: T
   readonly group: Group<T>
   readonly column: number
 }
@@ -34,19 +38,33 @@ interface Group<T> {
   /** Creation order: a later group is nested at least as deep as an earlier one it overlaps. */
   readonly order: number
   readonly firstStart: number
-  readonly indent: number
+  /** The group's horizontal region, fractions of the day column; its columns split it evenly. */
+  readonly left: number
+  readonly right: number
   readonly columns: Placed<T>[][]
 }
 
-function overlaps(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
+function overlaps(a: Span, b: Span): boolean {
   return a.start < b.end && b.start < a.end
+}
+
+/** Horizontal extent as fractions (0-1) of the day column's width. */
+interface Box {
+  readonly left: number
+  readonly width: number
+}
+
+function boxOf<T>(p: Placed<T>): Box {
+  const width = (p.group.right - p.group.left) / p.group.columns.length
+  return { left: p.group.left + p.column * width, width }
 }
 
 /**
  * Overlay layout for one day column (#268). A long event keeps its full width; an event starting
- * inside it is drawn on top, indented from the left. Only events starting within 30 minutes of a
- * group's first event share columns side by side. Overlap is measured on the drawn height, which
- * is never under `MIN_VISUAL_MINUTES`.
+ * inside it is drawn on top, nested in the topmost event it overlaps and indented by a third of
+ * that event's width, so it never covers that event's title. Only events starting within 30
+ * minutes of a group's first event share columns side by side. Overlap is measured on the drawn
+ * height, which is never under `MIN_VISUAL_MINUTES`.
  */
 export function buildOverlapLayout<T extends TimedEvent>(
   events: readonly T[],
@@ -75,8 +93,16 @@ export function buildOverlapLayout<T extends TimedEvent>(
       column = group.columns.findIndex((col) => col.every((p) => !overlaps(p, item)))
       if (column === -1) column = group.columns.length
     } else {
-      const indent = overlapping.reduce((max, p) => Math.max(max, p.group.indent + 1), 0)
-      group = { order: groupCount++, firstStart: item.start, indent, columns: [] }
+      // Every overlapping group is past its join window, so its columns (and boxes) are final.
+      const parent = overlapping[overlapping.length - 1]
+      let left = 0
+      let right = 1
+      if (parent !== undefined) {
+        const p = boxOf(parent)
+        left = p.left + p.width * INDENT_SHARE
+        right = p.left + p.width
+      }
+      group = { order: groupCount++, firstStart: item.start, left, right, columns: [] }
       column = 0
     }
     const entry: Placed<T> = { ...item, group, column }
@@ -84,14 +110,5 @@ export function buildOverlapLayout<T extends TimedEvent>(
     placed.push(entry)
   }
 
-  return placed.map((p, i) => {
-    const span = INDENT_KEEP ** p.group.indent
-    const width = span / p.group.columns.length
-    return {
-      event: p.event,
-      left: 1 - span + p.column * width,
-      width,
-      zIndex: i + 1,
-    }
-  })
+  return placed.map((p, i) => ({ event: p.event, ...boxOf(p), zIndex: i + 1 }))
 }
