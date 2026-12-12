@@ -44,15 +44,20 @@ function colours(page: Page, selector: string): Promise<{ bg: string; fg: string
 }
 
 /**
- * The focus ring's colour: Tailwind's ring is the box-shadow layer with a non-zero spread (the
- * offset layer has none), read off the focused element's computed style.
+ * The colour of the focus ring beside the fill: the last box-shadow layer with a non-zero spread
+ * (Tailwind's empty layers have none; a chip's 1px `--ring` edge band, #288, comes before it),
+ * read off the computed style of the element that draws it: the focused element, or for a chip
+ * trigger its chip root (#288).
  */
-async function focusRing(locator: Locator): Promise<{ ring: string | null; text: string }> {
+async function focusRing(
+  locator: Locator,
+  drawnBy: Locator = locator,
+): Promise<{ ring: string | null; text: string }> {
   await locator.focus()
-  return locator.evaluate((el) => {
+  return drawnBy.evaluate((el) => {
     const cs = getComputedStyle(el)
     const layers = cs.boxShadow.match(/rgba?\([^)]+\)[^,]*/g) ?? []
-    const ring = layers.find((l) => !/0px 0px 0px 0px/.test(l))
+    const ring = layers.filter((l) => !/0px 0px 0px 0px/.test(l)).at(-1)
     return { ring: ring?.match(/rgba?\([^)]+\)/)?.[0] ?? null, text: cs.color }
   })
 }
@@ -65,11 +70,17 @@ for (const { theme, hex, isDark } of themes) {
     // A keypress first, so programmatic focus matches :focus-visible.
     await page.keyboard.press('Shift')
     const trigger = page.getByRole('button', { name: /^Sunrise run/ })
-    expect(await focusRing(trigger)).toEqual({ ring: BLACK, text: BLACK })
+    expect(await focusRing(trigger, trigger.locator('xpath=..'))).toEqual({
+      ring: BLACK,
+      text: BLACK,
+    })
     const quickEdit = trigger.locator('xpath=..').getByRole('button', { name: 'Quick edit' })
     expect(await focusRing(quickEdit)).toEqual({ ring: BLACK, text: BLACK })
     const darkChip = page.getByRole('button', { name: /^Night shift handover/ })
-    expect(await focusRing(darkChip)).toEqual({ ring: WHITE, text: WHITE })
+    expect(await focusRing(darkChip, darkChip.locator('xpath=..'))).toEqual({
+      ring: WHITE,
+      text: WHITE,
+    })
 
     await openStory(page, hex, isDark, MONTH_STORY)
     await page.keyboard.press('Shift')

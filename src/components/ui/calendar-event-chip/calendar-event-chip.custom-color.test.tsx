@@ -196,42 +196,43 @@ describe('CalendarEventChip colorHex (#277)', () => {
     }
   })
 
-  describe('focus rings (review of #277)', () => {
-    it('the trigger draws an inset ring in the text colour, not --ring', () => {
-      render(<CalendarEventChip event={{ ...event, colorHex: '#F6BF26' }} style={style} />)
+  describe('focus rings (#277, #288)', () => {
+    // Two inset bands: `--ring` at the edge (against the page), the text colour inside it
+    // (against the fill). Inset, so the chip clipping its text never cuts them.
+    const BANDS = 'shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+    const ROOT_RING = `has-[>button:focus-visible]:${BANDS}`
+    const OWN_RING = `focus-visible:${BANDS}`
+
+    it.each([
+      ['a colorHex', { ...event, colorHex: '#F6BF26' }],
+      ['a named colour', event],
+    ])('%s chip draws the trigger’s ring on its own root, inside its box', (_, ev) => {
+      render(<CalendarEventChip event={ev} style={style} />)
       const trigger = screen.getByRole('button', { name: /^team standup/i })
-      expect(focusRingClasses(trigger)).toEqual(
-        expect.arrayContaining([
-          'focus-visible:ring-2',
-          'focus-visible:ring-current',
-          'focus-visible:ring-inset',
-        ]),
-      )
-      expect(trigger.className).not.toMatch(/focus-visible:ring-(ring|offset-2)\b/)
+      expect(trigger.parentElement).toHaveClass(ROOT_RING)
+      // The trigger fills the clipping root top to bottom: any ring of its own lost two sides.
+      expect(focusRingClasses(trigger)).toEqual([])
+      expect(trigger).not.toHaveClass(OWN_RING)
+      // Forced colours drop box-shadows; the outline that replaces them sits inside the trigger.
+      expect(trigger).toHaveClass('focus-visible:outline-none', 'focus-visible:-outline-offset-2')
     })
 
-    it('every cluster button draws an inset ring in the text colour', () => {
-      render(
-        <CalendarEventChip
-          event={{ ...event, colorHex: '#7986CB', completable: true }}
-          style={style}
-          {...allHandlers}
-        />,
-      )
+    it.each([
+      ['a colorHex', { ...event, colorHex: '#7986CB', completable: true }],
+      ['a named colour', { ...event, completable: true }],
+    ])('every cluster button on %s chip draws the same bands on itself', (_, ev) => {
+      render(<CalendarEventChip event={ev} style={style} {...allHandlers} />)
       for (const name of ['Quick edit', 'Quick delete', 'Mark complete', 'Lock event']) {
         const button = screen.getByRole(name === 'Mark complete' ? 'checkbox' : 'button', { name })
-        expect(button).toHaveClass('focus-visible:ring-current', 'focus-visible:ring-inset')
-        expect(button).not.toHaveClass('focus-visible:ring-ring')
+        expect(button).toHaveClass(OWN_RING, 'focus-visible:-outline-offset-2')
+        expect(focusRingClasses(button)).toEqual([])
       }
     })
 
-    it('a named colour keeps its --ring focus rings', () => {
-      render(<CalendarEventChip event={event} style={style} {...allHandlers} />)
-      const trigger = screen.getByRole('button', { name: /^team standup/i })
-      expect(trigger).toHaveClass('focus-visible:ring-ring', 'focus-visible:ring-offset-2')
-      expect(screen.getByRole('button', { name: 'Quick edit' })).toHaveClass(
-        'focus-visible:ring-ring',
-      )
+    it('a selected chip keeps its outset selection ring beside the focus bands', () => {
+      render(<CalendarEventChip event={event} style={style} selected />)
+      const root = chipRoot()
+      expect(root).toHaveClass('ring-2', 'ring-ring', 'ring-offset-1', ROOT_RING)
     })
   })
 
