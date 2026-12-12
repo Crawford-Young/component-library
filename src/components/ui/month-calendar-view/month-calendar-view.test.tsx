@@ -806,18 +806,27 @@ describe('MonthCalendarView colorHex review fixes (#277)', () => {
     },
   )
 
-  it('a custom pill draws an inset focus ring in its text colour', () => {
-    setup({ events: [imported] })
-    const pill = screen.getByRole('button', { name: '9am Imported' })
-    expect(pill).toHaveClass('focus-visible:ring-current', 'focus-visible:ring-inset')
-    expect(pill).not.toHaveClass('focus-visible:ring-ring')
+  // #295: `--ring` alone measured 1.2-2.5:1 against named fills. Two inset bands as on a chip
+  // (#288): `--ring` at the edge against the page, the text colour inside it against the fill.
+  const BANDS =
+    'focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+
+  it.each([
+    ['a custom', [imported], '9am Imported'],
+    ['a named', EVENTS, '2:15pm Planning'],
+  ])('%s pill draws two inset focus bands and no ring utility', (_, events, name) => {
+    setup({ events })
+    const pill = screen.getByRole('button', { name })
+    expect(pill).toHaveClass(BANDS)
+    expect(Array.from(pill.classList).filter((t) => t.startsWith('focus-visible:ring'))).toEqual([])
+    // Forced colours drop box-shadows; the outline that replaces them sits inside the pill.
+    expect(pill).toHaveClass('focus-visible:outline-none', 'focus-visible:-outline-offset-2')
   })
 
-  it('a named pill keeps the --ring focus ring', () => {
-    setup()
-    expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass(
-      'focus-visible:ring-ring',
-    )
+  it('a selected pill keeps its outset ring beside the focus bands', () => {
+    setup({ events: [imported], defaultSelectedEventIds: ['i'] })
+    const pill = screen.getByRole('button', { name: sel('9am Imported') })
+    expect(pill).toHaveClass('ring-2', 'ring-ring', 'ring-offset-1', BANDS)
   })
 
   it('editSelected with a color patch clears colorHex explicitly', async () => {
