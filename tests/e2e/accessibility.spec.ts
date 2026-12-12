@@ -146,6 +146,10 @@ const stories = [
     id: 'data-calendareventchip--locked-no-checkbox',
   },
   {
+    name: 'CalendarEventChip LockedNoLockToggle',
+    id: 'data-calendareventchip--locked-no-lock-toggle',
+  },
+  {
     name: 'WeekCalendarView OvernightLocalVsUtc',
     id: 'data-weekcalendarview--overnight-local-vs-utc',
   },
@@ -294,6 +298,11 @@ const lightToneStories = [
   { name: 'Alert DestructiveWithLink', id: 'feedback-alert--destructive-with-link' },
   { name: 'FormField WithError', id: 'form-formfield--with-error' },
   { name: 'AgentNodeCard AllStates', id: 'display-agentnodecard--all-states' },
+  // #275: resting lock (locked chip without onToggleLock).
+  {
+    name: 'CalendarEventChip LockedNoLockToggle',
+    id: 'data-calendareventchip--locked-no-lock-toggle',
+  },
   { name: 'StatTile', id: 'display-stattile--default' },
   { name: 'StatTile Worse', id: 'display-stattile--worse' },
   { name: 'StatTile InAGrid', id: 'display-stattile--in-a-grid' },
