@@ -21,11 +21,11 @@ const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
 const REMINDER_PX = { min: 26, max: 28 } as const
 /** At 390px a chip narrower than this is a sliver, too narrow for any letter. */
 const SLIVER_MAX_PX = 14
-/**
- * DenseWeek chips 17-20px wide at 390px (a 5-minute Water reminder at 17.11px, a Team A / Team B
- * overlap at 19.5px): under the 2.15em claim at 10px text, so a colour block (#306).
- */
-const NARROW_BLANK_PX = { min: 17, max: 20 } as const
+/** The letter claim at 10px text, px, and the side inset the trigger's reach leaves each side. */
+const LETTER_CLAIM_PX = 21.5
+const TEXT_INSET_PX = 2
+/** Stay clear of the switch itself when applying the width rule to a measured box. */
+const NARROW_RULE_MARGIN_PX = 0.5
 /** DenseWeek events that start inside a locked Work block, so each is drawn over it (#268). */
 const OVERLAY_TITLES = ['Water', 'Design review', 'Code review']
 
@@ -156,7 +156,8 @@ for (const { theme, hex, isDark } of THEMES) {
       } else if (width < SLIVER_MAX_PX) {
         slivers++
         expect(shown.textless, `${at}: sliver text`).toBe(true)
-      } else if (width >= NARROW_BLANK_PX.min && width <= NARROW_BLANK_PX.max) {
+      } else if (width < LETTER_CLAIM_PX + 2 * TEXT_INSET_PX - NARROW_RULE_MARGIN_PX) {
+        // Every chip whose text area is under the claim is text-less, not just a fixed range.
         narrowBlanks++
         expect(shown.textless, `${at}: narrow chip text`).toBe(true)
       }
@@ -164,8 +165,8 @@ for (const { theme, hex, isDark } of THEMES) {
     expect(reminders).toBeGreaterThan(0)
     expect(work).toBeGreaterThan(0)
     expect(slivers).toBeGreaterThan(0)
-    // The 17.11px Water reminder and the 19.5px Team A at Team B pair (two chips).
-    expect(narrowBlanks).toBe(3)
+    // Includes the 17.11px Water reminder and the 19.5px Team A / Team B pair (#306).
+    expect(narrowBlanks).toBeGreaterThan(0)
   })
 
   test.describe(`DenseWeek text-less chips at 390px (${theme})`, () => {

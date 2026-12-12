@@ -419,12 +419,13 @@ const chipRootFocusCls = CHILD_FOCUS_BANDS
  * title takes the reserve back (`reserveDrop`), both important to outrank the lock's other
  * display variants and the reserves' `pr-4`. The lock stays in the popover and ", locked" in
  * the name. No container means no match: a standalone chip renders as before.
- * The `textless` band ends at `claim - 4.02px` and the `lockHide` band starts at `claim - 4px`:
- * a max-width query is inclusive, so the 0.02 epsilon stands for "under" the claim's reach edge.
- * Chromium lays out in 1/64px steps and matches a query within one step, so no width matches
- * neither band (a cut title beside the lock); at most one step matches both (a colour block
- * without its lock, still ", locked" in its name). Sweep: `calendar-chip-narrow-titles.spec.ts`
- * (#306). Moving either edge would only move that step, so the seam stays.
+ * The `textless` band is `max-width: claim - 4.02px` (inclusive; the 0.02 epsilon stands for "under"
+ * the claim's reach edge) and the `lockHide` / `reserveDrop` band starts at its negation,
+ * `not (max-width: claim - 4.02px)`, so the two are exact complements and the seam is closed by
+ * construction: at every width, in every engine, one band applies. Complementary `min-width` /
+ * `max-width` (or range) queries were not: Chromium lays out in 1/64px steps and matched both
+ * within one step (a colour block without its lock). Sweep: `calendar-chip-narrow-titles.spec.ts`
+ * (#306, #329).
  */
 interface TitleFit {
   /** The trigger's reach into the side padding where the content box is under the claim. */
@@ -443,18 +444,18 @@ const TITLE_FIT = {
       '[@container(max-width:2.148em)]:-mx-0.5 [@container(max-width:2.148em)]:w-[calc(100%+4px)]',
     textless: '[@container(max-width:calc(2.15em_-_4.02px))]:sr-only',
     lockHide:
-      '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
+      '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
     reserveDrop:
-      '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!pr-0',
+      '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!pr-0',
   },
   emoji: {
     reach:
       '[@container(max-width:2.398em)]:-mx-0.5 [@container(max-width:2.398em)]:w-[calc(100%+4px)]',
     textless: '[@container(max-width:calc(2.4em_-_4.02px))]:sr-only',
     lockHide:
-      '[@container(min-width:calc(2.4em_-_4px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!hidden',
+      '[@container(not_(max-width:calc(2.4em_-_4.02px)))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!hidden',
     reserveDrop:
-      '[@container(min-width:calc(2.4em_-_4px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!pr-0',
+      '[@container(not_(max-width:calc(2.4em_-_4.02px)))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!pr-0',
   },
 } as const satisfies Record<'letter' | 'emoji', TitleFit>
 /** A title whose first glyph draws as an emoji: a pictograph, a flag or a keycap. */
@@ -1103,10 +1104,14 @@ export function CalendarEventChip({
         // Resting lock indicator (#242): a fixed chip must not look free until its popover opens.
         // With the lock wired, the cluster's own lock button shows at rest wherever the cluster
         // does (`sm` up, fine pointer, room for it), so this one covers everywhere else. Without
-        // it, this shows at every width (#268) except under 14px (`LOCK_TOO_NARROW_CLS`) and where
-        // it gives way to the title, from the claim less 4px up to the claim plus the lock's 1rem
-        // (#297, see `TITLE_FIT`); it also steps aside while a fine pointer reveals the cluster
-        // over the corner. A one-line chip has no cluster, so it shows there at every other width.
+        // it, this shows at every width (#268). `LOCK_TOO_NARROW_CLS` and `fit.lockHide` apply
+        // whether or not the lock button is wired: it hides under a 14px chip (a 6px content
+        // box, `LOCK_TOO_NARROW_CLS`) and where it gives way to the title (#297, `TITLE_FIT`).
+        // The two use different frames: `LOCK_TOO_NARROW_CLS` is quoted in chip width, the
+        // `TITLE_FIT` bands read the content box (chip width less 8px of padding), so the title
+        // takes over from a content box over the claim less 4.02px up to the claim plus the
+        // lock's 1rem. It also steps aside while a fine pointer reveals the cluster over the
+        // corner. A one-line chip has no cluster, so it shows there at every other width.
         // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
         // width, and the popover still carries the lock button.
         <span
