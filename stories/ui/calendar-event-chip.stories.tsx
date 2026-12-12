@@ -570,6 +570,17 @@ const NARROW_TITLE_ROWS: readonly NarrowTitleRow[] = [
     },
     height: 48,
   },
+  {
+    event: {
+      id: 'n5',
+      title: '🍵 Tea',
+      start: '2026-05-04T18:00:00',
+      end: '2026-05-04T19:00:00',
+      color: 'teal',
+      locked: true,
+    },
+    height: 48,
+  },
 ]
 
 export const NarrowTitles: Story = {
@@ -577,7 +588,7 @@ export const NarrowTitles: Story = {
     docs: {
       description: {
         story:
-          'Each row is one event at chip widths from 10px to 48px, each chip a size container as in `WeekCalendarView` (#297). A chip shows its title wherever a first letter and an ellipsis fit (2em of its text, 2.4em for an emoji first, as in "☕ Coffee"), so 26px shows "W…"; the locked "Work" drops its resting lock until the title also fits beside it; narrower, a plain colour block that keeps its full accessible name. The thresholds are in em, so they follow the chip\'s text size.',
+          'Each row is one event at chip widths from 10px to 48px, each chip a size container as in `WeekCalendarView` (#297). A chip shows its title wherever a first letter and an ellipsis fit (2.15em of its text, 2.4em for an emoji first, as in "☕ Coffee"), so 26px shows "W…"; the locked "Work" and "🍵 Tea" drop their resting lock until the title also fits beside it; narrower, a plain colour block that keeps its full accessible name. The thresholds are in em, so they follow the chip\'s text size.',
       },
     },
   },

@@ -2053,7 +2053,7 @@ describe('dense calendar chips (#268)', () => {
       const hides = indicator.className.split(' ').filter((c) => c.includes('hidden'))
       expect(hides).toEqual([
         '[@container(max-width:5.98px)]:!hidden',
-        '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
+        '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
       ])
       const row = screen.getByText('Stretch').parentElement!
       expect(row).toHaveClass('pr-4')
