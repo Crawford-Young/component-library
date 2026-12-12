@@ -203,17 +203,23 @@ describe('header expansion yields to prop changes (#355)', () => {
     )
     await expandMon()
     rerender(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} />)
-    expect(header().gridTemplateColumns).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    expect(header().gridTemplateColumns).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('clears when the date prop moves the range', async () => {
     const { rerender } = render(<WeekCalendarView date={new Date(`${WED}T00:00:00`)} events={[]} />)
     await expandMon()
-    expect(header().gridTemplateColumns).toBe('3rem 1fr 3fr 1fr 1fr 1fr 1fr 1fr')
+    expect(header().gridTemplateColumns).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
     rerender(<WeekCalendarView date={new Date('2026-05-13T00:00:00')} events={[]} />)
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('clears when dayCount changes', async () => {
@@ -222,10 +228,12 @@ describe('header expansion yields to prop changes (#355)', () => {
     rerender(<WeekCalendarView defaultWeekStart={WED} dayCount={7} weekAlign="date" events={[]} />)
     expect(
       screen.getByRole('button', { name: /^Wed 6$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
     await userEvent.click(screen.getByRole('button', { name: /^Wed 6$/ }))
     rerender(<WeekCalendarView defaultWeekStart={WED} dayCount={3} events={[]} />)
-    expect(header().gridTemplateColumns).toBe('3rem 1fr 1fr 1fr')
+    expect(header().gridTemplateColumns).toBe('3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)')
   })
 
   it('keeps the column a controlled date-select expands, through the parent echo', () => {
@@ -237,7 +245,9 @@ describe('header expansion yields to prop changes (#355)', () => {
     fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 3fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('keeps a date-select expansion when the parent echoes the date in a later render', async () => {
@@ -256,7 +266,9 @@ describe('header expansion yields to prop changes (#355)', () => {
     await screen.findByRole('button', { name: /^Wed 13$/ })
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 3fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('keeps a date-select expansion through a transition echo', async () => {
@@ -275,7 +287,9 @@ describe('header expansion yields to prop changes (#355)', () => {
     await screen.findByRole('button', { name: /^Wed 13$/ })
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 3fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('clears when the parent answers a date-select with a different range', async () => {
@@ -294,7 +308,9 @@ describe('header expansion yields to prop changes (#355)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /^Wed 20$/ })).toBeVisible())
     expect(
       screen.getByRole('button', { name: /^Wed 20$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('a select the parent ignored does not suppress a later date move after a header click', async () => {
@@ -309,7 +325,9 @@ describe('header expansion yields to prop changes (#355)', () => {
     )
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('a rejected select does not suppress a later app jump to that week after other nav', async () => {
@@ -330,7 +348,9 @@ describe('header expansion yields to prop changes (#355)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'jump' }))
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 
   it('a toggled-off-and-on select column does not carry over a later deferred echo', async () => {
@@ -353,6 +373,8 @@ describe('header expansion yields to prop changes (#355)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'echo' }))
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
-    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
   })
 })
