@@ -292,6 +292,9 @@ for (const width of [768, 1024]) {
 const DENSE_DAY = 'data-weekcalendarview--dense-day'
 const TOUCH_TARGET_PX = 44
 const LONG_PRESS_HOLD_MS = 700
+const SELECTED_COMPLETE_AND_LOCK = 'data-calendareventchip--selected-complete-and-lock'
+/** A tall chip's title starts at its top edge: the chip has no top padding. */
+const TITLE_TOP_SLACK_PX = 4
 
 test.describe('selected short chip on a touch tablet #268', () => {
   test.use({ viewport: { width: 1024, height: 1024 }, hasTouch: true, isMobile: true })
@@ -331,6 +334,26 @@ test.describe('selected short chip on a touch tablet #268', () => {
     await expect(root.getByRole('checkbox', { name: 'Mark incomplete' })).toBeVisible()
     await root.getByRole('button', { name: 'Lock event' }).tap()
     await expect(root.getByRole('button', { name: 'Unlock event' })).toBeVisible()
+  })
+  // A tablet keeps focus-within (and sticky hover) after a tap. The fine-pointer hover reserve
+  // (24px per button: 48px here) must not replace the 88px the two 44px targets need.
+  test('with focus inside a selected chip, the title clears both 44px targets', async ({
+    page,
+  }) => {
+    await openStory(page, SELECTED_COMPLETE_AND_LOCK, '09090b', true)
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+    const root = page.getByRole('button', { name: /^Morning stretch routine/ }).locator('xpath=..')
+    await root.getByRole('checkbox', { name: 'Mark complete' }).focus()
+    const { textRight, clusterLeft } = await root.evaluate((el) => {
+      const title = el.querySelector(':scope > button > div')!
+      const right = title.getBoundingClientRect().right
+      const buttons = [...el.querySelectorAll(':scope > div button')]
+      return {
+        textRight: right - parseFloat(getComputedStyle(title).paddingRight),
+        clusterLeft: Math.min(...buttons.map((b) => b.getBoundingClientRect().left)),
+      }
+    })
+    expect(textRight).toBeLessThanOrEqual(clusterLeft)
   })
 })
 
@@ -391,6 +414,20 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
       expect(await gap()).toBeGreaterThanOrEqual(0)
     })
   }
+
+  test('a tall chip has its title at the top, not centred', async ({ page }) => {
+    await openStory(page, DENSE_DAY, '09090b', true)
+    const root = page.getByRole('button', { name: /^Work\b/ }).locator('xpath=..')
+    const { offset, height } = await root.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const title = el.querySelector(':scope > button > div')!.getBoundingClientRect()
+      return { offset: title.top - box.top, height: box.height }
+    })
+    // Work runs 08:30-17:00, so the chip is far taller than its title.
+    expect(height).toBeGreaterThan(TITLE_TOP_SLACK_PX * 20)
+    expect(offset).toBeGreaterThanOrEqual(0)
+    expect(offset).toBeLessThanOrEqual(TITLE_TOP_SLACK_PX)
+  })
 
   test('icons stay 12px on a completed, locked chip', async ({ page }) => {
     await openStory(page, QUICK_ACTIONS, '09090b', true)

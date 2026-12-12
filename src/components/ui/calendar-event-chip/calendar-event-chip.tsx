@@ -383,12 +383,14 @@ const touchClusterButtonCls = cn(
 )
 
 // Title reserve on hover / focus-within (fine pointer, `sm` up): one 24px box per cluster button.
+// Scoped to fine pointers: a tablet keeps hover / focus-within sticky after a tap, and there the
+// group variant (0,3,0) would outrank the coarse 44px reserve below (0,1,0).
 const HOVER_RESERVE = [
   '',
-  'sm:group-hover:pr-6 sm:group-focus-within:pr-6',
-  'sm:group-hover:pr-12 sm:group-focus-within:pr-12',
-  'sm:group-hover:pr-[72px] sm:group-focus-within:pr-[72px]',
-  'sm:group-hover:pr-24 sm:group-focus-within:pr-24',
+  'sm:[@media(pointer:fine)]:group-hover:pr-6 sm:[@media(pointer:fine)]:group-focus-within:pr-6',
+  'sm:[@media(pointer:fine)]:group-hover:pr-12 sm:[@media(pointer:fine)]:group-focus-within:pr-12',
+  'sm:[@media(pointer:fine)]:group-hover:pr-[72px] sm:[@media(pointer:fine)]:group-focus-within:pr-[72px]',
+  'sm:[@media(pointer:fine)]:group-hover:pr-24 sm:[@media(pointer:fine)]:group-focus-within:pr-24',
 ] as const
 
 // Title reserve on a selected chip with a coarse pointer: one 44px box per touch button.
