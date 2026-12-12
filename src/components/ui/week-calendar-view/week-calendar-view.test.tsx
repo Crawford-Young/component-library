@@ -1479,6 +1479,60 @@ describe('hour window extends to the visible timed events (#269)', () => {
     expect(chipBox(/early run/i).top).toBeCloseTo((0.5 / 11) * 100, 5)
   })
 
+  it('an event with an invalid end neither extends the window nor blanks the grid', () => {
+    renderWindow([
+      { id: 'ok', title: 'Fine', start: '2026-05-04T10:00:00', end: '2026-05-04T11:00:00' },
+      { id: 'bad', title: 'Broken', start: '2026-05-04T12:00:00', end: '' },
+    ])
+    // 8 hours × 7 days, as with no events at all.
+    expect(document.querySelectorAll('[data-drag-cell]')).toHaveLength(56)
+    expect(gutterLabels()[0]).toBe('9am')
+    expect(chipBox(/fine/i).top).toBeCloseTo((1 / 8) * 100, 5)
+  })
+
+  it('two short chips just before midnight sit side by side, not on top of each other', () => {
+    renderWindow([
+      { id: 'a', title: 'Nightcap', start: '2026-05-04T23:40:00', end: '2026-05-04T23:50:00' },
+      { id: 'b', title: 'Lights out', start: '2026-05-04T23:55:00', end: '2026-05-05T00:00:00' },
+    ])
+    const box = (name: RegExp): CSSStyleDeclaration =>
+      screen.getByRole('button', { name }).parentElement!.style
+    // Lights out is drawn 23:45–24:00, overlapping Nightcap (drawn to 23:55): halves.
+    expect(box(/nightcap/i).width).toBe('calc(50% - 2px)')
+    expect(box(/lights out/i).left).toBe('calc(50% + 1px)')
+    expect(chipBox(/lights out/i).top).toBeCloseTo((14.75 / 15) * 100, 5)
+  })
+
+  it('a day view after a midnight-ending event shows nothing and keeps the window', () => {
+    renderWindow(
+      [{ id: 'm', title: 'Night shift', start: '2026-05-04T22:00:00', end: '2026-05-05T00:00:00' }],
+      { defaultWeekStart: '2026-05-05', dayCount: 1 },
+    )
+    expect(screen.queryByRole('button', { name: /night shift/i })).not.toBeInTheDocument()
+    expect(gutterLabels()).toHaveLength(8)
+  })
+
+  it('a day view after a real overnight event extends the window down to midnight', () => {
+    renderWindow(
+      [{ id: 'o', title: 'Late set', start: '2026-05-04T22:00:00', end: '2026-05-05T01:30:00' }],
+      { defaultWeekStart: '2026-05-05', dayCount: 1 },
+    )
+    // Window 12am–5pm = 17 hours; the Tuesday segment runs 00:00–01:30.
+    expect(gutterLabels()[0]).toBe('12am')
+    expect(gutterLabels()).toHaveLength(17)
+    expect(chipBox(/late set/i).top).toBe(0)
+    expect(chipBox(/late set/i).height).toBeCloseTo((1.5 / 17) * 100, 5)
+  })
+
+  it('sleep mode already shows the whole day, so nothing extends it', () => {
+    renderWindow(
+      [{ id: 'e', title: 'Early run', start: '2026-05-04T06:30:00', end: '2026-05-04T07:30:00' }],
+      { sleepEnabled: true, sleepStart: 23, sleepEnd: 6 },
+    )
+    expect(gutterLabels()).toHaveLength(24)
+    expect(chipBox(/early run/i).top).toBeCloseTo((6.5 / 24) * 100, 5)
+  })
+
   it('drag-create maps pointer positions through the extended window', async () => {
     const onCreate = vi.fn()
     render(
@@ -1511,6 +1565,104 @@ describe('hour window extends to the visible timed events (#269)', () => {
     expect(onCreate).toHaveBeenCalledWith(
       expect.objectContaining({ start: '2026-05-03T06:00:00', end: '2026-05-03T08:15:00' }),
     )
+  })
+})
+
+// #269 under a pinned zone: day membership and the window come from local wall-clock getters,
+// never the ISO's own digits, and chips sit on the same wall-clock scale as the gutter labels.
+describe('hour window — pinned timezones (#269)', () => {
+  const ORIGINAL_TZ = process.env['TZ']
+
+  afterEach(() => {
+    if (ORIGINAL_TZ === undefined) {
+      delete process.env['TZ']
+    } else {
+      process.env['TZ'] = ORIGINAL_TZ
+    }
+  })
+
+  function gutterLabels(): string[] {
+    const grid = document.querySelector('[data-drag-cell]')!.parentElement!.parentElement!
+    return Array.from(grid.firstElementChild!.querySelectorAll('[aria-hidden]')).map(
+      (el) => el.textContent ?? '',
+    )
+  }
+
+  function chipTop(name: RegExp): number {
+    return parseFloat(screen.getByRole('button', { name }).parentElement!.style.top)
+  }
+
+  function chipColumn(name: RegExp): number {
+    const layer = screen.getByRole('button', { name }).parentElement!.parentElement!
+    return Array.from(document.querySelectorAll('.isolate.pointer-events-none')).indexOf(layer)
+  }
+
+  it('extends the window from an explicit-offset event by its local time, not its literal date', () => {
+    process.env['TZ'] = 'America/Los_Angeles'
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-04"
+        hourStart={9}
+        hourCount={8}
+        events={[
+          // 02:30Z Tue 5 May = 7:30 PM PDT Mon 4 May; ends 8:00 PM.
+          {
+            id: 'z',
+            title: 'Dusk ride',
+            start: '2026-05-05T02:30:00Z',
+            end: '2026-05-05T03:00:00Z',
+          },
+        ]}
+      />,
+    )
+    expect(gutterLabels()[0]).toBe('9am')
+    expect(gutterLabels()).toHaveLength(11) // 9am–8pm
+    expect(chipColumn(/dusk ride/i)).toBe(1) // Monday
+    expect(chipTop(/dusk ride/i)).toBeCloseTo((10.5 / 11) * 100, 5)
+  })
+
+  it('skips the next-day segment of an explicit-offset event ending at local midnight', () => {
+    process.env['TZ'] = 'America/Los_Angeles'
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-04"
+        hourStart={9}
+        hourCount={8}
+        events={[
+          // 05:00Z–07:00Z Tue 5 May = 10 PM Mon – 12 AM Tue PDT.
+          {
+            id: 'm',
+            title: 'Late shift',
+            start: '2026-05-05T05:00:00Z',
+            end: '2026-05-05T07:00:00Z',
+          },
+        ]}
+      />,
+    )
+    expect(screen.getAllByRole('button', { name: /late shift/i })).toHaveLength(1)
+    expect(chipColumn(/late shift/i)).toBe(1)
+    expect(gutterLabels()[0]).toBe('9am')
+    expect(gutterLabels()).toHaveLength(15) // 9am–midnight
+    expect(chipTop(/late shift/i)).toBeCloseTo((13 / 15) * 100, 5)
+  })
+
+  it('places a chip after the fall-back transition by wall clock, like the gutter', () => {
+    process.env['TZ'] = 'America/New_York'
+    // Sun 1 Nov 2026 is 25 hours long (2 AM EDT falls back to 1 AM EST).
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-11-01"
+        hourStart={9}
+        hourCount={8}
+        events={[
+          { id: 'x', title: 'Early', start: '2026-11-01T00:30:00', end: '2026-11-01T01:00:00' },
+          { id: 'd', title: 'Late news', start: '2026-11-01T23:00:00', end: '2026-11-01T23:30:00' },
+        ]}
+      />,
+    )
+    expect(gutterLabels()).toHaveLength(24)
+    expect(gutterLabels()[23]).toBe('11pm')
+    expect(chipTop(/late news/i)).toBeCloseTo(95.83, 2)
   })
 })
 

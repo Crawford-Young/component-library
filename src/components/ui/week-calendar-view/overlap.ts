@@ -17,6 +17,7 @@ export interface PositionedEvent<T extends TimedEvent> {
 }
 
 const MS_PER_MINUTE = 60_000
+const HOURS_PER_DAY = 24
 /** The grid draws no chip shorter than this, so layout measures overlap on it too. */
 export const MIN_VISUAL_MINUTES = 15
 /** Events starting less than this far after a group's first event share its columns. */
@@ -192,7 +193,7 @@ function layoutPass<T>(
  * the free space beside it, in the widest such slot. Only events starting within 30 minutes of a
  * group's first event share columns side by side; a later event that would otherwise stay under
  * its width floor joins the newest group it overlaps as one more column. Overlap is measured on
- * the drawn height, which is never under `MIN_VISUAL_MINUTES`.
+ * the drawn height, which is never under `MIN_VISUAL_MINUTES` and never runs past local midnight.
  *
  * What holds, for every later (higher) event over an earlier one it overlaps in time:
  * - always: it never covers the earlier event's leftmost sixth, where the title starts;
@@ -206,7 +207,12 @@ export function buildOverlapLayout<T extends TimedEvent>(
   events: readonly T[],
 ): PositionedEvent<T>[] {
   const timed: Timed<T>[] = events.map((event) => {
-    const start = new Date(event.start).getTime()
+    const begin = new Date(event.start)
+    // The grid keeps a chip under its minimum height from running past local midnight by drawing
+    // it up to end at 24:00, so measure overlap on that span too.
+    const midnight = new Date(begin)
+    midnight.setHours(HOURS_PER_DAY, 0, 0, 0)
+    const start = Math.min(begin.getTime(), midnight.getTime() - MIN_VISUAL_MINUTES * MS_PER_MINUTE)
     const rawEnd = new Date(event.end).getTime()
     const end = Math.max(rawEnd, start + MIN_VISUAL_MINUTES * MS_PER_MINUTE)
     return { event, start, end, rawEnd }

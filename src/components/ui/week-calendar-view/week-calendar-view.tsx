@@ -141,7 +141,18 @@ export interface WeekCalendarViewProps {
    */
   readonly confirmLockedChange?: ConfirmLockedChange
   readonly events: readonly CalendarEvent[]
+  /**
+   * First hour of the grid's minimum window (default 8). The window grows to fit every timed
+   * event on the shown days: down to the earliest event's start hour, so no event is pinned to
+   * the top. Ignored while `sleepEnabled` (the whole day shows) or `dayWindows` is set (their
+   * union is the minimum).
+   */
   readonly hourStart?: number
+  /**
+   * Hours in the grid's minimum window (default 14). The window grows to fit every timed event on
+   * the shown days: up to the latest event's end hour (24 for one running past midnight), so no
+   * event is drawn off the grid. All-day events never grow it.
+   */
   readonly hourCount?: number
   readonly hourHeight?: number
   readonly use24h?: boolean
@@ -312,21 +323,17 @@ function getEventStyle(
   event: CalendarEvent,
   widthRatio = 1,
 ): React.CSSProperties {
-  // The window always contains the event's start (`extendHourWindow`); only an overnight
-  // event's end runs past it, to the next day.
-  const start = new Date(event.start)
-  const end = new Date(event.end)
-  const dayStart = new Date(start)
-  dayStart.setHours(hourStart, 0, 0, 0)
-  const dayEnd = new Date(start)
-  dayEnd.setHours(hourStart + hourCount, 0, 0, 0)
-  const clampedEnd = end > dayEnd ? dayEnd : end
-  const totalMs = hourCount * MS_PER_HOUR
-  const minHeight = (MIN_VISUAL_MINUTES / MINUTES_PER_HOUR / hourCount) * 100
-  const rawHeight = ((clampedEnd.getTime() - start.getTime()) / totalMs) * 100
-  const height = Math.max(rawHeight, minHeight)
-  // A chip under its minimum height just before midnight sits up so it ends on the grid's edge.
-  const top = Math.min(((start.getTime() - dayStart.getTime()) / totalMs) * 100, 100 - height)
+  // Wall-clock minutes, like the gutter labels, so a 23- or 25-hour DST day doesn't shift chips.
+  // The window always holds the span (`extendHourWindow`).
+  const span = wallClockSpan(event)
+  const windowStart = hourStart * MINUTES_PER_HOUR
+  const windowMinutes = hourCount * MINUTES_PER_HOUR
+  // A chip under its minimum height just before midnight sits up so it ends at 24:00, where
+  // `buildOverlapLayout` lays it out too.
+  const shownStart = Math.min(span.start, MINUTES_PER_DAY - MIN_VISUAL_MINUTES)
+  const shownEnd = Math.max(span.end, shownStart + MIN_VISUAL_MINUTES)
+  const top = ((shownStart - windowStart) / windowMinutes) * 100
+  const height = ((shownEnd - shownStart) / windowMinutes) * 100
   return {
     position: 'absolute',
     top: `${top}%`,
@@ -553,6 +560,21 @@ function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEv
   return result
 }
 
+/** Local wall-clock minutes on the start's day; an end on a later day reads as 24:00. */
+interface WallClockSpan {
+  readonly start: number
+  readonly end: number
+}
+
+function wallClockSpan(event: CalendarEvent): WallClockSpan {
+  const start = new Date(event.start)
+  const end = new Date(event.end)
+  return {
+    start: minutesOfDay(start),
+    end: localDayDiff(start, end) > 0 ? MINUTES_PER_DAY : minutesOfDay(end),
+  }
+}
+
 interface HourWindow {
   readonly hourStart: number
   readonly hourCount: number
@@ -567,11 +589,11 @@ function extendHourWindow(base: HourWindow, events: readonly CalendarEvent[]): H
   let first = base.hourStart
   let last = base.hourStart + base.hourCount
   for (const event of events) {
-    const start = new Date(event.start)
-    const end = new Date(event.end)
-    const startHour = minutesOfDay(start) / MINUTES_PER_HOUR
-    const endHour =
-      localDayDiff(start, end) > 0 ? HOURS_PER_DAY : minutesOfDay(end) / MINUTES_PER_HOUR
+    const span = wallClockSpan(event)
+    // An unparseable start or end (NaN) has no place on the grid to make room for.
+    if (!Number.isFinite(span.start + span.end)) continue
+    const startHour = span.start / MINUTES_PER_HOUR
+    const endHour = span.end / MINUTES_PER_HOUR
     const shownEnd = Math.max(endHour, startHour + MIN_VISUAL_MINUTES / MINUTES_PER_HOUR)
     first = Math.min(first, Math.floor(startHour))
     last = Math.max(last, Math.min(HOURS_PER_DAY, Math.ceil(shownEnd)))
@@ -622,13 +644,13 @@ function formatHour(hour: number, use24h: boolean): string {
   return `${h}${hour < 12 ? 'am' : 'pm'}`
 }
 
-const MS_PER_HOUR = 3_600_000
 const MINUTES_PER_HOUR = 60
 const SLOTS_PER_HOUR = 4
 const SLOT_MINS = 15
 const DAYS_PER_WEEK = 7
 const DAY_START_HOUR = 0
 const HOURS_PER_DAY = 24
+const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR
 /**
  * Pointer travel (px) a chip press must exceed before a move-drag engages. Below
  * this, a press-release is treated as a plain click so the chip's Radix popover
