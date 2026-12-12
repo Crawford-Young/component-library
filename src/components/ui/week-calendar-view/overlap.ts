@@ -196,8 +196,8 @@ function layoutPass<T>(
  *
  * What holds, for every later (higher) event over an earlier one it overlaps in time:
  * - always: it never covers the earlier event's leftmost sixth, where the title starts;
- * - it covers none of the earlier event's left third unless it is held at its width floor, a
- *   quarter at most (then it is exactly the floor wide);
+ * - it covers none of the earlier event's left third unless it is held at its group's floor
+ *   (≤ 1/4);
  * - the width floor (a quarter while at most four drawn spans overlap at one instant within the
  *   event, else 1/n for n such spans) holds wherever a slot clear of every title start has room
  *   for it; on a plausible workday it always does (the fuzz in the tests pins it).
@@ -224,7 +224,7 @@ export function buildOverlapLayout<T extends TimedEvent>(
 
   // Only an event that had to stack as an overlay of its own can end up under its floor. Then its
   // group's first event joins the newest group it overlaps next pass, and later events within 30
-  // minutes of that join follow. Each pass forces a new event, so this ends within n passes.
+  // minutes of that join follow. Each pass forces a new event, so this ends within n+1 passes.
   const joinAnyway = new Set<number>()
   for (;;) {
     const { boxes, founders } = layoutPass(timed, floors, joinAnyway)

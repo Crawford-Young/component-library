@@ -92,6 +92,10 @@ const stories = [
   { name: 'NumberInput', id: 'inputs-numberinput--default' },
   { name: 'CalendarEventChip', id: 'data-calendareventchip--default' },
   { name: 'CalendarEventChip DuplicateAction', id: 'data-calendareventchip--duplicate-action' },
+  {
+    name: 'CalendarEventChip NoExplicitWidth',
+    id: 'data-calendareventchip--no-explicit-width',
+  },
   { name: 'CalendarEventChip Completed', id: 'data-calendareventchip--completed' },
   {
     name: 'CalendarEventChip CompletableWithStreak',

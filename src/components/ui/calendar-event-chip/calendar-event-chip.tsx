@@ -380,57 +380,71 @@ interface ClusterRoom {
   readonly show: string
   /** Title room at rest for a locked chip's 24px lock button. */
   readonly restReserve: string
-  /** Title room on hover / focus-within: one 24px box per cluster button. */
+  /** Title room on hover / focus-within (one 24px box per cluster button) for an unlocked chip. */
   readonly hoverReserve: string
+  /** The same for a locked chip, which keeps its resting lock's 16px where the cluster can't fit. */
+  readonly lockedHoverReserve: string
   /** The resting lock where the cluster's own lock button shows instead. */
   readonly lockHide: string
   /** The resting lock stepping aside while the cluster is revealed over the corner. */
   readonly lockStepAside: string
 }
 
-// By cluster button count (#268). The cluster shows from `sm` up only on a chip at least its 24px
-// boxes plus 56px wide (a container query on the chip root), so a title always keeps room beside
-// it: on a narrow overlay the revealed cluster covered the label, and one click meant to open the
-// event deleted it. Hover / focus scoped to fine pointers: a tablet keeps hover / focus-within
+// By cluster button count (#268). The cluster shows from `sm` up, as it always has, except inside
+// a container narrower than its 24px boxes plus 56px, so a title always keeps room beside it: on
+// a narrow overlay the revealed cluster covered the label, and one click meant to open the event
+// deleted it. The chip is not a container itself (a size container without a definite width
+// collapses to its padding); WeekCalendarView makes its chips containers. A max-width container
+// query with no container never matches, so a standalone chip renders as it did before. The
+// narrow rules repeat their wide rule's variants (`sm`, fine pointer) so Tailwind 3 and 4 both
+// emit them after it. Hover / focus scoped to fine pointers: a tablet keeps hover / focus-within
 // sticky after a tap, but a coarse pointer never shows the cluster. Whole class strings, so
 // Tailwind's scanner sees every one.
 const CLUSTER_ROOM: readonly (ClusterRoom | undefined)[] = [
   undefined,
   {
-    show: 'sm:[@container(min-width:80px)]:flex',
-    restReserve: 'sm:[@container(min-width:80px)]:pr-6',
+    show: 'sm:flex [@container(max-width:79.98px)]:hidden',
+    restReserve: 'sm:pr-6 [@container(max-width:79.98px)]:pr-4',
     hoverReserve:
-      'sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-hover:pr-6 sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-focus-within:pr-6',
-    lockHide: 'sm:[@container(min-width:80px)]:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:pr-6 sm:[@media(pointer:fine)]:group-focus-within:pr-6 sm:[@media(pointer:fine)]:[@container(max-width:79.98px)]:group-hover:pr-0 sm:[@media(pointer:fine)]:[@container(max-width:79.98px)]:group-focus-within:pr-0',
+    lockedHoverReserve:
+      'sm:[@media(pointer:fine)]:group-hover:pr-6 sm:[@media(pointer:fine)]:group-focus-within:pr-6 sm:[@media(pointer:fine)]:[@container(max-width:79.98px)]:group-hover:pr-4 sm:[@media(pointer:fine)]:[@container(max-width:79.98px)]:group-focus-within:pr-4',
+    lockHide: 'sm:hidden [@container(max-width:79.98px)]:flex',
     lockStepAside:
-      'sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden sm:[@media(pointer:fine)]:[@container(max-width:79.98px)]:group-hover:flex sm:[@media(pointer:fine)]:[@container(max-width:79.98px)]:group-focus-within:flex',
   },
   {
-    show: 'sm:[@container(min-width:104px)]:flex',
-    restReserve: 'sm:[@container(min-width:104px)]:pr-6',
+    show: 'sm:flex [@container(max-width:103.98px)]:hidden',
+    restReserve: 'sm:pr-6 [@container(max-width:103.98px)]:pr-4',
     hoverReserve:
-      'sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-hover:pr-12 sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-focus-within:pr-12',
-    lockHide: 'sm:[@container(min-width:104px)]:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:pr-12 sm:[@media(pointer:fine)]:group-focus-within:pr-12 sm:[@media(pointer:fine)]:[@container(max-width:103.98px)]:group-hover:pr-0 sm:[@media(pointer:fine)]:[@container(max-width:103.98px)]:group-focus-within:pr-0',
+    lockedHoverReserve:
+      'sm:[@media(pointer:fine)]:group-hover:pr-12 sm:[@media(pointer:fine)]:group-focus-within:pr-12 sm:[@media(pointer:fine)]:[@container(max-width:103.98px)]:group-hover:pr-4 sm:[@media(pointer:fine)]:[@container(max-width:103.98px)]:group-focus-within:pr-4',
+    lockHide: 'sm:hidden [@container(max-width:103.98px)]:flex',
     lockStepAside:
-      'sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden sm:[@media(pointer:fine)]:[@container(max-width:103.98px)]:group-hover:flex sm:[@media(pointer:fine)]:[@container(max-width:103.98px)]:group-focus-within:flex',
   },
   {
-    show: 'sm:[@container(min-width:128px)]:flex',
-    restReserve: 'sm:[@container(min-width:128px)]:pr-6',
+    show: 'sm:flex [@container(max-width:127.98px)]:hidden',
+    restReserve: 'sm:pr-6 [@container(max-width:127.98px)]:pr-4',
     hoverReserve:
-      'sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-hover:pr-[72px] sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-focus-within:pr-[72px]',
-    lockHide: 'sm:[@container(min-width:128px)]:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:pr-[72px] sm:[@media(pointer:fine)]:group-focus-within:pr-[72px] sm:[@media(pointer:fine)]:[@container(max-width:127.98px)]:group-hover:pr-0 sm:[@media(pointer:fine)]:[@container(max-width:127.98px)]:group-focus-within:pr-0',
+    lockedHoverReserve:
+      'sm:[@media(pointer:fine)]:group-hover:pr-[72px] sm:[@media(pointer:fine)]:group-focus-within:pr-[72px] sm:[@media(pointer:fine)]:[@container(max-width:127.98px)]:group-hover:pr-4 sm:[@media(pointer:fine)]:[@container(max-width:127.98px)]:group-focus-within:pr-4',
+    lockHide: 'sm:hidden [@container(max-width:127.98px)]:flex',
     lockStepAside:
-      'sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden sm:[@media(pointer:fine)]:[@container(max-width:127.98px)]:group-hover:flex sm:[@media(pointer:fine)]:[@container(max-width:127.98px)]:group-focus-within:flex',
   },
   {
-    show: 'sm:[@container(min-width:152px)]:flex',
-    restReserve: 'sm:[@container(min-width:152px)]:pr-6',
+    show: 'sm:flex [@container(max-width:151.98px)]:hidden',
+    restReserve: 'sm:pr-6 [@container(max-width:151.98px)]:pr-4',
     hoverReserve:
-      'sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-hover:pr-24 sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-focus-within:pr-24',
-    lockHide: 'sm:[@container(min-width:152px)]:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:pr-24 sm:[@media(pointer:fine)]:group-focus-within:pr-24 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-hover:pr-0 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-focus-within:pr-0',
+    lockedHoverReserve:
+      'sm:[@media(pointer:fine)]:group-hover:pr-24 sm:[@media(pointer:fine)]:group-focus-within:pr-24 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-hover:pr-4 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-focus-within:pr-4',
+    lockHide: 'sm:hidden [@container(max-width:151.98px)]:flex',
     lockStepAside:
-      'sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+      'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-hover:flex sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-focus-within:flex',
   },
 ]
 
@@ -584,7 +598,7 @@ export function CalendarEventChip({
     'motion-safe:transition-[padding]',
     isLocked && 'pr-4',
     isLocked && showLock && room?.restReserve,
-    room?.hoverReserve,
+    isLocked ? room?.lockedHoverReserve : room?.hoverReserve,
   )
   const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
   const timeText = showTimeRange ? timeRange : showStartTime ? displayStartTime : null
@@ -599,8 +613,7 @@ export function CalendarEventChip({
     <div
       ref={rootRef}
       className={cn(
-        // An inline-size container, so the cluster shows only where the chip has room for it.
-        'group relative [container-type:inline-size]',
+        'group relative',
         eventColorVariants({ color: event.color }),
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
         className,
