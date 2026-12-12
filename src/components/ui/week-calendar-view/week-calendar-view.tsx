@@ -102,7 +102,7 @@ export interface WeekCalendarViewProps {
    * where the grid is too narrow for 2x, the other columns hold at 40px and the widened one takes
    * what is left; a grid too narrow for every column at 40px scrolls sideways. The day headers,
    * all-day row and hour grid share the widths. A clicked day header's own expansion wins while
-   * it is open.
+   * it is open, and clears when `expandedDate` or the visible range changes through props.
    */
   readonly expandedDate?: string
   /**
@@ -832,9 +832,7 @@ export function WeekCalendarView({
   const currentWeek = getSundayISO(navDate)
   const rangeStart = sundayWeek ? currentWeek : formatDateISO(navDate)
 
-  function expansionKeyFor(start: string): string {
-    return `${start}|${dayCount}|${expandedDate ?? ''}`
-  }
+  const rangeStartOf = (d: Date): string => (sundayWeek ? getSundayISO(d) : formatDateISO(d))
 
   function handleDateChange(next: Date, source: CalendarNavSource): void {
     setInternalDate(next)
@@ -844,8 +842,9 @@ export function WeekCalendarView({
     if (source === 'select') {
       // The chosen day's column: its weekday in a Sunday-first week, the range start otherwise.
       setExpandedDayIndex(sundayWeek ? next.getDay() : 0)
-      // This move is the library's own: don't let the render-time reset below undo it.
-      setExpansionKey(expansionKeyFor(sundayWeek ? getSundayISO(next) : formatDateISO(next)))
+      // A controlled parent echoes this move back through `date`, maybe in a later render: that
+      // one prop change is the library's own, so the reset below skips it.
+      if (date) setPendingEcho(rangeStartOf(next))
     } else {
       setExpandedDayIndex(null)
     }
@@ -881,12 +880,16 @@ export function WeekCalendarView({
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
   // A header expansion yields to the app: it clears when `expandedDate` or the visible range
-  // (`date`, `dayCount`, `weekAlign`) changes through props (#355).
-  const [expansionKey, setExpansionKey] = React.useState(() => expansionKeyFor(rangeStart))
-  const currentExpansionKey = expansionKeyFor(rangeStart)
-  if (expansionKey !== currentExpansionKey) {
-    setExpansionKey(currentExpansionKey)
-    setExpandedDayIndex(null)
+  // changes through props (`date`, `dayCount`, `weekAlign`) (#355). Keyed on prop values only, so
+  // library navigation of an uncontrolled view never triggers it.
+  const propRange = date ? rangeStartOf(date) : ''
+  const propRest = `${dayCount}|${weekAlign}|${expandedDate ?? ''}`
+  const [seen, setSeen] = React.useState({ range: propRange, rest: propRest })
+  const [pendingEcho, setPendingEcho] = React.useState<string | null>(null)
+  if (seen.range !== propRange || seen.rest !== propRest) {
+    setSeen({ range: propRange, rest: propRest })
+    setPendingEcho(null)
+    if (seen.rest !== propRest || propRange !== pendingEcho) setExpandedDayIndex(null)
   }
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.

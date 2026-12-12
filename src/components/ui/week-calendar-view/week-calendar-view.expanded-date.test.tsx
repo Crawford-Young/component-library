@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -238,5 +238,62 @@ describe('header expansion yields to prop changes (#355)', () => {
     expect(
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
     ).toBe('3rem 1fr 1fr 1fr 3fr 1fr 1fr 1fr')
+  })
+
+  it('keeps a date-select expansion when the parent echoes the date in a later render', async () => {
+    function Deferred(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return (
+        <WeekCalendarView
+          date={d}
+          onDateChange={(n) => setTimeout(() => setD(n), 10)}
+          events={[]}
+        />
+      )
+    }
+    render(<Deferred />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await screen.findByRole('button', { name: /^Wed 13$/ })
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 3fr 1fr 1fr 1fr')
+  })
+
+  it('keeps a date-select expansion through a transition echo', async () => {
+    function Transition(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return (
+        <WeekCalendarView
+          date={d}
+          onDateChange={(n) => React.startTransition(() => setD(n))}
+          events={[]}
+        />
+      )
+    }
+    render(<Transition />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await screen.findByRole('button', { name: /^Wed 13$/ })
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 3fr 1fr 1fr 1fr')
+  })
+
+  it('clears when the parent answers a date-select with a different range', async () => {
+    function Redirect(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return (
+        <WeekCalendarView
+          date={d}
+          onDateChange={() => setD(new Date('2026-05-20T00:00:00'))}
+          events={[]}
+        />
+      )
+    }
+    render(<Redirect />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Wed 20$/ })).toBeVisible())
+    expect(
+      screen.getByRole('button', { name: /^Wed 20$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
   })
 })
