@@ -78,9 +78,8 @@ export interface WeekCalendarViewProps {
   /**
    * Days shown side by side, 1..7 (default 7). At 7 the range is the anchor's Sunday-first week
    * (see `weekAlign`); below 7 it starts on the anchor day, and the nav bar steps by `dayCount`
-   * days. The region is
-   * named "Week calendar" at 7, "Day calendar" at 1 and "N-day calendar" otherwise. Per-weekday
-   * inputs (`dayWindows`) always follow each column's real weekday.
+   * days. The region is named "Week calendar" at 7, "Day calendar" at 1 and "N-day calendar"
+   * otherwise. Per-weekday inputs (`dayWindows`) always follow each column's real weekday.
    */
   readonly dayCount?: WeekCalendarDayCount
   /**
@@ -248,11 +247,11 @@ export interface WeekCalendarViewProps {
   /**
    * Fires when navigation changes the displayed week — payload is the new
    * week's Sunday local-ISO date string (`getSundayISO` output, same shape
-   * `defaultWeekStart` accepts). Does NOT fire on mount, and does NOT fire
-   * for a `select`-source date change that stays within the currently
-   * displayed week (e.g. day-column expand). Below 7 days, and at 7 with `weekAlign="date"`,
-   * the payload is the Sunday of the new range's first day (not the first column's date), and it
-   * fires only when that Sunday changes. With a controlled
+   * `defaultWeekStart` accepts). Does NOT fire on mount, and in a Sunday-first week does NOT
+   * fire for a `select`-source date change inside the displayed week (e.g. day-column expand).
+   * Below 7 days, and at 7 with `weekAlign="date"`, the payload is the Sunday of the new range's
+   * first day (not the first column's date), and it fires whenever that Sunday changes, so a
+   * select inside a date-aligned range that crosses a Sunday fires it. With a controlled
    * `date` it fires on the navigation request; a parent-driven `date` change never fires it.
    */
   readonly onWeekChange?: (weekStart: string) => void
