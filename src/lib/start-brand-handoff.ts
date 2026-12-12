@@ -8,7 +8,9 @@
  * mutated within the transition callback.
  */
 export async function startBrandHandoff(update: () => void): Promise<void> {
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduce =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
   // lib.dom types the method unconditionally; happy-dom and Firefox lack it
   if (document.startViewTransition === undefined || reduce) {
     update()

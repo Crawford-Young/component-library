@@ -28,18 +28,21 @@ export function Sidebar({
   onCollapsedChange,
   className,
 }: SidebarProps): React.JSX.Element {
-  const [internalCollapsed, setInternalCollapsed] = React.useState(() => {
-    // localStorage is unavailable during SSR (not defined) and can throw in
-    // privacy modes; guard the render-phase read so the component is SSR-safe.
+  // Start expanded so the first client render matches the server; the stored preference is read
+  // after mount (an effect), never during render, or a stored 'true' mismatches on hydration.
+  const [internalCollapsed, setInternalCollapsed] = React.useState(false)
+  React.useEffect(() => {
+    // localStorage can throw in privacy modes.
     try {
-      return localStorage.getItem('sidebar-collapsed') === 'true'
+      if (localStorage.getItem('sidebar-collapsed') === 'true') setInternalCollapsed(true)
     } catch {
-      return false
+      // keep the expanded default
     }
-  })
+  }, [])
   // Phone-width default: start collapsed below the md breakpoint. Read in an effect, not during
   // render, so SSR and the hydration pass stay identical; the stored preference is a wide-screen
-  // one and is neither consulted nor overwritten here.
+  // one and is never overwritten here. Both effects only ever collapse, so their order does not
+  // matter: a stored 'false' never expands over the phone default.
   // jsdom (a common consumer test env) has no matchMedia at all.
   React.useEffect(() => {
     if (typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
@@ -53,7 +56,11 @@ export function Sidebar({
     const next = !collapsed
     if (!controlled) {
       setInternalCollapsed(next)
-      localStorage.setItem('sidebar-collapsed', String(next))
+      try {
+        localStorage.setItem('sidebar-collapsed', String(next))
+      } catch {
+        // Privacy modes and full quotas throw; the toggle itself still applies.
+      }
     }
     onCollapsedChange?.(next)
   }
