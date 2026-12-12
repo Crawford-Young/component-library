@@ -21,6 +21,11 @@ const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
 const REMINDER_PX = { min: 26, max: 28 } as const
 /** At 390px a chip narrower than this is a sliver, too narrow for any letter. */
 const SLIVER_MAX_PX = 14
+/**
+ * DenseWeek chips 17-20px wide at 390px (a 5-minute Water reminder at 17.11px, a Team A / Team B
+ * overlap at 19.5px): under the 2.15em claim at 10px text, so a colour block (#306).
+ */
+const NARROW_BLANK_PX = { min: 17, max: 20 } as const
 /** DenseWeek events that start inside a locked Work block, so each is drawn over it (#268). */
 const OVERLAY_TITLES = ['Water', 'Design review', 'Code review']
 
@@ -119,7 +124,7 @@ for (const { theme, hex, isDark } of THEMES) {
     })
   }
 
-  test(`DenseWeek at 390px (${theme}): reminders show "W…", locked Work its title without its lock, slivers no text`, async ({
+  test(`DenseWeek at 390px (${theme}): reminders show "W…", locked Work its title without its lock, slivers and 17-20px chips no text`, async ({
     page,
   }) => {
     await page.setViewportSize(PHONE)
@@ -128,6 +133,7 @@ for (const { theme, hex, isDark } of THEMES) {
     let reminders = 0
     let work = 0
     let slivers = 0
+    let narrowBlanks = 0
     for (let i = 0; i < (await triggers.count()); i++) {
       const trigger = triggers.nth(i)
       const shown = await chipText(trigger)
@@ -150,11 +156,16 @@ for (const { theme, hex, isDark } of THEMES) {
       } else if (width < SLIVER_MAX_PX) {
         slivers++
         expect(shown.textless, `${at}: sliver text`).toBe(true)
+      } else if (width >= NARROW_BLANK_PX.min && width <= NARROW_BLANK_PX.max) {
+        narrowBlanks++
+        expect(shown.textless, `${at}: narrow chip text`).toBe(true)
       }
     }
     expect(reminders).toBeGreaterThan(0)
     expect(work).toBeGreaterThan(0)
     expect(slivers).toBeGreaterThan(0)
+    // The 17.11px Water reminder and the 19.5px Team A at Team B pair (two chips).
+    expect(narrowBlanks).toBe(3)
   })
 
   test.describe(`DenseWeek text-less chips at 390px (${theme})`, () => {

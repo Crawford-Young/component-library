@@ -419,6 +419,12 @@ const chipRootFocusCls = CHILD_FOCUS_BANDS
  * title takes the reserve back (`reserveDrop`), both important to outrank the lock's other
  * display variants and the reserves' `pr-4`. The lock stays in the popover and ", locked" in
  * the name. No container means no match: a standalone chip renders as before.
+ * The `textless` band ends at `claim - 4.02px` and the `lockHide` band starts at `claim - 4px`:
+ * a max-width query is inclusive, so the 0.02 epsilon stands for "under" the claim's reach edge.
+ * Chromium lays out in 1/64px steps and matches a query within one step, so no width matches
+ * neither band (a cut title beside the lock); at most one step matches both (a colour block
+ * without its lock, still ", locked" in its name). Sweep: `calendar-chip-narrow-titles.spec.ts`
+ * (#306). Moving either edge would only move that step, so the seam stays.
  */
 interface TitleFit {
   /** The trigger's reach into the side padding where the content box is under the claim. */
@@ -1097,9 +1103,10 @@ export function CalendarEventChip({
         // Resting lock indicator (#242): a fixed chip must not look free until its popover opens.
         // With the lock wired, the cluster's own lock button shows at rest wherever the cluster
         // does (`sm` up, fine pointer, room for it), so this one covers everywhere else. Without
-        // it, this shows at every width (#268) but where it gives way to the title (#297, see
-        // `TITLE_FIT`), stepping aside while a fine pointer reveals the
-        // cluster over the corner. A one-line chip has no cluster, so it always shows there.
+        // it, this shows at every width (#268) except under 14px (`LOCK_TOO_NARROW_CLS`) and where
+        // it gives way to the title, from the claim less 4px up to the claim plus the lock's 1rem
+        // (#297, see `TITLE_FIT`); it also steps aside while a fine pointer reveals the cluster
+        // over the corner. A one-line chip has no cluster, so it shows there at every other width.
         // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
         // width, and the popover still carries the lock button.
         <span
