@@ -1275,3 +1275,41 @@ export const CustomColors: Story = {
     onEventToggleLock: () => {},
   },
 }
+
+export const OutsideHourWindow: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A 9am–5pm window (`hourStart` 9, `hourCount` 8) with events before and after it (#269). The grid grows to hold every timed event on the shown days, here 6am–8pm, so the 6:30 swim and the 7pm supper sit at their real times instead of being pinned to the top or drawn off the grid.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 9,
+    hourCount: 8,
+    events: [
+      {
+        id: 'ohw-swim',
+        title: 'Lake swim',
+        start: '2026-05-04T06:30:00',
+        end: '2026-05-04T07:30:00',
+        color: 'blue',
+      },
+      {
+        id: 'ohw-sync',
+        title: 'Crew sync',
+        start: '2026-05-04T09:00:00',
+        end: '2026-05-04T10:00:00',
+      },
+      {
+        id: 'ohw-supper',
+        title: 'Supper club',
+        start: '2026-05-06T19:00:00',
+        end: '2026-05-06T20:00:00',
+        color: 'rose',
+      },
+    ],
+  },
+}

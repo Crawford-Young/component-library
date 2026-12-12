@@ -156,6 +156,11 @@ const stories = [
   { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
   // #277: per-event colorHex chips (light-theme entry below).
   { name: 'WeekCalendarView CustomColors', id: 'data-weekcalendarview--custom-colors' },
+  // #269: events before and after the hour window (light-theme entry below).
+  {
+    name: 'WeekCalendarView OutsideHourWindow',
+    id: 'data-weekcalendarview--outside-hour-window',
+  },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -299,6 +304,11 @@ const lightToneStories = [
   { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
   // #277: per-event colorHex chips, light theme.
   { name: 'WeekCalendarView CustomColors', id: 'data-weekcalendarview--custom-colors' },
+  // #269: events outside the hour window, light theme.
+  {
+    name: 'WeekCalendarView OutsideHourWindow',
+    id: 'data-weekcalendarview--outside-hour-window',
+  },
 ]
 
 for (const { name, id } of lightToneStories) {

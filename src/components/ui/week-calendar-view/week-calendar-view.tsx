@@ -312,19 +312,21 @@ function getEventStyle(
   event: CalendarEvent,
   widthRatio = 1,
 ): React.CSSProperties {
+  // The window always contains the event's start (`extendHourWindow`); only an overnight
+  // event's end runs past it, to the next day.
   const start = new Date(event.start)
   const end = new Date(event.end)
   const dayStart = new Date(start)
   dayStart.setHours(hourStart, 0, 0, 0)
   const dayEnd = new Date(start)
   dayEnd.setHours(hourStart + hourCount, 0, 0, 0)
-  const clampedStart = start < dayStart ? dayStart : start
   const clampedEnd = end > dayEnd ? dayEnd : end
   const totalMs = hourCount * MS_PER_HOUR
-  const top = ((clampedStart.getTime() - dayStart.getTime()) / totalMs) * 100
   const minHeight = (MIN_VISUAL_MINUTES / MINUTES_PER_HOUR / hourCount) * 100
-  const rawHeight = ((clampedEnd.getTime() - clampedStart.getTime()) / totalMs) * 100
+  const rawHeight = ((clampedEnd.getTime() - start.getTime()) / totalMs) * 100
   const height = Math.max(rawHeight, minHeight)
+  // A chip under its minimum height just before midnight sits up so it ends on the grid's edge.
+  const top = Math.min(((start.getTime() - dayStart.getTime()) / totalMs) * 100, 100 - height)
   return {
     position: 'absolute',
     top: `${top}%`,
@@ -540,6 +542,8 @@ function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEv
     const endDateStr = formatDateISO(end)
     if (!daySet.has(endDateStr)) continue
     const overflowStart = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 0, 0)
+    // Ending exactly at midnight leaves nothing on the next day.
+    if (overflowStart.getTime() === end.getTime()) continue
     result.push({
       ...event,
       id: `${event.id}:overflow:${endDateStr}`,
@@ -547,6 +551,32 @@ function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEv
     })
   }
   return result
+}
+
+interface HourWindow {
+  readonly hourStart: number
+  readonly hourCount: number
+}
+
+/**
+ * Grows a window to hold every timed event drawn on the grid (#269): the start down to the
+ * earliest local start hour, the end up to the latest local end hour (24 for an event running
+ * past midnight; never short of the chip's 15-minute minimum height), capped at 24.
+ */
+function extendHourWindow(base: HourWindow, events: readonly CalendarEvent[]): HourWindow {
+  let first = base.hourStart
+  let last = base.hourStart + base.hourCount
+  for (const event of events) {
+    const start = new Date(event.start)
+    const end = new Date(event.end)
+    const startHour = minutesOfDay(start) / MINUTES_PER_HOUR
+    const endHour =
+      localDayDiff(start, end) > 0 ? HOURS_PER_DAY : minutesOfDay(end) / MINUTES_PER_HOUR
+    const shownEnd = Math.max(endHour, startHour + MIN_VISUAL_MINUTES / MINUTES_PER_HOUR)
+    first = Math.min(first, Math.floor(startHour))
+    last = Math.max(last, Math.min(HOURS_PER_DAY, Math.ceil(shownEnd)))
+  }
+  return { hourStart: first, hourCount: last - first }
 }
 
 function isoFromDate(d: Date): string {
@@ -1102,16 +1132,25 @@ export function WeekCalendarView({
     }
   }, [resolvedDayWindows])
 
-  const effectiveHourStart = sleepEnabled
+  const baseHourStart = sleepEnabled
     ? DAY_START_HOUR
     : unionWindow !== undefined
       ? Math.floor(unionWindow.wake)
       : hourStart
-  const effectiveHourCount = sleepEnabled
+  const baseHourCount = sleepEnabled
     ? HOURS_PER_DAY
     : unionWindow !== undefined
       ? Math.ceil(unionWindow.sleep) - Math.floor(unionWindow.wake)
       : hourCount
+  // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
+  const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
+    () =>
+      extendHourWindow(
+        { hourStart: baseHourStart, hourCount: baseHourCount },
+        dayLayouts.flatMap((slots) => slots.map((slot) => slot.event)),
+      ),
+    [baseHourStart, baseHourCount, dayLayouts],
+  )
 
   function pointerToSlot(clientY: number): number {
     const rect = gridRef.current!.getBoundingClientRect()

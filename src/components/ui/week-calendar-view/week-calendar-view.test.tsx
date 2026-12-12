@@ -1329,50 +1329,188 @@ describe('GhostEvent', () => {
   })
 })
 
-describe('event position clamping', () => {
-  it('event starting before hourStart is pinned to top=0', () => {
-    const earlyEvent: CalendarEvent = {
-      id: 'early',
-      title: 'Early bird',
-      start: '2026-05-04T07:00:00',
-      end: '2026-05-04T09:00:00',
-    }
-    render(
-      <WeekCalendarView
-        defaultWeekStart="2026-05-04"
-        events={[earlyEvent]}
-        hourStart={8}
-        hourCount={14}
-      />,
+describe('hour window extends to the visible timed events (#269)', () => {
+  // 9am–5pm window on the week of Sun 3 May 2026; Monday is column 1.
+  const WINDOW = { hourStart: 9, hourCount: 8 } as const
+
+  function chipBox(name: RegExp, index = 0): { top: number; height: number } {
+    const box = screen.getAllByRole('button', { name })[index]!.parentElement!
+    return { top: parseFloat(box.style.top), height: parseFloat(box.style.height) }
+  }
+
+  function gutterLabels(): string[] {
+    const grid = document.querySelector('[data-drag-cell]')!.parentElement!.parentElement!
+    return Array.from(grid.firstElementChild!.querySelectorAll('[aria-hidden]')).map(
+      (el) => el.textContent ?? '',
     )
-    const chip = screen.getByRole('button', { name: /early bird/i })
-    expect(chip.parentElement?.style.top).toBe('0%')
-    // Only the visible 1h (8–9am) portion shows — 1/14 ≈ 7.14%
-    expect(parseFloat(chip.parentElement?.style.height ?? '')).toBeCloseTo(7.14, 1)
+  }
+
+  function renderWindow(evts: CalendarEvent[], extra: Record<string, unknown> = {}): void {
+    render(<WeekCalendarView defaultWeekStart="2026-05-04" events={evts} {...WINDOW} {...extra} />)
+  }
+
+  it('keeps the configured window when every event fits inside it', () => {
+    renderWindow([
+      { id: 'in', title: 'Inside', start: '2026-05-04T10:00:00', end: '2026-05-04T11:00:00' },
+    ])
+    expect(gutterLabels()).toEqual(['9am', '10am', '11am', '12pm', '1pm', '2pm', '3pm', '4pm'])
+    expect(chipBox(/inside/i).top).toBeCloseTo((1 / 8) * 100, 5)
   })
 
-  it('event ending past the visible range has height clipped to remaining grid', () => {
-    const lateEvent: CalendarEvent = {
-      id: 'late',
-      title: 'Overnight',
-      start: '2026-05-04T21:00:00',
-      end: '2026-05-05T02:00:00',
-    }
+  it('an event wholly before hourStart extends the start to its floor hour and keeps its time', () => {
+    renderWindow([
+      { id: 'e', title: 'Early run', start: '2026-05-04T06:30:00', end: '2026-05-04T07:30:00' },
+      { id: 'n', title: 'Nine am', start: '2026-05-04T09:00:00', end: '2026-05-04T09:30:00' },
+    ])
+    // Window 6am–5pm = 11 hours.
+    expect(gutterLabels()[0]).toBe('6am')
+    expect(gutterLabels()).toHaveLength(11)
+    expect(chipBox(/early run/i).top).toBeCloseTo((0.5 / 11) * 100, 5)
+    expect(chipBox(/early run/i).height).toBeCloseTo((1 / 11) * 100, 5)
+    // Not clamped to the top and stacked on the 9am event.
+    expect(chipBox(/nine am/i).top).toBeCloseTo((3 / 11) * 100, 5)
+  })
+
+  it('an event wholly after the window end extends the end to its ceiling hour', () => {
+    renderWindow([
+      { id: 'l', title: 'Late call', start: '2026-05-04T19:00:00', end: '2026-05-04T19:40:00' },
+    ])
+    // Window 9am–8pm = 11 hours.
+    expect(gutterLabels()).toHaveLength(11)
+    expect(gutterLabels()[10]).toBe('7pm')
+    const { top, height } = chipBox(/late call/i)
+    expect(top).toBeCloseTo((10 / 11) * 100, 5)
+    expect(top + height).toBeLessThanOrEqual(100)
+  })
+
+  it('an event straddling either edge shows its full span', () => {
+    renderWindow([
+      {
+        id: 's',
+        title: 'Straddle start',
+        start: '2026-05-04T08:15:00',
+        end: '2026-05-04T09:45:00',
+      },
+      { id: 'f', title: 'Straddle end', start: '2026-05-05T16:30:00', end: '2026-05-05T18:20:00' },
+    ])
+    // Window 8am–7pm = 11 hours.
+    expect(gutterLabels()[0]).toBe('8am')
+    expect(gutterLabels()).toHaveLength(11)
+    expect(chipBox(/straddle start/i).top).toBeCloseTo((0.25 / 11) * 100, 5)
+    expect(chipBox(/straddle start/i).height).toBeCloseTo((1.5 / 11) * 100, 5)
+    const end = chipBox(/straddle end/i)
+    expect(end.top).toBeCloseTo((8.5 / 11) * 100, 5)
+    expect(end.top + end.height).toBeCloseTo(((10 + 20 / 60) / 11) * 100, 5)
+  })
+
+  it('an event ending exactly at midnight extends the end to 24 and leaves no next-day chip', () => {
+    renderWindow([
+      { id: 'm', title: 'Night shift', start: '2026-05-04T22:00:00', end: '2026-05-05T00:00:00' },
+    ])
+    // Window 9am–midnight = 15 hours; the next morning is not pulled in.
+    expect(gutterLabels()[0]).toBe('9am')
+    expect(gutterLabels()).toHaveLength(15)
+    expect(screen.getAllByRole('button', { name: /night shift/i })).toHaveLength(1)
+    const { top, height } = chipBox(/night shift/i)
+    expect(top).toBeCloseTo((13 / 15) * 100, 5)
+    expect(top + height).toBeCloseTo(100, 5)
+  })
+
+  it('an overnight event extends the window to the whole day across its two segments', () => {
+    renderWindow([
+      { id: 'o', title: 'Overnight', start: '2026-05-04T21:00:00', end: '2026-05-05T02:00:00' },
+    ])
+    expect(gutterLabels()).toHaveLength(24)
+    const mon = chipBox(/overnight/i, 0)
+    expect(mon.top).toBeCloseTo((21 / 24) * 100, 5)
+    expect(mon.top + mon.height).toBeCloseTo(100, 5)
+    const tue = chipBox(/overnight/i, 1)
+    expect(tue.top).toBe(0)
+    expect(tue.height).toBeCloseTo((2 / 24) * 100, 5)
+  })
+
+  it('an all-day event never extends the window', () => {
+    renderWindow([
+      {
+        id: 'a',
+        title: 'Offsite',
+        start: '2026-05-04T00:00:00',
+        end: '2026-05-04T23:59:59',
+        allDay: true,
+      },
+    ])
+    expect(gutterLabels()).toEqual(['9am', '10am', '11am', '12pm', '1pm', '2pm', '3pm', '4pm'])
+  })
+
+  it('an event on a day outside the displayed range never extends the window', () => {
+    renderWindow([
+      { id: 'x', title: 'Next week', start: '2026-05-11T05:00:00', end: '2026-05-11T23:00:00' },
+    ])
+    expect(gutterLabels()).toHaveLength(8)
+  })
+
+  it('a short event at the window end extends it far enough for its 15-minute minimum', () => {
+    renderWindow([
+      { id: 'q', title: 'Quick check', start: '2026-05-04T16:55:00', end: '2026-05-04T17:00:00' },
+    ])
+    // The chip is drawn 15 minutes tall, so it needs until 5:10pm → window to 6pm.
+    expect(gutterLabels()).toHaveLength(9)
+    const { top, height } = chipBox(/quick check/i)
+    expect(top + height).toBeLessThanOrEqual(100)
+  })
+
+  it('a short event just before midnight stays inside the grid', () => {
+    renderWindow([
+      { id: 'z', title: 'Last call', start: '2026-05-04T23:50:00', end: '2026-05-04T23:55:00' },
+    ])
+    expect(gutterLabels()).toHaveLength(15)
+    const { top, height } = chipBox(/last call/i)
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(top + height).toBeCloseTo(100, 5)
+  })
+
+  it('extends the window of the dayWindows union too', () => {
+    const win = { wake: 9, sleep: 17 }
+    renderWindow(
+      [{ id: 'e', title: 'Early run', start: '2026-05-04T06:30:00', end: '2026-05-04T07:30:00' }],
+      { dayWindows: Array.from({ length: 7 }, () => win) },
+    )
+    expect(gutterLabels()[0]).toBe('6am')
+    expect(chipBox(/early run/i).top).toBeCloseTo((0.5 / 11) * 100, 5)
+  })
+
+  it('drag-create maps pointer positions through the extended window', async () => {
+    const onCreate = vi.fn()
     render(
       <WeekCalendarView
-        defaultWeekStart="2026-05-04"
-        events={[lateEvent]}
-        hourStart={8}
-        hourCount={14}
+        defaultWeekStart="2026-05-03"
+        events={[
+          { id: 'e', title: 'Early run', start: '2026-05-04T06:30:00', end: '2026-05-04T07:30:00' },
+        ]}
+        {...WINDOW}
+        hourHeight={56}
+        onEventCreate={onCreate}
       />,
     )
-    // Two chips now: original (Mon 21:00–22:00 visible) + overflow continuation (Tue 00:00–02:00)
-    const chips = screen.getAllByRole('button', { name: /overnight/i })
-    const chip = chips[0] // original in Mon column
-    // top = (21-8)/14*100 ≈ 92.86%
-    expect(parseFloat(chip.parentElement?.style.top ?? '')).toBeCloseTo(92.86, 1)
-    // visible portion: 9pm–10pm = 1h → 1/14*100 ≈ 7.14%
-    expect(parseFloat(chip.parentElement?.style.height ?? '')).toBeCloseTo(7.14, 1)
+    const rows = document.querySelectorAll('[data-drag-cell]')
+    const grid = rows[0]!.parentElement!.parentElement!
+    const gridRect = new DOMRect(0, 0, 800, 56 * 11)
+    const zeroRect = new DOMRect(0, 0, 0, 0)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this === grid ? gridRect : zeroRect
+    })
+    // First Sunday cell is 6am; drag down to 2 hours + a bit → the 8:00 slot.
+    fireEvent.pointerDown(rows[0]!, { pointerId: 1, clientY: 0 })
+    fireEvent.pointerMove(grid, { pointerId: 1, clientX: 0, clientY: 56 * 2 + 1 })
+    fireEvent.pointerUp(grid, { pointerId: 1 })
+    vi.restoreAllMocks()
+    await userEvent.type(screen.getByLabelText('Event title'), 'Stretch')
+    await userEvent.click(screen.getByRole('button', { name: /create/i }))
+    expect(onCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ start: '2026-05-03T06:00:00', end: '2026-05-03T08:15:00' }),
+    )
   })
 })
 
