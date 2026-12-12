@@ -31,8 +31,9 @@ const gridStyle: React.CSSProperties = {
 
 /** A container query on the chip's content box, whose em is the chip's own font size. */
 const below = (width: string): string => `[@container(max-width:${width})]`
-const between = (min: string, max: string): string =>
-  `[@container(min-width:${min})_and_(max-width:${max})]`
+/** Not under `above`'s textless edge, and no wider than `max`: the exact complement (#329). */
+const afterTextless = (textless: string, max: string): string =>
+  `[@container(not_(max-width:${textless}))_and_(max-width:${max})]`
 
 /** Under the claim even with the trigger's 2px reach into the padding: a colour block. */
 const TEXTLESS = `${below('calc(2.15em_-_4.02px)')}:sr-only`
@@ -41,8 +42,8 @@ const EMOJI_TEXTLESS = `${below('calc(2.4em_-_4.02px)')}:sr-only`
 const REACH = [`${below('2.148em')}:-mx-0.5`, `${below('2.148em')}:w-[calc(100%+4px)]`]
 const EMOJI_REACH = [`${below('2.398em')}:-mx-0.5`, `${below('2.398em')}:w-[calc(100%+4px)]`]
 /** Room for the claim but not for the claim beside the resting lock's 1rem: the lock gives way. */
-const LOCK_BAND = between('calc(2.15em_-_4px)', 'calc(2.15em_+_1rem_-_0.02px)')
-const EMOJI_LOCK_BAND = between('calc(2.4em_-_4px)', 'calc(2.4em_+_1rem_-_0.02px)')
+const LOCK_BAND = afterTextless('calc(2.15em_-_4.02px)', 'calc(2.15em_+_1rem_-_0.02px)')
+const EMOJI_LOCK_BAND = afterTextless('calc(2.4em_-_4.02px)', 'calc(2.4em_+_1rem_-_0.02px)')
 
 const trigger = (): HTMLElement => screen.getByRole('button', { name: /^(water|☕)/i })
 /** The resting lock indicator: the aria-hidden, tap-through corner span. */

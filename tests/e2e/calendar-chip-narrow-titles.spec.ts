@@ -85,8 +85,8 @@ function expectClean(shown: ChipText, at: string): void {
 /** Fractional-width probe around the text-less to title switch (#306), in px of chip width. */
 const SEAM_WINDOW_PX = 0.1
 const SEAM_STEP_PX = 0.005
-/** Chromium lays out in 1/64px steps and matches a container query within one step. */
-const SEAM_BOTH_PX = 2 / 64
+/** How far the bisected switch may sit from claim + 2 x the text inset (the 4.02px edge's epsilon). */
+const SWITCH_TOLERANCE_PX = 0.05
 /** Bisection stops this close to the switch. */
 const SEAM_RESOLUTION_PX = 0.001
 
@@ -117,7 +117,7 @@ for (const { name: mode, forcedColors } of COLOR_MODES) {
       }) => {
         await openStory(page)
         const chips = await rowChips(page)
-        expect(chips.length).toBe(4)
+        expect(chips.length).toBe(5)
         for (const trigger of chips) {
           // The name with the whole title showing, at the widest width.
           await resize(trigger, fontPx, MAX_WIDTH_EM * fontPx)
@@ -166,18 +166,26 @@ for (const fontPx of FONT_SIZES_PX) {
       if (!/, locked$/.test(await accessibleName(trigger))) continue
       locked++
       const start = await titleStartsAt(trigger, fontPx)
+      const claim =
+        (/^\p{Extended_Pictographic}/u.test((await chipText(trigger)).title)
+          ? CLAIM_EM.emoji
+          : CLAIM_EM.letter) * fontPx
+      expect(
+        Math.abs(start - (claim + 2 * TEXT_INSET_PX)),
+        `switch ${start.toFixed(3)}px vs claim ${claim}px + ${2 * TEXT_INSET_PX}px`,
+      ).toBeLessThan(SWITCH_TOLERANCE_PX)
       for (let d = -SEAM_WINDOW_PX; d <= SEAM_WINDOW_PX; d += SEAM_STEP_PX) {
         const width = start + d
         await resize(trigger, fontPx, width)
         const shown = await chipText(trigger)
         const at = `${shown.title} at ${width.toFixed(3)}px (switch ${start.toFixed(3)}px)`
         expectClean(shown, at)
-        // The lock gives way wherever the title shows; a colour block keeps its lock, but for the
-        // one 1/64px layout step where Chromium matches both bands (see `TITLE_FIT`).
-        if (!shown.textless) expect(shown.iconsShown, at).toBe(0)
-        else if (width < start - SEAM_BOTH_PX) expect(shown.iconsShown, at).toBe(1)
+        // Exactly one band at every width: the lock gives way wherever the title shows and a
+        // colour block keeps its lock, with no step where both or neither apply (#329).
+        expect(shown.iconsShown, at).toBe(shown.textless ? 1 : 0)
       }
     }
-    expect(locked).toBeGreaterThan(0)
+    // The letter "Work" and the emoji "🍵 Tea" (2.15em and 2.4em pairs).
+    expect(locked).toBe(2)
   })
 }
