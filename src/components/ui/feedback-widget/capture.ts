@@ -91,6 +91,9 @@ const ANY_DETAIL_ERRORS: ReadonlySet<string> = new Set([
   'Error inlining remote css file',
 ])
 const READ_RULES_ERROR = /^Error while reading CSS rules from .*$/
+// html-to-image logs these as (message, detail); its insert-rule detail is { rule, error }.
+const LIBRARY_ERROR_ARGS = 2
+const INSERT_RULE_DETAIL_KEYS = 2
 
 /**
  * Internal (not in the barrel): the `fetchRequestInit` the screenshot hands html-to-image, which
@@ -119,14 +122,15 @@ function isInsertRuleDetail(detail: unknown): boolean {
   if (typeof detail !== 'object' || detail === null) return false
   const keys = Object.keys(detail)
   return (
-    keys.length === 2 &&
+    keys.length === INSERT_RULE_DETAIL_KEYS &&
     keys.includes('error') &&
     typeof (detail as { readonly rule?: unknown }).rule === 'string'
   )
 }
 
 function isScreenshotLibraryError(level: ConsoleLevel, args: readonly unknown[]): boolean {
-  if (screenshotWindows.size === 0 || level !== 'error' || args.length !== 2) return false
+  if (screenshotWindows.size === 0 || level !== 'error' || args.length !== LIBRARY_ERROR_ARGS)
+    return false
   const [message, detail] = args
   if (typeof message !== 'string') return false
   if (message === INSERT_RULE_ERROR) return isInsertRuleDetail(detail)

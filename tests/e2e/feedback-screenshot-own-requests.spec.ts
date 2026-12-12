@@ -22,11 +22,13 @@ interface CapturedContext {
 }
 
 test('a screenshot keeps its own requests and errors out, and the app’s in', async ({ page }) => {
+  // Registered first: Playwright tries the last-registered matching route first, so the
+  // backdrop's 404 below wins over this catch-all abort.
+  await page.route('https://cdn.example.test/**', (route) => route.abort('failed'))
   await page.route(`${BACKDROP}*`, (route) =>
     route.fulfill({ status: 404, body: 'Not found: /private/backdrop.png' }),
   )
   await page.route(`${FONT}*`, (route) => route.fulfill({ status: 404, body: 'Not found' }))
-  await page.route('https://cdn.example.test/**', (route) => route.abort('failed'))
   await page.route(SHEET, (route) =>
     route.fulfill({
       contentType: 'text/css',
