@@ -2787,7 +2787,7 @@ describe('recurrence day expansion', () => {
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
   })
 
-  it('overflow continuation chip carries no opacity class (white text must keep AA contrast)', async () => {
+  it('overflow continuation chip carries no opacity class (the class walk guards #270; jsdom axe cannot measure contrast)', async () => {
     const { container } = render(
       <WeekCalendarView
         defaultWeekStart="2026-05-03"
