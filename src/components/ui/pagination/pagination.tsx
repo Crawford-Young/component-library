@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
 
 const Pagination = ({ className, ...props }: React.ComponentProps<'nav'>) => (
   <nav
@@ -35,7 +36,7 @@ const PaginationLink = ({ className, isActive, children, ...props }: PaginationL
       'inline-flex h-9 min-w-9 items-center justify-center rounded px-3',
       'text-sm font-medium transition-colors duration-150',
       'border border-transparent',
-      'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+      `${ANY_FOCUS_OUTLINE} focus:ring-2 focus:ring-ring focus:ring-offset-2`,
       isActive
         ? 'border-border bg-surface text-foreground pointer-events-none'
         : 'text-muted-foreground hover:bg-surface-raised hover:text-foreground',

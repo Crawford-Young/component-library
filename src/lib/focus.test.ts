@@ -7,11 +7,14 @@ import { describe, expect, it } from 'vitest'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from './utils'
 import {
+  ANY_FOCUS_OUTLINE,
   CHILD_FOCUS_BANDS,
+  CHILD_INPUT_FOCUS_OUTLINE,
   FOCUS_BANDS,
   FOCUS_OUTLINE,
   HAS_HANDOFF,
   MENU_ITEM_FOCUS_OUTLINE,
+  SELECTED_ITEM_OUTLINE,
 } from './focus'
 
 /*
@@ -61,6 +64,36 @@ describe('focus outlines under forced colours (#293)', () => {
     expect(offenders).toEqual([])
   })
 
+  it('no component hides its focus outline with `focus:outline-none` (#308)', () => {
+    const offenders = sourceFiles().filter((f) =>
+      /focus(?:-within)?:outline-none/.test(readFileSync(join(SRC, f), 'utf8')),
+    )
+    expect(offenders).toEqual([])
+  })
+
+  /*
+   * #308: a bare `outline-none` is no outline at all under Tailwind 4, and under Tailwind 3 an
+   * outline forced colours draw on every instance, focused or not. Focusable parts say when they
+   * show one; the allowlist holds the parts that never take keyboard focus as a control.
+   */
+  const BARE_OUTLINE_NONE: Readonly<Record<string, string>> = {
+    // Radix focuses the content box itself (tabindex -1) only when it holds nothing tabbable, as
+    // it opens; its `border` is repainted in forced colours and frames it.
+    [join('components', 'ui', 'popover', 'popover.tsx')]: 'focus container, bordered',
+    // Radix's hover-card content has no tabindex: it never takes focus.
+    [join('components', 'ui', 'hover-card', 'hover-card.tsx')]: 'not focusable',
+  }
+
+  it('no focusable part carries a bare `outline-none` (#308)', () => {
+    const offenders = sourceFiles().filter((f) =>
+      /(?<![\w:[-])outline-none\b/.test(
+        // Comments may name the class; only class strings count.
+        readFileSync(join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''),
+      ),
+    )
+    expect(offenders.sort()).toEqual(Object.keys(BARE_OUTLINE_NONE).sort())
+  })
+
   it('FOCUS_OUTLINE keeps a 2px transparent outline on focus, as v3 `outline-none` did', async () => {
     const css = await compile(FOCUS_OUTLINE)
     expectTransparentOutline(css, ':focus-visible', '2px')
@@ -71,6 +104,21 @@ describe('focus outlines under forced colours (#293)', () => {
 
   it('MENU_ITEM_FOCUS_OUTLINE draws the transparent outline on the focused item only', async () => {
     expectTransparentOutline(await compile(MENU_ITEM_FOCUS_OUTLINE), ':focus', '-2px')
+  })
+
+  it('ANY_FOCUS_OUTLINE is v3 `focus:outline-none` spelled out, on any focus (#308)', async () => {
+    const css = await compile(ANY_FOCUS_OUTLINE)
+    expectTransparentOutline(css, ':focus', '2px')
+    expect(css.match(/\{/g)).toHaveLength(4)
+  })
+
+  it('SELECTED_ITEM_OUTLINE outlines the cmdk item `aria-selected` marks, inside its box (#308)', async () => {
+    expectTransparentOutline(await compile(SELECTED_ITEM_OUTLINE), '[data-selected="true"]', '-2px')
+  })
+
+  it('CHILD_INPUT_FOCUS_OUTLINE outlines the row of a focused input, inside its edge (#308)', async () => {
+    const css = await compile(CHILD_INPUT_FOCUS_OUTLINE)
+    expectTransparentOutline(css, ':has(input:focus-visible)', '-2px')
   })
 })
 
@@ -96,6 +144,9 @@ describe('consumer focus outline overrides', () => {
     ['FOCUS_OUTLINE', FOCUS_OUTLINE, 'focus-visible:'],
     ['FOCUS_BANDS', FOCUS_BANDS, 'focus-visible:'],
     ['MENU_ITEM_FOCUS_OUTLINE', MENU_ITEM_FOCUS_OUTLINE, 'focus:'],
+    ['ANY_FOCUS_OUTLINE', ANY_FOCUS_OUTLINE, 'focus:'],
+    ['SELECTED_ITEM_OUTLINE', SELECTED_ITEM_OUTLINE, 'data-[selected=true]:'],
+    ['CHILD_INPUT_FOCUS_OUTLINE', CHILD_INPUT_FOCUS_OUTLINE, 'has-[input:focus-visible]:'],
   ])('%s gives way to a consumer outline colour', async (_, constant, variant) => {
     const merged = cn(constant, `${variant}outline-ring`)
     expect(await outlineColours(merged)).toEqual(['rgb(var(--ring) / 1)'])

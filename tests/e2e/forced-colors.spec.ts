@@ -70,3 +70,61 @@ test('a focused menu item has an outline, and its siblings none', async ({ page 
   expect(await outlineStyle(items.first())).toBe('solid')
   expect(await outlineStyle(items.nth(1))).toBe('none')
 })
+
+/*
+ * #308: the same for the parts that hid the outline with `focus:outline-none` or a bare
+ * `outline-none` (Tailwind 3 outlined every instance of the latter, focused or not).
+ */
+test('a focused select item has an outline, and its siblings none', async ({ page }) => {
+  await openStory(page, 'inputs-select--default')
+  await tabOnto(page, page.getByRole('combobox', { name: 'Select a fruit' }))
+  await page.keyboard.press('Enter')
+  const options = page.getByRole('option')
+  await expect(options.first()).toBeFocused()
+  expect(await outlineStyle(options.first())).toBe('solid')
+  expect(await outlineStyle(options.nth(1))).toBe('none')
+})
+
+test('the selected command item has an outline, and its siblings none', async ({ page }) => {
+  await openStory(page, 'menus-command--default')
+  const input = page.getByRole('combobox')
+  await input.focus()
+  const options = page.getByRole('option')
+  await page.keyboard.press('ArrowDown')
+  // cmdk never moves focus off the input: the outline follows `aria-selected`.
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  expect(await outlineStyle(options.nth(1))).toBe('solid')
+  expect(await outlineStyle(options.first())).toBe('none')
+})
+
+test('a focused command input outlines its row, inside the clipping root', async ({ page }) => {
+  await openStory(page, 'menus-command--default')
+  const input = page.getByRole('combobox')
+  const row = input.locator('xpath=..')
+  expect(await outlineStyle(row), 'at rest').toBe('none')
+  await input.focus()
+  expect(await outlineStyle(row)).toBe('solid')
+  expect(await row.evaluate((node) => getComputedStyle(node).outlineOffset)).toBe('-2px')
+  // One outline: the row's, since the input meets the root's clipped top edge.
+  expect(await outlineStyle(input)).toBe('none')
+})
+
+test('a focused data-table sort button keeps an outline', async ({ page }) => {
+  await openStory(page, 'data-datatable--default')
+  const sort = page.getByRole('columnheader').getByRole('button').first()
+  expect(await outlineStyle(sort), 'at rest').toBe('none')
+  await tabOnto(page, sort)
+  expect(await outlineStyle(sort)).toBe('solid')
+})
+
+test('a focused badge keeps an outline', async ({ page }) => {
+  await openStory(page, 'display-badge--default')
+  const badge = page.getByText('New', { exact: true })
+  expect(await outlineStyle(badge), 'at rest').toBe('none')
+  // A badge takes focus only where a consumer makes it focusable; its `focus:` styles then apply.
+  await badge.evaluate((node) => {
+    ;(node as HTMLElement).tabIndex = 0
+    ;(node as HTMLElement).focus()
+  })
+  expect(await outlineStyle(badge)).toBe('solid')
+})

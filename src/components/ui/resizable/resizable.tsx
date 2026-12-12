@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { cn } from '@/lib/utils'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 
 export {
   useGroupRef,
@@ -40,7 +41,7 @@ function ResizableHandle({
   return (
     <Separator
       className={cn(
-        'relative flex shrink-0 items-center justify-center bg-border outline-none transition-colors',
+        `relative flex shrink-0 items-center justify-center bg-border ${FOCUS_OUTLINE} transition-colors`,
         'hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
         'aria-[orientation=vertical]:w-px aria-[orientation=vertical]:cursor-col-resize',
         'aria-[orientation=horizontal]:h-px aria-[orientation=horizontal]:cursor-row-resize',
