@@ -1,5 +1,12 @@
 # @cy/ui
 
+## 0.47.5
+
+### Patch Changes
+
+- 69ae8a2: `MonthCalendarView` pills no longer raise the browser's context menu after a touch long-press selects them (a keyboard context menu still works).
+- 69ae8a2: Focus stays visible under forced colours (Windows High Contrast) at the remaining `outline-none` sites, whichever Tailwind major compiles the classes (#308): every `focus:outline-none` (`Badge`, `Sheet` close, `DataTable` sort / expand / page-size controls, `ActionConfirmCard` input, `TimeInput`, `NumberInput`, `PaginationControl`, `SelectTrigger`, `NavigationMenuTrigger`, `DatePicker` caption, `RadioGroup` item) is the same transparent 2px outline in standard `focus:` utilities. `SelectItem` and `NavigationMenuLink` outline only the focused item, `CommandItem` only the selected one (cmdk keeps focus in the input), the `CommandInput` row outlines itself while its input has focus (the input drops its own only in forced colours with `:has()`, so a consumer's focus outline on it still draws), and the `ResizableHandle` keeps a `focus-visible:` outline. Popover and hover-card content are unchanged; under Tailwind 3 their bare `outline-none` still draws an outline around an open popover in forced colours (#318). No change outside forced colours.
+
 ## 0.47.4
 
 ### Patch Changes
