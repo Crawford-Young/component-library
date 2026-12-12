@@ -8,6 +8,7 @@ import {
   type ConfirmLockedChange,
   type EventSelectionContext,
 } from '@/components/ui/calendar-event-chip'
+import { armClickGuard } from '@/components/ui/calendar-event-chip/click-guard'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 
 export type { LockedChangeContext } from '@/components/ui/calendar-event-chip'
@@ -153,14 +154,22 @@ function EventPill({
 }: EventPillProps): React.JSX.Element {
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const origin = React.useRef<{ x: number; y: number } | null>(null)
-  const fired = React.useRef(false)
+  // Swallows the click that ends a long press, wherever it lands (#309): the selection toolbar
+  // mounting shifts the grid, so the release can hit another pill or a cell.
+  const disarmClickGuard = React.useRef<(() => void) | null>(null)
 
   const cancel = (): void => {
     if (timer.current !== null) clearTimeout(timer.current)
     timer.current = null
     origin.current = null
   }
-  React.useEffect(() => cancel, [])
+  React.useEffect(
+    () => () => {
+      cancel()
+      disarmClickGuard.current?.()
+    },
+    [],
+  )
 
   return (
     <button
@@ -173,12 +182,13 @@ function EventPill({
       )}
       style={customColorStyle(event.colorHex)}
       onPointerDown={(e) => {
-        fired.current = false
         if (e.pointerType !== 'touch') return
         origin.current = { x: e.clientX, y: e.clientY }
+        const doc = e.currentTarget.ownerDocument
         timer.current = setTimeout(() => {
-          fired.current = true
           timer.current = null
+          disarmClickGuard.current?.()
+          disarmClickGuard.current = armClickGuard(doc)
           onLongPress(event)
         }, LONG_PRESS_MS)
       }}
@@ -192,10 +202,6 @@ function EventPill({
       onPointerLeave={cancel}
       onClick={(e) => {
         e.stopPropagation()
-        if (fired.current) {
-          fired.current = false
-          return
-        }
         onActivate(event, e.ctrlKey || e.metaKey)
       }}
     >

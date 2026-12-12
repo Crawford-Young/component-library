@@ -413,6 +413,48 @@ describe('MonthCalendarView selection', () => {
       expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
     })
 
+    it('swallows the release click wherever it lands, so the pressed pill stays selected (#309)', () => {
+      const onDayClick = vi.fn()
+      setup({ onDayClick })
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch', clientX: 5, clientY: 5 })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+      fireEvent.pointerUp(pill, { pointerType: 'touch' })
+      // The toolbar shifted the grid: the release lands on the other pill, then on a cell.
+      fireEvent.click(screen.getByRole('button', { name: '2:15pm Planning' }))
+      expect(screen.getByRole('button', { name: '2:15pm Planning' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+    })
+
+    it('swallows a release click that lands on a cell instead of clearing the selection (#309)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      fireEvent.pointerUp(pill, { pointerType: 'touch' })
+      fireEvent.click(cells()[10]!)
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+      // One-shot: the next ordinary click is not swallowed.
+      fireEvent.click(cells()[10]!)
+      expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+    })
+
+    it('disarms the click guard on unmount', () => {
+      const { unmount } = setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      unmount()
+      expect(fireEvent.click(document.body)).toBe(true)
+    })
+
     it('a later pointerdown re-arms the click after a long press', () => {
       const onEventClick = vi.fn()
       setup({ onEventClick, defaultSelectedEventIds: [] })
