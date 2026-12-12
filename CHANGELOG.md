@@ -1,5 +1,18 @@
 # @cy/ui
 
+## 0.47.0
+
+### Minor Changes
+
+- fc99925: `CalendarEvent.colorHex` (#277): an optional per-event colour, `#rgb` or `#rrggbb`, that wins over `color` when valid. Only the background is needed: the text is black or white, whichever has the higher contrast on it, so it always reaches at least 4.5:1. An invalid value is ignored and the event falls back to `color`. It reaches `CalendarEventChip`, `WeekCalendarView`'s all-day row and drag ghosts, and `MonthCalendarView`'s pills; nothing inside a custom-coloured chip sets its own text colour or dims text with opacity. A custom chip's focus rings (trigger, cluster buttons, month pill) are drawn inset in its text colour. A named colour replaces a custom one: a swatch picked in the chip's edit form (none is preselected while `colorHex` shows), or an `editSelected` patch with `color` and no `colorHex`, emits `colorHex: undefined` explicitly. `ColorSwatchPicker`'s `value` is now optional (absent: no swatch selected).
+- 63675d4: `WeekCalendarView` stays readable when packed (#268): a long event keeps its full width; an event starting inside it is drawn on top (later starts on top), and only events starting within 30 minutes of each other share columns. Each event is held to a width floor of a quarter of the column (1/n where more than four drawn spans overlap at once). An overlay never covers the leftmost sixth of an event it overlaps, where the title starts, and enters its left third only when held at its width floor. Chips are at least 15 minutes tall. `CalendarEventChip`: events under 30 minutes render on one line (title and start time), every grid chip shows its start time, and titles sit at the top. The on-chip cluster shows on hover/focus only on chips with room for it beside the title (never on chips under 30 min); otherwise actions go through the popover. A fixed event's lock shows at rest: the cluster's lock button where the cluster fits, else a resting lock icon. Touch reaches complete and lock through the popover's 44px buttons. Room is read from a container: `WeekCalendarView` makes each chip an inline-size container through its `className`; a chip rendered outside one sizes and shows its cluster from `sm` up as before.
+
+### Patch Changes
+
+- 39e6116: `FeedbackWidget` screenshots no longer fail when an `<img>` can't be fetched (the image draws blank), and a capture that still fails is warned by name in the console.
+- 4f5109e: `WeekCalendarView`: the after-midnight continuation chip of an overnight event no longer uses `opacity-70`, which dropped its white text to about 3.1:1 (axe color-contrast failed in both themes). Its 12:00 AM time line already shows the continuation.
+- b918b56: `WeekCalendarView`: the hour window grows to hold every timed event on the shown days (#269). Its start drops to the earliest event's start hour and its end rises to the latest event's end hour (24 for an event running past midnight; never short of a chip's 15-minute minimum height). An event before `hourStart` or after the window's end now renders at its real time instead of being pinned to the top or drawn off the grid. All-day events never extend the window, and an event ending exactly at midnight no longer leaves an empty chip at the top of the next day. Chips are placed by local wall-clock time, like the hour labels, so they no longer sit an hour off after a DST change; an event with an unparseable end no longer empties the grid; and two short events just before midnight are laid out side by side where they are drawn.
+
 ## 0.46.0
 
 ### Minor Changes
