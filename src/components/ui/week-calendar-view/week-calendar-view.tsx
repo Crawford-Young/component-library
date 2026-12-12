@@ -301,6 +301,8 @@ export interface WeekCalendarViewProps {
    * `wake`/`sleep` accept fractional hours (e.g. `6.5` = 6:30am) — the grid's
    * row range rounds outward (`floor`/`ceil`) to whole hours, while zone shading
    * uses the exact fractional value.
+   * The union is cut at midnight like `hourStart` / `hourCount`: a `sleep` past 24 shows no rows
+   * after 11pm.
    * A length other than 7 is ignored (dev warning); absent ⇒ unchanged behavior.
    */
   readonly dayWindows?: readonly DayWindow[]
