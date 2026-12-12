@@ -355,6 +355,8 @@ test('WeekCalendarView OvernightLocalVsUtc (light) has no axe violations', async
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(false)
+  // Both halves of the split overnight event must be in the scan, or the guard is vacuous.
+  await expect(page.getByRole('button', { name: /Real local overnight/ })).toHaveCount(2)
 
   const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
 
