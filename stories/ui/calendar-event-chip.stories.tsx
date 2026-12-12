@@ -333,6 +333,35 @@ export const LockedNoCheckbox: Story = {
   },
 }
 
+export const LockedNoLockToggle: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A locked chip with no `onToggleLock`: nothing on the chip can unlock it, so the 16px resting lock is its only lock. A fine pointer (hover / focus) lets it step aside while the edit / delete cluster is revealed over the corner; a touch pointer never reveals the cluster, so the lock stays put through a sticky hover or focus after a tap.',
+      },
+    },
+  },
+  render: (args) => (
+    <div className="relative h-48 w-56 rounded border">
+      <CalendarEventChip {...args} />
+    </div>
+  ),
+  args: {
+    event: {
+      id: '11',
+      title: 'Fixed by the host',
+      start: '2026-05-04T09:00:00',
+      end: '2026-05-04T10:00:00',
+      color: 'amber',
+      locked: true,
+    },
+    style: tallChipStyle,
+    onEdit: () => {},
+    onDelete: () => {},
+  },
+}
+
 export const EditActivityAction: Story = {
   parameters: {
     docs: {
