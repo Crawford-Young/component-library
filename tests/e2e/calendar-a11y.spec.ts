@@ -492,6 +492,34 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
     expect(offset).toBeLessThanOrEqual(TITLE_TOP_SLACK_PX)
   })
 
+  // A standalone chip with no definite width sizes to its content. Were the chip root a size
+  // container (#268 did that for a while) it would shrink to its padding, 8px wide. Only
+  // WeekCalendarView makes its chips containers; outside one, the cluster shows from `sm` up.
+  test('a chip with no explicit width sizes to its title and shows its cluster', async ({
+    page,
+  }) => {
+    await openStory(page, 'data-calendareventchip--no-explicit-width', '09090b', true)
+    await page.mouse.move(0, 0)
+    const trigger = page.getByRole('button', { name: /^Team standup/ })
+    const root = trigger.locator('xpath=..')
+    const layout = await root.evaluate((el) => {
+      const title = el.querySelector(':scope > button > div')!
+      return {
+        containerType: getComputedStyle(el).containerType,
+        width: el.getBoundingClientRect().width,
+        titleCut: title.scrollWidth > title.clientWidth,
+      }
+    })
+    expect(layout.width).toBeGreaterThan(MIN_TARGET_PX * 2)
+    expect(layout.titleCut).toBe(false)
+    expect(layout.containerType).toBe('normal')
+    const edit = root.getByRole('button', { name: 'Quick edit' })
+    await expect(edit).toHaveCSS('opacity', '0')
+    await trigger.hover()
+    await expect(edit).toHaveCSS('opacity', '1')
+    await expect(root.getByRole('button', { name: 'Quick delete' })).toHaveCSS('opacity', '1')
+  })
+
   test('icons stay 12px on a completed, locked chip', async ({ page }) => {
     await openStory(page, QUICK_ACTIONS, '09090b', true)
     const trigger = page.getByRole('button', { name: /^Deep work/ })

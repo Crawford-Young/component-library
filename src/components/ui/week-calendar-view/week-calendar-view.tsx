@@ -782,6 +782,15 @@ export function WeekCalendarView({
       ),
     [localEvents, days],
   )
+  // One overlap layout per day, redone only when the timed events or the days change: hover,
+  // drag and selection re-render the grid far more often (#268).
+  const dayLayouts = React.useMemo(
+    () =>
+      days.map((day) =>
+        buildOverlapLayout(timedEvents.filter((e) => isSameDay(new Date(e.start), day))),
+      ),
+    [days, timedEvents],
+  )
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
 
@@ -1359,8 +1368,7 @@ export function WeekCalendarView({
 
         {days.map((day, dayIdx) => {
           const dayIsToday = isSameDay(day, today)
-          const dayTimedEvents = timedEvents.filter((e) => isSameDay(new Date(e.start), day))
-          const positioned = buildOverlapLayout(dayTimedEvents)
+          const positioned = dayLayouts[dayIdx]!
           return (
             <div
               key={dayIdx}
@@ -1411,7 +1419,9 @@ export function WeekCalendarView({
                       event={evt}
                       style={evtStyle}
                       className={cn(
-                        'pointer-events-auto',
+                        // An inline-size container, so the chip's cluster hides where the chip
+                        // is too narrow for it (#268). Safe here: every chip has a calc() width.
+                        'pointer-events-auto [container-type:inline-size]',
                         edgeHoverEnabled &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
                       )}

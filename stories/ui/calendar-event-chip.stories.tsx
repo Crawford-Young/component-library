@@ -102,6 +102,27 @@ export const WithDescription: Story = {
   },
 }
 
+/** Positioned by `left` / `top` only: with no width set, the chip sizes to its content. */
+export const NoExplicitWidth: Story = {
+  render: (args) => (
+    <div className="relative h-48 w-56 rounded border">
+      <CalendarEventChip {...args} />
+    </div>
+  ),
+  args: {
+    event: {
+      id: '1',
+      title: 'Team standup',
+      start: '2026-05-04T09:00:00',
+      end: '2026-05-04T09:30:00',
+      color: 'blue',
+    },
+    style: { position: 'absolute', top: '10%', left: 'calc(0% + 1px)' },
+    onEdit: () => {},
+    onDelete: () => {},
+  },
+}
+
 export const Completed: Story = {
   render: (args) => <ToggleableChipDemo event={args.event} />,
   args: {

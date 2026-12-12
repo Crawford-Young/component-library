@@ -1599,9 +1599,9 @@ describe('resting lock indicator (#242)', () => {
     )
     expect(screen.getByRole('button', { name: /, locked/ })).toBeInTheDocument()
     const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')
-    // It steps aside only where the chip is wide enough to show the cluster's lock (#268).
-    expect(indicator).toHaveClass('sm:[@container(min-width:80px)]:hidden')
-    expect(indicator).not.toHaveClass('sm:hidden')
+    // It steps aside from `sm` up for the cluster's lock, and comes back inside a container too
+    // narrow for the cluster (#268).
+    expect(indicator).toHaveClass('sm:hidden', '[@container(max-width:79.98px)]:flex')
     expect(indicator?.className).toContain('[@media(pointer:coarse)]:flex')
   })
 
@@ -1846,8 +1846,9 @@ describe('dense calendar chips (#268)', () => {
   const trigger = (name: RegExp = /^stretch/i): HTMLElement => screen.getByRole('button', { name })
   /** Chip width from which an N-button cluster shows: its 24px boxes plus 56px of title. */
   const ROOM = { 1: 80, 2: 104, 3: 128, 4: 152 } as const
-  const wide = (buttons: keyof typeof ROOM): string =>
-    `sm:[@container(min-width:${ROOM[buttons]}px)]`
+  /** Narrower than the cluster's room, inside a container. With no container it never matches. */
+  const narrow = (buttons: keyof typeof ROOM): string =>
+    `[@container(max-width:${ROOM[buttons] - 0.02}px)]`
   const allHandlers = {
     onEdit: vi.fn(),
     onDelete: vi.fn(),
@@ -1972,8 +1973,20 @@ describe('dense calendar chips (#268)', () => {
   })
 
   describe('cluster room', () => {
-    it('the chip root is an inline-size container, so the cluster can ask for its width', () => {
+    // A size container shrinks to its padding without a definite width (8px, not 77px), so a
+    // standalone chip positioned by `left` only would collapse. The container is opt-in: a
+    // consumer that sizes its chips (WeekCalendarView) passes it through `className`.
+    it('the chip root is not a size container on its own', () => {
       const { container } = render(<CalendarEventChip event={event} style={style} />)
+      const root = container.firstElementChild as HTMLElement
+      expect(root.className).not.toContain('container-type')
+      expect(root.style.containerType).toBe('')
+    })
+
+    it('a container passed through className lands on the root', () => {
+      const { container } = render(
+        <CalendarEventChip event={event} style={style} className="[container-type:inline-size]" />,
+      )
       expect(container.firstElementChild).toHaveClass('[container-type:inline-size]')
     })
 
@@ -1989,14 +2002,23 @@ describe('dense calendar chips (#268)', () => {
           <CalendarEventChip event={{ ...event, completable: true }} style={style} {...handlers} />,
         )
         const cluster = screen.getByRole('button', { name: 'Quick edit' }).parentElement!
-        expect(cluster).toHaveClass('hidden', `${wide(buttons)}:flex`, `${COARSE}:hidden`)
-        expect(cluster).not.toHaveClass('sm:flex')
+        // With no container ancestor the max-width hides never match: as on main, `sm:flex`.
+        expect(cluster).toHaveClass(
+          'hidden',
+          'sm:flex',
+          `${narrow(buttons)}:hidden`,
+          `${COARSE}:hidden`,
+        )
+        expect(cluster.className).not.toContain('min-width')
         const title = screen.getByText('Team standup')
         expect(title).toHaveClass(
-          `${wide(buttons)}:${FINE}:group-hover:${reserve}`,
-          `${wide(buttons)}:${FINE}:group-focus-within:${reserve}`,
+          `sm:${FINE}:group-hover:${reserve}`,
+          `sm:${FINE}:group-focus-within:${reserve}`,
+          // Too narrow for the cluster, the title keeps its at-rest room (none, unlocked).
+          `sm:${FINE}:${narrow(buttons)}:group-hover:pr-0`,
+          `sm:${FINE}:${narrow(buttons)}:group-focus-within:pr-0`,
         )
-        expect(title.className).not.toContain(`sm:${FINE}`)
+        expect(title.className).not.toContain('min-width')
       },
     )
   })
@@ -2014,8 +2036,8 @@ describe('dense calendar chips (#268)', () => {
       const title = screen.getByText('Team standup')
       expect(title.className).not.toMatch(/(^|\s)(sm:)?pr-(4|6|12)(\s|$)/)
       expect(title).toHaveClass(
-        `${wide(2)}:${FINE}:group-hover:pr-12`,
-        `${wide(2)}:${FINE}:group-focus-within:pr-12`,
+        `sm:${FINE}:group-hover:pr-12`,
+        `sm:${FINE}:group-focus-within:pr-12`,
       )
     })
 
@@ -2028,9 +2050,15 @@ describe('dense calendar chips (#268)', () => {
         />,
       )
       const title = screen.getByText('Team standup')
-      // Below the cluster's width, the 16px resting lock shows instead.
-      expect(title).toHaveClass('pr-4', `${wide(1)}:pr-6`)
-      expect(title).not.toHaveClass('sm:pr-6')
+      // Below the cluster's width, the 16px resting lock shows instead, hovered or not.
+      expect(title).toHaveClass(
+        'pr-4',
+        'sm:pr-6',
+        `${narrow(1)}:pr-4`,
+        `sm:${FINE}:${narrow(1)}:group-hover:pr-4`,
+        `sm:${FINE}:${narrow(1)}:group-focus-within:pr-4`,
+      )
+      expect(title.className).not.toContain(`${narrow(1)}:group-hover:pr-0`)
     })
 
     it('a locked chip without onToggleLock shows the resting lock at every width', () => {
@@ -2055,7 +2083,7 @@ describe('dense calendar chips (#268)', () => {
       render(<CalendarEventChip event={completable} style={style} {...allHandlers} selected />)
       const title = screen.getByText('Team standup')
       expect(title.className).not.toMatch(/(^|\s)sm:group-(hover|focus-within):pr-/)
-      expect(title).toHaveClass(`${wide(4)}:${FINE}:group-hover:pr-24`)
+      expect(title).toHaveClass(`sm:${FINE}:group-hover:pr-24`)
     })
 
     // A selected chip's 44px cluster used to hang out of a short chip over its neighbours, so a
@@ -2097,8 +2125,11 @@ describe('dense calendar chips (#268)', () => {
       )
       const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
       expect(indicator).toHaveClass(
-        `${wide(1)}:${FINE}:group-hover:hidden`,
-        `${wide(1)}:${FINE}:group-focus-within:hidden`,
+        `sm:${FINE}:group-hover:hidden`,
+        `sm:${FINE}:group-focus-within:hidden`,
+        // Too narrow for the cluster, nothing covers the corner, so the lock stays.
+        `sm:${FINE}:${narrow(1)}:group-hover:flex`,
+        `sm:${FINE}:${narrow(1)}:group-focus-within:flex`,
       )
       expect(indicator.className).not.toMatch(/(^|\s)sm:group-(hover|focus-within):hidden/)
     })

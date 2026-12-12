@@ -1125,6 +1125,16 @@ describe('overlap layout', () => {
     expect(layer.parentElement!.querySelector(':scope > [data-drag-cell]')).not.toBeNull()
     expect(layer.querySelector('[data-drag-cell]')).toBeNull()
   })
+
+  // The chip's cluster hides inside a container narrower than its room; the chip opts in to no
+  // container itself, so the grid, whose chips always have an explicit width, provides one.
+  it('makes every chip an inline-size container', () => {
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={events} />)
+    for (const name of [/team standup/i, /design review/i]) {
+      expect(chipRoot(name)).toHaveClass('[container-type:inline-size]')
+      expect(chipRoot(name).style.width).toMatch(/^calc\(/)
+    }
+  })
 })
 
 describe('event keyboard accessibility', () => {
