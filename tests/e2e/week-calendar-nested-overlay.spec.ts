@@ -1,10 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chipText } from './chip-text'
+import { chipText, expectTitleFirst } from './chip-text'
 
 /*
  * #287: in the NestedOverlay story, chips drawn on top of a same-colour host (Monday default
  * colour, Tuesday a `colorHex`) have a 1px edge in the page background, and on a narrow chip the
- * title wins: it shows at least one character, and the start time is whole or gone, never cut.
+ * title wins: it shows at least one character, and the start time is whole or gone, never cut;
+ * on a one-line chip the time shows only where the whole title fits beside it (#337).
  * No chip here is too narrow for a letter and an ellipsis (the colour blocks of #289 are in
  * `week-calendar-narrow-chip.spec.ts`): at 390px each ~27px overlay shows its first letter and an
  * ellipsis, "W…" (#297, a regression in 0.47.2, which blanked them); at desktop width every chip
@@ -99,6 +100,7 @@ for (const { theme, hex, isDark } of THEMES) {
           expect(shown.time, String(chip)).not.toBeNull()
           expect(shown.time, String(chip)).not.toBe('cut')
           if (timeMustShow) expect(shown.time, String(chip)).toBe('whole')
+          expectTitleFirst(shown, String(chip))
         }
       })
     })

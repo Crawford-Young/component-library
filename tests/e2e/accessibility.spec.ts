@@ -140,6 +140,7 @@ const stories = [
   { name: 'CalendarEventChip FocusRing', id: 'data-calendareventchip--focus-ring' },
   // #297: titles, locks and colour blocks at narrow widths (light-theme entry below).
   { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
+  { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {
     name: 'CalendarEventChip LockedNoCheckbox',
@@ -350,6 +351,8 @@ const lightToneStories = [
   { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
   // #335: a 7-day week starting on its anchor date, light theme.
   { name: 'WeekCalendarView WeekAlignDate', id: 'data-weekcalendarview--week-align-date' },
+  // #337: one-line chips give the title its room before the time, light theme.
+  { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
 ]
 
 for (const { name, id } of lightToneStories) {

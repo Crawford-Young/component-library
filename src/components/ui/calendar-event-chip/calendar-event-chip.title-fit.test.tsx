@@ -91,17 +91,19 @@ describe('text-less floor (#297)', () => {
     expect(screen.getByText(title)).toHaveClass(TEXTLESS)
   })
 
-  it('a one-line emoji-first title claims 2.4em before the time joins its line', () => {
+  // #337: on one line the title claims its whole text before the time joins it, not just the
+  // 2.15em / 2.4em claim; the claim still sets the row's text-less floor.
+  it('a one-line emoji-first title claims its whole text; its row keeps the 2.4em floor', () => {
     render(<CalendarEventChip event={{ ...short, title: '☕ Coffee' }} style={gridStyle} />)
     const title = screen.getByText('☕ Coffee')
-    expect(title).toHaveClass('basis-[2.4em]')
-    expect(title).not.toHaveClass('basis-[2.15em]')
+    expect(title.className).not.toMatch(/(^|\s)basis-/)
+    expect(title).not.toHaveClass('grow')
     expect(title.parentElement).toHaveClass(EMOJI_TEXTLESS)
   })
 
-  it('a one-line letter-first title keeps its 2.15em claim', () => {
+  it('a one-line letter-first title claims its whole text; its row keeps the 2.15em floor', () => {
     render(<CalendarEventChip event={short} style={gridStyle} />)
-    expect(screen.getByText('Water')).toHaveClass('basis-[2.15em]')
+    expect(screen.getByText('Water').className).not.toMatch(/(^|\s)basis-/)
     expect(screen.getByText('Water').parentElement).toHaveClass(TEXTLESS)
   })
 })

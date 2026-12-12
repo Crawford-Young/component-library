@@ -611,3 +611,68 @@ export const NarrowTitles: Story = {
     </div>
   ),
 }
+
+/** Chip widths for TitleFirst, px: a cut title, a whole title alone, and the title with its time. */
+const TITLE_FIRST_WIDTHS = [48, 72, 120, 240] as const
+
+const TITLE_FIRST_ROWS: readonly NarrowTitleRow[] = [
+  {
+    event: {
+      id: 't1',
+      title: 'Water the garden',
+      start: '2026-05-04T09:30:00',
+      end: '2026-05-04T09:45:00',
+      color: 'blue',
+    },
+    height: 14,
+  },
+  {
+    event: {
+      id: 't2',
+      title: 'Nap',
+      start: '2026-05-04T10:00:00',
+      end: '2026-05-04T10:15:00',
+      color: 'violet',
+    },
+    height: 14,
+  },
+  {
+    event: {
+      id: 't3',
+      title: 'Water the garden',
+      start: '2026-05-04T09:30:00',
+      end: '2026-05-04T10:30:00',
+      color: 'blue',
+      location: 'Back yard',
+    },
+    height: 56,
+  },
+]
+
+export const TitleFirst: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Each row is one event at chip widths from 48px to 240px, each chip a size container as in `WeekCalendarView` (#337). A one-line (under 30 minutes) chip gives its title the room first: the start time joins the line only where the whole title fits beside it, so "Water the garden" shows whole and alone at 120px and with "9:30" at 240px; narrower, the title ellipsizes. A short title such as "Nap" keeps its time wherever both fit. The time stays in the accessible name and the popover. A tall chip is unchanged: title, time and location on their own lines.',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex flex-col gap-2 p-2">
+      {TITLE_FIRST_ROWS.map(({ event, height }) => (
+        <div key={event.id} className="flex flex-wrap items-start gap-2">
+          {TITLE_FIRST_WIDTHS.map((width) => (
+            <div key={width} className="relative shrink-0" style={{ width, height }}>
+              <CalendarEventChip
+                event={{ ...event, id: `${event.id}-${width}` }}
+                style={focusRingChip('0%', '100%', '0px', '100%')}
+                className="[container-type:inline-size]"
+              />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  ),
+}

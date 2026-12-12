@@ -803,11 +803,12 @@ export function CalendarEventChip({
             }}
           >
             {isShort ? (
-              // One line (#268): a 15-minute chip is 14px tall. The title wins (#287): it claims
-              // 2.15em (a first letter and an ellipsis; 2.4em for an emoji, #297) before the time
-              // may join its line. A time that doesn't fit whole beside that wraps onto a second
-              // line, which this one-line box clips; it stays in the accessible name. Then the
-              // title grows up to its own text and ellipsizes beyond that.
+              // One line (#268): a 15-minute chip is 14px tall. The title comes first (#337): its
+              // flex basis is its whole text, so the time joins the line only where the whole
+              // title fits beside it; otherwise the time wraps onto a second line, which this
+              // one-line box clips (it stays in the accessible name and the popover), and the
+              // title, alone on its line, shrinks and ellipsizes. Flex line breaking reads the
+              // same laid-out widths, so there is no threshold to drift from the text.
               <div
                 className={cn(
                   'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
@@ -817,8 +818,7 @@ export function CalendarEventChip({
               >
                 <span
                   className={cn(
-                    'min-w-0 max-w-max grow truncate font-semibold',
-                    fit === TITLE_FIT.emoji ? 'basis-[2.4em]' : 'basis-[2.15em]',
+                    'min-w-0 truncate font-semibold',
                     event.completed && 'line-through',
                   )}
                 >
