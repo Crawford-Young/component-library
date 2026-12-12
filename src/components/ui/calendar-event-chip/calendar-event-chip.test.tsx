@@ -1707,6 +1707,18 @@ describe('multi-select (company-ops#33)', () => {
     expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
   })
 
+  it('a key press after a long press lets the keyboard context menu through', () => {
+    vi.useFakeTimers(TIMERS)
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(500))
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+    // Shift+F10 / the ContextMenu key end the touch gesture's contextmenu suppression.
+    fireEvent.keyDown(trigger, { key: 'F10', shiftKey: true })
+    expect(fireEvent.contextMenu(trigger)).toBe(true)
+  })
+
   it('a 500ms touch long-press toggles selection, and the click that ends it opens nothing', () => {
     vi.useFakeTimers(TIMERS)
     const onSelectToggle = vi.fn()

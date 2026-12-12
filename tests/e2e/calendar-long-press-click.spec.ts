@@ -14,6 +14,8 @@ const DENSE_WEEK = 'data-weekcalendarview--dense-week'
 const HOLD_MS = 800
 /** Time for a click the touch release produced to land and open a popover. */
 const SETTLE_MS = 400
+/** Past the click guard's 500ms expiry after a release that produced no click. */
+const EXPIRY_WAIT_MS = 800
 
 test.use({
   viewport: { width: 1024, height: 1024 },
@@ -90,15 +92,19 @@ test.describe('long press select on a 1024px touch screen #280', () => {
     await expect(page.getByRole('dialog', { name: 'Stretch' })).toBeVisible()
   })
 
-  test('a tap well after a long press opens the tapped chip popover', async ({ page }) => {
+  test('a cancelled long press stops guarding clicks once its expiry passes', async ({ page }) => {
     await openStory(page)
     const cdp = await page.context().newCDPSession(page)
-    const target = water(page)
 
-    await longPress(page, cdp, target)
-    await page.waitForTimeout(SETTLE_MS)
-    await touchStart(cdp, await centreOf(target))
-    await touchEnd(cdp)
-    await expect(page.getByRole('dialog', { name: 'Water' })).toBeVisible()
+    await touchStart(cdp, await centreOf(water(page)))
+    await page.waitForTimeout(HOLD_MS)
+    // A cancelled touch produces no click, so only the expiry can disarm the guard.
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    await page.waitForTimeout(EXPIRY_WAIT_MS)
+    // A click with no pointerdown before it (as assistive tech sends) would disarm nothing else.
+    await page.getByRole('button', { name: /^Stretch\s*6:30/ }).evaluate((el) => {
+      ;(el as HTMLElement).click()
+    })
+    await expect(page.getByRole('dialog', { name: 'Stretch' })).toBeVisible()
   })
 })

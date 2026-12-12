@@ -748,8 +748,9 @@ export function CalendarEventChip({
               onClick?.(event)
             }}
             onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== ' ') return
+              // Any key ends the touch gesture, so a keyboard context menu is not suppressed.
               longPressFiredRef.current = false
+              if (e.key !== 'Enter' && e.key !== ' ') return
               if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
                 // Default-prevented keydown never activates the button, so no click follows.
                 e.preventDefault()
