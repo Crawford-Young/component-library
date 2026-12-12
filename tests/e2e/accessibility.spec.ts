@@ -148,10 +148,6 @@ const stories = [
   // #268: overlay layout and one-line short chips (light-theme entries below).
   { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
   { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
-  {
-    name: 'CalendarEventChip SelectedCompleteAndLock',
-    id: 'data-calendareventchip--selected-complete-and-lock',
-  },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -291,10 +287,6 @@ const lightToneStories = [
   // #268: dense week and day, light theme (the loop above covers dark).
   { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
   { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
-  {
-    name: 'CalendarEventChip SelectedCompleteAndLock',
-    id: 'data-calendareventchip--selected-complete-and-lock',
-  },
 ]
 
 for (const { name, id } of lightToneStories) {

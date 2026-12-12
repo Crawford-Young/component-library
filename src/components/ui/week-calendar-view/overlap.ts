@@ -1,4 +1,6 @@
 interface TimedEvent {
+  /** Breaks the last sort tie, so the layout never depends on input order. */
+  readonly id: string
   readonly start: string
   readonly end: string
 }
@@ -19,8 +21,10 @@ const MS_PER_MINUTE = 60_000
 export const MIN_VISUAL_MINUTES = 15
 /** Events starting less than this far after a group's first event share its columns. */
 const GROUP_WINDOW_MINUTES = 30
-/** A nested group is indented by this share of the event it nests in, clearing its title. */
+/** A later event may only overlap an earlier one right of this share of its width (its title). */
 const INDENT_SHARE = 1 / 3
+/** Float slack when comparing fractions of the day column. */
+const EPS = 1e-9
 
 /** A drawn time span in epoch milliseconds. */
 interface Span {
@@ -60,22 +64,51 @@ function boxOf<T>(p: Placed<T>): Box {
 }
 
 /**
+ * The widest region [left, right] of the day column that covers none of `boxes`' left thirds:
+ * against each box it lies entirely beside the box or starts past its left third. On a tie, the
+ * rightmost, so a later event sits right of (on top of) the earlier ones it ties between.
+ */
+function widestFreeSlot(boxes: readonly Box[]): { left: number; right: number } {
+  const lefts = [0, ...boxes.flatMap((b) => [b.left + b.width * INDENT_SHARE, b.left + b.width])]
+  lefts.sort((a, b) => a - b)
+  let best = { left: 0, right: 0 }
+  for (const left of lefts) {
+    // Every box this left edge doesn't clear (it starts inside the box's left third or before
+    // the box) must lie wholly to the right of the slot.
+    let right = 1
+    for (const b of boxes) {
+      if (left < b.left + b.width * INDENT_SHARE - EPS) right = Math.min(right, b.left)
+    }
+    if (right - left > best.right - best.left - EPS) best = { left, right }
+  }
+  return best
+}
+
+/**
  * Overlay layout for one day column (#268). A long event keeps its full width; an event starting
- * inside it is drawn on top, nested in the topmost event it overlaps and indented by a third of
- * that event's width, so it never covers that event's title. Only events starting within 30
- * minutes of a group's first event share columns side by side. Overlap is measured on the drawn
- * height, which is never under `MIN_VISUAL_MINUTES`.
+ * inside it is drawn on top, in the widest slot that never covers the left third (where the title
+ * starts) of an earlier event it overlaps: nested past that third or in the free space beside it.
+ * Only events starting within 30 minutes of a group's first event share columns side by side.
+ * Overlap is measured on the drawn height, which is never under `MIN_VISUAL_MINUTES`.
  */
 export function buildOverlapLayout<T extends TimedEvent>(
   events: readonly T[],
 ): PositionedEvent<T>[] {
   const timed = events.map((event) => {
     const start = new Date(event.start).getTime()
-    const end = Math.max(new Date(event.end).getTime(), start + MIN_VISUAL_MINUTES * MS_PER_MINUTE)
-    return { event, start, end }
+    const rawEnd = new Date(event.end).getTime()
+    const end = Math.max(rawEnd, start + MIN_VISUAL_MINUTES * MS_PER_MINUTE)
+    return { event, start, end, rawEnd }
   })
-  // By start; on a tie the longer event first, so the shorter one is drawn on top of it.
-  timed.sort((a, b) => a.start - b.start || b.end - a.end)
+  // By start; on a tie the longer event first, so the shorter one is drawn on top of it. Then by
+  // raw end and id, so equal spans never depend on input order.
+  timed.sort(
+    (a, b) =>
+      a.start - b.start ||
+      b.end - a.end ||
+      b.rawEnd - a.rawEnd ||
+      a.event.id.localeCompare(b.event.id),
+  )
 
   let groupCount = 0
   const placed: Placed<T>[] = []
@@ -94,15 +127,8 @@ export function buildOverlapLayout<T extends TimedEvent>(
       if (column === -1) column = group.columns.length
     } else {
       // Every overlapping group is past its join window, so its columns (and boxes) are final.
-      const parent = overlapping[overlapping.length - 1]
-      let left = 0
-      let right = 1
-      if (parent !== undefined) {
-        const p = boxOf(parent)
-        left = p.left + p.width * INDENT_SHARE
-        right = p.left + p.width
-      }
-      group = { order: groupCount++, firstStart: item.start, left, right, columns: [] }
+      const slot = widestFreeSlot(overlapping.map(boxOf))
+      group = { order: groupCount++, firstStart: item.start, ...slot, columns: [] }
       column = 0
     }
     const entry: Placed<T> = { ...item, group, column }

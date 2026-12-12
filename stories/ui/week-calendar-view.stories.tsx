@@ -433,7 +433,7 @@ export const QuickActions: Story = {
     docs: {
       description: {
         story:
-          'Every chip handler wired. On a fine pointer, quick edit, delete, the complete circle and the lock reveal on hover or focus; a fixed event (Deep work) shows its lock at rest. Each is a 24×24px target around a 12px icon (WCAG 2.5.8), so the title reserves 24px per button while they show and, at rest, only the resting lock. On a coarse pointer a tap opens the popover, and a selected chip shows complete and lock as 44px targets. The e2e suite freezes the clock inside this week so the current-time label renders, and sweeps this story with axe `target-size` on in both themes.',
+          'Every chip handler wired. On a fine pointer, quick edit, delete, the complete circle and the lock reveal on hover or focus; a fixed event (Deep work) shows its lock at rest. Each is a 24×24px target around a 12px icon (WCAG 2.5.8), so the title reserves 24px per button while they show and, at rest, only the resting lock. On a coarse pointer the chip shows no cluster, selected or not: a tap opens the popover, which carries complete and lock as 44px buttons. The e2e suite freezes the clock inside this week so the current-time label renders, and sweeps this story with axe `target-size` on in both themes.',
       },
     },
   },
@@ -1129,7 +1129,7 @@ export const DenseWeek: Story = {
     docs: {
       description: {
         story:
-          'A packed week (#268) with every chip handler wired. Work keeps its full width; an event starting inside it renders on top, indented from the left; only events starting within 30 minutes of each other share columns. Events under 30 minutes are one-line chips (title and start time). The complete and lock buttons reveal on hover or focus; a fixed event shows its lock at rest. Selection is on, so a long press on a touch screen selects a chip and shows complete and lock as 44px targets.',
+          'A packed week (#268) with every chip handler wired. Work keeps its full width; an event starting inside it renders on top, indented from the left; only events starting within 30 minutes of each other share columns. Events under 30 minutes are one-line chips (title and start time). The complete and lock buttons reveal on hover or focus; a fixed event shows its lock at rest. Selection is on, so a long press on a touch screen selects a chip; on touch, complete and lock live in the popover as 44px buttons.',
       },
     },
   },
