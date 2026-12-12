@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chipText, type ChipText } from './chip-text'
+import { chipText, expectTitleFirst, type ChipText } from './chip-text'
 
 /*
  * #297: a chip shows its title wherever its claim (a first glyph and an ellipsis: 2.15em, 2.4em for
@@ -8,7 +8,8 @@ import { chipText, type ChipText } from './chip-text'
  * so they follow the chip's own text size. Sweeping each NarrowTitles chip from 8px to past its
  * claim, at the default 10px text and at 14px (a consumer `className` such as `text-sm`), every
  * width shows no text, then the title (a first glyph and an ellipsis whole, clear of the lock);
- * never a cut glyph, and never a colour block with room for the claim.
+ * never a cut glyph, and never a colour block with room for the claim. On the one-line "Walk" row
+ * the start time shows only where the whole title fits beside it (#337).
  */
 
 const NARROW_TITLES = 'data-calendareventchip--narrow-titles'
@@ -80,13 +81,14 @@ function expectClean(shown: ChipText, at: string): void {
   expect(shown.titleEndsCleanly, `${at}: title ends`).toBe(true)
   expect(shown.ellipsisFits, `${at}: ellipsis`).toBe(true)
   expect(shown.time, `${at}: time`).not.toBe('cut')
+  expectTitleFirst(shown, at)
 }
 
 /** Fractional-width probe around the text-less to title switch (#306), in px of chip width. */
 const SEAM_WINDOW_PX = 0.1
 const SEAM_STEP_PX = 0.005
-/** Chromium lays out in 1/64px steps and matches a container query within one step. */
-const SEAM_BOTH_PX = 2 / 64
+/** How far the bisected switch may sit from claim + 2 x the text inset (the 4.02px edge's epsilon). */
+const SWITCH_TOLERANCE_PX = 0.05
 /** Bisection stops this close to the switch. */
 const SEAM_RESOLUTION_PX = 0.001
 
@@ -117,7 +119,7 @@ for (const { name: mode, forcedColors } of COLOR_MODES) {
       }) => {
         await openStory(page)
         const chips = await rowChips(page)
-        expect(chips.length).toBe(4)
+        expect(chips.length).toBe(5)
         for (const trigger of chips) {
           // The name with the whole title showing, at the widest width.
           await resize(trigger, fontPx, MAX_WIDTH_EM * fontPx)
@@ -166,18 +168,26 @@ for (const fontPx of FONT_SIZES_PX) {
       if (!/, locked$/.test(await accessibleName(trigger))) continue
       locked++
       const start = await titleStartsAt(trigger, fontPx)
+      const claim =
+        (/^\p{Extended_Pictographic}/u.test((await chipText(trigger)).title)
+          ? CLAIM_EM.emoji
+          : CLAIM_EM.letter) * fontPx
+      expect(
+        Math.abs(start - (claim + 2 * TEXT_INSET_PX)),
+        `switch ${start.toFixed(3)}px vs claim ${claim}px + ${2 * TEXT_INSET_PX}px`,
+      ).toBeLessThan(SWITCH_TOLERANCE_PX)
       for (let d = -SEAM_WINDOW_PX; d <= SEAM_WINDOW_PX; d += SEAM_STEP_PX) {
         const width = start + d
         await resize(trigger, fontPx, width)
         const shown = await chipText(trigger)
         const at = `${shown.title} at ${width.toFixed(3)}px (switch ${start.toFixed(3)}px)`
         expectClean(shown, at)
-        // The lock gives way wherever the title shows; a colour block keeps its lock, but for the
-        // one 1/64px layout step where Chromium matches both bands (see `TITLE_FIT`).
-        if (!shown.textless) expect(shown.iconsShown, at).toBe(0)
-        else if (width < start - SEAM_BOTH_PX) expect(shown.iconsShown, at).toBe(1)
+        // Exactly one band at every width: the lock gives way wherever the title shows and a
+        // colour block keeps its lock, with no step where both or neither apply (#329).
+        expect(shown.iconsShown, at).toBe(shown.textless ? 1 : 0)
       }
     }
-    expect(locked).toBeGreaterThan(0)
+    // The letter "Work" and the emoji "🍵 Tea" (2.15em and 2.4em pairs).
+    expect(locked).toBe(2)
   })
 }

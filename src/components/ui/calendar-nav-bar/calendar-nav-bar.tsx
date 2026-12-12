@@ -13,6 +13,12 @@ export interface CalendarNavBarProps {
    * `currentDate` is today's local day (at 7: when it is in today's week).
    */
   readonly stepDays?: number
+  /**
+   * How a 7-day range is aligned (default `'sunday'`). `'date'` means the range starts on
+   * `currentDate` itself (`WeekCalendarView` `weekAlign="date"`), so Today is disabled only when
+   * `currentDate` is today's local day, as below 7. Stepping is unchanged.
+   */
+  readonly weekAlign?: 'sunday' | 'date'
   readonly className?: string
 }
 
@@ -62,6 +68,7 @@ export function CalendarNavBar({
   currentDate,
   onDateChange,
   stepDays = DAYS_PER_WEEK,
+  weekAlign = 'sunday',
   className,
 }: CalendarNavBarProps): React.JSX.Element {
   const year = currentDate.getFullYear()
@@ -98,7 +105,7 @@ export function CalendarNavBar({
 
   const now = new Date()
   const isCurrentRange =
-    stepDays === DAYS_PER_WEEK
+    stepDays === DAYS_PER_WEEK && weekAlign === 'sunday'
       ? getSundayOf(currentDate) === getSundayOf(now)
       : isSameLocalDay(currentDate, now)
   const noun = stepNoun(stepDays)

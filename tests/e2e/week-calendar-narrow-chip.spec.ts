@@ -1,16 +1,18 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chipText } from './chip-text'
+import { chipText, expectTitleFirst } from './chip-text'
 import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './chip-focus-ring'
 
 /*
  * #289: on a phone, DenseWeek lays chips out 12-20px wide, too narrow for a title letter and an
  * ellipsis, so they showed cut glyphs. Every grid chip now either shows its title's first letter
- * and an ellipsis whole (its start time whole or gone), or no text at all: a colour block whose
+ * and an ellipsis whole, or no text at all: a colour block whose
  * trigger keeps its accessible name, opens its popover, keeps its overlay edge (#287) and shows
  * its focus ring on all four sides (#288). Desktop is unchanged: no chip there loses its text.
  * #297 (0.47.2 blanked chips that had room): a chip shows its title wherever a first letter and
  * an ellipsis fit, so the ~27px Water overlays show "W…", and a locked chip's resting lock gives
  * way to its title, so the 41px locked Work shows "Work" and no lock; ~12px slivers stay blank.
+ * #337: a one-line chip's start time shows only where the whole title fits beside it (whole or
+ * gone, never cut), so at 1280px the 12:30 Water overlay shows "Water" alone, not "Wat… 12:30".
  */
 
 const DENSE_WEEK = 'data-weekcalendarview--dense-week'
@@ -21,11 +23,11 @@ const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
 const REMINDER_PX = { min: 26, max: 28 } as const
 /** At 390px a chip narrower than this is a sliver, too narrow for any letter. */
 const SLIVER_MAX_PX = 14
-/**
- * DenseWeek chips 17-20px wide at 390px (a 5-minute Water reminder at 17.11px, a Team A / Team B
- * overlap at 19.5px): under the 2.15em claim at 10px text, so a colour block (#306).
- */
-const NARROW_BLANK_PX = { min: 17, max: 20 } as const
+/** The letter claim at 10px text, px, and the side inset the trigger's reach leaves each side. */
+const LETTER_CLAIM_PX = 21.5
+const TEXT_INSET_PX = 2
+/** Stay clear of the switch itself when applying the width rule to a measured box. */
+const NARROW_RULE_MARGIN_PX = 0.5
 /** DenseWeek events that start inside a locked Work block, so each is drawn over it (#268). */
 const OVERLAY_TITLES = ['Water', 'Design review', 'Code review']
 
@@ -118,6 +120,7 @@ for (const { theme, hex, isDark } of THEMES) {
         expect(shown.titleEndsCleanly, `${at}: title ends`).toBe(true)
         expect(shown.ellipsisFits, `${at}: ellipsis`).toBe(true)
         expect(shown.time, `${at}: time`).not.toBe('cut')
+        expectTitleFirst(shown, at)
       }
       if (someTextless) expect(textless).toBeGreaterThan(0)
       else expect(textless).toBe(0)
@@ -156,7 +159,8 @@ for (const { theme, hex, isDark } of THEMES) {
       } else if (width < SLIVER_MAX_PX) {
         slivers++
         expect(shown.textless, `${at}: sliver text`).toBe(true)
-      } else if (width >= NARROW_BLANK_PX.min && width <= NARROW_BLANK_PX.max) {
+      } else if (width < LETTER_CLAIM_PX + 2 * TEXT_INSET_PX - NARROW_RULE_MARGIN_PX) {
+        // Every chip whose text area is under the claim is text-less, not just a fixed range.
         narrowBlanks++
         expect(shown.textless, `${at}: narrow chip text`).toBe(true)
       }
@@ -164,8 +168,8 @@ for (const { theme, hex, isDark } of THEMES) {
     expect(reminders).toBeGreaterThan(0)
     expect(work).toBeGreaterThan(0)
     expect(slivers).toBeGreaterThan(0)
-    // The 17.11px Water reminder and the 19.5px Team A at Team B pair (two chips).
-    expect(narrowBlanks).toBe(3)
+    // Includes the 17.11px Water reminder and the 19.5px Team A / Team B pair (#306).
+    expect(narrowBlanks).toBeGreaterThan(0)
   })
 
   test.describe(`DenseWeek text-less chips at 390px (${theme})`, () => {

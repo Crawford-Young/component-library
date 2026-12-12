@@ -173,26 +173,22 @@ describe('dayCount', () => {
       expect(cols[1].querySelectorAll('[data-testid="sleep-region"]')).toHaveLength(1)
     })
 
-    it('blocks a drag-create by the start column weekday window', () => {
-      const onCreate = vi.fn()
-      // Range Fri 8 .. Sat 9, grid 9..23 (14 rows). Row 10 (19:00) is awake on Friday
-      // only; a Saturday start there is asleep and must not open the create popover.
+    it('a drag-create starting in a column sleep hours still opens the create form (#336)', () => {
+      // Range Fri 8 .. Sat 9, grid 9..23 (14 rows). Row 10 (19:00) is awake on Friday only;
+      // Saturday is asleep there (shaded) but the create still opens.
       render(
         <WeekCalendarView
           defaultWeekStart="2026-05-08"
           events={[]}
           dayCount={2}
           dayWindows={NIGHT_OWL}
-          onEventCreate={onCreate}
+          onEventCreate={vi.fn()}
         />,
       )
       const cells = document.querySelectorAll('[data-drag-cell]')
       expect(cells).toHaveLength(28)
       fireEvent.pointerDown(cells[14 + 10], { pointerId: 1, clientY: 0 })
       fireEvent.pointerUp(cells[14 + 10], { pointerId: 1 })
-      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
-      fireEvent.pointerDown(cells[10], { pointerId: 1, clientY: 0 })
-      fireEvent.pointerUp(cells[10], { pointerId: 1 })
       expect(screen.getByLabelText('Event title')).toBeInTheDocument()
     })
   })
@@ -491,6 +487,28 @@ describe('swipe navigation and touch-hold create', () => {
       act(() => vi.advanceTimersByTime(1))
       expect(ghostCount()).toBe(1)
       fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('a touch hold-create inside sleep hours opens the create form (#336)', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={1}
+          hourStart={0}
+          hourCount={24}
+          sleepEnabled
+          sleepStart={23}
+          sleepEnd={7}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      // Day view, row 2 = 2 AM: inside the 23->7 sleep band.
+      fireEvent.pointerDown(cells()[2], { ...TOUCH, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      fireEvent.pointerUp(cells()[2], { ...TOUCH, clientX: 10, clientY: 10 })
       expect(screen.getByLabelText('Event title')).toBeInTheDocument()
     })
 
@@ -1461,5 +1479,197 @@ describe('Escape with a prevented event', () => {
     window.removeEventListener('keydown', swallow)
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByRole('toolbar')).toBeInTheDocument()
+  })
+})
+
+describe('weekAlign', () => {
+  // Saturday 2026-05-09; its week's Sunday is 2026-05-03.
+  const SAT = '2026-05-09'
+
+  function columns(): HTMLElement[] {
+    return [...document.querySelectorAll('[data-drag-cell]')]
+      .map((c) => c.parentElement as HTMLElement)
+      .filter((c, i, all) => all.indexOf(c) === i)
+  }
+
+  it('"date" at 7 days starts the week on the anchor itself', () => {
+    render(<WeekCalendarView defaultWeekStart={SAT} events={[]} weekAlign="date" />)
+    expect(screen.getByRole('region', { name: 'Week calendar' })).toBeInTheDocument()
+    expect(headerNames()).toEqual([
+      'Sat 9',
+      'Sun 10',
+      'Mon 11',
+      'Tue 12',
+      'Wed 13',
+      'Thu 14',
+      'Fri 15',
+    ])
+  })
+
+  it('"sunday" (the default) still snaps a Saturday anchor to its Sunday', () => {
+    render(<WeekCalendarView defaultWeekStart={SAT} events={[]} weekAlign="sunday" />)
+    expect(headerNames()).toEqual(['Sun 3', 'Mon 4', 'Tue 5', 'Wed 6', 'Thu 7', 'Fri 8', 'Sat 9'])
+  })
+
+  it('"date" below 7 days changes nothing (the range already starts on the anchor)', () => {
+    render(<WeekCalendarView defaultWeekStart={SAT} events={[]} dayCount={3} weekAlign="date" />)
+    expect(headerNames()).toEqual(['Sat 9', 'Sun 10', 'Mon 11'])
+  })
+
+  describe('across a DST transition (America/New_York)', () => {
+    const ORIGINAL_TZ = process.env['TZ']
+
+    afterEach(() => {
+      if (ORIGINAL_TZ === undefined) {
+        delete process.env['TZ']
+      } else {
+        process.env['TZ'] = ORIGINAL_TZ
+      }
+    })
+
+    it('spring-forward week: seven consecutive local dates from the anchor', () => {
+      process.env['TZ'] = 'America/New_York'
+      // Sun 8 Mar 2026 is 23 hours long (2 AM EST springs to 3 AM EDT).
+      render(<WeekCalendarView defaultWeekStart="2026-03-07" events={[]} weekAlign="date" />)
+      expect(headerNames()).toEqual([
+        'Sat 7',
+        'Sun 8',
+        'Mon 9',
+        'Tue 10',
+        'Wed 11',
+        'Thu 12',
+        'Fri 13',
+      ])
+    })
+
+    it('fall-back week: seven consecutive local dates, nav steps a full 7 days', async () => {
+      process.env['TZ'] = 'America/New_York'
+      // Sun 1 Nov 2026 is 25 hours long (2 AM EDT falls back to 1 AM EST).
+      render(<WeekCalendarView defaultWeekStart="2026-10-30" events={[]} weekAlign="date" />)
+      expect(headerNames()).toEqual([
+        'Fri 30',
+        'Sat 31',
+        'Sun 1',
+        'Mon 2',
+        'Tue 3',
+        'Wed 4',
+        'Thu 5',
+      ])
+      await userEvent.click(screen.getByRole('button', { name: 'Previous week' }))
+      expect(headerNames()[0]).toBe('Fri 23')
+      await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+      expect(headerNames()[0]).toBe('Fri 6')
+    })
+  })
+
+  it('the nav bar steps 7 days from the anchor, keeping its weekday', async () => {
+    render(<WeekCalendarView defaultWeekStart={SAT} events={[]} weekAlign="date" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    expect(headerNames()).toEqual([
+      'Sat 16',
+      'Sun 17',
+      'Mon 18',
+      'Tue 19',
+      'Wed 20',
+      'Thu 21',
+      'Fri 22',
+    ])
+    await userEvent.click(screen.getByRole('button', { name: 'Previous week' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Previous week' }))
+    expect(headerNames()[0]).toBe('Sat 2')
+  })
+
+  it('a nav select starts the week on the chosen day and expands its column', () => {
+    render(<WeekCalendarView defaultWeekStart={SAT} events={[]} weekAlign="date" />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    expect(headerNames()[0]).toBe('Wed 13')
+    expect(screen.getByRole('button', { name: 'Wed 13' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Thu 14' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('a controlled date anchors the week on that date', () => {
+    render(<WeekCalendarView date={new Date(2026, 4, 12)} events={[]} weekAlign="date" />)
+    expect(headerNames()[0]).toBe('Tue 12')
+  })
+
+  it('onWeekChange emits the Sunday of the first displayed day, only when it changes', async () => {
+    const onWeekChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={SAT}
+        events={[]}
+        weekAlign="date"
+        onWeekChange={onWeekChange}
+      />,
+    )
+    // Sat 9 -> Sat 16: Sunday 3 -> Sunday 10.
+    await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    expect(onWeekChange).toHaveBeenCalledExactlyOnceWith('2026-05-10')
+    // Sat 16 -> Fri 15 (select): still Sunday 10, no fire.
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '15' } })
+    expect(headerNames()[0]).toBe('Fri 15')
+    expect(onWeekChange).toHaveBeenCalledOnce()
+  })
+
+  it('dayWindows follow each column real weekday, not a Sunday-first index', () => {
+    const UNIFORM = Array.from({ length: 7 }, () => ({ wake: 9, sleep: 17 }))
+    // Friday (Sun-first index 5) stays up until 23; Sat..Fri puts it in the LAST column.
+    const NIGHT_OWL = UNIFORM.map((w, i) => (i === 5 ? { wake: 9, sleep: 23 } : w))
+    render(
+      <WeekCalendarView
+        defaultWeekStart={SAT}
+        events={[]}
+        weekAlign="date"
+        dayWindows={NIGHT_OWL}
+      />,
+    )
+    const cols = columns()
+    expect(cols).toHaveLength(7)
+    const shaded = cols.map((c) => c.querySelectorAll('[data-testid="sleep-region"]').length)
+    expect(shaded).toEqual([1, 1, 1, 1, 1, 1, 0])
+  })
+
+  it('the today header and time indicator land on the column holding today', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 4, 11, 10)) // Mon 11 May, 10:00
+    render(<WeekCalendarView defaultWeekStart={SAT} events={[]} weekAlign="date" />)
+    expect(screen.getByRole('button', { name: 'Mon 11' }).className).toContain('bg-item-hover')
+    expect(screen.getByRole('button', { name: 'Sat 9' }).className).not.toContain('bg-item-hover')
+    const indicators = columns().map(
+      (c) => c.querySelectorAll('[data-testid="time-indicator"]').length,
+    )
+    expect(indicators).toEqual([0, 0, 1, 0, 0, 0, 0])
+    expect(screen.getByTestId('time-gutter-label')).toBeInTheDocument()
+  })
+
+  it('Today stays enabled when the anchor shares today Sunday but the week excludes today', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 4, 10, 10)) // Sun 10 May
+    const onDateChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-11"
+        events={[]}
+        weekAlign="date"
+        onDateChange={onDateChange}
+      />,
+    )
+    expect(headerNames()[0]).toBe('Mon 11')
+    const today = screen.getByRole('button', { name: 'Today' })
+    expect(today).not.toBeDisabled()
+    fireEvent.click(today)
+    expect(headerNames()[0]).toBe('Sun 10')
+    expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled()
+  })
+
+  it('swipe stays off at 7 days: no touch-action and a touch swipe does not navigate', () => {
+    render(<WeekCalendarView defaultWeekStart={SAT} events={[]} weekAlign="date" />)
+    const cells = [...document.querySelectorAll<HTMLElement>('[data-drag-cell]')]
+    expect(cells.every((c) => c.style.touchAction === '')).toBe(true)
+    const touch = { pointerType: 'touch', pointerId: 7 } as const
+    fireEvent.pointerDown(cells[0], { ...touch, clientX: 300, clientY: 100 })
+    fireEvent.pointerUp(cells[0], { ...touch, clientX: 200, clientY: 100 })
+    expect(headerNames()[0]).toBe('Sat 9')
   })
 })

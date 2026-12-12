@@ -419,12 +419,13 @@ const chipRootFocusCls = CHILD_FOCUS_BANDS
  * title takes the reserve back (`reserveDrop`), both important to outrank the lock's other
  * display variants and the reserves' `pr-4`. The lock stays in the popover and ", locked" in
  * the name. No container means no match: a standalone chip renders as before.
- * The `textless` band ends at `claim - 4.02px` and the `lockHide` band starts at `claim - 4px`:
- * a max-width query is inclusive, so the 0.02 epsilon stands for "under" the claim's reach edge.
- * Chromium lays out in 1/64px steps and matches a query within one step, so no width matches
- * neither band (a cut title beside the lock); at most one step matches both (a colour block
- * without its lock, still ", locked" in its name). Sweep: `calendar-chip-narrow-titles.spec.ts`
- * (#306). Moving either edge would only move that step, so the seam stays.
+ * The `textless` band is `max-width: claim - 4.02px` (inclusive; the 0.02 epsilon stands for "under"
+ * the claim's reach edge) and the `lockHide` / `reserveDrop` band starts at its negation,
+ * `not (max-width: claim - 4.02px)`, so the two are exact complements and the seam is closed by
+ * construction: at every width, in every engine, one band applies. Complementary `min-width` /
+ * `max-width` (or range) queries were not: Chromium lays out in 1/64px steps and matched both
+ * within one step (a colour block without its lock). Sweep: `calendar-chip-narrow-titles.spec.ts`
+ * (#306, #329).
  */
 interface TitleFit {
   /** The trigger's reach into the side padding where the content box is under the claim. */
@@ -443,18 +444,18 @@ const TITLE_FIT = {
       '[@container(max-width:2.148em)]:-mx-0.5 [@container(max-width:2.148em)]:w-[calc(100%+4px)]',
     textless: '[@container(max-width:calc(2.15em_-_4.02px))]:sr-only',
     lockHide:
-      '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
+      '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
     reserveDrop:
-      '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!pr-0',
+      '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!pr-0',
   },
   emoji: {
     reach:
       '[@container(max-width:2.398em)]:-mx-0.5 [@container(max-width:2.398em)]:w-[calc(100%+4px)]',
     textless: '[@container(max-width:calc(2.4em_-_4.02px))]:sr-only',
     lockHide:
-      '[@container(min-width:calc(2.4em_-_4px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!hidden',
+      '[@container(not_(max-width:calc(2.4em_-_4.02px)))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!hidden',
     reserveDrop:
-      '[@container(min-width:calc(2.4em_-_4px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!pr-0',
+      '[@container(not_(max-width:calc(2.4em_-_4.02px)))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!pr-0',
   },
 } as const satisfies Record<'letter' | 'emoji', TitleFit>
 /** A title whose first glyph draws as an emoji: a pictograph, a flag or a keycap. */
@@ -476,8 +477,12 @@ interface ClusterRoom {
   readonly lockedHoverReserve: string
   /** The resting lock where the cluster's own lock button shows instead. */
   readonly lockHide: string
-  /** The resting lock stepping aside while the cluster is revealed over the corner. */
-  readonly lockStepAside: string
+  /**
+   * The resting lock stepping aside while the cluster is revealed over the corner. Absent on the
+   * 4-button row: a chip reaches 4 buttons only with the lock wired, and then the cluster's own
+   * lock replaces the resting one (`lockHide`), so nothing steps aside (#327).
+   */
+  readonly lockStepAside?: string
 }
 
 // By cluster button count (#268). The cluster shows from `sm` up, as it always has, except inside
@@ -539,8 +544,6 @@ const CLUSTER_ROOM: readonly (ClusterRoom | undefined)[] = [
     lockedHoverReserve:
       'sm:[@media(pointer:fine)]:group-hover:pr-24 sm:[@media(pointer:fine)]:group-focus-within:pr-24 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-hover:pr-4 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-focus-within:pr-4',
     lockHide: 'sm:hidden [@container(max-width:151.98px)]:flex',
-    lockStepAside:
-      'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-hover:flex sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-focus-within:flex',
   },
 ]
 
@@ -800,11 +803,12 @@ export function CalendarEventChip({
             }}
           >
             {isShort ? (
-              // One line (#268): a 15-minute chip is 14px tall. The title wins (#287): it claims
-              // 2.15em (a first letter and an ellipsis; 2.4em for an emoji, #297) before the time
-              // may join its line. A time that doesn't fit whole beside that wraps onto a second
-              // line, which this one-line box clips; it stays in the accessible name. Then the
-              // title grows up to its own text and ellipsizes beyond that.
+              // One line (#268): a 15-minute chip is 14px tall. The title comes first (#337): its
+              // flex basis is its whole text, so the time joins the line only where the whole
+              // title fits beside it; otherwise the time wraps onto a second line, which this
+              // one-line box clips (it stays in the accessible name and the popover), and the
+              // title, alone on its line, shrinks and ellipsizes. Flex line breaking reads the
+              // same laid-out widths, so there is no threshold to drift from the text.
               <div
                 className={cn(
                   'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
@@ -814,8 +818,7 @@ export function CalendarEventChip({
               >
                 <span
                   className={cn(
-                    'min-w-0 max-w-max grow truncate font-semibold',
-                    fit === TITLE_FIT.emoji ? 'basis-[2.4em]' : 'basis-[2.15em]',
+                    'min-w-0 truncate font-semibold',
                     event.completed && 'line-through',
                   )}
                 >
@@ -1102,11 +1105,13 @@ export function CalendarEventChip({
       {isLocked && (
         // Resting lock indicator (#242): a fixed chip must not look free until its popover opens.
         // With the lock wired, the cluster's own lock button shows at rest wherever the cluster
-        // does (`sm` up, fine pointer, room for it), so this one covers everywhere else. Without
-        // it, this shows at every width (#268) except under 14px (`LOCK_TOO_NARROW_CLS`) and where
-        // it gives way to the title, from the claim less 4px up to the claim plus the lock's 1rem
-        // (#297, see `TITLE_FIT`); it also steps aside while a fine pointer reveals the cluster
-        // over the corner. A one-line chip has no cluster, so it shows there at every other width.
+        // does (`sm` up, fine pointer, room for it), so this one covers everywhere else (#268).
+        // Whether or not the lock button is wired, two width bands hide it, both read on the
+        // chip's content box (chip width less 8px of padding): `LOCK_TOO_NARROW_CLS` under a 6px
+        // box (a 14px chip), and `fit.lockHide` where it gives way to the title (#297,
+        // `TITLE_FIT`): from a box over the claim less 4.02px up to the claim plus the lock's
+        // 1rem. It also steps aside while a fine pointer reveals the cluster over the corner. A
+        // one-line chip has no cluster, so outside those bands it always shows there.
         // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
         // width, and the popover still carries the lock button.
         <span

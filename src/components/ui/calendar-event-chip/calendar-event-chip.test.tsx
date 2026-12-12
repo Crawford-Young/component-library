@@ -1940,16 +1940,20 @@ describe('dense calendar chips (#268)', () => {
     })
 
     // #287: on a phone week column the time took the whole row and was cut mid-glyph ("1:0(").
-    it('the title wins at narrow widths: the time shows whole or wraps out of the line', () => {
+    // #337: the time kept its room while the title collapsed to "N… 10:00"; the title comes first.
+    it('the title wins: the time joins its line only beside the whole title, else wraps away', () => {
       render(<CalendarEventChip event={quarter} style={gridStyle} />)
       const title = screen.getByText('Stretch')
       const time = screen.getByText('7:00')
       const row = title.parentElement!
       // One line tall and clipping, so an item that wraps lands on a line nobody sees.
       expect(row).toHaveClass('flex-wrap', 'h-[1lh]', 'overflow-hidden')
-      // The title claims 2.15em (a first letter and an ellipsis) before the time may join its
-      // line, then grows up to its own text and ellipsizes beyond that.
-      expect(title).toHaveClass('min-w-0', 'truncate', 'basis-[2.15em]', 'grow', 'max-w-max')
+      // The title's flex basis is its whole text (no claim basis, no grow), so the time wraps
+      // away unless the whole title fits beside it; alone on its line the title shrinks and
+      // ellipsizes.
+      expect(title).toHaveClass('min-w-0', 'truncate')
+      expect(title).not.toHaveClass('grow', 'max-w-max', 'shrink-0')
+      expect(title.className).not.toMatch(/(^|\s)basis-/)
       // The time never shrinks or ellipsizes: it fits whole beside the title or wraps away.
       expect(time).toHaveClass('shrink-0', 'whitespace-nowrap', 'text-[9px]')
       expect(time).not.toHaveClass('truncate')
@@ -2053,7 +2057,7 @@ describe('dense calendar chips (#268)', () => {
       const hides = indicator.className.split(' ').filter((c) => c.includes('hidden'))
       expect(hides).toEqual([
         '[@container(max-width:5.98px)]:!hidden',
-        '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
+        '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
       ])
       const row = screen.getByText('Stretch').parentElement!
       expect(row).toHaveClass('pr-4')
