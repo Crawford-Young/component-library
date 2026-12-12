@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { eventColorVariants, type CalendarEventColor } from '@/components/ui/calendar-event-chip'
@@ -57,8 +58,7 @@ function addMinutesToTimeString(time: string, minutes: number): string {
   return `${hh}:${mm}`
 }
 
-const inputCls =
-  'w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const inputCls = `w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`
 
 const labelCls = 'mb-0.5 block text-[11px] font-medium text-muted-foreground'
 
@@ -328,7 +328,7 @@ export function EventCreateForm({
               className={cn(
                 eventColorVariants({ color: c }),
                 'h-5 w-5 cursor-pointer overflow-visible rounded-full p-0',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`,
                 draft.color === c && 'ring-2 ring-ring ring-offset-1',
               )}
             />

@@ -1,0 +1,47 @@
+/*
+ * Focus outline class strings shared by the components (internal, not in the barrel).
+ *
+ * Forced colours (Windows High Contrast) drop box-shadows, so a ring or band drawn as a shadow
+ * vanishes there; they repaint an outline, a transparent one included. Tailwind 3's
+ * `outline-none` is a 2px transparent outline, Tailwind 4's is `outline-style: none`, and
+ * consumers compile these classes with either (#293). Arbitrary properties emit the same
+ * declarations under both, so these spell the outline out. Each string is a full literal, so
+ * Tailwind's content scan sees every class.
+ */
+
+/** Hides the browser outline on keyboard focus but keeps one forced colours repaint. */
+export const FOCUS_OUTLINE =
+  'focus-visible:[outline:2px_solid_transparent] focus-visible:outline-offset-2'
+
+/**
+ * For menu items, which take focus on hover and arrow keys: the transparent outline on the
+ * focused item only, inside its box.
+ */
+export const MENU_ITEM_FOCUS_OUTLINE =
+  'focus:[outline:2px_solid_transparent] focus:-outline-offset-2'
+
+/*
+ * Calendar focus bands (#288, #295): `--ring` at the edge (against the page), the text colour
+ * inside it (against the fill). Inset, so an element clipping its content never cuts them.
+ * Forced colours draw the transparent outline in their place, 2px inside the edge (#304: one
+ * source for the chip and the month pill).
+ */
+
+/** The bands on the focused element itself. */
+export const FOCUS_BANDS =
+  'focus-visible:[outline:2px_solid_transparent] focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+
+/**
+ * The bands on a parent whose direct child button has focus. The outline only in forced
+ * colours: elsewhere the bands show and an outline would be a second, invisible ring.
+ */
+export const CHILD_FOCUS_BANDS =
+  'has-[>button:focus-visible]:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor] forced-colors:has-[>button:focus-visible]:[outline:2px_solid_transparent] forced-colors:has-[>button:focus-visible]:-outline-offset-2'
+
+/**
+ * On a child whose parent draws {@link CHILD_FOCUS_BANDS}: where `:has()` works, the child drops
+ * its own {@link FOCUS_BANDS}; where it does not (Firefox <121, Safari <15.4), they are the only
+ * focus indicator (#294). A positive check, since Safari <14.1 lacks `selector()` too.
+ */
+export const HAS_HANDOFF =
+  'supports-[selector(:has(*))]:focus-visible:shadow-none supports-[selector(:has(*))]:focus-visible:[outline-style:none]'

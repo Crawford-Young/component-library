@@ -819,8 +819,11 @@ describe('MonthCalendarView colorHex review fixes (#277)', () => {
     const pill = screen.getByRole('button', { name })
     expect(pill).toHaveClass(BANDS)
     expect(Array.from(pill.classList).filter((t) => t.startsWith('focus-visible:ring'))).toEqual([])
-    // Forced colours drop box-shadows; the outline that replaces them sits inside the pill.
-    expect(pill).toHaveClass('focus-visible:outline-none', 'focus-visible:-outline-offset-2')
+    // Forced colours drop box-shadows and repaint a transparent outline (#293), inside the pill.
+    expect(pill).toHaveClass(
+      'focus-visible:[outline:2px_solid_transparent]',
+      'focus-visible:-outline-offset-2',
+    )
   })
 
   it('a selected pill keeps its outset ring beside the focus bands', () => {

@@ -95,4 +95,73 @@ for (const { theme, hex, isDark } of THEMES) {
     expect(layers.filter((l) => l.endsWith('inset'))).toHaveLength(2)
     expectRingOnEverySide(await edgeLines(page, selected.chip), 'selected')
   })
+
+  test(`a focused host chip draws above the chips overlaying it (#294, ${theme})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openStory(page, NESTED, hex, isDark)
+    const host = chipOf(page, /^Studio block/)
+    await host.chip.scrollIntoViewIfNeeded()
+    await tabOnto(page, host.trigger)
+    expectRingOnEverySide(await edgeLines(page, host.chip), 'host')
+  })
+
+  test(`without :has() the trigger draws the ring itself (#294, ${theme})`, async ({ page }) => {
+    await openStory(page, CHIP_STORY, hex, isDark)
+    await withoutHas(page)
+    const { trigger } = chipOf(page, /^Default colour/)
+    await tabOnto(page, trigger)
+    expectRingOnEverySide(await edgeLines(page, trigger), 'no :has()')
+  })
+}
+
+test('the cluster button in the chip corner takes the root radius (#294)', async ({ page }) => {
+  await openStory(page, CHIP_STORY, '09090b', true)
+  const [last, root] = await page
+    .getByRole('button', { name: /^Default colour/ })
+    .locator('xpath=..')
+    .evaluate((chip) =>
+      [chip.lastElementChild!.lastElementChild!, chip].map(
+        (el) => getComputedStyle(el).borderTopRightRadius,
+      ),
+    )
+  expect(last).toBe(root)
+  expect(last).not.toBe('0px')
+})
+
+/**
+ * Re-applies the page's styles without any rule that needs `:has()`, standing in for a browser
+ * without it (Firefox <121, Safari <15.4), which drops those rules and `@supports` blocks.
+ */
+async function withoutHas(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const keep = (rule: CSSRule): boolean => {
+      if (rule instanceof CSSStyleRule) return !rule.selectorText.includes(':has(')
+      if (rule instanceof CSSSupportsRule) return !rule.conditionText.includes(':has(')
+      return true
+    }
+    const serialise = (rule: CSSRule): string => {
+      if (!keep(rule)) return ''
+      if (rule instanceof CSSGroupingRule && !(rule instanceof CSSStyleRule)) {
+        const head = rule.cssText.slice(0, rule.cssText.indexOf('{'))
+        return `${head}{${Array.from(rule.cssRules).map(serialise).join('\n')}}`
+      }
+      return rule.cssText
+    }
+    let css = ''
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRule[]
+      try {
+        rules = Array.from(sheet.cssRules)
+      } catch {
+        continue // a cross-origin sheet: its rules can't be read, and it styles no chip
+      }
+      css += rules.map(serialise).join('\n')
+      sheet.disabled = true
+    }
+    const style = document.createElement('style')
+    style.textContent = css
+    document.head.appendChild(style)
+  })
 }

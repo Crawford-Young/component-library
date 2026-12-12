@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
+import { FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import {
   eventColorVariants,
@@ -131,10 +132,9 @@ function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
  * at its edge, which reaches 3:1 on the page, then 2px of the text colour, which reaches 4.5:1 on
  * the fill, named or `colorHex` (#277). `--ring` alone measured 1.2-2.5:1 against named fills. A
  * shadow utility, so Tailwind layers it beside the selected ring (outside the box). Forced colours
- * drop box-shadows; the transparent outline `outline-none` leaves shows there, inside the pill.
+ * drop box-shadows and repaint the bands' transparent outline instead (#293), inside the pill.
  */
-const PILL_FOCUS_CLS =
-  'focus-visible:outline-none focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+const PILL_FOCUS_CLS = FOCUS_BANDS
 
 interface EventPillProps {
   readonly event: CalendarEvent
@@ -415,7 +415,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       aria-current={key === todayKey ? 'date' : undefined}
                       className={cn(
                         'flex size-6 shrink-0 items-center justify-center self-start rounded-full text-xs',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
                         key === todayKey
                           ? 'bg-primary font-semibold text-primary-foreground'
                           : outside
@@ -439,7 +439,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                           <button
                             type="button"
                             aria-label={`${hidden} more ${hidden === 1 ? 'event' : 'events'} on ${label}`}
-                            className="min-h-6 w-full min-w-0 truncate rounded px-1 text-left text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className={`min-h-6 w-full min-w-0 truncate rounded px-1 text-left text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             +{hidden} more

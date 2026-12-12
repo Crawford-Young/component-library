@@ -2,6 +2,7 @@ import * as React from 'react'
 import { DayPicker, type DateRange } from 'react-day-picker'
 import { format } from 'date-fns'
 import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
@@ -13,7 +14,7 @@ const navBtn = cn(
   'inline-flex h-7 w-7 items-center justify-center rounded-md',
   'text-muted-foreground transition-colors',
   'hover:bg-item-hover hover:text-foreground',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+  `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
   'disabled:pointer-events-none disabled:opacity-30',
 )
 
@@ -144,7 +145,7 @@ const Calendar = ({
         'h-9 w-9 flex items-center justify-center rounded-md',
         'text-sm font-normal transition-colors',
         'hover:bg-item-hover hover:text-foreground',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         'aria-selected:opacity-100',
       ),
       selected:
@@ -229,7 +230,7 @@ const DatePicker = ({
               'inline-flex min-w-[176px] items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm',
               'ring-offset-background transition-colors',
               'hover:bg-item-hover',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+              `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
               'disabled:cursor-not-allowed disabled:opacity-50',
               className,
             )}
@@ -319,7 +320,7 @@ const DateRangePicker = ({
               'inline-flex min-w-[220px] items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm',
               'ring-offset-background transition-colors',
               'hover:bg-item-hover',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+              `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
               'disabled:cursor-not-allowed disabled:opacity-50',
               className,
             )}

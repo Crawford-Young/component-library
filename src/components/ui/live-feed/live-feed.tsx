@@ -3,6 +3,7 @@ import { ArrowDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 /** How far (px) above the end the log still counts as "at the end". */
@@ -148,7 +149,7 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
           data-slot="live-feed-viewport"
           onScroll={handleScroll}
           className={cn(
-            'relative flex min-h-0 flex-1 flex-col overflow-y-auto rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            `relative flex min-h-0 flex-1 flex-col overflow-y-auto rounded ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`,
             // While following, scroll anchoring would shift the log as old items are trimmed
             // and read as an upward scroll; while reading history it keeps the viewer's place.
             following && '[overflow-anchor:none]',

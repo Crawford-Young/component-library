@@ -1081,6 +1081,17 @@ describe('overlap layout', () => {
     expect(Number(b.style.zIndex)).toBeGreaterThan(Number(a.style.zIndex))
   })
 
+  it('raises a chip holding keyboard focus above its overlays, past the inline z-index (#294)', () => {
+    const overlapping: CalendarEvent[] = [
+      { id: 'o1', title: 'Event A', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 'o2', title: 'Event B', start: '2026-05-04T09:30:00', end: '2026-05-04T10:30:00' },
+    ]
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={overlapping} />)
+    for (const name of [/event a/i, /event b/i]) {
+      expect(chipRoot(name)).toHaveClass('has-[:focus-visible]:!z-[9999]')
+    }
+  })
+
   it('keeps an all-day block at full width under short events inside it', () => {
     const packed: CalendarEvent[] = [
       { id: 'w', title: 'Work', start: '2026-05-04T08:30:00', end: '2026-05-04T17:00:00' },

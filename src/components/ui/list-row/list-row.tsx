@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 const listRowMainVariants = cva(
@@ -44,8 +45,7 @@ export interface ListRowProps
   readonly size?: ListRowSize | null
 }
 
-const mainInteractive =
-  'transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const mainInteractive = `transition-colors hover:bg-surface-raised ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`
 
 function hasSlot(node: React.ReactNode): boolean {
   return node !== undefined && node !== null && node !== false
