@@ -286,76 +286,58 @@ for (const width of [768, 1024]) {
   })
 }
 
-// #268: on a coarse pointer a selected chip shows complete and lock as 44px targets. A 15-minute
-// chip is 14px tall, so the cluster hangs out of the chip over the one below; it must not be
-// clipped by the chip or covered by its neighbour.
+// #268: a long press selects a chip on touch. A selected chip's 44px complete / lock cluster used
+// to hang out of a 15-minute chip over the next one, so a tap meant for Breakfast toggled
+// Stretch's lock or complete. On a coarse pointer the chip renders no cluster, selected or not;
+// the popover carries complete and lock.
 const DENSE_DAY = 'data-weekcalendarview--dense-day'
-const TOUCH_TARGET_PX = 44
+const DENSE_WEEK = 'data-weekcalendarview--dense-week'
 const LONG_PRESS_HOLD_MS = 700
-const SELECTED_COMPLETE_AND_LOCK = 'data-calendareventchip--selected-complete-and-lock'
 /** A tall chip's title starts at its top edge: the chip has no top padding. */
 const TITLE_TOP_SLACK_PX = 4
 
-test.describe('selected short chip on a touch tablet #268', () => {
-  test.use({ viewport: { width: 1024, height: 1024 }, hasTouch: true, isMobile: true })
+for (const width of [390, 768]) {
+  test.describe(`selected short chip on a ${width}px touch screen #268`, () => {
+    test.use({ viewport: { width, height: 1024 }, hasTouch: true, isMobile: true })
 
-  test('long-press selects; complete and lock are whole 44px targets that work', async ({
-    page,
-  }) => {
-    await openStory(page, DENSE_DAY, '09090b', true)
-    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-    const trigger = page.getByRole('button', { name: /^Stretch/ })
-    const root = trigger.locator('xpath=..')
-    await expect(root.getByRole('checkbox')).toBeHidden()
-    const box = (await trigger.boundingBox())!
-    const init = { pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true, button: 0 }
-    const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }
-    await trigger.dispatchEvent('pointerdown', { ...init, ...at })
-    await page.waitForTimeout(LONG_PRESS_HOLD_MS)
-    await trigger.dispatchEvent('pointerup', { ...init, ...at })
-    await expect(trigger).toHaveAccessibleName(/selected$/)
+    test('a tap on the chip below a selected one lands on that chip', async ({ page }) => {
+      await openStory(page, DENSE_WEEK, '09090b', true)
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+      const stretch = page.getByRole('button', { name: /^Stretch\s*6:30/ })
+      const stretchRoot = stretch.locator('xpath=..')
+      const box = (await stretch.boundingBox())!
+      const init = { pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true, button: 0 }
+      const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }
+      await stretch.dispatchEvent('pointerdown', { ...init, ...at })
+      await page.waitForTimeout(LONG_PRESS_HOLD_MS)
+      await stretch.dispatchEvent('pointerup', { ...init, ...at })
+      await expect(stretch).toHaveAccessibleName(/selected$/)
+      // Neither complete nor lock shows on the selected chip.
+      await expect(stretchRoot.locator(':scope > div button:visible')).toHaveCount(0)
 
-    const targets = await measureButtons(root.locator(':scope > div button:visible'))
-    expect(targets.map((b) => b.name)).toEqual(['Mark complete', 'Lock event'])
-    for (const b of targets) {
-      expect(b.width, b.name).toBeGreaterThanOrEqual(TOUCH_TARGET_PX)
-      expect(b.height, b.name).toBeGreaterThanOrEqual(TOUCH_TARGET_PX)
-      // Hit tests at every corner land on the button: not clipped, not under Breakfast.
-      expect(b.hitsEverywhere, b.name).toBe(true)
-    }
-    // The title still truncates inside the chip rather than spilling out of it.
-    const titleFits = await root.evaluate((el) => {
-      const title = el.querySelector(':scope > button span')!
-      return title.getBoundingClientRect().right <= el.getBoundingClientRect().right
+      // Complete / lock state as the chip's (hidden) cluster names it.
+      const stretchState = (): Promise<readonly (string | null)[]> =>
+        stretchRoot.evaluate((root) => [
+          root.querySelector('[role="checkbox"]')!.getAttribute('aria-checked'),
+          root.querySelector(':scope > div button:last-child')!.getAttribute('aria-label'),
+        ])
+      const before = await stretchState()
+      expect(before).toEqual(['false', 'Lock event'])
+
+      const breakfast = page.getByRole('button', { name: /^Breakfast\s*6:45/ })
+      const hitsBreakfast = await breakfast.evaluate((btn) => {
+        const r = btn.getBoundingClientRect()
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return hit !== null && btn.contains(hit)
+      })
+      expect(hitsBreakfast).toBe(true)
+
+      await breakfast.tap()
+      await expect(page.getByRole('dialog', { name: 'Breakfast' })).toBeVisible()
+      expect(await stretchState()).toEqual(before)
     })
-    expect(titleFits).toBe(true)
-
-    await root.getByRole('checkbox', { name: 'Mark complete' }).tap()
-    await expect(root.getByRole('checkbox', { name: 'Mark incomplete' })).toBeVisible()
-    await root.getByRole('button', { name: 'Lock event' }).tap()
-    await expect(root.getByRole('button', { name: 'Unlock event' })).toBeVisible()
   })
-  // A tablet keeps focus-within (and sticky hover) after a tap. The fine-pointer hover reserve
-  // (24px per button: 48px here) must not replace the 88px the two 44px targets need.
-  test('with focus inside a selected chip, the title clears both 44px targets', async ({
-    page,
-  }) => {
-    await openStory(page, SELECTED_COMPLETE_AND_LOCK, '09090b', true)
-    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-    const root = page.getByRole('button', { name: /^Morning stretch routine/ }).locator('xpath=..')
-    await root.getByRole('checkbox', { name: 'Mark complete' }).focus()
-    const { textRight, clusterLeft } = await root.evaluate((el) => {
-      const title = el.querySelector(':scope > button > div')!
-      const right = title.getBoundingClientRect().right
-      const buttons = [...el.querySelectorAll(':scope > div button')]
-      return {
-        textRight: right - parseFloat(getComputedStyle(title).paddingRight),
-        clusterLeft: Math.min(...buttons.map((b) => b.getBoundingClientRect().left)),
-      }
-    })
-    expect(textRight).toBeLessThanOrEqual(clusterLeft)
-  })
-})
+}
 
 test.describe('calendar chip cluster on a 1280px desktop #233', () => {
   test.use({ viewport: { width: 1280, height: 900 } })

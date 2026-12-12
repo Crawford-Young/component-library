@@ -372,32 +372,17 @@ const clusterButtonCls =
 const revealCls =
   'opacity-0 pointer-events-none motion-safe:transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
 
-// Quick edit / delete never show on a coarse pointer: there the popover carries them.
-const quickActionButtonCls = cn(clusterButtonCls, revealCls, '[@media(pointer:coarse)]:hidden')
-
-// Complete and lock: on a coarse pointer the cluster only renders on a selected chip (#268), and
-// then shows both at once as 44x44px touch targets.
-const touchClusterButtonCls = cn(
-  clusterButtonCls,
-  '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto',
-)
+const quickActionButtonCls = cn(clusterButtonCls, revealCls)
 
 // Title reserve on hover / focus-within (fine pointer, `sm` up): one 24px box per cluster button.
-// Scoped to fine pointers: a tablet keeps hover / focus-within sticky after a tap, and there the
-// group variant (0,3,0) would outrank the coarse 44px reserve below (0,1,0).
+// Scoped to fine pointers: a tablet keeps hover / focus-within sticky after a tap, but a coarse
+// pointer never shows the cluster, so a reserve there would only cut the title short.
 const HOVER_RESERVE = [
   '',
   'sm:[@media(pointer:fine)]:group-hover:pr-6 sm:[@media(pointer:fine)]:group-focus-within:pr-6',
   'sm:[@media(pointer:fine)]:group-hover:pr-12 sm:[@media(pointer:fine)]:group-focus-within:pr-12',
   'sm:[@media(pointer:fine)]:group-hover:pr-[72px] sm:[@media(pointer:fine)]:group-focus-within:pr-[72px]',
   'sm:[@media(pointer:fine)]:group-hover:pr-24 sm:[@media(pointer:fine)]:group-focus-within:pr-24',
-] as const
-
-// Title reserve on a selected chip with a coarse pointer: one 44px box per touch button.
-const TOUCH_RESERVE = [
-  '',
-  '[@media(pointer:coarse)]:pr-11',
-  '[@media(pointer:coarse)]:pr-[88px]',
 ] as const
 
 export function CalendarEventChip({
@@ -531,21 +516,22 @@ export function CalendarEventChip({
   const isUntitled = event.title.trim() === ''
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
-  const touchButtons = Number(showCheckbox) + Number(showLock)
   const clusterButtons =
-    Number(onEdit !== undefined) + Number(onDelete !== undefined) + touchButtons
+    Number(onEdit !== undefined) +
+    Number(onDelete !== undefined) +
+    Number(showCheckbox) +
+    Number(showLock)
   // Room on the right of the title so it never runs under what sits in the chip's top-right
   // corner (the cluster is an absolutely positioned sibling, see below). At rest that is only
   // what shows at rest: a locked chip's 16px resting lock below `sm` / on coarse pointers (#242),
   // or its 24px lock button from `sm` up when the lock is wired; nothing on an unlocked chip
-  // (#268). On hover / focus-within (`sm` up) the cluster's full width, 24px per button. On a
-  // selected chip with a coarse pointer, the 44px complete / lock targets.
+  // (#268). On hover / focus-within (`sm` up, fine pointer) the cluster's full width, 24px per
+  // button.
   const titleReserve = cn(
     'motion-safe:transition-[padding]',
     isLocked && 'pr-4',
     isLocked && showLock && 'sm:pr-6',
     HOVER_RESERVE[clusterButtons],
-    selected && TOUCH_RESERVE[touchButtons],
   )
   const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
   const timeText = showTimeRange ? timeRange : showStartTime ? displayStartTime : null
@@ -563,12 +549,6 @@ export function CalendarEventChip({
         'group relative',
         eventColorVariants({ color: event.color }),
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
-        // A selected chip's 44px touch cluster is taller than a short chip: on a coarse pointer
-        // it hangs out of the root, over the neighbours (#268). `!` outranks the view's inline
-        // z-index; the trigger clips its own content, so the title still truncates.
-        selected &&
-          touchButtons > 0 &&
-          '[@media(pointer:coarse)]:overflow-visible [@media(pointer:coarse)]:!z-50',
         className,
       )}
       style={style}
@@ -913,7 +893,8 @@ export function CalendarEventChip({
         // Resting lock indicator (#242): a fixed chip must not look free until its popover opens.
         // With the lock wired, the cluster's own lock button shows at rest from `sm` up on a fine
         // pointer, so this one covers only below `sm` and coarse pointers. Without it, this shows
-        // at every width (#268), stepping aside while the cluster is revealed over the corner.
+        // at every width (#268), stepping aside while a fine pointer reveals the cluster over the
+        // corner.
         // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
         // width, and the popover still carries the lock button.
         <span
@@ -922,8 +903,8 @@ export function CalendarEventChip({
             'pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center',
             showLock
               ? 'sm:hidden [@media(pointer:coarse)]:flex'
-              : clusterButtons > 0 && 'sm:group-hover:hidden sm:group-focus-within:hidden',
-            !showLock && selected && showCheckbox && '[@media(pointer:coarse)]:hidden',
+              : clusterButtons > 0 &&
+                  'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden',
           )}
         >
           <Lock className="h-3 w-3" aria-hidden />
@@ -940,16 +921,12 @@ export function CalendarEventChip({
         // Hidden below `sm` (#233): a phone day column is narrower than the cluster, which then
         // covered the trigger's top 24px, so most taps toggled complete/lock instead of opening
         // the event. There a tap anywhere opens the popover, which carries complete and lock. On
-        // coarse pointers it is hidden at any width (#233: on a tablet the cluster is wider than
-        // the trigger) unless the chip is selected (#268), when complete and lock show as 44px
-        // targets. The wrapper itself takes no pointer events, so the hidden buttons' area still
-        // lets taps through to the trigger; each button opts back in.
-        <div
-          className={cn(
-            'pointer-events-none absolute right-0 top-0 z-10 hidden items-center sm:flex',
-            selected ? '[@media(pointer:coarse)]:flex' : '[@media(pointer:coarse)]:hidden',
-          )}
-        >
+        // coarse pointers it is hidden at any width, selected or not (#233: on a tablet the
+        // cluster is wider than the trigger; #268: a selected chip's 44px cluster hung over its
+        // neighbours and took their taps). Touch reaches complete and lock through the popover's
+        // 44px buttons. The wrapper itself takes no pointer events, so the hidden buttons' area
+        // still lets taps through to the trigger; each button opts back in.
+        <div className="pointer-events-none absolute right-0 top-0 z-10 hidden items-center sm:flex [@media(pointer:coarse)]:hidden">
           {onEdit !== undefined && (
             <button
               type="button"
@@ -986,7 +963,7 @@ export function CalendarEventChip({
               role="checkbox"
               aria-checked={event.completed === true}
               aria-label={event.completed === true ? 'Mark incomplete' : 'Mark complete'}
-              className={cn(touchClusterButtonCls, revealCls)}
+              className={cn(clusterButtonCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleComplete!(event)
@@ -1009,7 +986,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label={isLocked ? unlockLabel : lockLabel}
-              className={cn(touchClusterButtonCls, !isLocked && revealCls)}
+              className={cn(clusterButtonCls, !isLocked && revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleLock!(event)

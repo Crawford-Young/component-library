@@ -1985,67 +1985,61 @@ describe('dense calendar chips (#268)', () => {
     }
     const completable = { ...event, completable: true }
 
-    it('scopes the hover / focus reserve to fine pointers, so a coarse 44px reserve wins', () => {
-      // A tablet keeps hover / focus-within sticky after a tap; an unscoped sm:group-hover:pr-12
-      // (0,3,0) would beat the coarse pr-[88px] (0,1,0) and the title would run under the
-      // selected chip's 44px buttons.
+    it('scopes the hover / focus reserve to fine pointers, where the cluster shows', () => {
+      // A tablet keeps hover / focus-within sticky after a tap, but a coarse pointer never shows
+      // the cluster, so an unscoped sm:group-hover:pr-24 would only cut the title short there.
       render(<CalendarEventChip event={completable} style={style} {...allHandlers} selected />)
       const title = screen.getByText('Team standup')
       expect(title.className).not.toMatch(/(^|\s)sm:group-(hover|focus-within):pr-/)
-      expect(title).toHaveClass(`sm:${FINE}:group-hover:pr-24`, `${COARSE}:pr-[88px]`)
+      expect(title).toHaveClass(`sm:${FINE}:group-hover:pr-24`)
     })
 
-    it('keeps the cluster hidden at rest', () => {
-      render(<CalendarEventChip event={completable} style={style} {...allHandlers} />)
-      const cluster = screen.getByRole('checkbox').parentElement!
-      expect(cluster).toHaveClass(`${COARSE}:hidden`)
-      expect(cluster).not.toHaveClass(`${COARSE}:flex`)
+    // A selected chip's 44px cluster used to hang out of a short chip over its neighbours, so a
+    // tap meant for the next chip toggled this one's lock or complete (the #233 failure). Touch
+    // reaches both through the popover instead.
+    it('never renders the cluster, selected or not', () => {
+      const { rerender } = render(
+        <CalendarEventChip event={completable} style={style} {...allHandlers} />,
+      )
+      const cluster = (): HTMLElement => screen.getByRole('checkbox').parentElement!
+      expect(cluster()).toHaveClass(`${COARSE}:hidden`)
+      rerender(<CalendarEventChip event={completable} style={style} {...allHandlers} selected />)
+      expect(cluster()).toHaveClass(`${COARSE}:hidden`)
+      expect(cluster().className).not.toContain(`${COARSE}:flex`)
     })
 
-    it('shows complete and lock as 44px targets on a selected chip', () => {
-      render(<CalendarEventChip event={completable} style={style} {...allHandlers} selected />)
-      const cluster = screen.getByRole('checkbox').parentElement!
-      expect(cluster).toHaveClass(`${COARSE}:flex`)
-      expect(cluster).not.toHaveClass(`${COARSE}:hidden`)
-      for (const btn of [
-        screen.getByRole('checkbox', { name: 'Mark complete' }),
-        screen.getByRole('button', { name: 'Lock event' }),
-      ]) {
-        expect(btn).toHaveClass(`${COARSE}:h-11`, `${COARSE}:w-11`)
-        expect(btn).toHaveClass(`${COARSE}:opacity-100`, `${COARSE}:pointer-events-auto`)
-      }
-      // Quick edit / delete live in the popover on touch.
-      for (const name of ['Quick edit', 'Quick delete']) {
-        expect(screen.getByRole('button', { name })).toHaveClass(`${COARSE}:hidden`)
-      }
-      // The title clears both 44px buttons.
-      expect(screen.getByText('Team standup')).toHaveClass(`${COARSE}:pr-[88px]`)
-    })
-
-    it('a selected chip lets the 44px cluster overflow its root and rises above neighbours', () => {
+    it('a selected chip keeps everything inside its root and reserves no touch room', () => {
       const { container } = render(
         <CalendarEventChip event={completable} style={style} {...allHandlers} selected />,
       )
       const root = container.firstElementChild as HTMLElement
-      expect(root).toHaveClass(`${COARSE}:overflow-visible`, `${COARSE}:!z-50`)
-      // The title still truncates inside the trigger, which clips its own content.
-      expect(trigger(/^team standup/i)).toHaveClass('overflow-hidden')
-      expect(screen.getByText('Team standup')).toHaveClass('truncate')
+      expect(root).toHaveClass('overflow-hidden')
+      expect(root.className).not.toContain(`${COARSE}:overflow-visible`)
+      expect(root.className).not.toContain(`${COARSE}:!z-50`)
+      expect(screen.getByText('Team standup').className).not.toContain(`${COARSE}:pr-`)
+      for (const btn of [
+        screen.getByRole('checkbox', { name: 'Mark complete' }),
+        screen.getByRole('button', { name: 'Lock event' }),
+      ]) {
+        expect(btn.className).not.toContain(COARSE)
+      }
     })
 
-    it('an unselected chip, or a selected one with no touch cluster, keeps overflow hidden', () => {
-      const { container, rerender } = render(
-        <CalendarEventChip event={completable} style={style} {...allHandlers} />,
+    it('a locked chip without the lock wired keeps its resting lock on a hovered coarse chip', () => {
+      // The resting lock steps aside for the revealed cluster, which only a fine pointer shows; a
+      // tablet's sticky hover must not hide it.
+      const { container } = render(
+        <CalendarEventChip event={{ ...event, locked: true }} style={style} onEdit={vi.fn()} />,
       )
-      const root = (): HTMLElement => container.firstElementChild as HTMLElement
-      expect(root().className).not.toContain(`${COARSE}:overflow-visible`)
-      expect(root().className).not.toContain(`${COARSE}:!z-50`)
-      rerender(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} selected />)
-      expect(root().className).not.toContain(`${COARSE}:overflow-visible`)
-      expect(root()).toHaveClass('overflow-hidden')
+      const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
+      expect(indicator).toHaveClass(
+        `sm:${FINE}:group-hover:hidden`,
+        `sm:${FINE}:group-focus-within:hidden`,
+      )
+      expect(indicator.className).not.toMatch(/(^|\s)sm:group-(hover|focus-within):hidden/)
     })
 
-    it('hides the resting lock on a selected chip whose touch cluster has the complete button', () => {
+    it('keeps the resting lock on a selected locked chip', () => {
       const { container } = render(
         <CalendarEventChip
           event={{ ...completable, locked: true }}
@@ -2054,19 +2048,8 @@ describe('dense calendar chips (#268)', () => {
           selected
         />,
       )
-      // No lock button is wired, so the resting lock would sit under the 44px complete target.
       const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
-      expect(indicator).toHaveClass(`${COARSE}:hidden`)
-    })
-
-    it('reserves one 44px button when only lock is wired', () => {
-      render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} selected />)
-      expect(screen.getByText('Team standup')).toHaveClass(`${COARSE}:pr-11`)
-    })
-
-    it('reserves nothing extra for a selected chip with no cluster', () => {
-      render(<CalendarEventChip event={event} style={style} selected />)
-      expect(screen.getByText('Team standup').className).not.toContain(`${COARSE}:pr-`)
+      expect(indicator.className).not.toContain(`${COARSE}:hidden`)
     })
 
     it('the popover complete and lock actions are at least 44px tall', async () => {

@@ -415,33 +415,3 @@ export const ColorPalette: Story = {
     </div>
   ),
 }
-
-export const SelectedCompleteAndLock: Story = {
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'A selected chip with only complete and lock wired (#268). On a coarse pointer both show as 44px targets and the title reserves 88px for them, also while a tablet keeps the chip hovered or focused after a tap. On a fine pointer they reveal on hover or focus as 24px targets.',
-      },
-    },
-  },
-  render: (args) => (
-    <div className="relative h-48 w-56 rounded border">
-      <CalendarEventChip {...args} />
-    </div>
-  ),
-  args: {
-    event: {
-      id: '12',
-      title: 'Morning stretch routine',
-      start: '2026-05-04T09:00:00',
-      end: '2026-05-04T09:45:00',
-      color: 'green',
-      completable: true,
-    },
-    style: tallChipStyle,
-    selected: true,
-    onToggleComplete: () => {},
-    onToggleLock: () => {},
-  },
-}
