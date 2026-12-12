@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chipText, type ChipText } from './chip-text'
+import { chipText, expectTitleFirst, type ChipText } from './chip-text'
 
 /*
  * #297: a chip shows its title wherever its claim (a first glyph and an ellipsis: 2.15em, 2.4em for
@@ -8,7 +8,8 @@ import { chipText, type ChipText } from './chip-text'
  * so they follow the chip's own text size. Sweeping each NarrowTitles chip from 8px to past its
  * claim, at the default 10px text and at 14px (a consumer `className` such as `text-sm`), every
  * width shows no text, then the title (a first glyph and an ellipsis whole, clear of the lock);
- * never a cut glyph, and never a colour block with room for the claim.
+ * never a cut glyph, and never a colour block with room for the claim. On the one-line "Walk" row
+ * the start time shows only where the whole title fits beside it (#337).
  */
 
 const NARROW_TITLES = 'data-calendareventchip--narrow-titles'
@@ -80,6 +81,7 @@ function expectClean(shown: ChipText, at: string): void {
   expect(shown.titleEndsCleanly, `${at}: title ends`).toBe(true)
   expect(shown.ellipsisFits, `${at}: ellipsis`).toBe(true)
   expect(shown.time, `${at}: time`).not.toBe('cut')
+  expectTitleFirst(shown, at)
 }
 
 /** Fractional-width probe around the text-less to title switch (#306), in px of chip width. */

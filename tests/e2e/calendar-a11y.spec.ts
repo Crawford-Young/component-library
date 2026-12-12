@@ -391,7 +391,9 @@ interface Point {
 
 /**
  * The centres of a chip's visible title and time text: each text node's glyph box, clipped to
- * its (truncating) element and to the chip, so the point sits on text a user can see and aim at.
+ * its (truncating) element, to every clipping box up to the chip (a one-line chip's row clips a
+ * time that wrapped away, #337) and to the chip, so the point sits on text a user can see and
+ * aim at.
  */
 function textCentres(trigger: HTMLElement): Point[] {
   const clip = (a: DOMRect, b: DOMRect): DOMRect =>
@@ -401,7 +403,8 @@ function textCentres(trigger: HTMLElement): Point[] {
       Math.min(a.right, b.right) - Math.max(a.left, b.left),
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
     )
-  const chip = trigger.parentElement!.getBoundingClientRect()
+  const chipEl = trigger.parentElement!
+  const chip = chipEl.getBoundingClientRect()
   const walker = document.createTreeWalker(trigger, NodeFilter.SHOW_TEXT)
   const points: Point[] = []
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -411,7 +414,10 @@ function textCentres(trigger: HTMLElement): Point[] {
     }
     const range = document.createRange()
     range.selectNodeContents(node)
-    const box = clip(clip(range.getBoundingClientRect(), el.getBoundingClientRect()), chip)
+    let box = clip(clip(range.getBoundingClientRect(), el.getBoundingClientRect()), chip)
+    for (let a = el.parentElement; a !== null && a !== chipEl; a = a.parentElement) {
+      if (getComputedStyle(a).overflow !== 'visible') box = clip(box, a.getBoundingClientRect())
+    }
     if (box.width > 0 && box.height > 0) {
       points.push({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
     }
@@ -441,16 +447,20 @@ for (const width of [1280, 1600]) {
       const triggers = page.locator('[aria-haspopup="dialog"]')
       const count = await triggers.count()
       expect(count).toBeGreaterThan(0)
+      let withTime = 0
       for (let i = 0; i < count; i++) {
         const trigger = triggers.nth(i)
         const name = `${i}: ${await trigger.textContent()}`
         const points = await trigger.evaluate(textCentres)
-        expect(points, name).toHaveLength(2)
+        // The title, and the time where the whole title fits beside it (#337).
+        expect(points.length, name).toBeGreaterThanOrEqual(1)
+        if (points.length === 2) withTime++
         for (const p of points) {
           await page.mouse.move(p.x, p.y)
-          expect(await trigger.evaluate(hitsTrigger, points), name).toEqual([true, true])
+          expect(await trigger.evaluate(hitsTrigger, points), name).toEqual(points.map(() => true))
         }
       }
+      expect(withTime).toBeGreaterThan(0)
     })
 
     test("a click on Mon 10:00 Water's time opens its popover and deletes nothing", async ({
@@ -464,6 +474,7 @@ for (const width of [1280, 1600]) {
       const lefts = await tens.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x))
       const monday = tens.nth(lefts.indexOf(Math.min(...lefts)))
       const [, time] = await monday.evaluate(textCentres)
+      expect(time, 'Mon 10:00 Water shows its time').toBeDefined()
       await page.mouse.click(time!.x, time!.y)
       await expect(page.getByRole('dialog', { name: 'Water' })).toBeVisible()
       expect(await waters.count()).toBe(before)

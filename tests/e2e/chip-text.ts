@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
 
 /*
  * What a calendar chip's text actually shows, read off real layout boxes (#287, #289, #297). Shared by
@@ -9,6 +9,8 @@ import type { Locator } from '@playwright/test'
 const SLACK_PX = 0.5
 /** A text run showing less than this area (px²) shows nothing: an sr-only box is 1×1. */
 const SHOWN_AREA_PX2 = 1
+/** Stay clear of the wrap point itself when applying the room rule to a measured line. */
+const ROOM_MARGIN_PX = 0.5
 
 export interface ChipText {
   /** No text node in the trigger shows on screen: the chip is a colour block (#289). */
@@ -30,6 +32,14 @@ export interface ChipText {
   readonly ellipsisFits: boolean
   /** 'whole' inside every clipping box, 'gone' outside one, 'cut' partly in; null: no time. */
   readonly time: 'whole' | 'gone' | 'cut' | null
+  /** The title and the time share one line box: a one-line (under 30 minutes) chip (#268). */
+  readonly oneLine: boolean
+  /**
+   * One-line chips only (#337): the line's content width less what the whole title, the gap and
+   * the whole time need, px, measured from the text itself; >= 0 means the time fits beside the
+   * whole title. Null on a chip with no time or not one line.
+   */
+  readonly timeRoomPx: number | null
   /** Every icon in the chip is whole inside it or wholly clipped away; none is cut. */
   readonly iconsWhole: boolean
   /** How many icons (svgs) in the chip show on screen, the resting lock included. */
@@ -106,6 +116,23 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         return new DOMRect(left, r.top, Math.max(0, right - left), r.height)
       }
 
+      /** The width `text` needs on one line in `style`'s font. */
+      const textWidth = (text: string, style: CSSStyleDeclaration): number => {
+        const probe = document.createElement('span')
+        // The `font` shorthand reads "" in forced-colours mode, which would measure at 16px: use
+        // longhands.
+        probe.style.fontStyle = style.fontStyle
+        probe.style.fontWeight = style.fontWeight
+        probe.style.fontSize = style.fontSize
+        probe.style.fontFamily = style.fontFamily
+        probe.style.whiteSpace = 'pre'
+        probe.textContent = text
+        document.body.appendChild(probe)
+        const width = probe.getBoundingClientRect().width
+        probe.remove()
+        return width
+      }
+
       const icons = Array.from(chip.querySelectorAll('svg'))
         .map((svg) => ({ svg, r: svg.getBoundingClientRect() }))
         .filter(({ svg, r }) => r.width > 0 && shownAreaOf(r, svg) > 0)
@@ -148,17 +175,7 @@ export function chipText(trigger: Locator): Promise<ChipText> {
       const overflows = title.scrollWidth > title.clientWidth + 1
       const titleEndsCleanly = !overflows || titleStyle.textOverflow === 'ellipsis'
       const truncated = overflows && titleStyle.textOverflow === 'ellipsis'
-      const probe = document.createElement('span')
-      // The `font` shorthand reads "" in forced-colours mode, which would measure at 16px: use longhands.
-      probe.style.fontStyle = titleStyle.fontStyle
-      probe.style.fontWeight = titleStyle.fontWeight
-      probe.style.fontSize = titleStyle.fontSize
-      probe.style.fontFamily = titleStyle.fontFamily
-      probe.style.whiteSpace = 'pre'
-      probe.textContent = `${first}…`
-      document.body.appendChild(probe)
-      const needed = probe.getBoundingClientRect().width
-      probe.remove()
+      const needed = textWidth(`${first}…`, titleStyle)
       const titleContent =
         titleBox.width - parseFloat(titleStyle.paddingLeft) - parseFloat(titleStyle.paddingRight)
       const ellipsisFits = !overflows || titleContent >= needed - slack
@@ -177,6 +194,18 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         else time = 'cut'
       }
 
+      const row = title.parentElement!
+      const oneLine = timeEl !== undefined && row.contains(timeEl) && row !== button
+      let timeRoomPx: number | null = null
+      if (oneLine) {
+        const gap = parseFloat(getComputedStyle(row).columnGap) || 0
+        const needs =
+          textWidth(title.textContent ?? '', titleStyle) +
+          gap +
+          textWidth(timeEl!.textContent ?? '', getComputedStyle(timeEl!))
+        timeRoomPx = contentBoxOf(row).width - needs
+      }
+
       const iconsWhole = icons.every(({ r }) => inside(r, chipBox))
 
       return {
@@ -188,6 +217,8 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         truncated,
         ellipsisFits,
         time,
+        oneLine,
+        timeRoomPx,
         iconsWhole,
         iconsShown: icons.length,
         textClearOfIcons,
@@ -195,4 +226,19 @@ export function chipText(trigger: Locator): Promise<ChipText> {
     },
     { slack: SLACK_PX, shownArea: SHOWN_AREA_PX2 },
   )
+}
+
+/**
+ * #337, title first: a one-line chip shows its time exactly where the whole title fits beside it
+ * (away from the wrap point itself), never beside a title cut short. A no-op on other chips.
+ */
+export function expectTitleFirst(shown: ChipText, at: string): void {
+  if (!shown.oneLine || shown.textless) return
+  const room = shown.timeRoomPx!
+  const label = `${at} (room ${room.toFixed(2)}px)`
+  if (room > ROOM_MARGIN_PX)
+    expect(shown.time, `${label}: time beside the whole title`).toBe('whole')
+  if (room < -ROOM_MARGIN_PX) expect(shown.time, `${label}: time wrapped away`).toBe('gone')
+  if (shown.time === 'whole')
+    expect(shown.truncated, `${label}: title cut beside a time`).toBe(false)
 }
