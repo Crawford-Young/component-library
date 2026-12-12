@@ -13,8 +13,8 @@ const STORY_URL =
   '/iframe.html?id=data-weekcalendarview--expanded-date&viewMode=story&args=expandedDate:2000-01-01'
 
 interface Columns {
-  readonly header: number[]
-  readonly allDay: number[]
+  readonly header: readonly number[]
+  readonly allDay: readonly number[]
   readonly grid: number[]
 }
 
