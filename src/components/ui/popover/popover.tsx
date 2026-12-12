@@ -1,5 +1,6 @@
 import * as React from 'react'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 const Popover = PopoverPrimitive.Root
@@ -17,7 +18,8 @@ const PopoverContent = React.forwardRef<
       sideOffset={sideOffset}
       className={cn(
         'z-50 min-w-[8rem] bg-surface border border-border rounded-lg shadow-lg p-4',
-        'outline-none',
+        // Radix may focus the box itself: an outline only on keyboard focus (#318).
+        FOCUS_OUTLINE,
         'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
         'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
         'data-[side=bottom]:slide-in-from-top-2',

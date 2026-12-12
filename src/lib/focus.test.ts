@@ -74,30 +74,21 @@ describe('focus outlines under forced colours (#293)', () => {
     expect(offenders).toEqual([])
   })
 
-  /*
-   * #308: a bare `outline-none` is no outline at all under Tailwind 4, and under Tailwind 3 an
-   * outline forced colours draw on every instance, focused or not. Focusable parts say when they
-   * show one; the allowlist holds the parts that need none.
-   */
-  const BARE_OUTLINE_NONE: Readonly<Record<string, string>> = {
-    // Radix focuses the content box itself (tabindex -1) when it holds nothing tabbable as it
-    // opens, on pointer-down on its padding, and (modal) when a focused child is removed. Normal
-    // mode shows no ring there either, and its `border` is repainted in forced colours.
-    [join('components', 'ui', 'popover', 'popover.tsx')]: 'focus container, bordered',
-    // Radix's hover-card content has no tabindex: it never takes focus.
-    [join('components', 'ui', 'hover-card', 'hover-card.tsx')]: 'not focusable',
-  }
-
   /** The file's source with comments dropped; `//` counts only at a line start or after a space. */
   function withoutComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1')
   }
 
-  it('no focusable part carries a bare `outline-none` (#308)', () => {
+  /*
+   * #308: a bare `outline-none` is no outline at all under Tailwind 4, and under Tailwind 3 an
+   * outline forced colours draw on every instance, focused or not. #318: that included every open
+   * popover and hover card, beside their own border; no part is exempt.
+   */
+  it('no part carries a bare `outline-none` (#308, #318)', () => {
     const offenders = sourceFiles().filter((f) =>
       /(?<![\w:[-])outline-none\b/.test(withoutComments(readFileSync(join(SRC, f), 'utf8'))),
     )
-    expect(offenders.sort()).toEqual(Object.keys(BARE_OUTLINE_NONE).sort())
+    expect(offenders).toEqual([])
   })
 
   it('`[outline-style:none]` is only ever behind a `:has()` support check (#308)', () => {
