@@ -192,3 +192,67 @@ test('a focused badge keeps an outline', async ({ page }) => {
   })
   expect(await outlineStyle(badge)).toBe('solid')
 })
+
+/*
+ * #318: popover and hover-card content carried a bare `outline-none`, which Tailwind 3 compiles
+ * to a transparent outline on every instance, so forced colours drew one around each open box
+ * beside its own border. The content outlines only when it holds keyboard focus itself.
+ */
+
+/** How many elements in `root`'s subtree, `root` included, draw an outline. */
+function outlinedCount(root: Locator): Promise<number> {
+  return root.evaluate(
+    (node) =>
+      [node, ...node.querySelectorAll('*')].filter(
+        (el) => getComputedStyle(el).outlineStyle !== 'none',
+      ).length,
+  )
+}
+
+test('open popover content draws no outline while a child holds focus (#318)', async ({ page }) => {
+  await openStory(page, 'menus-combobox--default')
+  await tabOnto(page, page.getByRole('button', { name: 'Select framework…' }))
+  await page.keyboard.press('Enter')
+  const content = page.getByRole('dialog')
+  // Radix moves focus to the first tabbable child: the command input.
+  await expect(content.getByRole('combobox')).toBeFocused()
+  expect(await outlineStyle(content)).toBe('none')
+})
+
+test('keyboard-focused popover content draws exactly one outline, its own (#318)', async ({
+  page,
+}) => {
+  await openStory(page, 'overlays-popover--default')
+  await tabOnto(page, page.getByRole('button', { name: 'Open popover' }))
+  await page.keyboard.press('Enter')
+  const content = page.getByRole('dialog')
+  // Nothing in it is tabbable, so Radix focuses the content box itself.
+  await expect(content).toBeFocused()
+  expect(await outlineStyle(content)).toBe('solid')
+  expect(await outlinedCount(content)).toBe(1)
+})
+
+test('pointer-opened popover content draws no outline (#318)', async ({ page }) => {
+  await openStory(page, 'overlays-popover--default')
+  await page.getByRole('button', { name: 'Open popover' }).click()
+  const content = page.getByRole('dialog')
+  // Focused by script after a click: not `:focus-visible`, as in normal mode, so no ring.
+  await expect(content).toBeFocused()
+  expect(await outlinedCount(content)).toBe(0)
+})
+
+test('open hover-card content draws no outline (#318)', async ({ page }) => {
+  await openStory(page, 'overlays-hovercard--default')
+  await page.getByText('@crawfordyoung').hover()
+  const content = page.locator('[data-radix-popper-content-wrapper] > *')
+  await expect(content).toHaveAttribute('data-state', 'open')
+  expect(await outlinedCount(content)).toBe(0)
+  // It takes focus only where a consumer makes it focusable: an outline then, and only one.
+  await content.evaluate((node) => {
+    ;(node as HTMLElement).tabIndex = -1
+    // A script focus with no prior pointer interaction matches :focus-visible.
+    ;(node as HTMLElement).focus()
+  })
+  expect(await outlineStyle(content)).toBe('solid')
+  expect(await outlinedCount(content)).toBe(1)
+})
