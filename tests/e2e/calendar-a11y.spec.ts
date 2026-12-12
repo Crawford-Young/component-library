@@ -312,17 +312,10 @@ for (const width of [390, 768]) {
       await page.waitForTimeout(LONG_PRESS_HOLD_MS)
       await stretch.dispatchEvent('pointerup', { ...init, ...at })
       await expect(stretch).toHaveAccessibleName(/selected$/)
-      // Neither complete nor lock shows on the selected chip.
-      await expect(stretchRoot.locator(':scope > div button:visible')).toHaveCount(0)
-
-      // Complete / lock state as the chip's (hidden) cluster names it.
-      const stretchState = (): Promise<readonly (string | null)[]> =>
-        stretchRoot.evaluate((root) => [
-          root.querySelector('[role="checkbox"]')!.getAttribute('aria-checked'),
-          root.querySelector(':scope > div button:last-child')!.getAttribute('aria-label'),
-        ])
-      const before = await stretchState()
-      expect(before).toEqual(['false', 'Lock event'])
+      // A one-line chip renders no cluster at all: complete and lock live in its popover.
+      await expect(stretchRoot.locator(':scope > div button')).toHaveCount(0)
+      await expect(stretchRoot.getByRole('checkbox')).toHaveCount(0)
+      const before = await stretch.ariaSnapshot()
 
       const breakfast = page.getByRole('button', { name: /^Breakfast\s*6:45/ })
       const hitsBreakfast = await breakfast.evaluate((btn) => {
@@ -334,7 +327,95 @@ for (const width of [390, 768]) {
 
       await breakfast.tap()
       await expect(page.getByRole('dialog', { name: 'Breakfast' })).toBeVisible()
-      expect(await stretchState()).toEqual(before)
+      // The tap changed nothing on Stretch: its role and name (title, time, selected) are as before.
+      expect(await stretch.ariaSnapshot()).toBe(before)
+    })
+  })
+}
+
+interface Point {
+  readonly x: number
+  readonly y: number
+}
+
+/**
+ * The centres of a chip's visible title and time text: each text node's glyph box, clipped to
+ * its (truncating) element and to the chip, so the point sits on text a user can see and aim at.
+ */
+function textCentres(trigger: HTMLElement): Point[] {
+  const clip = (a: DOMRect, b: DOMRect): DOMRect =>
+    new DOMRect(
+      Math.max(a.left, b.left),
+      Math.max(a.top, b.top),
+      Math.min(a.right, b.right) - Math.max(a.left, b.left),
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+    )
+  const chip = trigger.parentElement!.getBoundingClientRect()
+  const walker = document.createTreeWalker(trigger, NodeFilter.SHOW_TEXT)
+  const points: Point[] = []
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const el = node.parentElement!
+    if (node.textContent!.trim() === '' || el.closest('.sr-only, [aria-hidden="true"]') !== null) {
+      continue
+    }
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = clip(clip(range.getBoundingClientRect(), el.getBoundingClientRect()), chip)
+    if (box.width > 0 && box.height > 0) {
+      points.push({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+    }
+  }
+  // The title, then the time.
+  return points.slice(0, 2)
+}
+
+/** Whether each point hit-tests to `trigger` or something inside it. */
+function hitsTrigger(trigger: HTMLElement, points: readonly Point[]): boolean[] {
+  return points.map(({ x, y }) => {
+    const hit = document.elementFromPoint(x, y)
+    return hit !== null && trigger.contains(hit)
+  })
+}
+
+// #268 review: on a fine pointer the hover cluster covered a 15-minute or narrow nested chip's
+// title and time, so a click on the visible time text deleted the event with no dialog. The
+// cluster now renders only where it fits beside a readable title; elsewhere a click opens the
+// popover, which carries every action.
+for (const width of [1280, 1600]) {
+  test.describe(`dense week chip text under the mouse at ${width}px #268`, () => {
+    test.use({ viewport: { width, height: 900 } })
+
+    test("a hovered chip's title and time belong to its own trigger", async ({ page }) => {
+      await openStory(page, DENSE_WEEK, '09090b', true)
+      const triggers = page.locator('[aria-haspopup="dialog"]')
+      const count = await triggers.count()
+      expect(count).toBeGreaterThan(0)
+      for (let i = 0; i < count; i++) {
+        const trigger = triggers.nth(i)
+        const name = `${i}: ${await trigger.textContent()}`
+        const points = await trigger.evaluate(textCentres)
+        expect(points, name).toHaveLength(2)
+        for (const p of points) {
+          await page.mouse.move(p.x, p.y)
+          expect(await trigger.evaluate(hitsTrigger, points), name).toEqual([true, true])
+        }
+      }
+    })
+
+    test("a click on Mon 10:00 Water's time opens its popover and deletes nothing", async ({
+      page,
+    }) => {
+      await openStory(page, DENSE_WEEK, '09090b', true)
+      const waters = page.getByRole('button', { name: /^Water/ })
+      const before = await waters.count()
+      // Monday is the leftmost day carrying a 10:00 Water.
+      const tens = page.getByRole('button', { name: /^Water\s*10:00/ })
+      const lefts = await tens.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x))
+      const monday = tens.nth(lefts.indexOf(Math.min(...lefts)))
+      const [, time] = await monday.evaluate(textCentres)
+      await page.mouse.click(time!.x, time!.y)
+      await expect(page.getByRole('dialog', { name: 'Water' })).toBeVisible()
+      expect(await waters.count()).toBe(before)
     })
   })
 }

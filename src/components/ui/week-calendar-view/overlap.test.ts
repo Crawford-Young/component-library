@@ -45,6 +45,80 @@ function visuallyOverlap(a: TestEvent, b: TestEvent): boolean {
   return as < be && bs < ae
 }
 
+/** Visual spans (never under MIN_VISUAL_MINUTES) overlapping one instant within `e`'s span, most. */
+function peakOverlap(events: readonly TestEvent[], e: TestEvent): number {
+  const span = (x: TestEvent): readonly [number, number] => {
+    const start = new Date(x.start).getTime()
+    return [start, Math.max(new Date(x.end).getTime(), start + MIN_VISUAL_MINUTES * MS_PER_MINUTE)]
+  }
+  const [eStart, eEnd] = span(e)
+  let peak = 0
+  for (const s of events.map(span)) {
+    const t = Math.max(s[0], eStart)
+    if (t >= eEnd || t >= s[1]) continue
+    peak = Math.max(peak, events.map(span).filter(([a, b]) => a <= t && t < b).length)
+  }
+  return peak
+}
+
+/** Up to this many overlapping spans, every event is at least a quarter wide. */
+const MAX_SPANS_AT_QUARTER = 4
+const QUARTER = 1 / 4
+const SLIVER = 0.2
+
+/**
+ * A busy workday, as in the #268 review's fuzz: an 08:30-17:00 Work block plus 3-8 meetings on a
+ * 15-minute grid from 09:00, of typical lengths. Seeded LCG, so every run sees the same days.
+ */
+function fuzzedWorkdays(): TestEvent[][] {
+  const TRIALS = 20_000
+  const DURATIONS = [5, 15, 30, 30, 30, 45, 60, 60, 60, 90, 120]
+  const SLOTS = 32
+  const SLOT_MINUTES = 15
+  let seed = 999
+  const random = (): number => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    return seed / 0x7fffffff
+  }
+  const days: TestEvent[][] = []
+  for (let t = 0; t < TRIALS; t++) {
+    const count = 3 + Math.floor(random() * 6)
+    const events = [at('work', '08:30', '17:00')]
+    for (let i = 0; i < count; i++) {
+      const startMin = 9 * 60 + Math.floor(random() * SLOTS) * SLOT_MINUTES
+      const duration = DURATIONS[Math.floor(random() * DURATIONS.length)]!
+      events.push(e(`e${i}`, minuteIso(startMin), minuteIso(startMin + duration)))
+    }
+    days.push(events)
+  }
+  return days
+}
+
+/**
+ * The column layout #268 replaced (0.46.0): first-fit columns in start order, each event
+ * 1 / (1 + the highest column among the events it overlaps) wide, measured on real times.
+ */
+function columnLayoutWidths(events: readonly TestEvent[]): number[] {
+  const sorted = [...events].sort(
+    (a, b) => new Date(a.start).getTime() - new Date(b.start).getTime(),
+  )
+  const columnEnds: number[] = []
+  const assigned = sorted.map((event) => {
+    const start = new Date(event.start).getTime()
+    const end = new Date(event.end).getTime()
+    let column = columnEnds.findIndex((colEnd) => colEnd <= start)
+    if (column === -1) column = columnEnds.length
+    columnEnds[column] = end
+    return { start, end, column }
+  })
+  return assigned.map((a) => {
+    let maxColumn = a.column
+    for (const o of assigned)
+      if (o.start < a.end && o.end > a.start) maxColumn = Math.max(maxColumn, o.column)
+    return 1 / (maxColumn + 1)
+  })
+}
+
 function box(
   result: readonly PositionedEvent<TestEvent>[],
   id: string,
@@ -219,8 +293,9 @@ describe('buildOverlapLayout', () => {
     expectBox(result, 'work', 0, 1)
     expectBox(result, 'design', 1 / 3, 1 / 3)
     expectBox(result, 'code', 2 / 3, 1 / 3)
-    // past code's left third (2/3 + 1/9); the equally wide [4/9, 2/3] in design loses the tie
-    expectBox(result, 'water', 7 / 9, 2 / 9)
+    // Four spans overlap at 11:00, so water is at least a quarter wide. Past code's left third
+    // (and design's) leaves only 2/9, so it takes a quarter past code's leftmost sixth instead.
+    expectBox(result, 'water', 3 / 4, 1 / 4)
   })
 
   it('places a new group with no earlier overlapping event across the whole column', () => {
@@ -228,7 +303,7 @@ describe('buildOverlapLayout', () => {
     expectBox(result, 'b', 0, 1)
   })
 
-  it('never lets a higher event cover the left third of one it overlaps (random layouts)', () => {
+  it('never lets a higher event cover the title start of one it overlaps (random layouts)', () => {
     const random = mulberry32(268)
     const LAYOUTS = 500
     const CHAINS = 300
@@ -271,10 +346,13 @@ describe('buildOverlapLayout', () => {
         for (const b of result) {
           if (b.zIndex <= a.zIndex || !visuallyOverlap(a.event, b.event)) continue
           const disjoint = b.left >= a.left + a.width - EPS || b.left + b.width <= a.left + EPS
-          const clearOfTitle = a.left + a.width / 3 <= b.left + EPS
+          const clearOfThird = a.left + a.width / 3 <= b.left + EPS
+          // Only an event held at the width floor (at most a quarter) may reach into the left
+          // third, and never into the leftmost sixth, where the title starts.
+          const clearOfTitleStart = a.left + a.width / 6 <= b.left + EPS && b.width <= 1 / 4 + EPS
           expect(
-            disjoint || clearOfTitle,
-            `layout ${n}: ${b.event.id} covers the left third of ${a.event.id}`,
+            disjoint || clearOfThird || clearOfTitleStart,
+            `layout ${n}: ${b.event.id} covers the title of ${a.event.id}`,
           ).toBe(true)
         }
       }
@@ -300,6 +378,86 @@ describe('buildOverlapLayout', () => {
     expectBox(result, 'm4', 1 / 3, 10 / 27)
     // m5 nests in m4 and runs on past m4's right edge, which m5 does not overlap.
     expectBox(result, 'm5', 37 / 81, 44 / 81)
+  })
+
+  it('keeps a late overlay a quarter wide where the left-third rule leaves 2/9', () => {
+    const result = buildOverlapLayout([
+      at('work', '08:30', '17:00'),
+      at('m3', '14:00', '15:30'),
+      at('m4', '14:10', '15:00'),
+      at('m5', '14:50', '15:20'),
+      at('q3', '15:10', '15:15'),
+    ])
+    expectBox(result, 'm3', 1 / 3, 1 / 3)
+    expectBox(result, 'm4', 2 / 3, 1 / 3)
+    // Four spans at 14:50: a quarter, past m4's leftmost sixth.
+    expectBox(result, 'm5', 3 / 4, 1 / 4)
+    // Past m3's left third, up to m5: wide enough without relaxing.
+    expectBox(result, 'q3', 4 / 9, 3 / 4 - 4 / 9)
+  })
+
+  it('holds a staircase of five overlapping events at a fifth, not 16/81', () => {
+    const result = buildOverlapLayout([
+      at('a', '08:00', '12:00'),
+      at('b', '08:40', '12:00'),
+      at('c', '09:20', '12:00'),
+      at('d', '10:00', '12:00'),
+      at('e', '10:40', '12:00'),
+    ])
+    expectBox(result, 'd', 19 / 27, 8 / 27)
+    expectBox(result, 'e', 4 / 5, 1 / 5)
+  })
+
+  it('widens a two-column group left to a quarter per column, clear of the title start', () => {
+    const result = buildOverlapLayout([
+      at('work', '08:30', '17:00'),
+      at('a', '15:15', '15:45'),
+      at('b', '15:30', '16:30'),
+      at('c', '15:45', '16:15'),
+      at('d', '16:00', '16:05'),
+    ])
+    expectBox(result, 'a', 1 / 3, 1 / 3)
+    expectBox(result, 'b', 2 / 3, 1 / 3)
+    // [1/3, 2/3] gives 1/6 a column; past work's leftmost sixth there is room for two quarters.
+    expectBox(result, 'c', 1 / 6, 1 / 4)
+    expectBox(result, 'd', 5 / 12, 1 / 4)
+  })
+
+  it('keeps every event of a fuzzed workday at the width floor', () => {
+    for (const events of fuzzedWorkdays()) {
+      const result = buildOverlapLayout(events)
+      for (const r of result) {
+        const floor = 1 / Math.max(MAX_SPANS_AT_QUARTER, peakOverlap(events, r.event))
+        expect(r.width, `${r.event.id} of ${events.map((x) => x.start).join()}`).toBeGreaterThan(
+          floor - EPS,
+        )
+      }
+    }
+  })
+
+  it('draws fewer slivers and sub-quarter events on fuzzed workdays than the column layout', () => {
+    let slivers = 0
+    let columnSlivers = 0
+    let narrow = 0
+    let columnNarrow = 0
+    let narrowDays = 0
+    let columnNarrowDays = 0
+    // Many widths are exactly a fifth or a quarter, computed by subtraction: compare past float noise.
+    const under = (limit: number) => (w: number) => w < limit - EPS
+    for (const events of fuzzedWorkdays()) {
+      const widths = buildOverlapLayout(events).map((r) => r.width)
+      const columnWidths = columnLayoutWidths(events)
+      slivers += widths.filter(under(SLIVER)).length
+      columnSlivers += columnWidths.filter(under(SLIVER)).length
+      narrow += widths.filter(under(QUARTER)).length
+      columnNarrow += columnWidths.filter(under(QUARTER)).length
+      if (widths.some(under(QUARTER))) narrowDays++
+      if (columnWidths.some(under(QUARTER))) columnNarrowDays++
+    }
+    expect(slivers).toBeLessThan(columnSlivers)
+    expect(narrow).toBeLessThan(columnNarrow)
+    // A day with five spans overlapping at once has a fifth-wide event in either layout.
+    expect(narrowDays).toBeLessThanOrEqual(columnNarrowDays)
   })
 
   it('takes the free space beside a narrower event it overlaps', () => {
