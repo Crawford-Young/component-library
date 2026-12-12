@@ -15,7 +15,8 @@ const event: CalendarEvent = {
   id: 'p',
   title: 'Pin check',
   start: '2026-05-04T09:00:00',
-  end: '2026-05-04T09:30:00',
+  // An hour, well clear of the short-chip cutoff (< 30 min), which has no cluster room at all.
+  end: '2026-05-04T10:00:00',
   locked: true,
   completable: true,
 }
@@ -30,7 +31,6 @@ const style: React.CSSProperties = {
 
 const SCOPE = 'sm:[@media(pointer:fine)]:'
 const HIDE_TOKEN = /(^|:)group-(hover|focus-within):hidden$/
-const UNSCOPED_HIDE = /^sm:group-(hover|focus-within):hidden$/
 
 const handlers = {
   onEdit: vi.fn(),
@@ -56,7 +56,6 @@ describe('locked chip resting lock steps aside only for a fine pointer (#327)', 
 
       expect(hides.length).toBeGreaterThan(0)
       for (const token of hides) expect(token.startsWith(SCOPE)).toBe(true)
-      expect(tokens.filter((token) => UNSCOPED_HIDE.test(token))).toEqual([])
     },
   )
 })

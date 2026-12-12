@@ -477,9 +477,11 @@ interface ClusterRoom {
   readonly lockedHoverReserve: string
   /** The resting lock where the cluster's own lock button shows instead. */
   readonly lockHide: string
-  /** The resting lock stepping aside while the cluster is revealed over the corner. */
-  // Absent on the 4-button row: a chip reaches 4 buttons only with the lock wired, and then the
-  // cluster's own lock replaces the resting one (`lockHide`), so nothing steps aside (#327).
+  /**
+   * The resting lock stepping aside while the cluster is revealed over the corner. Absent on the
+   * 4-button row: a chip reaches 4 buttons only with the lock wired, and then the cluster's own
+   * lock replaces the resting one (`lockHide`), so nothing steps aside (#327).
+   */
   readonly lockStepAside?: string
 }
 
