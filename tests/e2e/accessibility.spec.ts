@@ -231,10 +231,29 @@ const stories = [
   { name: 'FeedEventRow EventsPanel', id: 'display-feedeventrow--events-panel' },
 ]
 
+// Framer-motion reveals (ScrollReveal, StaggerReveal) fade opacity 0 -> 1 even under reduced
+// motion, and under CPU load axe can sample a blended mid-fade color (#302). Wait for the real
+// end state: no running animations and every element framer wrote an inline opacity on at 1.
+// Scroll to the end first so a whileInView reveal (ScrollReveal sits 100vh down) actually plays
+// and axe checks its final rendering rather than an unrevealed opacity-0 section.
+async function waitForRevealSettled(page: Page): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page.waitForFunction(
+    () =>
+      document.getAnimations().every((a) => a.playState !== 'running') &&
+      [...document.querySelectorAll<HTMLElement>('#storybook-root [style*="opacity"]')].every(
+        (el) => getComputedStyle(el).opacity === '1',
+      ),
+    undefined,
+    { timeout: 15_000 },
+  )
+}
+
 for (const { name, id } of stories) {
   test(`${name} has no axe violations`, async ({ page }) => {
     await page.goto(`/iframe.html?id=${id}&viewMode=story`)
     await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    if (id.startsWith('motion-')) await waitForRevealSettled(page)
 
     const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
 
