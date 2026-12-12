@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildOverlapLayout, MIN_VISUAL_MINUTES, type PositionedEvent } from './overlap'
+import {
+  buildOverlapLayout,
+  MIN_VISUAL_MINUTES,
+  minutesOfDay,
+  wallClockSpan,
+  type PositionedEvent,
+} from './overlap'
 
 /** The 20k-day fuzz tests take ~3s alone; under parallel suites they passed Vitest's 5s default. */
 const FUZZ_TIMEOUT_MS = 30_000
@@ -639,5 +645,49 @@ describe('buildOverlapLayout — DST days, wall-clock spans (#284)', () => {
     ])
     expectBox(result, 'across', 0, 1)
     expectBox(result, 'after', 1 / 3, 2 / 3)
+  })
+})
+
+describe('minutesOfDay / wallClockSpan (#299)', () => {
+  const ORIGINAL_TZ = process.env['TZ']
+
+  afterEach(() => {
+    if (ORIGINAL_TZ === undefined) {
+      delete process.env['TZ']
+    } else {
+      process.env['TZ'] = ORIGINAL_TZ
+    }
+  })
+
+  it('reads minutes since local midnight, not UTC', () => {
+    process.env['TZ'] = 'Asia/Kolkata'
+    // 04:00Z is 09:30 in Kolkata (UTC+5:30).
+    expect(minutesOfDay(new Date('2026-06-13T04:00:00Z'))).toBe(570)
+  })
+
+  it('spans the start day in local wall-clock minutes', () => {
+    process.env['TZ'] = 'Asia/Kolkata'
+    const span = wallClockSpan(new Date('2026-06-13T04:00:00Z'), new Date('2026-06-13T05:45:00Z'))
+    expect(span).toEqual({ start: 570, end: 675 })
+  })
+
+  it('reads an end on a later local day as 24:00, by local day not UTC day', () => {
+    process.env['TZ'] = 'America/New_York'
+    // 23:00 EDT Jun 13 to 01:00 EDT Jun 14 is 03:00Z-05:00Z, the same UTC day.
+    const span = wallClockSpan(new Date('2026-06-14T03:00:00Z'), new Date('2026-06-14T05:00:00Z'))
+    expect(span).toEqual({ start: 23 * 60, end: 24 * 60 })
+  })
+
+  it('measures wall-clock minutes across a DST day', () => {
+    process.env['TZ'] = 'America/New_York'
+    // 2026-03-08 spring forward: 01:30 EST to 03:30 EDT is one real hour, two on the grid.
+    const span = wallClockSpan(new Date(2026, 2, 8, 1, 30), new Date(2026, 2, 8, 3, 30))
+    expect(span).toEqual({ start: 90, end: 210 })
+  })
+
+  it('gives NaN for an unparseable end', () => {
+    const span = wallClockSpan(new Date(2026, 5, 13, 9, 0), new Date('nope'))
+    expect(span.start).toBe(540)
+    expect(span.end).toBeNaN()
   })
 })
