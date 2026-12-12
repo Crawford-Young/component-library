@@ -191,7 +191,8 @@ export interface WeekCalendarViewProps {
    * `dayWindows` union when set (#338). Timed events never grow it; an event crossing an edge is
    * drawn clipped to the window, square and without a resize strip on the cut edge, and stays
    * clickable and draggable; one wholly outside is not drawn on the grid. Overlap is laid out on
-   * the clipped spans. Default `false`: the window grows to fit every timed event.
+   * the clipped spans. No effect while `sleepEnabled` (the window is the whole day). Default
+   * `false`: the window grows to fit every timed event.
    */
   readonly fixedWindow?: boolean
   readonly hourHeight?: number
