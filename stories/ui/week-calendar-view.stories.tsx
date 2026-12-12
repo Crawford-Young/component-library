@@ -865,6 +865,32 @@ export const FourDayView: Story = {
   },
 }
 
+export const WeekAlignDate: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`weekAlign="date"`: a 7-day week that starts on the anchor date (Saturday 2 May here, so Sat..Fri) instead of its Sunday. Prev / next step 7 days from the anchor. `dayWindows` follow each column\'s real weekday: Monday wakes at 6, Friday (the last column) stays up until 22.',
+      },
+    },
+  },
+  args: {
+    weekAlign: 'date',
+    defaultWeekStart: '2026-05-02',
+    dayWindows: PER_DAY_WINDOWS,
+    events: [
+      ...VIEW_EVENTS,
+      {
+        id: 'v5',
+        title: 'Late Friday review',
+        start: '2026-05-08T20:00:00',
+        end: '2026-05-08T21:00:00',
+        color: 'violet',
+      },
+    ],
+  },
+}
+
 const SELECTION_EVENTS: readonly CalendarEvent[] = VIEW_EVENTS
 
 export const Selection: Story = {
