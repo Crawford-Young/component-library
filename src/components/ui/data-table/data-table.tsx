@@ -15,6 +15,7 @@ import {
 } from '@tanstack/react-table'
 import { ChevronsUpDown, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
 import {
   Table,
   TableBody,
@@ -168,7 +169,7 @@ export function DataTable<TData>({
         <button
           type="button"
           onClick={() => table.toggleAllRowsExpanded(!allExpanded)}
-          className="rounded text-sm text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={`rounded text-sm text-muted-foreground hover:text-foreground ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
         >
           {allExpanded ? 'Collapse all' : 'Expand all'}
         </button>
@@ -204,7 +205,7 @@ export function DataTable<TData>({
                       <button
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
-                        className="flex select-none items-center gap-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className={`flex select-none items-center gap-1 rounded ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
                       >
                         {content}
                         <span className="text-muted-foreground">
@@ -261,7 +262,7 @@ export function DataTable<TData>({
                           onClick={row.getToggleExpandedHandler()}
                           aria-expanded={row.getIsExpanded()}
                           aria-label={`${row.getIsExpanded() ? 'Collapse' : 'Expand'} ${getRowLabel?.(row.original) ?? 'row'}`}
-                          className="mr-1 inline-flex rounded align-middle text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className={`mr-1 inline-flex rounded align-middle text-muted-foreground hover:text-foreground ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
                         >
                           {row.getIsExpanded() ? (
                             <ChevronDown className="size-4" aria-hidden="true" />
@@ -305,7 +306,7 @@ export function DataTable<TData>({
                   table.setPageSize(Number(e.target.value))
                   table.setPageIndex(0)
                 }}
-                className="rounded border border-input bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className={`rounded border border-input bg-background px-2 py-1 text-sm text-foreground ${ANY_FOCUS_OUTLINE} focus:ring-2 focus:ring-ring`}
               >
                 {pageSizeOptions.map((s) => (
                   <option key={s} value={s}>

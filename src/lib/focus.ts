@@ -21,6 +21,37 @@ export const FOCUS_OUTLINE =
 export const MENU_ITEM_FOCUS_OUTLINE =
   'focus:outline focus:outline-2 focus:outline-transparent focus:-outline-offset-2'
 
+/**
+ * {@link FOCUS_OUTLINE} on any focus, mouse included: for the controls that hid the outline with
+ * `focus:` and draw their own ring under that variant (#308).
+ */
+export const ANY_FOCUS_OUTLINE =
+  'focus:outline focus:outline-2 focus:outline-transparent focus:outline-offset-2'
+
+/**
+ * For cmdk items, which never take focus: the input keeps it and `aria-selected` /
+ * `data-selected` mark the active item, so the outline follows that, inside the item's box (#308).
+ */
+export const SELECTED_ITEM_OUTLINE =
+  'data-[selected=true]:outline data-[selected=true]:outline-2 data-[selected=true]:outline-transparent data-[selected=true]:-outline-offset-2'
+
+/**
+ * On the row around an input that fills a clipping box edge to edge, where an outline of the
+ * input's own would be cut off: the outline inside the row's edge while the input has focus. The
+ * input then draws none (#308).
+ */
+export const CHILD_INPUT_FOCUS_OUTLINE =
+  'has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-transparent has-[input:focus-visible]:-outline-offset-2'
+
+/**
+ * On the input inside a row that draws {@link CHILD_INPUT_FOCUS_OUTLINE}: the input drops its own
+ * outline only in forced colours and only where `:has()` works, since the row's outline is then
+ * the one shown. Elsewhere the input keeps {@link FOCUS_OUTLINE}'s overridable outline, so a
+ * consumer's `focus-visible:outline-*` still draws (#308).
+ */
+export const CHILD_INPUT_HANDOFF =
+  'supports-[selector(:has(*))]:forced-colors:focus-visible:[outline-style:none]'
+
 /*
  * Calendar focus bands (#288, #295): `--ring` at the edge (against the page), the text colour
  * inside it (against the fill). Inset, so an element clipping its content never cuts them.

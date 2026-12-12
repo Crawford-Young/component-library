@@ -443,6 +443,39 @@ describe('MonthCalendarView selection', () => {
       expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
     })
 
+    it('prevents the context menu a touch long press raises (#310)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      expect(fireEvent.contextMenu(pill)).toBe(true)
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(fireEvent.contextMenu(pill)).toBe(false)
+    })
+
+    it('leaves a keyboard context menu alone after a long press (#310)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      fireEvent.keyDown(pill, { key: 'F10', shiftKey: true })
+      expect(fireEvent.contextMenu(pill)).toBe(true)
+    })
+
+    it('leaves the context menu alone after a later pointerdown (#310)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      fireEvent.pointerDown(pill, { pointerType: 'mouse' })
+      expect(fireEvent.contextMenu(pill)).toBe(true)
+    })
+
     it('disarms the click guard on unmount', () => {
       const { unmount } = setup()
       const pill = screen.getByRole('button', { name: '9am Standup' })

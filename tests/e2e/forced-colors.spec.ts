@@ -61,6 +61,70 @@ test('a focused chip outlines its root, inside its edge and clear of the title',
   expect(textLeft).toBeGreaterThanOrEqual(bandInnerLeft)
 })
 
+/** Text sizes swept on NarrowTitles, px: the default 10 and a consumer's `text-sm` 14 (#311). */
+const NARROW_FONTS_PX = [10, 14] as const
+/** Widest chip swept, in em of the chip text: past where the title shows whole. */
+const NARROW_MAX_EM = 4
+/** Narrowest chip swept, px. */
+const NARROW_MIN_PX = 8
+
+test('a focused narrow chip keeps its visible title inside the outline (#311)', async ({
+  page,
+}) => {
+  await openStory(page, 'data-calendareventchip--narrow-titles')
+  const triggers = page.locator('[class*="[container-type:inline-size]"] > button')
+  const count = await triggers.count()
+  expect(count).toBeGreaterThan(0)
+  let measured = 0
+  const gaps: string[] = []
+  for (let i = 0; i < count; i++) {
+    // The whole width sweep runs in the page: one round trip per chip.
+    const sweep = await triggers.nth(i).evaluate(
+      (button, { fonts, min, maxEm }) => {
+        const root = button.parentElement!
+        const out: { w: number; font: number; gap: number }[] = []
+        for (const font of fonts) {
+          root.style.fontSize = `${font}px`
+          for (let w = min; w <= maxEm * font; w++) {
+            root.parentElement!.style.width = `${w}px`
+            ;(button as HTMLElement).focus({ focusVisible: true })
+            const cs = getComputedStyle(root)
+            // The band's inner edge sits -offset inside the left edge; it runs `width` outward.
+            const inner = root.getBoundingClientRect().left - parseFloat(cs.outlineOffset)
+            const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+            for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+              if (n.textContent!.trim() === '') continue
+              // Clipped away as `sr-only` does (absolute + clip): drawn nowhere, no gap to clear.
+              let hidden = false
+              for (
+                let a = n.parentElement;
+                a !== null && a !== root.parentElement;
+                a = a.parentElement
+              ) {
+                const style = getComputedStyle(a)
+                if (style.position === 'absolute' && style.clip !== 'auto') hidden = true
+              }
+              const range = document.createRange()
+              range.selectNodeContents(n)
+              const box = range.getClientRects()[0]
+              if (hidden || box === undefined) continue
+              out.push({ w, font, gap: box.left - inner })
+            }
+          }
+        }
+        return out
+      },
+      { fonts: NARROW_FONTS_PX, min: NARROW_MIN_PX, maxEm: NARROW_MAX_EM },
+    )
+    measured += sweep.length
+    for (const { w, font, gap } of sweep) {
+      if (gap < 0) gaps.push(`chip ${i} at ${w}px, ${font}px text: ${gap}`)
+    }
+  }
+  expect(measured, 'some narrow widths show text').toBeGreaterThan(0)
+  expect(gaps).toEqual([])
+})
+
 test('a focused menu item has an outline, and its siblings none', async ({ page }) => {
   await openStory(page, 'menus-dropdownmenu--default')
   await tabOnto(page, page.getByRole('button', { name: 'Open menu' }))
@@ -69,4 +133,62 @@ test('a focused menu item has an outline, and its siblings none', async ({ page 
   await expect(items.first()).toBeFocused()
   expect(await outlineStyle(items.first())).toBe('solid')
   expect(await outlineStyle(items.nth(1))).toBe('none')
+})
+
+/*
+ * #308: the same for the parts that hid the outline with `focus:outline-none` or a bare
+ * `outline-none` (Tailwind 3 outlined every instance of the latter, focused or not).
+ */
+test('a focused select item has an outline, and its siblings none', async ({ page }) => {
+  await openStory(page, 'inputs-select--default')
+  await tabOnto(page, page.getByRole('combobox', { name: 'Select a fruit' }))
+  await page.keyboard.press('Enter')
+  const options = page.getByRole('option')
+  await expect(options.first()).toBeFocused()
+  expect(await outlineStyle(options.first())).toBe('solid')
+  expect(await outlineStyle(options.nth(1))).toBe('none')
+})
+
+test('the selected command item has an outline, and its siblings none', async ({ page }) => {
+  await openStory(page, 'menus-command--default')
+  const input = page.getByRole('combobox')
+  await input.focus()
+  const options = page.getByRole('option')
+  await page.keyboard.press('ArrowDown')
+  // cmdk never moves focus off the input: the outline follows `aria-selected`.
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+  expect(await outlineStyle(options.nth(1))).toBe('solid')
+  expect(await outlineStyle(options.first())).toBe('none')
+})
+
+test('a focused command input outlines its row, inside the clipping root', async ({ page }) => {
+  await openStory(page, 'menus-command--default')
+  const input = page.getByRole('combobox')
+  const row = input.locator('xpath=..')
+  expect(await outlineStyle(row), 'at rest').toBe('none')
+  await input.focus()
+  expect(await outlineStyle(row)).toBe('solid')
+  expect(await row.evaluate((node) => getComputedStyle(node).outlineOffset)).toBe('-2px')
+  // One outline: the row's, since the input meets the root's clipped top edge.
+  expect(await outlineStyle(input)).toBe('none')
+})
+
+test('a focused data-table sort button keeps an outline', async ({ page }) => {
+  await openStory(page, 'data-datatable--default')
+  const sort = page.getByRole('columnheader').getByRole('button').first()
+  expect(await outlineStyle(sort), 'at rest').toBe('none')
+  await tabOnto(page, sort)
+  expect(await outlineStyle(sort)).toBe('solid')
+})
+
+test('a focused badge keeps an outline', async ({ page }) => {
+  await openStory(page, 'display-badge--default')
+  const badge = page.getByText('New', { exact: true })
+  expect(await outlineStyle(badge), 'at rest').toBe('none')
+  // A badge takes focus only where a consumer makes it focusable; its `focus:` styles then apply.
+  await badge.evaluate((node) => {
+    ;(node as HTMLElement).tabIndex = 0
+    ;(node as HTMLElement).focus()
+  })
+  expect(await outlineStyle(badge)).toBe('solid')
 })

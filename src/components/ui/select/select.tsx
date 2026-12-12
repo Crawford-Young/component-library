@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
 import { ChevronDown, ChevronUp, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ANY_FOCUS_OUTLINE, MENU_ITEM_FOCUS_OUTLINE } from '@/lib/focus'
 
 const Select = SelectPrimitive.Root
 const SelectGroup = SelectPrimitive.Group
@@ -17,7 +18,7 @@ const SelectTrigger = React.forwardRef<
       'group flex h-10 w-full items-center justify-between',
       'rounded border border-input bg-background px-3 py-2',
       'text-sm placeholder:text-muted-foreground',
-      'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+      `${ANY_FOCUS_OUTLINE} focus:ring-2 focus:ring-ring focus:ring-offset-2`,
       'disabled:cursor-not-allowed disabled:opacity-50',
       '[&>span]:line-clamp-1',
       className,
@@ -116,7 +117,7 @@ const SelectItem = React.forwardRef<
     ref={ref}
     className={cn(
       'relative flex w-full cursor-default select-none items-center rounded-sm',
-      'py-1.5 pl-8 pr-2 text-sm text-foreground outline-none',
+      `py-1.5 pl-8 pr-2 text-sm text-foreground ${MENU_ITEM_FOCUS_OUTLINE}`,
       'data-[highlighted]:bg-item-hover data-[highlighted]:text-foreground',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,

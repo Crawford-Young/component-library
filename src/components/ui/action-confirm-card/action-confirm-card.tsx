@@ -1,7 +1,7 @@
 'use client'
 import * as React from 'react'
 import { Check, X } from 'lucide-react'
-import { FOCUS_OUTLINE } from '@/lib/focus'
+import { ANY_FOCUS_OUTLINE, FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 export interface ActionConfirmCardProps {
@@ -110,7 +110,7 @@ export function ActionConfirmCard({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Why not? (optional)"
-            className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            className={`w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground ${ANY_FOCUS_OUTLINE} focus:ring-1 focus:ring-ring`}
           />
           <div className="flex justify-end gap-2">
             <button

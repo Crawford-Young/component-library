@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as NavigationMenuPrimitive from '@radix-ui/react-navigation-menu'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ANY_FOCUS_OUTLINE, MENU_ITEM_FOCUS_OUTLINE } from '@/lib/focus'
 
 const NavigationMenu = React.forwardRef<
   React.ElementRef<typeof NavigationMenuPrimitive.Root>,
@@ -42,7 +43,7 @@ const NavigationMenuTrigger = React.forwardRef<
       'group inline-flex h-9 w-max items-center justify-center rounded',
       'bg-background px-4 py-2 text-sm font-medium text-foreground',
       'hover:bg-item-hover hover:text-foreground',
-      'focus:bg-item-hover focus:text-foreground focus:outline-none',
+      `focus:bg-item-hover focus:text-foreground ${ANY_FOCUS_OUTLINE}`,
       'disabled:pointer-events-none disabled:opacity-50',
       'data-[active]:bg-item-hover data-[state=open]:bg-item-hover',
       'transition-colors duration-150',
@@ -91,7 +92,7 @@ const NavigationMenuLink = React.forwardRef<
   <NavigationMenuPrimitive.Link
     ref={ref}
     className={cn(
-      'block select-none rounded p-3 leading-none no-underline outline-none',
+      `block select-none rounded p-3 leading-none no-underline ${MENU_ITEM_FOCUS_OUTLINE}`,
       'text-sm text-foreground transition-colors duration-150',
       'hover:bg-item-hover hover:text-foreground',
       'focus:bg-item-hover focus:text-foreground',

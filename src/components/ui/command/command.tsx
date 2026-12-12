@@ -2,6 +2,12 @@ import * as React from 'react'
 import { Command as CommandPrimitive, useCommandState } from 'cmdk'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import {
+  CHILD_INPUT_FOCUS_OUTLINE,
+  CHILD_INPUT_HANDOFF,
+  FOCUS_OUTLINE,
+  SELECTED_ITEM_OUTLINE,
+} from '@/lib/focus'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
 const Command = React.forwardRef<
@@ -44,12 +50,19 @@ const CommandInput = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Input>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>
 >(({ className, ...props }, ref) => (
-  <div className="flex items-center border-b border-border px-3" cmdk-input-wrapper="">
+  <div
+    className={`flex items-center border-b border-border px-3 ${CHILD_INPUT_FOCUS_OUTLINE}`}
+    cmdk-input-wrapper=""
+  >
     <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
     <CommandPrimitive.Input
       ref={ref}
       className={cn(
-        'flex h-11 w-full rounded bg-transparent py-3 text-sm outline-none',
+        'flex h-11 w-full rounded bg-transparent py-3 text-sm',
+        // In forced colours the row draws the outline: this input meets the root's clipped top edge
+        // (#308).
+        FOCUS_OUTLINE,
+        CHILD_INPUT_HANDOFF,
         'placeholder:text-muted-foreground',
         'disabled:cursor-not-allowed disabled:opacity-50',
         className,
@@ -125,7 +138,7 @@ const CommandItem = React.forwardRef<
   <CommandPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none',
+      `relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm ${SELECTED_ITEM_OUTLINE}`,
       'data-[selected=true]:bg-item-hover data-[selected=true]:text-foreground',
       // cmdk writes data-disabled="false" on enabled items — a presence variant would match them.
       'data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50',

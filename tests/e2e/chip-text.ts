@@ -149,7 +149,11 @@ export function chipText(trigger: Locator): Promise<ChipText> {
       const titleEndsCleanly = !overflows || titleStyle.textOverflow === 'ellipsis'
       const truncated = overflows && titleStyle.textOverflow === 'ellipsis'
       const probe = document.createElement('span')
-      probe.style.font = titleStyle.font
+      // The `font` shorthand reads "" in forced-colours mode, which would measure at 16px: use longhands.
+      probe.style.fontStyle = titleStyle.fontStyle
+      probe.style.fontWeight = titleStyle.fontWeight
+      probe.style.fontSize = titleStyle.fontSize
+      probe.style.fontFamily = titleStyle.fontFamily
       probe.style.whiteSpace = 'pre'
       probe.textContent = `${first}…`
       document.body.appendChild(probe)
