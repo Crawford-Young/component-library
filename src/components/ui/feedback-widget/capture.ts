@@ -85,14 +85,18 @@ function isScreenshotLibraryWarn(level: ConsoleLevel, args: readonly unknown[]):
 }
 
 /**
- * Internal (not in the barrel): while any returned close (call it exactly once) has not run,
- * every capture skips html-to-image's fetched-resource warns. A counter, not a console patch, so
+ * Internal (not in the barrel): while any returned close has not run, every capture skips
+ * html-to-image's fetched-resource warns. A close runs once; repeats are no-ops, so a stray second
+ * call can never drive the counter below zero and silently turn the filter off. A counter, not a console patch, so
  * overlapping screenshots and a consumer's own later `console.warn` patch never fight over restore
  * order.
  */
 export function openScreenshotWindow(): () => void {
   screenshotWindows += 1
+  let closed = false
   return () => {
+    if (closed) return
+    closed = true
     screenshotWindows -= 1
   }
 }

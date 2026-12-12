@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { toPng } = vi.hoisted(() => ({ toPng: vi.fn() }))
 vi.mock('html-to-image', () => ({ toPng }))
 
-import { createFeedbackCapture, type FeedbackCaptureTarget } from './capture'
+import { createFeedbackCapture, openScreenshotWindow, type FeedbackCaptureTarget } from './capture'
 import { FEEDBACK_WIDGET_ATTR, captureFeedbackScreenshot } from './screenshot'
 
 interface PngOptions {
@@ -132,6 +132,22 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
     expect(c.messages()).toEqual([])
     // The developer's own devtools still show the line, unchanged.
     expect(c.realWarn.mock.calls).toEqual([[NOT_FOUND_WARN], [FETCH_FAILED_WARN]])
+    c.release()
+  })
+
+  it('ignores a repeated close, so the filter stays on for a window still open', () => {
+    const c = makeConsoleCapture()
+    const closeFirst = openScreenshotWindow()
+    const closeSecond = openScreenshotWindow()
+    closeFirst()
+    closeFirst()
+
+    c.target.console.warn(NOT_FOUND_WARN)
+    expect(c.messages()).toEqual([])
+
+    closeSecond()
+    c.target.console.warn(NOT_FOUND_WARN)
+    expect(c.messages()).toEqual([NOT_FOUND_WARN])
     c.release()
   })
 
