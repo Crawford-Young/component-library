@@ -21,6 +21,9 @@ const THEMES = [
 const VIEWPORTS = [
   { name: '1280', viewport: { width: 1280, height: 900 }, timeMustShow: true },
   { name: '390', viewport: { width: 390, height: 844 }, timeMustShow: false },
+  // Every overlay is text-less at 390 (#289), so 420 keeps #287's narrow title-wins claim tested
+  // on the overlays themselves.
+  { name: '420', viewport: { width: 420, height: 844 }, timeMustShow: false },
 ] as const
 
 // The story's fixtures are local wall-clock times; pin the zone as playwright.config.ts does.
