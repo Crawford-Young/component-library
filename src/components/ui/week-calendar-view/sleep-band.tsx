@@ -70,9 +70,8 @@ export function SleepBand(props: SleepBandProps): React.JSX.Element {
     ? computeRegion(props.awakeWindow.sleep, hourStart + hourCount, hourStart, hourCount)
     : computeRegion(props.sleepStart, HOURS_PER_DAY, hourStart, hourCount)
   // Shading is purely decorative and must never intercept pointer events — chips
-  // that fall inside a sleep zone stay fully clickable. Drag-create is still
-  // rejected in sleep hours by the slot-level guard in WeekCalendarView's
-  // pointer-up handler, so no overlay-level blocking is needed here.
+  // that fall inside a sleep zone stay fully clickable, and a drag-create starting
+  // there reaches the hour cells and creates like anywhere else (#336).
   const regionStyle: React.CSSProperties = {
     pointerEvents: 'none',
   }
