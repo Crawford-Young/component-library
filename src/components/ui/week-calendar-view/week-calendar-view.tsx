@@ -677,6 +677,12 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
+/** A library date-select's target range and column, until the controlled `date` echoes it. */
+interface PendingEcho {
+  readonly range: string
+  readonly index: number
+}
+
 /** Day counts where `expandedDate` widens a column (#339). */
 const EXPANDED_DATE_DAY_COUNTS: readonly number[] = [3, DAYS_PER_WEEK]
 /** No column shrinks below this (px) while `expandedDate` widens one. */
@@ -843,10 +849,13 @@ export function WeekCalendarView({
       // The chosen day's column: its weekday in a Sunday-first week, the range start otherwise.
       setExpandedDayIndex(sundayWeek ? next.getDay() : 0)
       // A controlled parent echoes this move back through `date`, maybe in a later render: that
-      // one prop change is the library's own, so the reset below skips it.
-      if (date) setPendingEcho(rangeStartOf(next))
+      // one prop change is the library's own, so the reset below skips it, as long as the column it
+      // expanded is still the open one.
+      const index = sundayWeek ? next.getDay() : 0
+      setPendingEcho(date ? { range: rangeStartOf(next), index } : null)
     } else {
       setExpandedDayIndex(null)
+      setPendingEcho(null)
     }
   }
 
@@ -885,11 +894,15 @@ export function WeekCalendarView({
   const propRange = date ? rangeStartOf(date) : ''
   const propRest = `${dayCount}|${weekAlign}|${expandedDate ?? ''}`
   const [seen, setSeen] = React.useState({ range: propRange, rest: propRest })
-  const [pendingEcho, setPendingEcho] = React.useState<string | null>(null)
+  const [pendingEcho, setPendingEcho] = React.useState<PendingEcho | null>(null)
   if (seen.range !== propRange || seen.rest !== propRest) {
     setSeen({ range: propRange, rest: propRest })
     setPendingEcho(null)
-    if (seen.rest !== propRest || propRange !== pendingEcho) setExpandedDayIndex(null)
+    const isEcho =
+      seen.rest === propRest &&
+      propRange === pendingEcho?.range &&
+      expandedDayIndex === pendingEcho.index
+    if (!isEcho) setExpandedDayIndex(null)
   }
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
@@ -1457,7 +1470,10 @@ export function WeekCalendarView({
                 isExpanded && 'bg-primary/10 ring-1 ring-inset ring-primary/20',
                 isRecurrenceTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
               )}
-              onClick={() => setExpandedDayIndex((prev) => (prev === i ? null : i))}
+              onClick={() => {
+                setExpandedDayIndex((prev) => (prev === i ? null : i))
+                setPendingEcho(null)
+              }}
             >
               <div>{DAY_LABELS[day.getDay()]}</div>{' '}
               <div className="text-muted-foreground">{day.getDate()}</div>

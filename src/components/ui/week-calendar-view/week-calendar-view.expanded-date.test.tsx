@@ -296,4 +296,40 @@ describe('header expansion yields to prop changes (#355)', () => {
       screen.getByRole('button', { name: /^Wed 20$/ }).parentElement!.style.gridTemplateColumns,
     ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
   })
+
+  it('a select the parent ignored does not suppress a later date move after a header click', async () => {
+    const ignore = (): void => {}
+    const { rerender } = render(
+      <WeekCalendarView date={new Date(`${WED}T00:00:00`)} onDateChange={ignore} events={[]} />,
+    )
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await expandMon()
+    rerender(
+      <WeekCalendarView date={new Date('2026-05-13T00:00:00')} onDateChange={ignore} events={[]} />,
+    )
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+  })
+
+  it('a rejected select does not suppress a later app jump to that week after other nav', async () => {
+    function Rejecting(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return (
+        <>
+          <button type="button" onClick={() => setD(new Date('2026-05-13T00:00:00'))}>
+            jump
+          </button>
+          <WeekCalendarView date={d} onDateChange={() => {}} events={[]} />
+        </>
+      )
+    }
+    render(<Rejecting />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    await userEvent.click(screen.getByRole('button', { name: 'jump' }))
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+  })
 })
