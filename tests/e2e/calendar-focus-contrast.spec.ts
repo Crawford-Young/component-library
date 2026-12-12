@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { AA_NON_TEXT, contrast } from './contrast'
 import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './chip-focus-ring'
 
 /*
@@ -8,9 +9,6 @@ import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './
  * measured 1.2-2.5:1 against the fills. This reads the computed bands off the element that draws
  * them, measures each band against its neighbour, and finds both bands in the pixels.
  */
-
-/** WCAG 2.2 non-text contrast floor for a focus indicator. */
-const MIN_CONTRAST = 3
 
 const THEMES = [
   { theme: 'dark', hex: '09090b', isDark: true },
@@ -42,17 +40,8 @@ function rgb(css: string): Rgb {
   return [r!, g!, b!]
 }
 
-function luminance([r, g, b]: Rgb): number {
-  const lin = (c: number): number => {
-    const s = c / 255
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-}
-
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(rgb(a)), luminance(rgb(b))].sort((x, y) => y - x)
-  return (hi! + 0.05) / (lo! + 0.05)
+function contrastOf(a: string, b: string): number {
+  return contrast(rgb(a), rgb(b))
 }
 
 /** The bands `el` draws, its colours, the fill under it and the opaque page behind that fill. */
@@ -160,23 +149,23 @@ for (const { theme, hex, isDark } of THEMES) {
       await tabOnto(page, focus)
       const paint = await focusPaint(drawer)
       // The measurements, for the JSON report.
-      const onFill = `text ${paint.text} on fill ${paint.fill}: ${contrast(paint.text, paint.fill).toFixed(2)}, --ring ${paint.ring} on fill: ${contrast(paint.ring, paint.fill).toFixed(2)}`
+      const onFill = `text ${paint.text} on fill ${paint.fill}: ${contrastOf(paint.text, paint.fill).toFixed(2)}, --ring ${paint.ring} on fill: ${contrastOf(paint.ring, paint.fill).toFixed(2)}`
       const onPage = ringBesidePage
-        ? `; --ring on page ${paint.page}: ${contrast(paint.ring, paint.page).toFixed(2)}`
+        ? `; --ring on page ${paint.page}: ${contrastOf(paint.ring, paint.page).toFixed(2)}`
         : ''
       test.info().annotations.push({ type: 'contrast', description: onFill + onPage })
       expect(paint.bands, `${label}: inset bands`).toEqual([
         { colour: paint.ring, spread: '1px' },
         { colour: paint.text, spread: '3px' },
       ])
-      expect(contrast(paint.text, paint.fill), `${label}: text band on the fill`).toBeGreaterThan(
-        MIN_CONTRAST,
+      expect(contrastOf(paint.text, paint.fill), `${label}: text band on the fill`).toBeGreaterThan(
+        AA_NON_TEXT,
       )
       if (ringBesidePage) {
         expect(
-          contrast(paint.ring, paint.page),
+          contrastOf(paint.ring, paint.page),
           `${label}: --ring band on the page`,
-        ).toBeGreaterThan(MIN_CONTRAST)
+        ).toBeGreaterThan(AA_NON_TEXT)
       }
       expectRingOnEverySide(await edgeLines(page, drawer), label)
     })
@@ -209,17 +198,17 @@ for (const { theme, hex, isDark } of THEMES) {
     const paint = await focusPaint(focus)
     test.info().annotations.push({
       type: 'contrast',
-      description: `text ${paint.text} on fill ${paint.fill}: ${contrast(paint.text, paint.fill).toFixed(2)}; --ring ${paint.ring} on popover ${paint.page}: ${contrast(paint.ring, paint.page).toFixed(2)}`,
+      description: `text ${paint.text} on fill ${paint.fill}: ${contrastOf(paint.text, paint.fill).toFixed(2)}; --ring ${paint.ring} on popover ${paint.page}: ${contrastOf(paint.ring, paint.page).toFixed(2)}`,
     })
     expect(paint.bands, 'row: inset bands').toEqual([
       { colour: paint.ring, spread: '1px' },
       { colour: paint.text, spread: '3px' },
     ])
-    expect(contrast(paint.text, paint.fill), 'row: text band on the fill').toBeGreaterThan(
-      MIN_CONTRAST,
+    expect(contrastOf(paint.text, paint.fill), 'row: text band on the fill').toBeGreaterThan(
+      AA_NON_TEXT,
     )
-    expect(contrast(paint.ring, paint.page), 'row: --ring band on the popover').toBeGreaterThan(
-      MIN_CONTRAST,
+    expect(contrastOf(paint.ring, paint.page), 'row: --ring band on the popover').toBeGreaterThan(
+      AA_NON_TEXT,
     )
     expectRingOnEverySide(await edgeLines(page, focus), 'more-popover row')
   })
@@ -237,17 +226,17 @@ for (const { theme, hex, isDark } of THEMES) {
     const paint = await focusPaint(focus)
     test.info().annotations.push({
       type: 'contrast',
-      description: `text ${paint.text} on disc ${paint.fill}: ${contrast(paint.text, paint.fill).toFixed(2)}; --ring ${paint.ring} on disc: ${contrast(paint.ring, paint.fill).toFixed(2)}; on cell ${paint.page}: ${contrast(paint.ring, paint.page).toFixed(2)}`,
+      description: `text ${paint.text} on disc ${paint.fill}: ${contrastOf(paint.text, paint.fill).toFixed(2)}; --ring ${paint.ring} on disc: ${contrastOf(paint.ring, paint.fill).toFixed(2)}; on cell ${paint.page}: ${contrastOf(paint.ring, paint.page).toFixed(2)}`,
     })
     expect(paint.bands, 'today: inset bands').toEqual([
       { colour: paint.ring, spread: '1px' },
       { colour: paint.text, spread: '3px' },
     ])
-    expect(contrast(paint.text, paint.fill), 'today: text band on the disc').toBeGreaterThan(
-      MIN_CONTRAST,
+    expect(contrastOf(paint.text, paint.fill), 'today: text band on the disc').toBeGreaterThan(
+      AA_NON_TEXT,
     )
-    expect(contrast(paint.ring, paint.page), 'today: --ring band on the cell').toBeGreaterThan(
-      MIN_CONTRAST,
+    expect(contrastOf(paint.ring, paint.page), 'today: --ring band on the cell').toBeGreaterThan(
+      AA_NON_TEXT,
     )
     // No pixel-line check: the disc is a circle, so no side has a straight line to read.
   })
