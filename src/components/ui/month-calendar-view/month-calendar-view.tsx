@@ -433,7 +433,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       className={cn(
                         'flex size-6 shrink-0 items-center justify-center self-start rounded-full text-xs',
                         key === todayKey
-                          ? `bg-primary font-semibold text-primary-foreground ${FOCUS_BANDS}`
+                          ? `bg-primary font-semibold text-primary-foreground forced-colors:border-2 forced-colors:border-[color:CanvasText] forced-colors:focus-visible:outline-offset-0 ${FOCUS_BANDS}`
                           : cn(
                               FOCUS_OUTLINE,
                               'focus-visible:ring-2 focus-visible:ring-ring',
