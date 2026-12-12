@@ -196,12 +196,25 @@ describe('CalendarEventChip colorHex (#277)', () => {
     }
   })
 
-  describe('focus rings (#277, #288)', () => {
+  describe('focus rings (#277, #288, #294)', () => {
     // Two inset bands: `--ring` at the edge (against the page), the text colour inside it
     // (against the fill). Inset, so the chip clipping its text never cuts them.
     const BANDS = 'shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
     const ROOT_RING = `has-[>button:focus-visible]:${BANDS}`
     const OWN_RING = `focus-visible:${BANDS}`
+    // Forced colours drop box-shadows and repaint a transparent outline instead (#293), pulled
+    // inside the box.
+    const OWN_OUTLINE = [
+      'focus-visible:outline',
+      'focus-visible:outline-2',
+      'focus-visible:outline-transparent',
+      'focus-visible:-outline-offset-2',
+    ]
+    // Where `:has()` works the root draws the trigger's ring, so the trigger drops its own.
+    const HAS_HANDOFF = [
+      'supports-[selector(:has(*))]:focus-visible:shadow-none',
+      'supports-[selector(:has(*))]:focus-visible:[outline-style:none]',
+    ]
 
     it.each([
       ['a colorHex', { ...event, colorHex: '#F6BF26' }],
@@ -210,11 +223,22 @@ describe('CalendarEventChip colorHex (#277)', () => {
       render(<CalendarEventChip event={ev} style={style} />)
       const trigger = screen.getByRole('button', { name: /^team standup/i })
       expect(trigger.parentElement).toHaveClass(ROOT_RING)
-      // The trigger fills the clipping root top to bottom: any ring of its own lost two sides.
+      // The trigger fills the clipping root top to bottom: an outset ring of its own lost two sides.
       expect(focusRingClasses(trigger)).toEqual([])
-      expect(trigger).not.toHaveClass(OWN_RING)
-      // Forced colours drop box-shadows; the outline that replaces them sits inside the trigger.
-      expect(trigger).toHaveClass('focus-visible:outline-none', 'focus-visible:-outline-offset-2')
+      // #294: in forced colours the root draws the outline, 2px inside its edge, which is its side
+      // padding, so it no longer covers the first 2px of the title and time.
+      expect(trigger.parentElement).toHaveClass(
+        'forced-colors:has-[>button:focus-visible]:outline',
+        'forced-colors:has-[>button:focus-visible]:outline-2',
+        'forced-colors:has-[>button:focus-visible]:outline-transparent',
+        'forced-colors:has-[>button:focus-visible]:-outline-offset-2',
+      )
+    })
+
+    it('a trigger draws the bands itself only where `:has()` is unsupported (#294)', () => {
+      render(<CalendarEventChip event={event} style={style} />)
+      const trigger = screen.getByRole('button', { name: /^team standup/i })
+      expect(trigger).toHaveClass(OWN_RING, ...OWN_OUTLINE, ...HAS_HANDOFF)
     })
 
     it.each([
@@ -224,9 +248,18 @@ describe('CalendarEventChip colorHex (#277)', () => {
       render(<CalendarEventChip event={ev} style={style} {...allHandlers} />)
       for (const name of ['Quick edit', 'Quick delete', 'Mark complete', 'Lock event']) {
         const button = screen.getByRole(name === 'Mark complete' ? 'checkbox' : 'button', { name })
-        expect(button).toHaveClass(OWN_RING, 'focus-visible:-outline-offset-2')
+        expect(button).toHaveClass(OWN_RING, ...OWN_OUTLINE)
+        expect(button).not.toHaveClass(...HAS_HANDOFF)
         expect(focusRingClasses(button)).toEqual([])
       }
+    })
+
+    it('the cluster button in the chip corner follows its rounding (#294)', () => {
+      render(<CalendarEventChip event={event} style={style} {...allHandlers} />)
+      const lock = screen.getByRole('button', { name: 'Lock event' })
+      // The last button sits in the root's top-right corner; the cluster passes its radius down.
+      expect(lock.parentElement).toHaveClass('rounded-tr-[inherit]')
+      expect(lock).toHaveClass('last:rounded-tr-[inherit]')
     })
 
     it('a selected chip keeps its outset selection ring beside the focus bands', () => {

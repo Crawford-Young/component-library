@@ -2,6 +2,7 @@ import * as React from 'react'
 import { cva } from 'class-variance-authority'
 import { CircleCheck, Flame, Lock, LockOpen, Pencil, X } from 'lucide-react'
 import { customColorStyle } from '@/lib/color'
+import { CHILD_FOCUS_BANDS, FOCUS_BANDS, FOCUS_OUTLINE, HAS_HANDOFF } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
@@ -349,8 +350,7 @@ function InlineStreak({ streak }: { readonly streak: number }): React.JSX.Elemen
   )
 }
 
-const inputCls =
-  'w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const inputCls = `w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`
 
 const labelCls = 'mb-0.5 block text-[11px] font-medium text-muted-foreground'
 
@@ -376,9 +376,9 @@ const SHORT_EVENT_MS = 30 * 60_000
 // target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
 // on top of the trigger button, so any smaller box is centred inside another target. Square, not
 // rounded-full: browsers hit-test the border radius, so a circle would take clicks on a 24px disc,
-// not the 24x24 box axe measures.
-const clusterButtonCls =
-  'pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+// not the 24x24 box axe measures. The last one sits in the root's top-right corner and takes its
+// radius from the cluster, so its bands follow the corner instead of being cut by it (#294).
+const clusterButtonCls = `pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center last:rounded-tr-[inherit] ${FOCUS_BANDS}`
 
 // At rest: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
@@ -395,11 +395,11 @@ const revealCls =
  * to bottom, lost its top and bottom. The trigger's bands are drawn by the root (`:has`), so they
  * run along the chip's own edge, in its side padding clear of the text; a shadow utility, so
  * Tailwind layers it beside the selected ring (outside the box) instead of replacing it. Forced
- * colours drop box-shadows; the transparent outline `outline-none` leaves shows there instead,
- * pulled inside the box.
+ * colours drop box-shadows and repaint a transparent outline instead (#293), which the root also
+ * draws, 2px inside its edge, so it too sits in the side padding rather than over the first 2px
+ * of the title and time (#294). Without `:has()` the trigger draws the bands itself (#294).
  */
-const chipRootFocusCls =
-  'has-[>button:focus-visible]:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+const chipRootFocusCls = CHILD_FOCUS_BANDS
 
 /*
  * A chip too narrow for its title is a colour block with no text (#289). The title claims a
@@ -733,7 +733,9 @@ export function CalendarEventChip({
             type="button"
             className={cn(
               // A column from the top, so a tall chip's title sits at its top, not centred.
-              'flex h-full w-full cursor-pointer flex-col justify-start overflow-hidden text-left focus-visible:outline-none focus-visible:-outline-offset-2',
+              'flex h-full w-full cursor-pointer flex-col justify-start overflow-hidden text-left',
+              FOCUS_BANDS,
+              HAS_HANDOFF,
               fit.reach,
               onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
             )}
@@ -1127,7 +1129,7 @@ export function CalendarEventChip({
         // still lets taps through to the trigger; each button opts back in.
         <div
           className={cn(
-            'pointer-events-none absolute right-0 top-0 z-10 hidden items-center [@media(pointer:coarse)]:hidden',
+            'pointer-events-none absolute right-0 top-0 z-10 hidden items-center rounded-tr-[inherit] [@media(pointer:coarse)]:hidden',
             room.show,
           )}
         >

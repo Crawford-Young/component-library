@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 export interface EmptyStateProps {
@@ -40,7 +41,7 @@ export function EmptyState({
             <button
               type="button"
               onClick={onCtaClick}
-              className="rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-accent-foreground transition-all hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={`rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-accent-foreground transition-all hover:bg-accent-hover active:scale-[0.98] ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
             >
               {ctaLabel}
             </button>

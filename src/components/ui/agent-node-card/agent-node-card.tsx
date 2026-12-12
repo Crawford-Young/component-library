@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { ContextGauge } from '../context-gauge'
 import { Badge } from '../badge'
@@ -15,7 +16,7 @@ const DEFAULT_LABEL: Record<AgentNodeState, string> = {
 }
 
 const cardVariants = cva(
-  'flex flex-col gap-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-item-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+  `flex flex-col gap-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-item-hover ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
   {
     variants: {
       selected: { true: 'ring-2 ring-accent', false: '' },

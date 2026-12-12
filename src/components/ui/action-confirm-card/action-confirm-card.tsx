@@ -1,6 +1,7 @@
 'use client'
 import * as React from 'react'
 import { Check, X } from 'lucide-react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 export interface ActionConfirmCardProps {
@@ -77,7 +78,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Confirm"
               onClick={handleConfirm}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-success/10 text-success-text transition-colors hover:bg-success/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className={`flex h-8 w-8 items-center justify-center rounded-full bg-success/10 text-success-text transition-colors hover:bg-success/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
               <Check className="h-4 w-4" />
             </button>
@@ -85,7 +86,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Deny"
               onClick={handleDenyClick}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive-text dark:text-red-400 transition-colors hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className={`flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive-text dark:text-red-400 transition-colors hover:bg-destructive/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
               <X className="h-4 w-4" />
             </button>
@@ -116,7 +117,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Cancel"
               onClick={handleCancel}
-              className="rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className={`rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
               Cancel
             </button>
@@ -124,7 +125,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Send"
               onClick={handleSend}
-              className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className={`rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
               Send
             </button>

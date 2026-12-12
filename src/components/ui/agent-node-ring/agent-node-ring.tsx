@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { contextGaugeTone, type ContextGaugeTone } from '../context-gauge'
 import { StatusDot } from '../status-dot'
@@ -20,9 +21,8 @@ const DEFAULT_LABEL: Record<AgentNodeState, string> = {
 export const agentNodeRingVariants = cva('relative', {
   variants: {
     size: {
-      root: 'inline-flex flex-col items-center gap-2 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      default:
-        'inline-flex flex-col items-center gap-2 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      root: `inline-flex flex-col items-center gap-2 text-center ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
+      default: `inline-flex flex-col items-center gap-2 text-center ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
       dense: 'inline-block size-3 shrink-0 rounded-full',
     },
   },

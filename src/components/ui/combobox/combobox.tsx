@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -70,7 +71,7 @@ const Combobox = ({
             'inline-flex w-[200px] items-center justify-between rounded border border-input bg-background px-3 py-2 text-sm',
             'ring-offset-background transition-colors',
             'hover:bg-accent hover:text-accent-foreground',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
             'disabled:cursor-not-allowed disabled:opacity-50',
             !currentValue && 'text-muted-foreground',
             className,

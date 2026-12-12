@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 /*
@@ -17,8 +18,7 @@ const toneText = {
   info: 'text-[color:color-mix(in_srgb,rgb(var(--info))_60%,rgb(var(--foreground)))]',
 } as const
 
-const focusRing =
-  'rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const focusRing = `rounded-sm ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`
 
 interface TimestampSlot {
   /** Rendered right-aligned on the part's first line, e.g. `<time dateTime=…>14:02:11</time>`. */

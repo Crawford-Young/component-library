@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as SliderPrimitive from '@radix-ui/react-slider'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 const sliderVariants = cva(
@@ -25,7 +26,7 @@ const sliderThumbVariants = cva(
     'block rounded-full border-2 border-accent bg-background',
     'ring-offset-background',
     'transition-colors duration-150',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+    `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
     'disabled:pointer-events-none disabled:opacity-50',
   ],
   {

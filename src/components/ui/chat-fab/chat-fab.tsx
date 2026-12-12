@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 export interface ChatFabProps {
@@ -30,7 +31,7 @@ export function ChatFab({
         'bg-accent text-accent-foreground',
         'shadow-xl shadow-accent/30',
         'transition-transform duration-150 hover:scale-105 active:scale-95',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
         'motion-reduce:transition-none motion-reduce:hover:scale-100',
         className,
       )}

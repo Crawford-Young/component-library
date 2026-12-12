@@ -170,4 +170,26 @@ describe('ContextMenu', () => {
       expect(screen.getByText('Inset Sub').className).toContain('pl-8')
     })
   })
+
+  // #293: a transparent outline on the focused item, which forced colours repaint; Tailwind 4's
+  // bare `outline-none` is `outline-style: none`, and Tailwind 3's outlined every item.
+  it('gives the focused item, and only it, an inset transparent outline', async () => {
+    const user = userEvent.setup()
+    render(<TestContextMenu />)
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('trigger-area') })
+    await waitFor(() => expect(screen.getByRole('menu')).toBeInTheDocument())
+    const items = (['menuitem', 'menuitemcheckbox', 'menuitemradio'] as const).flatMap((role) =>
+      screen.getAllByRole(role),
+    )
+    expect(items).toHaveLength(6)
+    for (const item of items) {
+      expect(item).toHaveClass(
+        'focus:outline',
+        'focus:outline-2',
+        'focus:outline-transparent',
+        'focus:-outline-offset-2',
+      )
+      expect(item).not.toHaveClass('outline-none')
+    }
+  })
 })

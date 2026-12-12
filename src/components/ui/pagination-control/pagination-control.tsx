@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 export interface PaginationControlProps {
@@ -55,7 +56,7 @@ export function PaginationControl({
           'flex h-9 w-9 items-center justify-center rounded transition-colors',
           'text-muted-foreground hover:bg-item-hover hover:text-foreground',
           'disabled:pointer-events-none disabled:opacity-50',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         )}
       >
         <ChevronLeft className="size-4" aria-hidden="true" />
@@ -75,7 +76,7 @@ export function PaginationControl({
             aria-current={p === page ? 'page' : undefined}
             className={cn(
               'flex h-9 w-9 items-center justify-center rounded text-sm transition-colors',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
               p === page
                 ? 'bg-accent text-accent-foreground'
                 : 'text-foreground hover:bg-item-hover',
@@ -95,7 +96,7 @@ export function PaginationControl({
           'flex h-9 w-9 items-center justify-center rounded transition-colors',
           'text-muted-foreground hover:bg-item-hover hover:text-foreground',
           'disabled:pointer-events-none disabled:opacity-50',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         )}
       >
         <ChevronRight className="size-4" aria-hidden="true" />
