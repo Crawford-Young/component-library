@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { axe, toHaveNoViolations } from 'jest-axe'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
@@ -7,6 +8,8 @@ import type { WeekCalendarViewProps as BarrelWeekCalendarViewProps } from '@/ind
 import { WeekCalendarView } from './week-calendar-view'
 import { SleepBand } from './sleep-band'
 import { GhostEvent } from './ghost-event'
+
+expect.extend(toHaveNoViolations)
 
 const WEEK_START = '2026-05-04' // Monday
 
@@ -2782,6 +2785,36 @@ describe('recurrence day expansion', () => {
     await userEvent.click(chips[1])
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+  })
+
+  it('overflow continuation chip carries no opacity class (white text must keep AA contrast)', async () => {
+    const { container } = render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-03"
+        events={[
+          {
+            id: 'o2',
+            title: 'Night owl',
+            start: '2026-05-04T23:00:00',
+            end: '2026-05-05T01:00:00',
+            color: 'indigo',
+          },
+        ]}
+        hourStart={0}
+        hourCount={24}
+        hourHeight={28}
+      />,
+    )
+    const chips = screen.getAllByRole('button', { name: /night owl/i })
+    expect(chips.length).toBe(2)
+    for (const chip of chips) {
+      let node: HTMLElement | null = chip
+      while (node && node !== container) {
+        expect(node.className).not.toMatch(/(^|\s)opacity-/)
+        node = node.parentElement
+      }
+    }
+    expect(await axe(container)).toHaveNoViolations()
   })
 
   it('overnight recur instance has correct end date (next day)', () => {
