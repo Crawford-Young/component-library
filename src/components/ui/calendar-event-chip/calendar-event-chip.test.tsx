@@ -1967,7 +1967,7 @@ describe('dense calendar chips (#268)', () => {
       }
     })
 
-    it('a locked one-line chip shows its resting lock at every width its icon fits', () => {
+    it('a locked one-line chip shows its resting lock wherever its icon fits beside the title', () => {
       const { container } = render(
         <CalendarEventChip
           event={{ ...quarter, locked: true }}
@@ -1978,9 +1978,13 @@ describe('dense calendar chips (#268)', () => {
       expect(screen.queryByRole('button', { name: 'Unlock event' })).toBeNull()
       const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
       expect(indicator).toHaveClass('flex')
-      // Only a chip too narrow for the 12px icon hides it (#289).
+      // Only a chip too narrow for the 12px icon hides it (#289), or one where the title has
+      // room for its claim but not beside the lock, which gives way (#297).
       const hides = indicator.className.split(' ').filter((c) => c.includes('hidden'))
-      expect(hides).toEqual(['[@container(max-width:5.98px)]:!hidden'])
+      expect(hides).toEqual([
+        '[@container(max-width:5.98px)]:!hidden',
+        '[@container(min-width:calc(2em_-_2px))_and_(max-width:calc(2em_+_1rem_-_0.02px))]:!hidden',
+      ])
       const row = screen.getByText('Stretch').parentElement!
       expect(row).toHaveClass('pr-4')
       expect(row.className).not.toContain('pr-6')
@@ -2185,14 +2189,13 @@ describe('dense calendar chips (#268)', () => {
 })
 
 describe('text-less narrow chips (#289)', () => {
-  /** The title's claim (#287): a first letter and an ellipsis, 2em of the chip's 10px text. */
-  const TITLE_CLAIM_PX = 20
-  /** The locked title's reserve for the resting lock (`pr-4`). */
-  const LOCK_RESERVE_PX = 16
   /** A size container query reads the chip's content box: the title's own width. */
   const below = (px: number): string => `[@container(max-width:${px - 0.02}px)]`
-  const TEXTLESS = `${below(TITLE_CLAIM_PX)}:sr-only`
-  const LOCKED_TEXTLESS = `${below(TITLE_CLAIM_PX + LOCK_RESERVE_PX)}:sr-only`
+  /**
+   * The title's claim (#287): a first letter and an ellipsis, 2em of the chip's text, less the 2px
+   * the trigger reaches into the side padding under it (#297); a locked chip's lock gives way.
+   */
+  const TEXTLESS = '[@container(max-width:calc(2em_-_2.02px))]:sr-only'
   const gridStyle: React.CSSProperties = { ...style, height: '12%' }
   const tall: CalendarEvent = { ...event, end: '2026-05-04T10:00:00', location: 'Room 4' }
   const short: CalendarEvent = { ...event, end: '2026-05-04T09:15:00' }
@@ -2231,7 +2234,7 @@ describe('text-less narrow chips (#289)', () => {
     expect(screen.getByText('9:00–10:00 AM').parentElement).toHaveClass(TEXTLESS)
   })
 
-  it('a locked chip goes text-less where its title loses the claim beside the resting lock', () => {
+  it('a locked chip goes text-less where an unlocked one does: its lock gives way first', () => {
     render(
       <CalendarEventChip
         event={{ ...tall, locked: true }}
@@ -2239,10 +2242,8 @@ describe('text-less narrow chips (#289)', () => {
         onToggleLock={vi.fn()}
       />,
     )
-    const title = screen.getByText('Team standup')
-    expect(title).toHaveClass(LOCKED_TEXTLESS)
-    expect(title).not.toHaveClass(TEXTLESS)
-    expect(screen.getByText('9:00').parentElement).toHaveClass(LOCKED_TEXTLESS)
+    expect(screen.getByText('Team standup')).toHaveClass(TEXTLESS)
+    expect(screen.getByText('9:00').parentElement).toHaveClass(TEXTLESS)
   })
 
   it('keeps the text in the accessible name: clipped, never display:none or aria-hidden', () => {

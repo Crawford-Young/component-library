@@ -5,8 +5,10 @@ import { chipText } from './chip-text'
  * #287: in the NestedOverlay story, chips drawn on top of a same-colour host (Monday default
  * colour, Tuesday a `colorHex`) have a 1px edge in the page background, and on a narrow chip the
  * title wins: it shows at least one character, and the start time is whole or gone, never cut.
- * At 390px a chip too narrow for a letter and an ellipsis shows no text at all instead (#289,
- * `week-calendar-narrow-chip.spec.ts`); at desktop width every chip shows its text.
+ * No chip here is too narrow for a letter and an ellipsis (the colour blocks of #289 are in
+ * `week-calendar-narrow-chip.spec.ts`): at 390px each ~27px overlay shows its first letter and an
+ * ellipsis, "W…" (#297, a regression in 0.47.2, which blanked them); at desktop width every chip
+ * shows its text.
  */
 
 const STORY = 'data-weekcalendarview--nested-overlay'
@@ -19,11 +21,12 @@ const THEMES = [
 ] as const
 
 const VIEWPORTS = [
-  { name: '1280', viewport: { width: 1280, height: 900 }, timeMustShow: true },
-  { name: '390', viewport: { width: 390, height: 844 }, timeMustShow: false },
-  // Every overlay is text-less at 390 (#289), so 420 keeps #287's narrow title-wins claim tested
-  // on the overlays themselves.
-  { name: '420', viewport: { width: 420, height: 844 }, timeMustShow: false },
+  { name: '1280', viewport: { width: 1280, height: 900 }, timeMustShow: true, overlaysCut: false },
+  // Each overlay is ~27px wide: room for a first letter and an ellipsis, not the whole title.
+  { name: '390', viewport: { width: 390, height: 844 }, timeMustShow: false, overlaysCut: true },
+  // A little wider than at 390, so #287's narrow title-wins claim is also tested on overlays
+  // that have their full side padding back.
+  { name: '420', viewport: { width: 420, height: 844 }, timeMustShow: false, overlaysCut: false },
 ] as const
 
 // The story's fixtures are local wall-clock times; pin the zone as playwright.config.ts does.
@@ -54,7 +57,7 @@ function chipOf(page: Page, name: RegExp): Locator {
 }
 
 for (const { theme, hex, isDark } of THEMES) {
-  for (const { name, viewport, timeMustShow } of VIEWPORTS) {
+  for (const { name, viewport, timeMustShow, overlaysCut } of VIEWPORTS) {
     test.describe(`NestedOverlay at ${name}px (${theme})`, () => {
       test.use({ viewport })
 
@@ -79,15 +82,14 @@ for (const { theme, hex, isDark } of THEMES) {
         }
       })
 
-      test('the title shows, or no text at all; the time is whole or gone, never cut', async ({
-        page,
-      }) => {
+      test('the title shows; the time is whole or gone, never cut', async ({ page }) => {
         await openStory(page, hex, isDark)
         for (const chip of [...OVERLAYS, ...HOSTS]) {
           const shown = await chipText(page.getByRole('button', { name: chip }))
-          if (shown.textless) {
-            expect(timeMustShow, `${String(chip)}: text-less at desktop width`).toBe(false)
-            continue
+          expect(shown.textless, `${String(chip)}: text-less`).toBe(false)
+          // "W…": the first letter and the ellipsis both whole (below).
+          if (overlaysCut && OVERLAYS.includes(chip)) {
+            expect(shown.truncated, `${String(chip)}: cut short`).toBe(true)
           }
           expect(shown.titleWidth, String(chip)).toBeGreaterThan(0)
           expect(shown.firstCharShown, String(chip)).toBe(true)

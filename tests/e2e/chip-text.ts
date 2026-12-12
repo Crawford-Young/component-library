@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 
 /*
- * What a calendar chip's text actually shows, read off real layout boxes (#287, #289). Shared by
+ * What a calendar chip's text actually shows, read off real layout boxes (#287, #289, #297). Shared by
  * the specs that check a grid chip never shows a cut glyph.
  */
 
@@ -17,10 +17,12 @@ export interface ChipText {
   readonly title: string
   /** Rendered width of the title box, px. */
   readonly titleWidth: number
-  /** The title's first character lies inside the title box and the chip's box. */
+  /** The title's first character (a whole emoji sequence) lies inside the title box and chip. */
   readonly firstCharShown: boolean
   /** The title overflows its box but ends in an ellipsis, or it fits whole. */
   readonly titleEndsCleanly: boolean
+  /** The title overflows its box and ends in an ellipsis: it shows cut short, as "W…". */
+  readonly truncated: boolean
   /**
    * The title fits whole, or its content box holds its first character plus an ellipsis, so the
    * ellipsis is never clipped either.
@@ -30,6 +32,10 @@ export interface ChipText {
   readonly time: 'whole' | 'gone' | 'cut' | null
   /** Every icon in the chip is whole inside it or wholly clipped away; none is cut. */
   readonly iconsWhole: boolean
+  /** How many icons (svgs) in the chip show on screen, the resting lock included. */
+  readonly iconsShown: number
+  /** No shown text run overlaps a shown icon (#297: the title never runs under the lock). */
+  readonly textClearOfIcons: boolean
 }
 
 /** Reads `trigger`, a calendar chip's trigger button (its parent is the chip root). */
@@ -74,32 +80,78 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         return Math.max(0, right - left) * Math.max(0, bottom - top)
       }
 
+      /**
+       * Length, in UTF-16 code units, of the first user-perceived character of `s`. Chromium has
+       * `Intl.Segmenter`; the repo's ES2020 lib doesn't type it.
+       */
+      const Segmenter = (
+        Intl as unknown as {
+          readonly Segmenter: new (
+            locales: undefined,
+            options: { readonly granularity: 'grapheme' },
+          ) => { segment(input: string): Iterable<{ readonly segment: string }> }
+        }
+      ).Segmenter
+      const firstGraphemeLength = (s: string): number => {
+        const [first] = new Segmenter(undefined, { granularity: 'grapheme' }).segment(s)
+        return first?.segment.length ?? 0
+      }
+
+      /** `el`'s box less its side padding. */
+      const contentBoxOf = (el: Element): DOMRect => {
+        const r = el.getBoundingClientRect()
+        const cs = getComputedStyle(el)
+        const left = r.left + parseFloat(cs.paddingLeft)
+        const right = r.right - parseFloat(cs.paddingRight)
+        return new DOMRect(left, r.top, Math.max(0, right - left), r.height)
+      }
+
+      const icons = Array.from(chip.querySelectorAll('svg'))
+        .map((svg) => ({ svg, r: svg.getBoundingClientRect() }))
+        .filter(({ svg, r }) => r.width > 0 && shownAreaOf(r, svg) > 0)
+
       const range = document.createRange()
       const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
       let textless = true
+      let textClearOfIcons = true
       for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
         if ((n.textContent ?? '').trim() === '') continue
         range.selectNodeContents(n)
-        if (shownAreaOf(range.getBoundingClientRect(), n.parentElement!) > shownArea) {
+        const parent = n.parentElement!
+        // One box per line fragment: a wrapped line's union box would span the icon's corner.
+        for (const r of Array.from(range.getClientRects())) {
+          if (shownAreaOf(r, parent) <= shownArea) continue
           textless = false
+          // A clipping parent paints its text inside its content box only (an ellipsis ends it
+          // there), never in its padding, which is where the lock's reserve sits.
+          const painted = getComputedStyle(parent).overflow === 'visible' ? r : contentBoxOf(parent)
+          const glyphs = new DOMRect(
+            Math.max(r.left, painted.left),
+            r.top,
+            Math.max(0, Math.min(r.right, painted.right) - Math.max(r.left, painted.left)),
+            r.height,
+          )
+          if (!icons.every((icon) => apart(glyphs, icon.r))) textClearOfIcons = false
         }
       }
 
       const title = button.querySelector<HTMLElement>('.font-semibold')!
       const titleBox = title.getBoundingClientRect()
       const text = title.firstChild!
+      const first = (text.textContent ?? '').slice(0, firstGraphemeLength(text.textContent ?? ''))
       range.setStart(text, 0)
-      range.setEnd(text, 1)
+      range.setEnd(text, first.length)
       const firstChar = range.getBoundingClientRect()
       const firstCharShown =
         firstChar.width > 0 && inside(firstChar, titleBox) && inside(firstChar, chipBox)
       const titleStyle = getComputedStyle(title)
       const overflows = title.scrollWidth > title.clientWidth + 1
       const titleEndsCleanly = !overflows || titleStyle.textOverflow === 'ellipsis'
+      const truncated = overflows && titleStyle.textOverflow === 'ellipsis'
       const probe = document.createElement('span')
       probe.style.font = titleStyle.font
       probe.style.whiteSpace = 'pre'
-      probe.textContent = `${(text.textContent ?? '').slice(0, 1)}…`
+      probe.textContent = `${first}…`
       document.body.appendChild(probe)
       const needed = probe.getBoundingClientRect().width
       probe.remove()
@@ -121,11 +173,7 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         else time = 'cut'
       }
 
-      const iconsWhole = Array.from(chip.querySelectorAll('svg')).every((svg) => {
-        const r = svg.getBoundingClientRect()
-        if (r.width === 0 || shownAreaOf(r, svg) === 0) return true
-        return inside(r, chipBox)
-      })
+      const iconsWhole = icons.every(({ r }) => inside(r, chipBox))
 
       return {
         textless,
@@ -133,9 +181,12 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         titleWidth: titleBox.width,
         firstCharShown,
         titleEndsCleanly,
+        truncated,
         ellipsisFits,
         time,
         iconsWhole,
+        iconsShown: icons.length,
+        textClearOfIcons,
       }
     },
     { slack: SLACK_PX, shownArea: SHOWN_AREA_PX2 },

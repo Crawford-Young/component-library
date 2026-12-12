@@ -8,12 +8,19 @@ import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './
  * and an ellipsis whole (its start time whole or gone), or no text at all: a colour block whose
  * trigger keeps its accessible name, opens its popover, keeps its overlay edge (#287) and shows
  * its focus ring on all four sides (#288). Desktop is unchanged: no chip there loses its text.
+ * #297 (0.47.2 blanked chips that had room): a chip shows its title wherever a first letter and
+ * an ellipsis fit, so the ~27px Water overlays show "W…", and a locked chip's resting lock gives
+ * way to its title, so the 41px locked Work shows "Work" and no lock; ~12px slivers stay blank.
  */
 
 const DENSE_WEEK = 'data-weekcalendarview--dense-week'
 const DENSE_DAY = 'data-weekcalendarview--dense-day'
 /** Every timed grid chip's trigger: WeekCalendarView makes each chip an inline-size container. */
 const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
+/** DenseWeek's 5-minute reminders drawn over a locked Work block at 390px are ~26.7px wide. */
+const REMINDER_PX = { min: 26, max: 28 } as const
+/** At 390px a chip narrower than this is a sliver, too narrow for any letter. */
+const SLIVER_MAX_PX = 14
 /** DenseWeek events that start inside a locked Work block, so each is drawn over it (#268). */
 const OVERLAY_TITLES = ['Water', 'Design review', 'Code review']
 
@@ -111,6 +118,44 @@ for (const { theme, hex, isDark } of THEMES) {
       else expect(textless).toBe(0)
     })
   }
+
+  test(`DenseWeek at 390px (${theme}): reminders show "W…", locked Work its title without its lock, slivers no text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE)
+    await openStory(page, DENSE_WEEK, hex, isDark)
+    const triggers = page.locator(TRIGGERS)
+    let reminders = 0
+    let work = 0
+    let slivers = 0
+    for (let i = 0; i < (await triggers.count()); i++) {
+      const trigger = triggers.nth(i)
+      const shown = await chipText(trigger)
+      const width = (await trigger.locator('xpath=..').boundingBox())!.width
+      const at = `${shown.title} at ${width.toFixed(1)}px (#${i})`
+      if (shown.title === 'Water' && width >= REMINDER_PX.min && width <= REMINDER_PX.max) {
+        reminders++
+        expect(shown.textless, `${at}: text-less`).toBe(false)
+        expect(shown.firstCharShown, `${at}: first letter`).toBe(true)
+        expect(shown.truncated, `${at}: cut short`).toBe(true)
+        expect(shown.ellipsisFits, `${at}: ellipsis`).toBe(true)
+      } else if (shown.title === 'Work') {
+        work++
+        expect(shown.textless, `${at}: text-less`).toBe(false)
+        expect(shown.firstCharShown, `${at}: first letter`).toBe(true)
+        expect(shown.ellipsisFits, `${at}: ellipsis`).toBe(true)
+        // The resting lock gave way; ", locked" stays in the name.
+        expect(shown.iconsShown, `${at}: resting lock`).toBe(0)
+        await expect(trigger, at).toHaveAccessibleName(/, locked/)
+      } else if (width < SLIVER_MAX_PX) {
+        slivers++
+        expect(shown.textless, `${at}: sliver text`).toBe(true)
+      }
+    }
+    expect(reminders).toBeGreaterThan(0)
+    expect(work).toBeGreaterThan(0)
+    expect(slivers).toBeGreaterThan(0)
+  })
 
   test.describe(`DenseWeek text-less chips at 390px (${theme})`, () => {
     test('keep their accessible name, open their popover and keep the overlay edge', async ({
