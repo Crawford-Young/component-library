@@ -2688,9 +2688,8 @@ describe('escape key', () => {
   })
 })
 
-describe('sleep block', () => {
-  it('does not open create form when drag starts in sleep hours (early morning)', () => {
-    const onCreate = vi.fn()
+describe('create inside sleep hours (#336)', () => {
+  function renderSleep(onCreate = vi.fn()): ReturnType<typeof vi.fn> {
     render(
       <WeekCalendarView
         defaultWeekStart="2026-05-03"
@@ -2703,34 +2702,32 @@ describe('sleep block', () => {
         onEventCreate={onCreate}
       />,
     )
-    // Row 0 = midnight = slot 0 = in sleep zone (sleepEnd=7 means 0:00–6:59 is sleep)
+    return onCreate
+  }
+
+  it('a drag starting in early-morning sleep (< sleepEnd) opens the create form and creates', async () => {
+    const onCreate = renderSleep()
+    // Row 0 = midnight = slot 0, inside the 0:00-6:59 sleep zone.
     const cells = document.querySelectorAll('[data-drag-cell]')
     fireEvent.pointerDown(cells[0], { pointerId: 1, clientY: 0 })
     fireEvent.pointerUp(cells[0], { pointerId: 1 })
-    // Form should NOT appear
-    expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Event title'), 'Night feed')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(onCreate).toHaveBeenCalledOnce()
+    const created = onCreate.mock.calls[0][0] as CalendarEvent
+    expect(new Date(created.start).getDate()).toBe(3)
+    expect(new Date(created.start).getHours()).toBe(0)
   })
 
-  it('does not open create form when drag starts in late-night sleep hours (>= sleepStart)', () => {
-    const onCreate = vi.fn()
-    render(
-      <WeekCalendarView
-        defaultWeekStart="2026-05-03"
-        events={[]}
-        hourStart={0}
-        hourCount={24}
-        sleepEnabled={true}
-        sleepStart={23}
-        sleepEnd={7}
-        onEventCreate={onCreate}
-      />,
-    )
-    // cells are ordered day0-hour0 … day0-hour23 day1-hour0 … so index 23 = day0, hour 23
-    // slot = 23*4 = 92, startHour = floor(92/4) = 23 >= sleepStart=23 → blocked
+  it('a drag starting in late-night sleep (>= sleepStart) opens the create form', () => {
+    renderSleep()
+    // cells are ordered day0-hour0 … day0-hour23 day1-hour0 … so index 23 = day0, hour 23.
     const cells = document.querySelectorAll('[data-drag-cell]')
     fireEvent.pointerDown(cells[23], { pointerId: 1, clientY: 0 })
     fireEvent.pointerUp(cells[23], { pointerId: 1 })
-    expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    // The sleep band is still drawn.
+    expect(document.querySelectorAll('[data-testid="sleep-region"]').length).toBeGreaterThan(0)
   })
 })
 
@@ -3641,8 +3638,8 @@ describe('timer callbacks', () => {
   })
 })
 
-describe('sleep zone drag blocking', () => {
-  it('does not open create popover when drag starts in sleep hours', () => {
+describe('sleep zone drag-create', () => {
+  it('opens the create popover when a drag starts in sleep hours', () => {
     render(
       <WeekCalendarView
         defaultWeekStart="2026-05-03"
@@ -3656,11 +3653,11 @@ describe('sleep zone drag blocking', () => {
         onEventCreate={vi.fn()}
       />,
     )
-    // Row 0 = slot 0 = hour 0 AM < sleepEnd(7) → sleep zone → blocked
+    // Row 0 = slot 0 = hour 0 AM < sleepEnd(7): sleep zone, still creatable (#336).
     const rows = document.querySelectorAll('[data-drag-cell]')
     fireEvent.pointerDown(rows[0], { pointerId: 1, clientY: 0 })
     fireEvent.pointerUp(rows[0], { pointerId: 1 })
-    expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Event title')).toBeInTheDocument()
   })
 
   it('opens create popover when drag starts in allowed zone with sleepEnabled', () => {
@@ -3781,7 +3778,7 @@ describe('dayWindows (per-day wake/sleep windows)', () => {
     expect(document.querySelectorAll('[data-testid="sleep-region"]').length).toBe(14)
   })
 
-  it('drag-create is blocked when the drag starts outside that day’s window', () => {
+  it('drag-create still works when the drag starts outside that day’s window (#336)', async () => {
     const onCreate = vi.fn()
     render(
       <WeekCalendarView
@@ -3791,11 +3788,33 @@ describe('dayWindows (per-day wake/sleep windows)', () => {
         onEventCreate={onCreate}
       />,
     )
-    // Sun window is 9->17; union grid starts 6am. Sun col row 0 = 6am < wake(9) → blocked.
+    // Sun window is 9->17; union grid starts 6am. Sun col row 0 = 6am < wake(9): shaded, creatable.
+    expect(dayColumns()[0].querySelectorAll('[data-testid="sleep-region"]').length).toBe(1)
     const cells = document.querySelectorAll('[data-drag-cell]')
     fireEvent.pointerDown(cells[0], { pointerId: 1, clientY: 0 })
     fireEvent.pointerUp(cells[0], { pointerId: 1 })
-    expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Event title'), 'Dawn run')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(onCreate).toHaveBeenCalledOnce()
+    const created = onCreate.mock.calls[0][0] as CalendarEvent
+    expect(new Date(created.start).getDate()).toBe(3)
+    expect(new Date(created.start).getHours()).toBe(6)
+  })
+
+  it('drag-create works after the day’s sleep time too (#336)', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WINDOW_SUN_START}
+        events={[]}
+        dayWindows={NIGHT_OWL}
+        onEventCreate={vi.fn()}
+      />,
+    )
+    // Union grid 9->23 (14 rows); Sun sleeps at 17, so Sun row 10 (19:00) is past its sleep.
+    const cells = document.querySelectorAll('[data-drag-cell]')
+    fireEvent.pointerDown(cells[10], { pointerId: 1, clientY: 0 })
+    fireEvent.pointerUp(cells[10], { pointerId: 1 })
+    expect(screen.getByLabelText('Event title')).toBeInTheDocument()
   })
 
   it('drag-create is allowed when the drag starts inside that day’s window', () => {
@@ -3887,7 +3906,7 @@ describe('dayWindows (per-day wake/sleep windows)', () => {
     expect(sunRegions[0].style.height).toBe(`${((23 - 17) / 14) * 100}%`)
   })
 
-  it('drag-create compares the exact fractional slot time, not the floored hour', () => {
+  it('drag-create before a fractional wake opens at the pressed slot (#336)', async () => {
     const onCreate = vi.fn()
     render(
       <WeekCalendarView
@@ -3902,15 +3921,15 @@ describe('dayWindows (per-day wake/sleep windows)', () => {
     const cells = document.querySelectorAll('[data-drag-cell]')
     const monRow0 = cells[11]
 
-    // offsetY 0 => 6:00 exactly => still before wake(6.5) => blocked.
+    // offsetY 0 => 6:00, inside Mon's 6:00-6:30 sleep shading: the create still opens there.
     fireEvent.pointerDown(monRow0, { pointerId: 1, clientY: 0, offsetY: 0 })
     fireEvent.pointerUp(monRow0, { pointerId: 1 })
-    expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
-
-    // offsetY halfway through the 56px hour row => 6:30 exactly => at wake(6.5) => allowed.
-    fireEvent.pointerDown(monRow0, { pointerId: 1, clientY: 0, offsetY: 28 })
-    fireEvent.pointerUp(monRow0, { pointerId: 1 })
-    expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Event title'), 'Early stretch')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const created = onCreate.mock.calls[0][0] as CalendarEvent
+    expect(new Date(created.start).getDate()).toBe(4)
+    expect(new Date(created.start).getHours()).toBe(6)
+    expect(new Date(created.start).getMinutes()).toBe(0)
   })
 })
 

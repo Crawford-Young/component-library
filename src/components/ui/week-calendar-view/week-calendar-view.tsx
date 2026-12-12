@@ -272,10 +272,11 @@ export interface WeekCalendarViewProps {
   readonly sleepEnd?: number
   /**
    * Per-day awake windows, exactly 7 entries, Sun-first. Each `{ wake, sleep }`
-   * drives that day's union window, sleep-zone shading, and drag-create blocking.
+   * drives that day's union window and sleep-zone shading. The shading is visual only: a
+   * drag- or tap-create starting in sleep hours opens the create form like anywhere else.
    * `wake`/`sleep` accept fractional hours (e.g. `6.5` = 6:30am) — the grid's
    * row range rounds outward (`floor`/`ceil`) to whole hours, while zone shading
-   * and drag-blocking use the exact fractional value.
+   * uses the exact fractional value.
    * A length other than 7 is ignored (dev warning); absent ⇒ unchanged behavior.
    */
   readonly dayWindows?: readonly DayWindow[]
@@ -1246,22 +1247,7 @@ export function WeekCalendarView({
       // Plain drag = one day; Shift at release keeps the days the drag crossed.
       const endDayIdx = e.shiftKey ? dragMode.currentDayIdx : dragMode.startDayIdx
       const minDayIdx = Math.min(dragMode.startDayIdx, endDayIdx)
-
-      if (resolvedDayWindows !== undefined) {
-        const startTime = startSlot / SLOTS_PER_HOUR
-        const win = resolvedDayWindows[days[dragMode.startDayIdx].getDay()]
-        if (startTime < win.wake || startTime >= win.sleep) {
-          dragActions.reset()
-          return
-        }
-      } else if (sleepEnabled && sleepStart !== undefined && sleepEnd !== undefined) {
-        const startHour = Math.floor(startSlot / SLOTS_PER_HOUR)
-        if (startHour < sleepEnd || startHour >= sleepStart) {
-          dragActions.reset()
-          return
-        }
-      }
-
+      // Sleep hours are shading only (#336): a create starting there opens like anywhere else.
       openPendingCreate({
         startDayIdx: minDayIdx,
         currentDayIdx: Math.max(dragMode.startDayIdx, endDayIdx),

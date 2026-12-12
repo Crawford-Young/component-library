@@ -173,26 +173,22 @@ describe('dayCount', () => {
       expect(cols[1].querySelectorAll('[data-testid="sleep-region"]')).toHaveLength(1)
     })
 
-    it('blocks a drag-create by the start column weekday window', () => {
-      const onCreate = vi.fn()
-      // Range Fri 8 .. Sat 9, grid 9..23 (14 rows). Row 10 (19:00) is awake on Friday
-      // only; a Saturday start there is asleep and must not open the create popover.
+    it('a drag-create starting in a column sleep hours still opens the create form (#336)', () => {
+      // Range Fri 8 .. Sat 9, grid 9..23 (14 rows). Row 10 (19:00) is awake on Friday only;
+      // Saturday is asleep there (shaded) but the create still opens.
       render(
         <WeekCalendarView
           defaultWeekStart="2026-05-08"
           events={[]}
           dayCount={2}
           dayWindows={NIGHT_OWL}
-          onEventCreate={onCreate}
+          onEventCreate={vi.fn()}
         />,
       )
       const cells = document.querySelectorAll('[data-drag-cell]')
       expect(cells).toHaveLength(28)
       fireEvent.pointerDown(cells[14 + 10], { pointerId: 1, clientY: 0 })
       fireEvent.pointerUp(cells[14 + 10], { pointerId: 1 })
-      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
-      fireEvent.pointerDown(cells[10], { pointerId: 1, clientY: 0 })
-      fireEvent.pointerUp(cells[10], { pointerId: 1 })
       expect(screen.getByLabelText('Event title')).toBeInTheDocument()
     })
   })
@@ -491,6 +487,28 @@ describe('swipe navigation and touch-hold create', () => {
       act(() => vi.advanceTimersByTime(1))
       expect(ghostCount()).toBe(1)
       fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('a touch hold-create inside sleep hours opens the create form (#336)', () => {
+      useFakeClock()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[]}
+          dayCount={1}
+          hourStart={0}
+          hourCount={24}
+          sleepEnabled
+          sleepStart={23}
+          sleepEnd={7}
+          onEventCreate={vi.fn()}
+        />,
+      )
+      // Day view, row 2 = 2 AM: inside the 23->7 sleep band.
+      fireEvent.pointerDown(cells()[2], { ...TOUCH, clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(250))
+      fireEvent.pointerUp(cells()[2], { ...TOUCH, clientX: 10, clientY: 10 })
       expect(screen.getByLabelText('Event title')).toBeInTheDocument()
     })
 
