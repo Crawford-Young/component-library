@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import postcss from 'postcss'
 import tailwindcss from 'tailwindcss'
 import { describe, expect, it } from 'vitest'
 import { buttonVariants } from '@/components/ui/button'
+import { Command, CommandInput } from '@/components/ui/command'
 import { cn } from './utils'
 import {
   ANY_FOCUS_OUTLINE,
@@ -74,24 +77,41 @@ describe('focus outlines under forced colours (#293)', () => {
   /*
    * #308: a bare `outline-none` is no outline at all under Tailwind 4, and under Tailwind 3 an
    * outline forced colours draw on every instance, focused or not. Focusable parts say when they
-   * show one; the allowlist holds the parts that never take keyboard focus as a control.
+   * show one; the allowlist holds the parts that need none.
    */
   const BARE_OUTLINE_NONE: Readonly<Record<string, string>> = {
-    // Radix focuses the content box itself (tabindex -1) only when it holds nothing tabbable, as
-    // it opens; its `border` is repainted in forced colours and frames it.
+    // Radix focuses the content box itself (tabindex -1) when it holds nothing tabbable as it
+    // opens, on pointer-down on its padding, and (modal) when a focused child is removed. Normal
+    // mode shows no ring there either, and its `border` is repainted in forced colours.
     [join('components', 'ui', 'popover', 'popover.tsx')]: 'focus container, bordered',
     // Radix's hover-card content has no tabindex: it never takes focus.
     [join('components', 'ui', 'hover-card', 'hover-card.tsx')]: 'not focusable',
   }
 
+  /** The file's source with comments dropped; `//` counts only at a line start or after a space. */
+  function withoutComments(source: string): string {
+    return source.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1')
+  }
+
   it('no focusable part carries a bare `outline-none` (#308)', () => {
     const offenders = sourceFiles().filter((f) =>
-      /(?<![\w:[-])outline-none\b/.test(
-        // Comments may name the class; only class strings count.
-        readFileSync(join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''),
-      ),
+      /(?<![\w:[-])outline-none\b/.test(withoutComments(readFileSync(join(SRC, f), 'utf8'))),
     )
     expect(offenders.sort()).toEqual(Object.keys(BARE_OUTLINE_NONE).sort())
+  })
+
+  it('`[outline-style:none]` is only ever behind a `:has()` support check (#308)', () => {
+    // The guarded command input and HAS_HANDOFF: the only two, both gated on `:has()`.
+    const GUARDED = 'supports-[selector(:has(*))]:'
+    const offenders = sourceFiles().flatMap((f) =>
+      (
+        withoutComments(readFileSync(join(SRC, f), 'utf8')).match(/\S*\[outline-style:none\]/g) ??
+        []
+      )
+        .filter((token) => !token.replace(/^['"`]/, '').startsWith(GUARDED))
+        .map((token) => `${f}: ${token}`),
+    )
+    expect(offenders).toEqual([])
   })
 
   it('FOCUS_OUTLINE keeps a 2px transparent outline on focus, as v3 `outline-none` did', async () => {
@@ -112,7 +132,7 @@ describe('focus outlines under forced colours (#293)', () => {
     expect(css.match(/\{/g)).toHaveLength(4)
   })
 
-  it('SELECTED_ITEM_OUTLINE outlines the cmdk item `aria-selected` marks, inside its box (#308)', async () => {
+  it('SELECTED_ITEM_OUTLINE outlines the cmdk item `data-selected` marks, inside its box (#308)', async () => {
     expectTransparentOutline(await compile(SELECTED_ITEM_OUTLINE), '[data-selected="true"]', '-2px')
   })
 
@@ -150,6 +170,29 @@ describe('consumer focus outline overrides', () => {
   ])('%s gives way to a consumer outline colour', async (_, constant, variant) => {
     const merged = cn(constant, `${variant}outline-ring`)
     expect(await outlineColours(merged)).toEqual(['rgb(var(--ring) / 1)'])
+  })
+})
+
+describe('CommandInput outline (#308)', () => {
+  /** The class attribute CommandInput puts on its input, given the consumer `className`. */
+  function inputClasses(className?: string): string {
+    const html = renderToStaticMarkup(
+      createElement(Command, null, createElement(CommandInput, { className })),
+    )
+    return /<input[^>]*? class="([^"]*)"/.exec(html)?.[1] ?? ''
+  }
+
+  it('a consumer focus outline is not suppressed outside forced colours', async () => {
+    const css = await compile(inputClasses('focus-visible:outline focus-visible:outline-ring'))
+    // Every rule that sets `outline-style: none` is behind the forced-colours media query.
+    const noneRules = css.match(/[^}]*outline-style: none[^}]*/g) ?? []
+    for (const rule of noneRules) expect(rule).toMatch(/forced-colors: active/)
+    expect(css).toContain(':focus-visible { outline-color: rgb(var(--ring) / 1) }')
+  })
+
+  it('hands the outline to the row only in forced colours where `:has()` works', async () => {
+    const css = await compile(inputClasses())
+    expect(css).toMatch(/@supports selector\(:has\(\*\)\)[^@]*@media \(forced-colors: active\)/)
   })
 })
 

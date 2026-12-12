@@ -43,6 +43,15 @@ export const SELECTED_ITEM_OUTLINE =
 export const CHILD_INPUT_FOCUS_OUTLINE =
   'has-[input:focus-visible]:outline has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-transparent has-[input:focus-visible]:-outline-offset-2'
 
+/**
+ * On the input inside a row that draws {@link CHILD_INPUT_FOCUS_OUTLINE}: the input drops its own
+ * outline only in forced colours and only where `:has()` works, since the row's outline is then
+ * the one shown. Elsewhere the input keeps {@link FOCUS_OUTLINE}'s overridable outline, so a
+ * consumer's `focus-visible:outline-*` still draws (#308).
+ */
+export const CHILD_INPUT_HANDOFF =
+  'supports-[selector(:has(*))]:forced-colors:focus-visible:[outline-style:none]'
+
 /*
  * Calendar focus bands (#288, #295): `--ring` at the edge (against the page), the text colour
  * inside it (against the fill). Inset, so an element clipping its content never cuts them.
