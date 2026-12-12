@@ -111,3 +111,47 @@ describe('GhostEvent colorHex (#277)', () => {
     expect(ghost.style.backgroundColor).toBe('')
   })
 })
+
+// #338: in a fixed hour window a drag ghost stays on the grid, like the chip it came from.
+describe('GhostEvent clip', () => {
+  function ghostBox(startSlot: number, endSlot: number, clip?: boolean): [string, string] {
+    render(
+      <div style={{ position: 'relative', height: '800px' }}>
+        <GhostEvent
+          startSlot={startSlot}
+          endSlot={endSlot}
+          hourStart={9}
+          hourCount={8}
+          clip={clip}
+        />
+      </div>,
+    )
+    const ghost = screen.getByTestId('ghost-event')
+    const box: [string, string] = [ghost.style.top, ghost.style.height]
+    cleanup()
+    return box
+  }
+
+  it('cuts a span crossing the window start at the top of the grid', () => {
+    // 7:00-10:00 in a 9am-5pm window.
+    expect(ghostBox(28, 40, true)).toEqual(['0%', '12.5%'])
+  })
+
+  it('cuts a span crossing the window end at the bottom of the grid', () => {
+    // 4:00-7:00pm.
+    expect(ghostBox(64, 76, true)).toEqual(['87.5%', '12.5%'])
+  })
+
+  it('keeps its time label for the whole span', () => {
+    render(
+      <div style={{ position: 'relative', height: '800px' }}>
+        <GhostEvent startSlot={28} endSlot={40} hourStart={9} hourCount={8} clip />
+      </div>,
+    )
+    expect(screen.getByTestId('ghost-event').textContent).toContain('7:00 – 10:00')
+  })
+
+  it('without clip draws past the grid as before', () => {
+    expect(ghostBox(28, 40)).toEqual(['-25%', '37.5%'])
+  })
+})

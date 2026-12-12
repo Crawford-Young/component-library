@@ -171,6 +171,8 @@ const stories = [
     name: 'WeekCalendarView OutsideHourWindow',
     id: 'data-weekcalendarview--outside-hour-window',
   },
+  // #338: a fixed hour window with clipped chips (light-theme entry below).
+  { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
   // #287: same-colour nested overlays (light-theme entry below).
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
@@ -345,6 +347,8 @@ const lightToneStories = [
     name: 'WeekCalendarView OutsideHourWindow',
     id: 'data-weekcalendarview--outside-hour-window',
   },
+  // #338: a fixed hour window with clipped chips, light theme.
+  { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
   // #287: same-colour nested overlays, light theme.
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #297: titles, locks and colour blocks at narrow widths, light theme.

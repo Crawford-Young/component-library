@@ -13,6 +13,8 @@ export interface GhostEventProps {
   /** The dragged event's `colorHex`; when valid it wins over `color` (#277). */
   readonly colorHex?: string
   readonly label?: string
+  /** Cut the ghost at the grid's edges, for a fixed hour window (#338); the label keeps the span. */
+  readonly clip?: boolean
 }
 
 /** #279: no opacity anywhere, so the label keeps its full contrast; the dashed border says ghost. */
@@ -33,10 +35,16 @@ export function GhostEvent({
   color,
   colorHex,
   label,
+  clip = false,
 }: GhostEventProps): React.JSX.Element {
   const custom = customColorStyle(colorHex)
-  const top = ((startSlot / 4 - hourStart) / hourCount) * 100
-  const height = Math.max(((endSlot - startSlot) / 4 / hourCount) * 100, (0.25 / hourCount) * 100)
+  const spanTop = ((startSlot / 4 - hourStart) / hourCount) * 100
+  const spanHeight = Math.max(
+    ((endSlot - startSlot) / 4 / hourCount) * 100,
+    (0.25 / hourCount) * 100,
+  )
+  const top = clip ? Math.max(spanTop, 0) : spanTop
+  const height = clip ? Math.min(spanTop + spanHeight, 100) - top : spanHeight
   const showTimeLabel = endSlot - startSlot >= 2
   return (
     <div
