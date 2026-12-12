@@ -891,6 +891,49 @@ export const WeekAlignDate: Story = {
   },
 }
 
+export const ExpandedDate: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`expandedDate="2026-05-06"`: Wednesday\'s column is about twice as wide as the others, which shrink equally (a consumer passes today\'s date). The day headers, all-day row and hour grid keep one set of widths. On a narrow screen no column goes below 40px, so Wednesday takes what the others leave. Applies at `dayCount` 7 and 3.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    expandedDate: '2026-05-06',
+    hourStart: 8,
+    hourCount: 10,
+    events: [
+      ...VIEW_EVENTS,
+      {
+        id: 'x1',
+        title: 'Supplier call',
+        start: '2026-05-06T10:30:00',
+        end: '2026-05-06T11:30:00',
+        color: 'violet',
+      },
+      {
+        id: 'x2',
+        title: 'Harbour festival weekend',
+        start: '2026-05-06T00:00:00',
+        end: '2026-05-06T23:59:00',
+        allDay: true,
+        color: 'amber',
+      },
+      {
+        id: 'x3',
+        title: 'Inventory count',
+        start: '2026-05-08T00:00:00',
+        end: '2026-05-08T23:59:00',
+        allDay: true,
+        color: 'green',
+      },
+    ],
+  },
+}
+
 const SELECTION_EVENTS: readonly CalendarEvent[] = VIEW_EVENTS
 
 export const Selection: Story = {

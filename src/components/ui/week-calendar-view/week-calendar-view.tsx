@@ -94,6 +94,17 @@ export interface WeekCalendarViewProps {
    */
   readonly weekAlign?: 'sunday' | 'date'
   /**
+   * A local day (`YYYY-MM-DD`, compared with each column's local calendar day) whose column is
+   * drawn about twice as wide as the others, which shrink equally (e.g. today). Applies at
+   * `dayCount` 7 and 3 only; at any other `dayCount`, or when no column shows that day, it has
+   * no effect and the columns stay equal. No column (the widened one included) goes below 40px:
+   * where the grid is too narrow for 2x, the other columns hold at 40px and the widened one takes
+   * what is left; a grid too narrow for every column at 40px scrolls sideways. The day headers,
+   * all-day row and hour grid share the widths. A clicked day header's own expansion wins while
+   * it is open.
+   */
+  readonly expandedDate?: string
+  /**
    * Controlled anchor date (local day). When set, the range always follows it (later changes
    * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
    */
@@ -664,6 +675,12 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
+/** Day counts where `expandedDate` widens a column (#339). */
+const EXPANDED_DATE_DAY_COUNTS: readonly number[] = [3, DAYS_PER_WEEK]
+/** No column shrinks below this (px) while `expandedDate` widens one. */
+const EXPANDED_MIN_COLUMN_PX = 40
+/** The widened column's share against the others' 1fr. */
+const EXPANDED_COLUMN_FR = 2
 /** Horizontal travel (px) a touch release must reach to count as a swipe. */
 const SWIPE_MIN_PX = 48
 /** A swipe's |dx| must exceed this multiple of its |dy|. */
@@ -753,6 +770,7 @@ export function WeekCalendarView({
   defaultWeekStart,
   dayCount = DAYS_PER_WEEK,
   weekAlign = 'sunday',
+  expandedDate,
   date,
   onDateChange,
   hideNav = false,
@@ -849,12 +867,22 @@ export function WeekCalendarView({
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
 
+  // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
+  const widenedIdx = EXPANDED_DATE_DAY_COUNTS.includes(dayCount)
+    ? days.findIndex((d) => formatDateISO(d) === expandedDate)
+    : -1
+
   const gridTemplateColumns = React.useMemo(() => {
+    if (expandedDayIndex === null && widenedIdx !== -1) {
+      // A fixed minimum, not `1fr`'s content-based one, so every row resolves the same widths.
+      const track = (fr: number): string => `minmax(${EXPANDED_MIN_COLUMN_PX}px, ${fr}fr)`
+      return `3rem ${days.map((_, i) => track(i === widenedIdx ? EXPANDED_COLUMN_FR : 1)).join(' ')}`
+    }
     const cols = Array.from({ length: dayCount }, (_, i) =>
       i === expandedDayIndex ? '3fr' : '1fr',
     ).join(' ')
     return `3rem ${cols}`
-  }, [expandedDayIndex, dayCount])
+  }, [expandedDayIndex, dayCount, widenedIdx, days])
 
   const [dragMode, dragActions] = useDragState()
   const [shrunk, setShrunk] = React.useState<ShrunkChip | null>(null)
