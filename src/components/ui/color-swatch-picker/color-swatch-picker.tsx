@@ -34,7 +34,8 @@ const SWATCH_SIZE_CLASSES = {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface ColorSwatchPickerProps {
-  readonly value: CalendarEventColor
+  /** The selected colour; absent, no swatch is selected. */
+  readonly value?: CalendarEventColor
   readonly onChange: (color: CalendarEventColor) => void
   readonly label?: string
   readonly size?: 'sm' | 'md'

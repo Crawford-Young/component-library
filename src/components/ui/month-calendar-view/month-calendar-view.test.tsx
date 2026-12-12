@@ -793,3 +793,52 @@ describe('MonthCalendarView colorHex (#277)', () => {
     })
   })
 })
+
+describe('MonthCalendarView colorHex review fixes (#277)', () => {
+  const imported = ev(
+    'i',
+    'Imported',
+    new Date(2026, 11, 10, 9, 0),
+    new Date(2026, 11, 10, 10, 0),
+    {
+      color: 'blue',
+      colorHex: '#F6BF26',
+    },
+  )
+
+  it('a custom pill draws an inset focus ring in its text colour', () => {
+    setup({ events: [imported] })
+    const pill = screen.getByRole('button', { name: '9am Imported' })
+    expect(pill).toHaveClass('focus-visible:ring-current', 'focus-visible:ring-inset')
+    expect(pill).not.toHaveClass('focus-visible:ring-ring')
+  })
+
+  it('a named pill keeps the --ring focus ring', () => {
+    setup()
+    expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass(
+      'focus-visible:ring-ring',
+    )
+  })
+
+  it('editSelected with a color patch clears colorHex explicitly', async () => {
+    const onEventEdit = vi.fn()
+    setup({
+      events: [imported],
+      defaultSelectedEventIds: ['i'],
+      onEventEdit,
+      selectionToolbar: (ctx) => (
+        <button type="button" onClick={() => ctx.editSelected({ color: 'red' })}>
+          Paint red
+        </button>
+      ),
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Paint red' }))
+    const saved = onEventEdit.mock.calls[0]![0] as CalendarEvent
+    expect(saved.color).toBe('red')
+    expect(Object.keys(saved)).toContain('colorHex')
+    expect(saved.colorHex).toBeUndefined()
+    const pill = screen.getByRole('button', { name: sel('9am Imported') })
+    expect(pill).toHaveClass('bg-red-600')
+    expect(pill.style.backgroundColor).toBe('')
+  })
+})

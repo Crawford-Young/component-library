@@ -8,7 +8,7 @@ import {
   type ConfirmLockedChange,
   type EventSelectionContext,
 } from '@/components/ui/calendar-event-chip'
-import { gateLockedChange } from '@/components/ui/calendar-event-chip/selection'
+import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 
 export type { LockedChangeContext } from '@/components/ui/calendar-event-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -144,6 +144,7 @@ function EventPill({
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const origin = React.useRef<{ x: number; y: number } | null>(null)
   const fired = React.useRef(false)
+  const custom = customColorStyle(event.colorHex)
 
   const cancel = (): void => {
     if (timer.current !== null) clearTimeout(timer.current)
@@ -160,8 +161,10 @@ function EventPill({
         'flex min-h-6 w-full min-w-0 items-center text-left',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+        // #277: a custom pill's focus ring is inset in its text colour (4.5:1 by construction).
+        custom !== undefined && 'focus-visible:ring-inset focus-visible:ring-current',
       )}
-      style={customColorStyle(event.colorHex)}
+      style={custom}
       onPointerDown={(e) => {
         fired.current = false
         if (e.pointerType !== 'touch') return
@@ -326,7 +329,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
         })
       },
       editSelected: (patch) => {
-        updateSelected('edit', (e) => ({ ...e, ...patch }), onEventEdit)
+        updateSelected('edit', (e) => patchEvent(e, patch), onEventEdit)
       },
     }
 

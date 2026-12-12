@@ -56,6 +56,8 @@ const stories = [
   { name: 'MonthCalendarView', id: 'data-monthcalendarview--default' },
   { name: 'MonthCalendarView ManyEvents', id: 'data-monthcalendarview--many-events' },
   { name: 'MonthCalendarView WithSelection', id: 'data-monthcalendarview--with-selection' },
+  // #277: per-event colorHex pills.
+  { name: 'MonthCalendarView CustomColors', id: 'data-monthcalendarview--custom-colors' },
   { name: 'PaginationControl', id: 'data-paginationcontrol--few-pages' },
   { name: 'DataTable', id: 'data-datatable--default' },
   { name: 'DataTable TreeRows', id: 'data-datatable--tree-rows' },
@@ -254,6 +256,8 @@ const lightToneStories = [
   { name: 'CalendarViewSwitcher', id: 'inputs-calendarviewswitcher--default' },
   { name: 'MonthCalendarView', id: 'data-monthcalendarview--default' },
   { name: 'MonthCalendarView WithSelection', id: 'data-monthcalendarview--with-selection' },
+  // #277: per-event colorHex pills.
+  { name: 'MonthCalendarView CustomColors', id: 'data-monthcalendarview--custom-colors' },
   { name: 'DataTable PinnedFirstColumn', id: 'data-datatable--pinned-first-column' },
   { name: 'DataTable EmptyWide', id: 'data-datatable--empty-wide' },
   { name: 'DataTable EmptyWideUnpinned', id: 'data-datatable--empty-wide-unpinned' },

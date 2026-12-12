@@ -36,15 +36,59 @@ function chipRoot(name: RegExp = /^team standup/i): HTMLElement {
   return screen.getByRole('button', { name }).parentElement!
 }
 
-/** Class tokens that set a colour or a partial opacity, ignoring state variants (`hover:` …). */
+/** Suffixes of colour-family utilities that are not colours (alignment, size, style, inherit). */
+const NON_COLOUR = new Set([
+  'left',
+  'right',
+  'center',
+  'xs',
+  'sm',
+  'base',
+  'inset',
+  'none',
+  'current',
+  'inherit',
+  'transparent',
+  'solid',
+  'dashed',
+])
+
+/**
+ * Class tokens that set a colour of their own (named, palette or design token: `text-white`,
+ * `text-muted-foreground`, `ring-ring`, `bg-…`) or a partial opacity, under any variant prefix
+ * (`focus-visible:`, `group-hover:`, container queries …). `currentColor` and full / zero
+ * opacity pass: they inherit or toggle visibility.
+ */
 function colourOrOpacityTokens(el: Element): string[] {
-  return Array.from(el.classList).filter(
-    (t) =>
-      !t.includes(':') &&
-      (/^text-(white|black|[a-z]+-\d{2,3})$/.test(t) ||
-        /^bg-/.test(t) ||
-        (/^opacity-\d+$/.test(t) && t !== 'opacity-0')),
-  )
+  return Array.from(el.classList).filter((t) => {
+    const utility = t.split(':').pop()!
+    if (/^opacity-\d+$/.test(utility)) return utility !== 'opacity-0' && utility !== 'opacity-100'
+    const m = /^(?:text|bg|ring-offset|ring|border|outline|fill|stroke|decoration)-(.+)$/.exec(
+      utility,
+    )
+    if (m === null) return false
+    const value = m[1]!
+    // Sizes and widths: text-[9px], ring-2, border-[1.5px], ring-offset-0.
+    if (/^[[\d]/.test(value)) return false
+    return !NON_COLOUR.has(value)
+  })
+}
+
+it('the colour guard flags token colours and variant-prefixed ones', () => {
+  const el = document.createElement('span')
+  el.className =
+    'focus-visible:ring-ring text-muted-foreground sm:bg-primary group-hover:opacity-70 ring-current text-[9px] ring-2 focus-visible:ring-inset group-hover:opacity-100 opacity-0'
+  expect(colourOrOpacityTokens(el)).toEqual([
+    'focus-visible:ring-ring',
+    'text-muted-foreground',
+    'sm:bg-primary',
+    'group-hover:opacity-70',
+  ])
+})
+
+/** An element's `focus-visible:ring…` classes. */
+function focusRingClasses(el: Element): string[] {
+  return Array.from(el.classList).filter((t) => t.startsWith('focus-visible:ring'))
 }
 
 describe('CalendarEventChip colorHex (#277)', () => {
@@ -152,7 +196,95 @@ describe('CalendarEventChip colorHex (#277)', () => {
     }
   })
 
+  describe('focus rings (review of #277)', () => {
+    it('the trigger draws an inset ring in the text colour, not --ring', () => {
+      render(<CalendarEventChip event={{ ...event, colorHex: '#F6BF26' }} style={style} />)
+      const trigger = screen.getByRole('button', { name: /^team standup/i })
+      expect(focusRingClasses(trigger)).toEqual(
+        expect.arrayContaining([
+          'focus-visible:ring-2',
+          'focus-visible:ring-current',
+          'focus-visible:ring-inset',
+        ]),
+      )
+      expect(trigger.className).not.toMatch(/focus-visible:ring-(ring|offset-2)\b/)
+    })
+
+    it('every cluster button draws an inset ring in the text colour', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...event, colorHex: '#7986CB', completable: true }}
+          style={style}
+          {...allHandlers}
+        />,
+      )
+      for (const name of ['Quick edit', 'Quick delete', 'Mark complete', 'Lock event']) {
+        const button = screen.getByRole(name === 'Mark complete' ? 'checkbox' : 'button', { name })
+        expect(button).toHaveClass('focus-visible:ring-current', 'focus-visible:ring-inset')
+        expect(button).not.toHaveClass('focus-visible:ring-ring')
+      }
+    })
+
+    it('a named colour keeps its --ring focus rings', () => {
+      render(<CalendarEventChip event={event} style={style} {...allHandlers} />)
+      const trigger = screen.getByRole('button', { name: /^team standup/i })
+      expect(trigger).toHaveClass('focus-visible:ring-ring', 'focus-visible:ring-offset-2')
+      expect(screen.getByRole('button', { name: 'Quick edit' })).toHaveClass(
+        'focus-visible:ring-ring',
+      )
+    })
+  })
+
   describe('edit form', () => {
+    it('with a valid colorHex, no swatch is selected', async () => {
+      render(
+        <CalendarEventChip
+          event={{ ...event, colorHex: '#E67C73' }}
+          style={style}
+          onEdit={vi.fn()}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      for (const swatch of screen.getAllByRole('button', { name: /^Color: / })) {
+        expect(swatch).toHaveAttribute('aria-pressed', 'false')
+      }
+    })
+
+    it("picking the event's own named colour still replaces the custom colour", async () => {
+      const onEdit = vi.fn()
+      render(
+        <CalendarEventChip
+          event={{ ...event, colorHex: '#E67C73' }}
+          style={style}
+          onEdit={onEdit}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Color: blue' }))
+      expect(screen.getByRole('button', { name: 'Color: blue' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      const saved = onEdit.mock.calls[0]![0] as CalendarEvent
+      expect(saved.color).toBe('blue')
+      expect(saved).toHaveProperty('colorHex', undefined)
+    })
+
+    it('an invalid colorHex keeps the named colour preselected', async () => {
+      render(
+        <CalendarEventChip event={{ ...event, colorHex: 'teal' }} style={style} onEdit={vi.fn()} />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: /^team standup/i }))
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      expect(screen.getByRole('button', { name: 'Color: blue' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+    })
+
     it('saving without touching the swatches keeps colorHex', async () => {
       const onEdit = vi.fn()
       render(
@@ -185,7 +317,9 @@ describe('CalendarEventChip colorHex (#277)', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       const saved = onEdit.mock.calls[0]![0] as CalendarEvent
       expect(saved.color).toBe('rose')
-      expect(saved).not.toHaveProperty('colorHex')
+      // Explicit undefined, so the drop survives a consumer merging the patch into its record.
+      expect(saved).toHaveProperty('colorHex', undefined)
+      expect(Object.keys(saved)).toContain('colorHex')
     })
   })
 })

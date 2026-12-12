@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView } from './week-calendar-view'
@@ -97,5 +98,46 @@ describe('WeekCalendarView colorHex (#277)', () => {
     fireEvent.pointerDown(chip, { pointerId: 1, clientX: 100, clientY: 200, shiftKey: true })
     expect(ghosts()[0]).toHaveStyle({ backgroundColor: '#f6bf26' })
     expect(ghosts()[0]!.textContent).toContain('Recur')
+  })
+})
+
+describe('WeekCalendarView editSelected and colorHex (review of #277)', () => {
+  function renderSelected(onEventEdit: ReturnType<typeof vi.fn>, patch: Partial<CalendarEvent>) {
+    renderView([timed], {
+      defaultSelectedEventIds: ['t1'],
+      onEventEdit,
+      selectionToolbar: (ctx: { editSelected: (p: Partial<CalendarEvent>) => void }) => (
+        <button type="button" onClick={() => ctx.editSelected(patch)}>
+          Apply
+        </button>
+      ),
+    })
+  }
+
+  it('a color patch clears colorHex explicitly, so the named colour shows', async () => {
+    const onEdit = vi.fn()
+    renderSelected(onEdit, { color: 'red' })
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    const saved = onEdit.mock.calls[0]![0] as CalendarEvent
+    expect(saved.color).toBe('red')
+    expect(Object.keys(saved)).toContain('colorHex')
+    expect(saved.colorHex).toBeUndefined()
+    const chip = screen.getByRole('button', { name: /imported sync/i }).parentElement!
+    expect(chip).toHaveClass('bg-red-600')
+    expect(chip.style.backgroundColor).toBe('')
+  })
+
+  it('a patch carrying colorHex too keeps it', async () => {
+    const onEdit = vi.fn()
+    renderSelected(onEdit, { color: 'red', colorHex: '#039BE5' })
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(onEdit.mock.calls[0]![0]).toMatchObject({ color: 'red', colorHex: '#039BE5' })
+  })
+
+  it('a patch without color leaves colorHex alone', async () => {
+    const onEdit = vi.fn()
+    renderSelected(onEdit, { title: 'Renamed' })
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(onEdit.mock.calls[0]![0]).toMatchObject({ title: 'Renamed', colorHex: '#F6BF26' })
   })
 })

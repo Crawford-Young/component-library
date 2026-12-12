@@ -114,6 +114,19 @@ export function gateLockedChange(
  * updates the view's local events the same way a single-event action does. Locked selected events
  * are left alone unless the view's `confirmLockedChange` returns (or resolves) `true`.
  */
+/**
+ * Applies an `editSelected` patch. A patch that sets `color` without `colorHex` clears `colorHex`
+ * explicitly (#277): a named colour replaces a custom one, and the explicit `undefined` survives
+ * a consumer merging the patched event into its own record.
+ */
+export function patchEvent(
+  event: CalendarEvent,
+  patch: Partial<Omit<CalendarEvent, 'id'>>,
+): CalendarEvent {
+  const clearHex = 'color' in patch && !('colorHex' in patch)
+  return { ...event, ...patch, ...(clearHex ? { colorHex: undefined } : {}) }
+}
+
 export interface EventSelectionContext {
   readonly selectedEvents: readonly CalendarEvent[]
   readonly clear: () => void

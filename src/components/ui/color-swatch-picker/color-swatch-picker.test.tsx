@@ -87,3 +87,15 @@ it('an empty aria-labelledby falls back to the label', () => {
   render(<ColorSwatchPicker value="default" onChange={vi.fn()} aria-labelledby="" label="Tint" />)
   expect(screen.getByRole('group', { name: 'Tint' })).not.toHaveAttribute('aria-labelledby')
 })
+
+describe('ColorSwatchPicker without a value (#277)', () => {
+  it('shows no swatch as selected, and a pick still reports its colour', async () => {
+    const onChange = vi.fn()
+    render(<ColorSwatchPicker onChange={onChange} />)
+    for (const swatch of screen.getAllByRole('button')) {
+      expect(swatch).toHaveAttribute('aria-pressed', 'false')
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Color: teal' }))
+    expect(onChange).toHaveBeenCalledWith('teal')
+  })
+})
