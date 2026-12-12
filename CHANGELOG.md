@@ -1,5 +1,12 @@
 # @cy/ui
 
+## 0.47.7
+
+### Patch Changes
+
+- 605c516: `MonthCalendarView`: under forced colours, where the `bg-primary` disc is dropped, today's day number keeps a visible marker: a 2px `CanvasText` border, with the focus outline moved to just outside it so focus still reads against the marker. Normal mode is unchanged (the border is forced-colours only, so #301's inset focus bands stay on the disc's edge).
+- 605c516: `PopoverContent` and `HoverCardContent`: under forced colours (Windows High Contrast) an open box no longer draws an always-on outline beside its border. Their bare `outline-none` (Tailwind 3: a transparent outline on every instance, which forced colours repaint) is now a transparent outline on `:focus-visible` only, so a popover the keyboard focuses itself still shows one. Normal mode is unchanged in both themes.
+
 ## 0.47.6
 
 ### Patch Changes
