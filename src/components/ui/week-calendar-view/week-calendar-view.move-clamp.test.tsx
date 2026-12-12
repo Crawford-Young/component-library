@@ -61,8 +61,6 @@ describe('WeekCalendarView move above midnight (#351)', () => {
 
 // #354: a window running past 24 h is capped at midnight, so no slot is past the last of the day.
 describe('WeekCalendarView window past 24 h (#354)', () => {
-  const VALID_END = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/
-
   it('a move dragged to the bottom emits valid ISO strings', () => {
     const onEventMove = vi.fn()
     renderWeek(
@@ -74,27 +72,41 @@ describe('WeekCalendarView window past 24 h (#354)', () => {
     fireEvent.pointerMove(chip, { clientY: 5000, clientX: 100 })
     fireEvent.pointerUp(chip)
     const moved = onEventMove.mock.calls[0][0] as CalendarEvent
-    expect(moved.start).toMatch(VALID_END)
-    expect(moved.end).toMatch(VALID_END)
+    expect(moved.start).toMatch(VALID_ISO)
+    expect(moved.end).toMatch(VALID_ISO)
   })
 
-  it('a resize-end dragged to the bottom emits a valid end', () => {
-    const onEventResize = vi.fn()
+  it('a dayWindows window with sleep 26 is capped too', () => {
     const onEventMove = vi.fn()
     renderWeek(
       [{ id: 'w', title: 'Late', start: '2026-05-04T21:00:00', end: '2026-05-04T22:00:00' }],
-      { onEventMove, onEventResize, hourStart: 20, hourCount: 8, fixedWindow: true },
+      {
+        onEventMove,
+        fixedWindow: true,
+        dayWindows: Array.from({ length: 7 }, () => ({ wake: 8, sleep: 26 })),
+      },
+    )
+    const chip = screen.getByRole('button', { name: /late/i })
+    fireEvent.pointerDown(chip, { clientY: 100, clientX: 100 })
+    fireEvent.pointerMove(chip, { clientY: 5000, clientX: 100 })
+    fireEvent.pointerUp(chip)
+    const moved = onEventMove.mock.calls[0][0] as CalendarEvent
+    expect(moved.start).toMatch(VALID_ISO)
+    expect(moved.end).toMatch(VALID_ISO)
+  })
+
+  it('a resize-end dragged to the bottom ends at midnight', () => {
+    const onEventResize = vi.fn()
+    renderWeek(
+      [{ id: 'w', title: 'Late', start: '2026-05-04T21:00:00', end: '2026-05-04T22:00:00' }],
+      { onEventResize, hourStart: 20, hourCount: 8, fixedWindow: true },
     )
     const handle = document.querySelector('[data-resize="end"]')
     expect(handle).not.toBeNull()
     fireEvent.pointerDown(handle as Element, { clientY: 100, clientX: 100 })
     fireEvent.pointerMove(handle as Element, { clientY: 5000, clientX: 100 })
     fireEvent.pointerUp(handle as Element)
-    const calls = [...onEventResize.mock.calls, ...onEventMove.mock.calls]
-    expect(calls.length).toBeGreaterThan(0)
-    for (const [ev] of calls) {
-      expect((ev as CalendarEvent).start).toMatch(VALID_END)
-      expect((ev as CalendarEvent).end).toMatch(VALID_END)
-    }
+    expect(onEventResize).toHaveBeenCalledTimes(1)
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-04T24:00:00')
   })
 })

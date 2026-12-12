@@ -178,15 +178,15 @@ export interface WeekCalendarViewProps {
   /**
    * First hour of the grid's minimum window (default 8). The window grows to fit every timed
    * event on the shown days: down to the earliest event's start hour, so no event is pinned to
-   * the top (unless `fixedWindow`). Capped at 23 so the window never passes midnight. Ignored while `sleepEnabled` (the whole day shows) or
-   * `dayWindows` is set (their union is the minimum).
+   * the top (unless `fixedWindow`). Capped at 23 so the window never passes midnight. Ignored
+   * while `sleepEnabled` (the whole day shows) or `dayWindows` is set (their union is the minimum).
    */
   readonly hourStart?: number
   /**
    * Hours in the grid's minimum window (default 14). The window grows to fit every timed event on
    * the shown days: up to the latest event's end hour (24 for one running past midnight), so no
    * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it. Capped at
-   * `24 - hourStart`: the window never passes midnight.
+   * 24 minus the capped `hourStart`: the window never passes midnight.
    */
   readonly hourCount?: number
   /**
@@ -1225,21 +1225,20 @@ export function WeekCalendarView({
     }
   }, [resolvedDayWindows])
 
-  // The window never runs past midnight (#354): past slot 95 a move or resize has no valid time.
-  const cappedWindow = {
-    hourStart: Math.min(hourStart, HOURS_PER_DAY - 1),
-    hourCount: Math.min(hourCount, HOURS_PER_DAY - Math.min(hourStart, HOURS_PER_DAY - 1)),
-  }
-  const baseHourStart = sleepEnabled
+  const windowStart = sleepEnabled
     ? DAY_START_HOUR
     : unionWindow !== undefined
       ? Math.floor(unionWindow.wake)
-      : cappedWindow.hourStart
-  const baseHourCount = sleepEnabled
+      : hourStart
+  const windowCount = sleepEnabled
     ? HOURS_PER_DAY
     : unionWindow !== undefined
       ? Math.ceil(unionWindow.sleep) - Math.floor(unionWindow.wake)
-      : cappedWindow.hourCount
+      : hourCount
+  // Whatever its source, the window never runs past midnight (#354): past slot 95 a move or
+  // resize has no valid time.
+  const baseHourStart = Math.min(windowStart, HOURS_PER_DAY - 1)
+  const baseHourCount = Math.min(windowCount, HOURS_PER_DAY - baseHourStart)
   // A fixed window clips what the grid draws (#338); otherwise the whole day can be drawn.
   const layoutWindow = React.useMemo<MinuteWindow | undefined>(
     () =>
