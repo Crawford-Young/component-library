@@ -250,7 +250,8 @@ test('open hover-card content draws no outline (#318)', async ({ page }) => {
   // It takes focus only where a consumer makes it focusable: an outline then, and only one.
   await content.evaluate((node) => {
     ;(node as HTMLElement).tabIndex = -1
-    ;(node as HTMLElement).focus({ focusVisible: true })
+    // A script focus with no prior pointer interaction matches :focus-visible.
+    ;(node as HTMLElement).focus()
   })
   expect(await outlineStyle(content)).toBe('solid')
   expect(await outlinedCount(content)).toBe(1)
