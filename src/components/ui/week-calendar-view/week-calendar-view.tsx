@@ -110,8 +110,10 @@ export interface WeekCalendarViewProps {
    * Controlled anchor date (local day). When set, the range always follows it (later changes
    * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
    * A Day/Month/Year select widens its column only once `date` echoes it: `date` arriving as the
-   * selected local day or as that day's range start (the `onWeekChange` value) widens; any other
-   * date, including a UTC-midnight round trip in a negative-offset zone, does not.
+   * selected local day, or as the first day of the range that holds it (in a Sunday-first 7-day
+   * week, its Sunday: the `onWeekChange` value), widens. Any other date, including a UTC-midnight
+   * round trip in a negative-offset zone, does not, and neither does a select that leaves `date`
+   * unchanged.
    */
   readonly date?: Date
   /**
