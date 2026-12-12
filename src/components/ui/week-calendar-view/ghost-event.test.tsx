@@ -96,6 +96,15 @@ describe('GhostEvent colorHex (#277)', () => {
     }
   })
 
+  it('draws its dashed border in the text colour, which contrasts with any fill (#279)', () => {
+    for (const props of [{ colorHex: '#FFFFFF' }, { color: 'blue' as const }]) {
+      const ghost = renderGhost(props)
+      expect(ghost.className).toContain('border-current')
+      expect(ghost.className).not.toContain('border-foreground')
+      cleanup()
+    }
+  })
+
   it('falls back to the named colour variant for an invalid colorHex', () => {
     const ghost = renderGhost({ color: 'blue', colorHex: 'blue' })
     expect(ghost).toHaveClass('bg-blue-600')

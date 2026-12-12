@@ -43,7 +43,7 @@ export function GhostEvent({
       data-testid="ghost-event"
       aria-hidden="true"
       className={cn(
-        'pointer-events-none absolute inset-x-0 rounded border-2 border-dashed border-foreground',
+        'pointer-events-none absolute inset-x-0 rounded border-2 border-dashed border-current',
         eventColorVariants({ color }),
       )}
       style={{ top: `${top}%`, height: `${height}%`, ...custom }}
