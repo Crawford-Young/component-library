@@ -411,7 +411,8 @@ const chipRootFocusCls = CHILD_FOCUS_BANDS
  * a consumer `className` that changes it (#297). Where the content box is under the claim, the
  * trigger reaches 2px into each side padding (`reach`), so the claim fits down to a content box
  * 4px under it and a ~27px phone overlay shows "W…" (0.47.2 blanked it); its text then starts 2px
- * in, 1px inside the focus ring's text-colour band (#288). Under that, each text line is clipped
+ * in, 1px inside the focus ring's text-colour band (#288); in forced colours the reach is
+ * cancelled, so the text stays inside the outline (#311). Under that, each text line is clipped
  * away as `sr-only` does (`textless`), so the trigger's accessible name, built from that text (#167),
  * is unchanged, and the trigger itself still fills the chip, takes taps and draws the focus ring.
  * A locked chip's title keeps 1rem (`pr-4`) beside its resting lock only where the claim still
@@ -434,7 +435,8 @@ interface TitleFit {
 const TITLE_FIT = {
   letter: {
     reach:
-      '[@container(max-width:2.148em)]:-mx-0.5 [@container(max-width:2.148em)]:w-[calc(100%+4px)]',
+      '[@container(max-width:2.148em)]:-mx-0.5 [@container(max-width:2.148em)]:w-[calc(100%+4px)]' +
+      ' forced-colors:[@container(max-width:2.148em)]:mx-0 forced-colors:[@container(max-width:2.148em)]:w-full',
     textless: '[@container(max-width:calc(2.15em_-_4.02px))]:sr-only',
     lockHide:
       '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
@@ -443,7 +445,8 @@ const TITLE_FIT = {
   },
   emoji: {
     reach:
-      '[@container(max-width:2.398em)]:-mx-0.5 [@container(max-width:2.398em)]:w-[calc(100%+4px)]',
+      '[@container(max-width:2.398em)]:-mx-0.5 [@container(max-width:2.398em)]:w-[calc(100%+4px)]' +
+      ' forced-colors:[@container(max-width:2.398em)]:mx-0 forced-colors:[@container(max-width:2.398em)]:w-full',
     textless: '[@container(max-width:calc(2.4em_-_4.02px))]:sr-only',
     lockHide:
       '[@container(min-width:calc(2.4em_-_4px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!hidden',

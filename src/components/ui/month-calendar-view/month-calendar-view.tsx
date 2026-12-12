@@ -157,6 +157,9 @@ function EventPill({
   // Swallows the click that ends a long press, wherever it lands (#309): the selection toolbar
   // mounting shifts the grid, so the release can hit another pill or a cell.
   const disarmClickGuard = React.useRef<(() => void) | null>(null)
+  // Set when a touch long press fired: the browser's context menu must not open (#310).
+  // Cleared by the next pointerdown and any key, so a keyboard context menu still works.
+  const longPressFired = React.useRef(false)
 
   const cancel = (): void => {
     if (timer.current !== null) clearTimeout(timer.current)
@@ -181,12 +184,20 @@ function EventPill({
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
       )}
       style={customColorStyle(event.colorHex)}
+      onKeyDown={() => {
+        longPressFired.current = false
+      }}
+      onContextMenu={(e) => {
+        if (longPressFired.current) e.preventDefault()
+      }}
       onPointerDown={(e) => {
+        longPressFired.current = false
         if (e.pointerType !== 'touch') return
         origin.current = { x: e.clientX, y: e.clientY }
         const doc = e.currentTarget.ownerDocument
         timer.current = setTimeout(() => {
           timer.current = null
+          longPressFired.current = true
           disarmClickGuard.current?.()
           disarmClickGuard.current = armClickGuard(doc)
           onLongPress(event)
