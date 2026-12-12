@@ -432,12 +432,13 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       aria-current={key === todayKey ? 'date' : undefined}
                       className={cn(
                         'flex size-6 shrink-0 items-center justify-center self-start rounded-full text-xs',
-                        `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
                         key === todayKey
-                          ? 'bg-primary font-semibold text-primary-foreground'
-                          : outside
-                            ? 'text-muted-foreground'
-                            : 'text-foreground',
+                          ? `bg-primary font-semibold text-primary-foreground ${FOCUS_BANDS}`
+                          : cn(
+                              FOCUS_OUTLINE,
+                              'focus-visible:ring-2 focus-visible:ring-ring',
+                              outside ? 'text-muted-foreground' : 'text-foreground',
+                            ),
                       )}
                       onClick={(e) => {
                         e.stopPropagation()
@@ -479,6 +480,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                                   className={cn(
                                     eventColorVariants({ color: event.color }),
                                     'flex min-h-6 w-full items-center text-left',
+                                    PILL_FOCUS_CLS,
                                   )}
                                   style={customColorStyle(event.colorHex)}
                                   onClick={() => {

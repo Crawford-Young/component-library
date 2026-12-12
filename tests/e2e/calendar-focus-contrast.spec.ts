@@ -182,3 +182,73 @@ for (const { theme, hex, isDark } of THEMES) {
     })
   }
 }
+
+/*
+ * #301: the two MonthCalendarView focusables #295 left out. A "+N more" popover row draws the same
+ * two bands as a pill, against the popover's surface. The today day-number button's old 2px `--ring`
+ * ring sat on its `bg-primary` disc at 1:1 (dark) and 1.49:1 (light), so it draws the same two
+ * bands: `--ring` at the edge against the cell, the disc's text colour inside against the disc.
+ */
+const MONTH_STORY = 'data-monthcalendarview--many-events'
+/** A day inside the story's May 2026 grid; the clock is pinned to it so a today button exists. */
+const TODAY = new Date(2026, 4, 15, 12)
+
+for (const { theme, hex, isDark } of THEMES) {
+  test(`more-popover row: focus ring reaches 3:1 on both sides (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openStory(page, MONTH_STORY, hex, isDark)
+    await page.getByRole('button', { name: /more events on/ }).click()
+    const dialog = page.getByRole('dialog')
+    const focus = dialog.getByRole('button', { name: /Sync/ })
+    await focus.scrollIntoViewIfNeeded()
+
+    const rest = await edgeLines(page, focus)
+    for (const side of SIDES) expect(rest[side].text, `at rest, ${side}`).toBeLessThan(LINE_SHARE)
+
+    await tabOnto(page, focus)
+    const paint = await focusPaint(focus)
+    test.info().annotations.push({
+      type: 'contrast',
+      description: `text ${paint.text} on fill ${paint.fill}: ${contrast(paint.text, paint.fill).toFixed(2)}; --ring ${paint.ring} on popover ${paint.page}: ${contrast(paint.ring, paint.page).toFixed(2)}`,
+    })
+    expect(paint.bands, 'row: inset bands').toEqual([
+      { colour: paint.ring, spread: '1px' },
+      { colour: paint.text, spread: '3px' },
+    ])
+    expect(contrast(paint.text, paint.fill), 'row: text band on the fill').toBeGreaterThan(
+      MIN_CONTRAST,
+    )
+    expect(contrast(paint.ring, paint.page), 'row: --ring band on the popover').toBeGreaterThan(
+      MIN_CONTRAST,
+    )
+    expectRingOnEverySide(await edgeLines(page, focus), 'more-popover row')
+  })
+
+  test(`today day-number button: focus ring reaches 3:1 on both sides (${theme})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.clock.setFixedTime(TODAY)
+    await openStory(page, MONTH_STORY, hex, isDark)
+    const focus = page.locator('button[aria-current="date"]')
+    await expect(focus).toHaveCount(1)
+    await tabOnto(page, focus)
+    // The disc is the fill (`bg-primary`) and the cell is the page: the same two bands as a pill.
+    const paint = await focusPaint(focus)
+    test.info().annotations.push({
+      type: 'contrast',
+      description: `text ${paint.text} on disc ${paint.fill}: ${contrast(paint.text, paint.fill).toFixed(2)}; --ring ${paint.ring} on disc: ${contrast(paint.ring, paint.fill).toFixed(2)}; on cell ${paint.page}: ${contrast(paint.ring, paint.page).toFixed(2)}`,
+    })
+    expect(paint.bands, 'today: inset bands').toEqual([
+      { colour: paint.ring, spread: '1px' },
+      { colour: paint.text, spread: '3px' },
+    ])
+    expect(contrast(paint.text, paint.fill), 'today: text band on the disc').toBeGreaterThan(
+      MIN_CONTRAST,
+    )
+    expect(contrast(paint.ring, paint.page), 'today: --ring band on the cell').toBeGreaterThan(
+      MIN_CONTRAST,
+    )
+    // No pixel-line check: the disc is a circle, so no side has a straight line to read.
+  })
+}
