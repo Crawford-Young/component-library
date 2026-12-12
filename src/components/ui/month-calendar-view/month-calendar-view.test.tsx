@@ -747,3 +747,49 @@ describe('MonthCalendarView selection', () => {
     })
   })
 })
+
+describe('MonthCalendarView colorHex (#277)', () => {
+  const imported = ev(
+    'i',
+    'Imported',
+    new Date(2026, 11, 10, 9, 0),
+    new Date(2026, 11, 10, 10, 0),
+    {
+      color: 'blue',
+      colorHex: '#F6BF26',
+    },
+  )
+
+  it('paints a pill in the custom colour with the readable text colour', () => {
+    setup({ events: [imported] })
+    expect(screen.getByRole('button', { name: '9am Imported' })).toHaveStyle({
+      backgroundColor: '#f6bf26',
+      color: '#000000',
+    })
+  })
+
+  it('an invalid colorHex leaves the pill on its variant', () => {
+    setup({ events: [{ ...imported, colorHex: '#nope' }] })
+    const pill = screen.getByRole('button', { name: '9am Imported' })
+    expect(pill).toHaveClass('bg-blue-600')
+    expect(pill.style.backgroundColor).toBe('')
+  })
+
+  it('paints the more-popover rows too', async () => {
+    const many = [1, 2, 3].map((n) =>
+      ev(
+        `m${n}`,
+        `Event ${n}`,
+        new Date(2026, 11, 10, 10 + n, 0),
+        new Date(2026, 11, 10, 11 + n, 0),
+      ),
+    )
+    setup({ events: [imported, ...many] })
+    await userEvent.click(screen.getByRole('button', { name: /more event/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: /Imported/ })).toHaveStyle({
+      backgroundColor: '#f6bf26',
+      color: '#000000',
+    })
+  })
+})

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
 import { CircleCheck, Flame, Lock, LockOpen, Pencil, X } from 'lucide-react'
+import { customColorStyle } from '@/lib/color'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
@@ -34,6 +35,14 @@ export interface CalendarEvent {
   readonly end: string
   readonly allDay?: boolean
   readonly color?: CalendarEventColor
+  /**
+   * An arbitrary chip colour as a CSS hex value, `#rgb` or `#rrggbb` (e.g. an imported calendar's
+   * own colour). When set and valid it wins over `color`. Only the background is needed: the text
+   * is black or white, whichever has the higher contrast on it, and one of the two always reaches
+   * at least 4.5:1. Any other value is ignored, and the chip falls back to `color`. Painted on the
+   * week view's timed chips, all-day row and drag ghosts, and on month view pills.
+   */
+  readonly colorHex?: string
   readonly description?: string
   readonly location?: string
   /**
@@ -542,8 +551,10 @@ export function CalendarEventChip({
     // Recurrence editing was removed from the popover: an edit preserves the event's stored
     // recurrence fields (`recurrenceDays`/`recurrenceFrequency`/`recurrenceCount`/`seriesDays`)
     // untouched via the `...event` spread, so a fanned event keeps fanning out after an edit.
+    // Picking a different swatch drops `colorHex`, which would otherwise still win over it.
+    const { colorHex: _dropped, ...withoutHex } = event
     onEdit!({
-      ...event,
+      ...(draft.color === (event.color ?? 'default') ? event : withoutHex),
       title: draft.title,
       color: draft.color,
       location: draft.location !== '' ? draft.location : undefined,
@@ -577,6 +588,9 @@ export function CalendarEventChip({
   const showStreak = event.streak !== undefined && event.streak > 0
   // A blank title would leave the trigger and the dialog unnamed — fall back to "Event".
   const isUntitled = event.title.trim() === ''
+  // #277: an arbitrary colour, inline over the variant's classes. Everything inside inherits its
+  // text colour; nothing there sets a colour of its own or dims text with opacity.
+  const custom = customColorStyle(event.colorHex)
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
   // A one-line chip never has room for the cluster beside its title and time (#268): its
@@ -618,7 +632,7 @@ export function CalendarEventChip({
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
         className,
       )}
-      style={style}
+      style={custom === undefined ? style : { ...style, ...custom }}
     >
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
@@ -1068,7 +1082,12 @@ export function CalendarEventChip({
               {isLocked ? (
                 <Lock className="h-3 w-3" aria-hidden />
               ) : (
-                <LockOpen className="h-3 w-3 opacity-70" aria-hidden />
+                // Dimmed on a named colour; a custom colour may sit right at 4.5:1 with its text,
+                // so its icon keeps full strength.
+                <LockOpen
+                  className={cn('h-3 w-3', custom === undefined && 'opacity-70')}
+                  aria-hidden
+                />
               )}
             </button>
           )}

@@ -1156,3 +1156,122 @@ export const DenseWeek: Story = {
 export const DenseDay: Story = {
   args: { ...DenseWeek.args, dayCount: 1 },
 }
+
+// #277: arbitrary per-event colours (`colorHex`), light and dark, timed, all-day and short.
+const CUSTOM_COLOR_EVENTS: readonly CalendarEvent[] = [
+  {
+    id: 'cc-ad1',
+    title: 'Offsite',
+    start: '2026-05-04T00:00:00',
+    end: '2026-05-04T23:59:59',
+    allDay: true,
+    colorHex: '#F6BF26',
+  },
+  {
+    id: 'cc-ad2',
+    title: 'Public holiday',
+    start: '2026-05-06T00:00:00',
+    end: '2026-05-06T23:59:59',
+    allDay: true,
+    colorHex: '#616161',
+  },
+  {
+    id: 'cc1',
+    title: 'Sunrise run',
+    start: '2026-05-04T09:00:00',
+    end: '2026-05-04T10:30:00',
+    colorHex: '#F6BF26',
+    location: 'Riverside path',
+  },
+  {
+    id: 'cc2',
+    title: 'Vendor call',
+    start: '2026-05-04T11:00:00',
+    end: '2026-05-04T11:15:00',
+    colorHex: '#039BE5',
+  },
+  {
+    id: 'cc3',
+    title: 'Garden club',
+    start: '2026-05-05T09:00:00',
+    end: '2026-05-05T10:00:00',
+    colorHex: '#33B679',
+    completable: true,
+  },
+  {
+    id: 'cc4',
+    title: 'Fixed review',
+    start: '2026-05-05T13:00:00',
+    end: '2026-05-05T14:30:00',
+    colorHex: '#7986CB',
+    locked: true,
+  },
+  {
+    id: 'cc5',
+    title: 'Pottery class',
+    start: '2026-05-06T10:00:00',
+    end: '2026-05-06T11:30:00',
+    colorHex: '#E67C73',
+    completable: true,
+    completed: true,
+  },
+  {
+    id: 'cc6',
+    title: 'Quick check-in',
+    start: '2026-05-06T14:00:00',
+    end: '2026-05-06T14:20:00',
+    colorHex: '#616161',
+  },
+  {
+    id: 'cc7',
+    title: 'Blank canvas',
+    start: '2026-05-07T09:00:00',
+    end: '2026-05-07T10:00:00',
+    colorHex: '#FFFFFF',
+  },
+  {
+    id: 'cc8',
+    title: 'Night shift handover',
+    start: '2026-05-07T11:00:00',
+    end: '2026-05-07T12:00:00',
+    colorHex: '#000000',
+  },
+  {
+    id: 'cc9',
+    title: 'Shorthand hex',
+    start: '2026-05-08T09:00:00',
+    end: '2026-05-08T10:00:00',
+    colorHex: '#0af',
+  },
+  {
+    id: 'cc10',
+    title: 'Invalid hex falls back',
+    start: '2026-05-08T11:00:00',
+    end: '2026-05-08T12:00:00',
+    color: 'violet',
+    colorHex: 'teal',
+  },
+]
+
+export const CustomColors: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "`colorHex` paints an event in any `#rgb` / `#rrggbb` colour, winning over `color` (e.g. an imported calendar's own colour). Only the background is needed: the text is black or white, whichever has the higher contrast, so it always reaches 4.5:1. Timed chips, one-line short chips, the all-day row and the drag ghost all use it; an invalid value falls back to `color`. Every chip handler is wired, so the hover cluster, a locked chip's resting lock and the completed line-through show on custom colours.",
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 8,
+    events: CUSTOM_COLOR_EVENTS,
+    onEventMove: () => {},
+    onEventResize: () => {},
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    onEventToggleComplete: () => {},
+    onEventToggleLock: () => {},
+  },
+}

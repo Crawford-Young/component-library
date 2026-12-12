@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { customColorStyle } from '@/lib/color'
 import { cn } from '@/lib/utils'
 import {
   eventColorVariants,
@@ -160,6 +161,7 @@ function EventPill({
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
       )}
+      style={customColorStyle(event.colorHex)}
       onPointerDown={(e) => {
         fired.current = false
         if (e.pointerType !== 'touch') return
@@ -451,6 +453,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                                     eventColorVariants({ color: event.color }),
                                     'flex min-h-6 w-full items-center text-left',
                                   )}
+                                  style={customColorStyle(event.colorHex)}
                                   onClick={() => {
                                     setOpenMoreKey(null)
                                     onEventClick?.(event)

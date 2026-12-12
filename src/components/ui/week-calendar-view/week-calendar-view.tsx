@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { customColorStyle } from '@/lib/color'
 import { cn } from '@/lib/utils'
 import { buildOverlapLayout, MIN_VISUAL_MINUTES } from './overlap'
 import {
@@ -425,6 +426,7 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
                 <div
                   key={evt.id}
                   className={cn('mb-0.5 truncate', eventColorVariants({ color: evt.color }))}
+                  style={customColorStyle(evt.colorHex)}
                   aria-label={label}
                 >
                   {label}
@@ -1643,6 +1645,7 @@ export function WeekCalendarView({
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     color={dragMode.event.color}
+                    colorHex={dragMode.event.colorHex}
                   />
                 )}
               {/* Ghost: resize end — all recurrence columns */}
@@ -1655,6 +1658,7 @@ export function WeekCalendarView({
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     color={dragMode.event.color}
+                    colorHex={dragMode.event.colorHex}
                   />
                 )}
               {/* Ghost: resize start — all recurrence columns */}
@@ -1667,6 +1671,7 @@ export function WeekCalendarView({
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     color={dragMode.event.color}
+                    colorHex={dragMode.event.colorHex}
                   />
                 )}
               {/* Ghost: recurrence-select */}
@@ -1679,6 +1684,7 @@ export function WeekCalendarView({
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     color={dragMode.event.color}
+                    colorHex={dragMode.event.colorHex}
                     label="Recur"
                   />
                 )}
