@@ -374,16 +374,65 @@ const revealCls =
 
 const quickActionButtonCls = cn(clusterButtonCls, revealCls)
 
-// Title reserve on hover / focus-within (fine pointer, `sm` up): one 24px box per cluster button.
-// Scoped to fine pointers: a tablet keeps hover / focus-within sticky after a tap, but a coarse
-// pointer never shows the cluster, so a reserve there would only cut the title short.
-const HOVER_RESERVE = [
-  '',
-  'sm:[@media(pointer:fine)]:group-hover:pr-6 sm:[@media(pointer:fine)]:group-focus-within:pr-6',
-  'sm:[@media(pointer:fine)]:group-hover:pr-12 sm:[@media(pointer:fine)]:group-focus-within:pr-12',
-  'sm:[@media(pointer:fine)]:group-hover:pr-[72px] sm:[@media(pointer:fine)]:group-focus-within:pr-[72px]',
-  'sm:[@media(pointer:fine)]:group-hover:pr-24 sm:[@media(pointer:fine)]:group-focus-within:pr-24',
-] as const
+/** Classes that depend on whether the chip is wide enough for its on-chip cluster. */
+interface ClusterRoom {
+  /** The cluster wrapper's display where it fits. */
+  readonly show: string
+  /** Title room at rest for a locked chip's 24px lock button. */
+  readonly restReserve: string
+  /** Title room on hover / focus-within: one 24px box per cluster button. */
+  readonly hoverReserve: string
+  /** The resting lock where the cluster's own lock button shows instead. */
+  readonly lockHide: string
+  /** The resting lock stepping aside while the cluster is revealed over the corner. */
+  readonly lockStepAside: string
+}
+
+// By cluster button count (#268). The cluster shows from `sm` up only on a chip at least its 24px
+// boxes plus 56px wide (a container query on the chip root), so a title always keeps room beside
+// it: on a narrow overlay the revealed cluster covered the label, and one click meant to open the
+// event deleted it. Hover / focus scoped to fine pointers: a tablet keeps hover / focus-within
+// sticky after a tap, but a coarse pointer never shows the cluster. Whole class strings, so
+// Tailwind's scanner sees every one.
+const CLUSTER_ROOM: readonly (ClusterRoom | undefined)[] = [
+  undefined,
+  {
+    show: 'sm:[@container(min-width:80px)]:flex',
+    restReserve: 'sm:[@container(min-width:80px)]:pr-6',
+    hoverReserve:
+      'sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-hover:pr-6 sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-focus-within:pr-6',
+    lockHide: 'sm:[@container(min-width:80px)]:hidden',
+    lockStepAside:
+      'sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:80px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+  },
+  {
+    show: 'sm:[@container(min-width:104px)]:flex',
+    restReserve: 'sm:[@container(min-width:104px)]:pr-6',
+    hoverReserve:
+      'sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-hover:pr-12 sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-focus-within:pr-12',
+    lockHide: 'sm:[@container(min-width:104px)]:hidden',
+    lockStepAside:
+      'sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:104px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+  },
+  {
+    show: 'sm:[@container(min-width:128px)]:flex',
+    restReserve: 'sm:[@container(min-width:128px)]:pr-6',
+    hoverReserve:
+      'sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-hover:pr-[72px] sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-focus-within:pr-[72px]',
+    lockHide: 'sm:[@container(min-width:128px)]:hidden',
+    lockStepAside:
+      'sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:128px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+  },
+  {
+    show: 'sm:[@container(min-width:152px)]:flex',
+    restReserve: 'sm:[@container(min-width:152px)]:pr-6',
+    hoverReserve:
+      'sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-hover:pr-24 sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-focus-within:pr-24',
+    lockHide: 'sm:[@container(min-width:152px)]:hidden',
+    lockStepAside:
+      'sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-hover:hidden sm:[@container(min-width:152px)]:[@media(pointer:fine)]:group-focus-within:hidden',
+  },
+]
 
 export function CalendarEventChip({
   event,
@@ -516,22 +565,26 @@ export function CalendarEventChip({
   const isUntitled = event.title.trim() === ''
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
-  const clusterButtons =
-    Number(onEdit !== undefined) +
-    Number(onDelete !== undefined) +
-    Number(showCheckbox) +
-    Number(showLock)
+  // A one-line chip never has room for the cluster beside its title and time (#268): its
+  // actions go through the popover.
+  const room = isShort
+    ? undefined
+    : CLUSTER_ROOM[
+        Number(onEdit !== undefined) +
+          Number(onDelete !== undefined) +
+          Number(showCheckbox) +
+          Number(showLock)
+      ]
   // Room on the right of the title so it never runs under what sits in the chip's top-right
   // corner (the cluster is an absolutely positioned sibling, see below). At rest that is only
-  // what shows at rest: a locked chip's 16px resting lock below `sm` / on coarse pointers (#242),
-  // or its 24px lock button from `sm` up when the lock is wired; nothing on an unlocked chip
-  // (#268). On hover / focus-within (`sm` up, fine pointer) the cluster's full width, 24px per
-  // button.
+  // what shows at rest: a locked chip's 16px resting lock (#242), or its 24px lock button where
+  // the cluster fits and the lock is wired; nothing on an unlocked chip (#268). On hover /
+  // focus-within (fine pointer, where the cluster fits) the cluster's full width.
   const titleReserve = cn(
     'motion-safe:transition-[padding]',
     isLocked && 'pr-4',
-    isLocked && showLock && 'sm:pr-6',
-    HOVER_RESERVE[clusterButtons],
+    isLocked && showLock && room?.restReserve,
+    room?.hoverReserve,
   )
   const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
   const timeText = showTimeRange ? timeRange : showStartTime ? displayStartTime : null
@@ -546,7 +599,8 @@ export function CalendarEventChip({
     <div
       ref={rootRef}
       className={cn(
-        'group relative',
+        // An inline-size container, so the cluster shows only where the chip has room for it.
+        'group relative [container-type:inline-size]',
         eventColorVariants({ color: event.color }),
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
         className,
@@ -891,10 +945,10 @@ export function CalendarEventChip({
       </Popover>
       {isLocked && (
         // Resting lock indicator (#242): a fixed chip must not look free until its popover opens.
-        // With the lock wired, the cluster's own lock button shows at rest from `sm` up on a fine
-        // pointer, so this one covers only below `sm` and coarse pointers. Without it, this shows
-        // at every width (#268), stepping aside while a fine pointer reveals the cluster over the
-        // corner.
+        // With the lock wired, the cluster's own lock button shows at rest wherever the cluster
+        // does (`sm` up, fine pointer, room for it), so this one covers everywhere else. Without
+        // it, this shows at every width (#268), stepping aside while a fine pointer reveals the
+        // cluster over the corner. A one-line chip has no cluster, so it always shows there.
         // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
         // width, and the popover still carries the lock button.
         <span
@@ -902,22 +956,22 @@ export function CalendarEventChip({
           className={cn(
             'pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center',
             showLock
-              ? 'sm:hidden [@media(pointer:coarse)]:flex'
-              : clusterButtons > 0 &&
-                  'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden',
+              ? room !== undefined && cn(room.lockHide, '[@media(pointer:coarse)]:flex')
+              : room?.lockStepAside,
           )}
         >
           <Lock className="h-3 w-3" aria-hidden />
         </span>
       )}
-      {(onEdit !== undefined || onDelete !== undefined || showCheckbox || showLock) && (
+      {room !== undefined && (
         // Sibling of the trigger button, NOT a descendant — an interactive control (button,
         // checkbox) must never nest inside another interactive control (axe nested-interactive).
         // Absolutely positioned in the chip's top-right corner; the title's reserve above keeps
         // truncated text from running under it. No gap and no negative margins: the 24px boxes
         // sit edge to edge, so none overlaps (and partly obscures) a neighbour.
-        // Fine pointer, `sm` up (#268): every button is hidden at rest and reveals on chip hover /
-        // focus-within or its own focus, except a locked event's lock, which shows at rest.
+        // Fine pointer, `sm` up, on a chip with room for it beside the title (#268): every button
+        // is hidden at rest and reveals on chip hover / focus-within or its own focus, except a
+        // locked event's lock, which shows at rest. Never on a one-line chip.
         // Hidden below `sm` (#233): a phone day column is narrower than the cluster, which then
         // covered the trigger's top 24px, so most taps toggled complete/lock instead of opening
         // the event. There a tap anywhere opens the popover, which carries complete and lock. On
@@ -926,7 +980,12 @@ export function CalendarEventChip({
         // neighbours and took their taps). Touch reaches complete and lock through the popover's
         // 44px buttons. The wrapper itself takes no pointer events, so the hidden buttons' area
         // still lets taps through to the trigger; each button opts back in.
-        <div className="pointer-events-none absolute right-0 top-0 z-10 hidden items-center sm:flex [@media(pointer:coarse)]:hidden">
+        <div
+          className={cn(
+            'pointer-events-none absolute right-0 top-0 z-10 hidden items-center [@media(pointer:coarse)]:hidden',
+            room.show,
+          )}
+        >
           {onEdit !== undefined && (
             <button
               type="button"
