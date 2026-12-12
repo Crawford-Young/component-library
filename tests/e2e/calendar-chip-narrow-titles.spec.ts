@@ -82,42 +82,54 @@ function expectClean(shown: ChipText, at: string): void {
   expect(shown.time, `${at}: time`).not.toBe('cut')
 }
 
-for (const fontPx of FONT_SIZES_PX) {
-  test(`NarrowTitles at ${fontPx}px text: every width shows the title or no text, never a cut glyph`, async ({
-    page,
-  }) => {
-    await openStory(page)
-    const chips = await rowChips(page)
-    expect(chips.length).toBe(4)
-    for (const trigger of chips) {
-      // The name with the whole title showing, at the widest width.
-      await resize(trigger, fontPx, MAX_WIDTH_EM * fontPx)
-      const name = await accessibleName(trigger)
-      const seen = new Set<State>()
-      let last = 0
-      for (let width = MIN_WIDTH_PX; width <= MAX_WIDTH_EM * fontPx; width++) {
-        await resize(trigger, fontPx, width)
-        const shown = await chipText(trigger)
-        const at = `${shown.title} at ${width}px`
-        expectClean(shown, at)
-        const state = stateOf(shown)
-        seen.add(state)
-        // Widening never goes back: a colour block, then the title.
-        expect(ORDER.indexOf(state), `${at}: ${state} after ${ORDER[last]}`).toBeGreaterThanOrEqual(
-          last,
-        )
-        last = ORDER.indexOf(state)
-        // A colour block only where the text area can't hold the claim (0.47.2 blanked more).
-        if (state === 'textless') {
-          const claim =
-            (/^\p{Extended_Pictographic}/u.test(shown.title) ? CLAIM_EM.emoji : CLAIM_EM.letter) *
-            fontPx
-          expect(width - 2 * TEXT_INSET_PX, `${at}: blank with room`).toBeLessThan(claim)
+const COLOR_MODES = [
+  { name: 'normal colours', forcedColors: 'none' },
+  { name: 'forced colours', forcedColors: 'active' },
+] as const
+
+for (const { name: mode, forcedColors } of COLOR_MODES) {
+  test.describe(mode, () => {
+    test.use({ forcedColors })
+    for (const fontPx of FONT_SIZES_PX) {
+      test(`NarrowTitles at ${fontPx}px text: every width shows the title or no text, never a cut glyph`, async ({
+        page,
+      }) => {
+        await openStory(page)
+        const chips = await rowChips(page)
+        expect(chips.length).toBe(4)
+        for (const trigger of chips) {
+          // The name with the whole title showing, at the widest width.
+          await resize(trigger, fontPx, MAX_WIDTH_EM * fontPx)
+          const name = await accessibleName(trigger)
+          const seen = new Set<State>()
+          let last = 0
+          for (let width = MIN_WIDTH_PX; width <= MAX_WIDTH_EM * fontPx; width++) {
+            await resize(trigger, fontPx, width)
+            const shown = await chipText(trigger)
+            const at = `${shown.title} at ${width}px`
+            expectClean(shown, at)
+            const state = stateOf(shown)
+            seen.add(state)
+            // Widening never goes back: a colour block, then the title.
+            expect(
+              ORDER.indexOf(state),
+              `${at}: ${state} after ${ORDER[last]}`,
+            ).toBeGreaterThanOrEqual(last)
+            last = ORDER.indexOf(state)
+            // A colour block only where the text area can't hold the claim (0.47.2 blanked more).
+            if (state === 'textless') {
+              const claim =
+                (/^\p{Extended_Pictographic}/u.test(shown.title)
+                  ? CLAIM_EM.emoji
+                  : CLAIM_EM.letter) * fontPx
+              expect(width - 2 * TEXT_INSET_PX, `${at}: blank with room`).toBeLessThan(claim)
+            }
+            // Text-less or not, the name stays the whole title and time at every width.
+            await expect(trigger, at).toHaveAccessibleName(name)
+          }
+          expect([...seen], name).toEqual(ORDER)
         }
-        // Text-less or not, the name stays the whole title and time at every width.
-        await expect(trigger, at).toHaveAccessibleName(name)
-      }
-      expect([...seen], name).toEqual(ORDER)
+      })
     }
   })
 }

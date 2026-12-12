@@ -61,42 +61,68 @@ test('a focused chip outlines its root, inside its edge and clear of the title',
   expect(textLeft).toBeGreaterThanOrEqual(bandInnerLeft)
 })
 
-/** NarrowTitles widths swept, px: from a chip that still shows a glyph down to a colour block (#311). */
-const NARROW_WIDTHS_PX = [10, 12, 14, 16, 18, 20, 22, 24, 26] as const
+/** Text sizes swept on NarrowTitles, px: the default 10 and a consumer's `text-sm` 14 (#311). */
+const NARROW_FONTS_PX = [10, 14] as const
+/** Widest chip swept, in em of the chip text: past where the title shows whole. */
+const NARROW_MAX_EM = 4
+/** Narrowest chip swept, px. */
+const NARROW_MIN_PX = 8
 
-test('a focused narrow chip keeps its title inside the outline (#311)', async ({ page }) => {
+test('a focused narrow chip keeps its visible title inside the outline (#311)', async ({
+  page,
+}) => {
   await openStory(page, 'data-calendareventchip--narrow-titles')
   const triggers = page.locator('[class*="[container-type:inline-size]"] > button')
   const count = await triggers.count()
   expect(count).toBeGreaterThan(0)
   let measured = 0
+  const gaps: string[] = []
   for (let i = 0; i < count; i++) {
-    const trigger = triggers.nth(i)
-    for (const width of NARROW_WIDTHS_PX) {
-      const gap = await trigger.evaluate((button, w) => {
+    // The whole width sweep runs in the page: one round trip per chip.
+    const sweep = await triggers.nth(i).evaluate(
+      (button, { fonts, min, maxEm }) => {
         const root = button.parentElement!
-        root.parentElement!.style.width = `${w}px`
-        ;(button as HTMLElement).focus({ focusVisible: true })
-        const cs = getComputedStyle(root)
-        // The band's inner edge sits -offset inside the left edge; it runs `width` outward from there.
-        const inner = root.getBoundingClientRect().left - parseFloat(cs.outlineOffset)
-        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
-        let text: Node | null = walker.nextNode()
-        while (text !== null && text.textContent!.trim() === '') text = walker.nextNode()
-        if (text === null) return null
-        const range = document.createRange()
-        range.selectNodeContents(text)
-        const box = range.getClientRects()[0]
-        // A text run an sr-only rule hides (a colour block) has no visible box to clear.
-        if (box === undefined || box.width <= 1) return null
-        return box.left - inner
-      }, width)
-      if (gap === null) continue
-      measured++
-      expect(gap, `chip ${i} at ${width}px`).toBeGreaterThanOrEqual(0)
+        const out: { w: number; font: number; gap: number }[] = []
+        for (const font of fonts) {
+          root.style.fontSize = `${font}px`
+          for (let w = min; w <= maxEm * font; w++) {
+            root.parentElement!.style.width = `${w}px`
+            ;(button as HTMLElement).focus({ focusVisible: true })
+            const cs = getComputedStyle(root)
+            // The band's inner edge sits -offset inside the left edge; it runs `width` outward.
+            const inner = root.getBoundingClientRect().left - parseFloat(cs.outlineOffset)
+            const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+            for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+              if (n.textContent!.trim() === '') continue
+              // Clipped away as `sr-only` does (absolute + clip): drawn nowhere, no gap to clear.
+              let hidden = false
+              for (
+                let a = n.parentElement;
+                a !== null && a !== root.parentElement;
+                a = a.parentElement
+              ) {
+                const style = getComputedStyle(a)
+                if (style.position === 'absolute' && style.clip !== 'auto') hidden = true
+              }
+              const range = document.createRange()
+              range.selectNodeContents(n)
+              const box = range.getClientRects()[0]
+              if (hidden || box === undefined) continue
+              out.push({ w, font, gap: box.left - inner })
+            }
+          }
+        }
+        return out
+      },
+      { fonts: NARROW_FONTS_PX, min: NARROW_MIN_PX, maxEm: NARROW_MAX_EM },
+    )
+    measured += sweep.length
+    for (const { w, font, gap } of sweep) {
+      if (gap < 0) gaps.push(`chip ${i} at ${w}px, ${font}px text: ${gap}`)
     }
   }
   expect(measured, 'some narrow widths show text').toBeGreaterThan(0)
+  expect(gaps).toEqual([])
 })
 
 test('a focused menu item has an outline, and its siblings none', async ({ page }) => {
