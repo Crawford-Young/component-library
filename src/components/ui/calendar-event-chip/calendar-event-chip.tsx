@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
+import { ChipDrawnMinutesContext } from './drawn-minutes'
 import { CircleCheck, Flame, Lock, LockOpen, Pencil, X } from 'lucide-react'
 import { customColorStyle } from '@/lib/color'
 import { CHILD_FOCUS_BANDS, FOCUS_BANDS, FOCUS_OUTLINE, HAS_HANDOFF } from '@/lib/focus'
@@ -370,14 +371,8 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
 }
 
 /** An event shorter than this (ms) renders as a one-line chip: title, then start time (#268). */
-const SHORT_EVENT_MS = 30 * 60_000
 const MS_PER_MINUTE = 60_000
-/**
- * Internal channel (#350): `WeekCalendarView` sets this custom property in a chip's `style` to
- * the minutes it draws of an event clipped by a fixed window, so the layout follows what is drawn,
- * not the full duration. Absent on every other chip.
- */
-export const DRAWN_MINUTES_VAR = '--chip-drawn-minutes'
+const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
 
 // Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe
 // target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
@@ -678,10 +673,13 @@ export function CalendarEventChip({
   const heightPct = typeof style.height === 'string' ? parseFloat(style.height) : NaN
   // A grid chip (WeekCalendarView passes a % height) always shows when it starts (#268).
   const inGrid = !isNaN(heightPct)
-  const drawnMinutes = Number((style as Record<string, unknown>)[DRAWN_MINUTES_VAR])
-  const isShort = isNaN(drawnMinutes)
-    ? new Date(event.end).getTime() - new Date(event.start).getTime() < SHORT_EVENT_MS
-    : drawnMinutes * MS_PER_MINUTE < SHORT_EVENT_MS
+  // A chip clipped by a fixed window lays out by the span drawn, not its full duration (#350).
+  const drawnMinutes = React.useContext(ChipDrawnMinutesContext)
+  const shownMs =
+    drawnMinutes !== null && Number.isFinite(drawnMinutes)
+      ? drawnMinutes * MS_PER_MINUTE
+      : new Date(event.end).getTime() - new Date(event.start).getTime()
+  const isShort = shownMs < SHORT_EVENT_MS
   const showTimeRange = expanded
   const showStartTime = !expanded && inGrid
   const showLocation =

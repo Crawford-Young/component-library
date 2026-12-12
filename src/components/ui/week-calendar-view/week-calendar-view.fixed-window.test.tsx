@@ -203,8 +203,8 @@ describe('WeekCalendarView fixedWindow chip layout (#350)', () => {
     const title = screen.getByText('Closing shift')
     expect(title.parentElement).toBe(screen.getByText('4:45').parentElement)
     expect(title.parentElement).not.toBe(screen.getByRole('button', { name: /closing shift/i }))
-    // Unclipped chips take no drawn-span channel, so their output is as before.
-    expect(chipRoot(/stand-up/i).style.getPropertyValue('--chip-drawn-minutes')).toBe('')
+    // The drawn span never reaches the DOM.
+    expect(chipRoot(/closing shift/i).getAttribute('style')).not.toMatch(/drawn/)
   })
 })
 

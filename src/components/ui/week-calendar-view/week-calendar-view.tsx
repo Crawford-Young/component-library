@@ -20,7 +20,7 @@ import {
   type ConfirmLockedChange,
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
-import { DRAWN_MINUTES_VAR } from '@/components/ui/calendar-event-chip/calendar-event-chip'
+import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState } from './drag'
@@ -1529,14 +1529,10 @@ export function WeekCalendarView({
                     drawn,
                     edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
                   )
-                  // A clipped chip lays out by the span drawn, not the event's full length (#350).
-                  if (drawn.cutStart || drawn.cutEnd) {
-                    Object.assign(evtStyle, { [DRAWN_MINUTES_VAR]: drawn.end - drawn.start })
-                  }
                   const isOverflow = isOverflowEvent(evt.id)
                   const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
                   const originalId = getBaseId(evt.id)
-                  return (
+                  const chip = (
                     <CalendarEventChip
                       key={evt.id}
                       event={evt}
@@ -1746,6 +1742,14 @@ export function WeekCalendarView({
                             }
                       }
                     />
+                  )
+                  // A chip clipped by a fixed window lays out by the span drawn (#350).
+                  return drawn.cutStart || drawn.cutEnd ? (
+                    <ChipDrawnMinutesContext.Provider key={evt.id} value={drawn.end - drawn.start}>
+                      {chip}
+                    </ChipDrawnMinutesContext.Provider>
+                  ) : (
+                    chip
                   )
                 })}
               </div>
