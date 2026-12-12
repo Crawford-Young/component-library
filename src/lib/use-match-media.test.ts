@@ -77,4 +77,11 @@ describe('useMatchMedia', () => {
     }).not.toThrow()
     expect(markup).toContain('false')
   })
+
+  it('is false and does not throw where window.matchMedia does not exist', () => {
+    vi.stubGlobal('matchMedia', undefined)
+    const { result, unmount } = renderHook(() => useMatchMedia('(hover: hover)'))
+    expect(result.current).toBe(false)
+    expect(() => unmount()).not.toThrow()
+  })
 })

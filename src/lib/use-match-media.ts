@@ -4,6 +4,8 @@ import * as React from 'react'
 export function useMatchMedia(query: string): boolean {
   const subscribe = React.useCallback(
     (onChange: () => void) => {
+      // jsdom (a common consumer test env) has no matchMedia
+      if (typeof window.matchMedia !== 'function') return () => undefined
       const mq = window.matchMedia(query)
       mq.addEventListener('change', onChange)
       return () => mq.removeEventListener('change', onChange)
@@ -12,7 +14,7 @@ export function useMatchMedia(query: string): boolean {
   )
   return React.useSyncExternalStore(
     subscribe,
-    () => window.matchMedia(query).matches,
+    () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches,
     () => false,
   )
 }

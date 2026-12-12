@@ -57,4 +57,17 @@ describe('startBrandHandoff', () => {
     }
     await expect(startBrandHandoff(update)).resolves.toBeUndefined()
   })
+
+  it('runs the transition when window.matchMedia does not exist', async () => {
+    vi.stubGlobal('matchMedia', undefined)
+    const update = vi.fn()
+    const vt = vi.fn((cb: () => void) => {
+      cb()
+      return { finished: Promise.resolve() }
+    })
+    vtDoc.startViewTransition = vt
+    await startBrandHandoff(update)
+    expect(vt).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledTimes(1)
+  })
 })

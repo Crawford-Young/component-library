@@ -1,3 +1,5 @@
+import { act } from 'react'
+import { hydrateRoot } from 'react-dom/client'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
@@ -43,6 +45,11 @@ const localStorageMock = (() => {
 beforeEach(() => {
   localStorageMock.clear()
   Object.defineProperty(window, 'localStorage', { value: localStorageMock, writable: true })
+})
+
+const cleanups: Array<() => void> = []
+afterEach(() => {
+  cleanups.splice(0).forEach((fn) => fn())
 })
 
 describe('Sidebar', () => {
@@ -281,6 +288,46 @@ describe('Sidebar', () => {
       expect(typeof window.matchMedia).not.toBe('function')
       render(<Sidebar>{<span>nav</span>}</Sidebar>)
       expect(screen.getByRole('complementary').className).toContain('w-64')
+    })
+  })
+
+  describe('hydration with a stored preference', () => {
+    it('first client render matches the server, then the stored preference applies', async () => {
+      // server render: nothing stored is visible
+      const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)
+      expect(html).toContain('w-64')
+      localStorageMock.setItem('sidebar-collapsed', 'true')
+      const container = document.createElement('div')
+      container.innerHTML = html
+      document.body.appendChild(container)
+      cleanups.push(() => container.remove())
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const recoverable = vi.fn()
+      let root!: ReturnType<typeof hydrateRoot>
+      await act(async () => {
+        root = hydrateRoot(container, <Sidebar>{<span>nav</span>}</Sidebar>, {
+          onRecoverableError: recoverable,
+        })
+      })
+      expect(recoverable).not.toHaveBeenCalled()
+      expect(errors).not.toHaveBeenCalled()
+      expect(container.querySelector('aside')?.className).toContain('w-14')
+      await act(async () => root.unmount())
+    })
+
+    it('a phone viewport still wins over the stored wide-screen preference', async () => {
+      localStorageMock.setItem('sidebar-collapsed', 'false')
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+          ({
+            matches: query === '(max-width: 767px)',
+            media: query,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+          }) as unknown as MediaQueryList,
+      )
+      render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-14')
     })
   })
 
