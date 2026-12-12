@@ -14,6 +14,8 @@ export interface PositionedEvent<T extends TimedEvent> {
   readonly width: number
   /** Stacking order: later starts sit on top. Starts at 1. */
   readonly zIndex: number
+  /** Drawn over part of an earlier event it overlaps in time (#287), not only beside one. */
+  readonly overlays: boolean
 }
 
 const MS_PER_MINUTE = 60_000
@@ -69,6 +71,13 @@ interface Slot {
 
 function overlaps(a: Span, b: Span): boolean {
   return a.start < b.end && b.start < a.end
+}
+
+/** Whether boxes `i` and `j` share any of the column's width; side-by-side columns only touch. */
+function sharesWidth(boxes: readonly Box[], i: number, j: number): boolean {
+  const a = boxes[i]!
+  const b = boxes[j]!
+  return a.left < b.left + b.width - EPS && b.left < a.left + a.width - EPS
 }
 
 /**
@@ -238,7 +247,14 @@ export function buildOverlapLayout<T extends TimedEvent>(
       (box, i) => box.width < floors[i]! - EPS && !joinAnyway.has(founders[i]!),
     )
     if (narrow === -1) {
-      return timed.map((item, i) => ({ event: item.event, ...boxes[i]!, zIndex: i + 1 }))
+      return timed.map((item, i) => ({
+        event: item.event,
+        ...boxes[i]!,
+        zIndex: i + 1,
+        overlays: timed.some(
+          (other, j) => j < i && overlaps(other, item) && sharesWidth(boxes, i, j),
+        ),
+      }))
     }
     joinAnyway.add(founders[narrow]!)
   }

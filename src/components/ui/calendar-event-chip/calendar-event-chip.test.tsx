@@ -1866,13 +1866,31 @@ describe('dense calendar chips (#268)', () => {
       expect(row).not.toBe(trigger())
       expect(row).toHaveClass('flex', 'items-baseline')
       expect(row).not.toHaveClass('flex-col')
-      // Title gives way first; the time never shrinks.
-      expect(title).toHaveClass('truncate', 'min-w-0')
-      expect(time).toHaveClass('shrink-0', 'text-[9px]')
-      // Narrower than the time itself (a phone week column), the time ellipsizes instead of
-      // being cut mid-digit; it is capped at the row width, so the title has gone first.
-      expect(time).toHaveClass('max-w-full', 'truncate')
       expect(title.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    // #287: on a phone week column the time took the whole row and was cut mid-glyph ("1:0(").
+    it('the title wins at narrow widths: the time shows whole or wraps out of the line', () => {
+      render(<CalendarEventChip event={quarter} style={gridStyle} />)
+      const title = screen.getByText('Stretch')
+      const time = screen.getByText('7:00')
+      const row = title.parentElement!
+      // One line tall and clipping, so an item that wraps lands on a line nobody sees.
+      expect(row).toHaveClass('flex-wrap', 'h-[1lh]', 'overflow-hidden')
+      // The title claims 2em (a first letter and an ellipsis) before the time may join its
+      // line, then grows up to its own text and ellipsizes beyond that.
+      expect(title).toHaveClass('min-w-0', 'truncate', 'basis-[2em]', 'grow', 'max-w-max')
+      // The time never shrinks or ellipsizes: it fits whole beside the title or wraps away.
+      expect(time).toHaveClass('shrink-0', 'whitespace-nowrap', 'text-[9px]')
+      expect(time).not.toHaveClass('truncate')
+    })
+
+    it('a wrapped-away time stays in the accessible name', () => {
+      render(<CalendarEventChip event={quarter} style={gridStyle} />)
+      const time = screen.getByText('7:00')
+      expect(time).not.toHaveAttribute('aria-hidden')
+      expect(time).not.toHaveClass('hidden')
+      expect(trigger()).toHaveAccessibleName(/7:00–7:15 AM/)
     })
 
     it('a one-line chip has no vertical padding and a line height that fits 14px', () => {
@@ -1886,9 +1904,15 @@ describe('dense calendar chips (#268)', () => {
     it('a 30-minute event keeps the title and time on separate lines', () => {
       render(<CalendarEventChip event={event} style={style} />)
       expect(screen.getByText('Team standup').parentElement).toBe(trigger(/^team standup/i))
-      expect(screen.getByText('9:00').parentElement).toBe(trigger(/^team standup/i))
-      // Its time line ellipsizes in a narrow column too.
-      expect(screen.getByText('9:00')).toHaveClass('truncate')
+      const time = screen.getByText('9:00')
+      const line = time.parentElement!
+      expect(line.parentElement).toBe(trigger(/^team standup/i))
+      // #287: in a narrow column its time shows whole or not at all, never cut: a zero-width
+      // first item (::before, a line tall) lets the time wrap onto a clipped second line.
+      expect(line).toHaveClass('flex', 'flex-wrap', 'h-[1lh]', 'overflow-hidden')
+      expect(line).toHaveClass("before:content-['']", 'before:h-full', 'before:w-0')
+      expect(time).toHaveClass('shrink-0', 'whitespace-nowrap')
+      expect(time).not.toHaveClass('truncate')
     })
 
     it('strikes through a completed one-line title', () => {
