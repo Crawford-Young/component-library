@@ -891,6 +891,49 @@ export const WeekAlignDate: Story = {
   },
 }
 
+export const ExpandedDate: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`expandedDate="2026-05-06"`: Wednesday\'s column is about twice as wide as the others, which shrink equally (a consumer passes today\'s date). The day headers, all-day row and hour grid keep one set of widths. On a narrow screen no column goes below 40px, so Wednesday takes what the others leave. Applies at `dayCount` 7 and 3.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    expandedDate: '2026-05-06',
+    hourStart: 8,
+    hourCount: 10,
+    events: [
+      ...VIEW_EVENTS,
+      {
+        id: 'x1',
+        title: 'Supplier call',
+        start: '2026-05-06T10:30:00',
+        end: '2026-05-06T11:30:00',
+        color: 'violet',
+      },
+      {
+        id: 'x2',
+        title: 'Harbour festival weekend',
+        start: '2026-05-06T00:00:00',
+        end: '2026-05-06T23:59:00',
+        allDay: true,
+        color: 'amber',
+      },
+      {
+        id: 'x3',
+        title: 'Inventory count',
+        start: '2026-05-08T00:00:00',
+        end: '2026-05-08T23:59:00',
+        allDay: true,
+        color: 'green',
+      },
+    ],
+  },
+}
+
 const SELECTION_EVENTS: readonly CalendarEvent[] = VIEW_EVENTS
 
 export const Selection: Story = {
@@ -1335,6 +1378,82 @@ export const OutsideHourWindow: Story = {
         start: '2026-05-06T19:00:00',
         end: '2026-05-06T20:00:00',
         color: 'rose',
+      },
+    ],
+  },
+}
+
+export const FixedWindow: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'An 8am–8pm window held fixed (`fixedWindow`, #338): events outside it never grow the grid. The 6:30 run and the 7pm class cross its edges, so each is drawn clipped, its cut edge square and without a resize strip; the dawn swim and the late film lie wholly outside and are not drawn. The red-eye flight from Wednesday night shows only its Thursday morning part, cut at 8am. On Friday the 6am shift, clipped to start at 8am, shares its column with the 8:15 sync, since overlap is laid out on the clipped spans. Compare `OutsideHourWindow`, where the window grows instead.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 12,
+    fixedWindow: true,
+    onEventMove: () => {},
+    onEventResize: () => {},
+    events: [
+      {
+        id: 'fw-swim',
+        title: 'Dawn swim',
+        start: '2026-05-04T05:30:00',
+        end: '2026-05-04T06:30:00',
+        color: 'blue',
+      },
+      {
+        id: 'fw-run',
+        title: 'Hill run',
+        start: '2026-05-04T06:30:00',
+        end: '2026-05-04T09:00:00',
+        color: 'teal',
+      },
+      {
+        id: 'fw-sync',
+        title: 'Crew sync',
+        start: '2026-05-04T10:00:00',
+        end: '2026-05-04T11:00:00',
+      },
+      {
+        id: 'fw-class',
+        title: 'Pottery class',
+        start: '2026-05-05T19:00:00',
+        end: '2026-05-05T21:30:00',
+        color: 'violet',
+      },
+      {
+        id: 'fw-film',
+        title: 'Late film',
+        start: '2026-05-05T21:30:00',
+        end: '2026-05-05T23:30:00',
+        color: 'rose',
+      },
+      {
+        id: 'fw-flight',
+        title: 'Red-eye flight',
+        start: '2026-05-06T22:00:00',
+        end: '2026-05-07T09:30:00',
+        color: 'indigo',
+      },
+      {
+        id: 'fw-shift',
+        title: 'Early shift',
+        start: '2026-05-08T06:00:00',
+        end: '2026-05-08T10:00:00',
+        color: 'amber',
+      },
+      {
+        id: 'fw-handover',
+        title: 'Handover sync',
+        start: '2026-05-08T08:15:00',
+        end: '2026-05-08T09:00:00',
+        color: 'cyan',
       },
     ],
   },

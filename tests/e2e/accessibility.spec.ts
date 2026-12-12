@@ -161,6 +161,8 @@ const stories = [
   { name: 'WeekCalendarView TouchSwipe', id: 'data-weekcalendarview--touch-swipe' },
   // #335: a 7-day week starting on its anchor date (light-theme entry below).
   { name: 'WeekCalendarView WeekAlignDate', id: 'data-weekcalendarview--week-align-date' },
+  // #339: one widened day column (light-theme and 390px entries below).
+  { name: 'WeekCalendarView ExpandedDate', id: 'data-weekcalendarview--expanded-date' },
   // #268: overlay layout and one-line short chips (light-theme entries below).
   { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
   { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
@@ -171,6 +173,8 @@ const stories = [
     name: 'WeekCalendarView OutsideHourWindow',
     id: 'data-weekcalendarview--outside-hour-window',
   },
+  // #338: a fixed hour window with clipped chips (light-theme entry below).
+  { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
   // #287: same-colour nested overlays (light-theme entry below).
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
@@ -345,12 +349,16 @@ const lightToneStories = [
     name: 'WeekCalendarView OutsideHourWindow',
     id: 'data-weekcalendarview--outside-hour-window',
   },
+  // #338: a fixed hour window with clipped chips, light theme.
+  { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
   // #287: same-colour nested overlays, light theme.
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #297: titles, locks and colour blocks at narrow widths, light theme.
   { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
   // #335: a 7-day week starting on its anchor date, light theme.
   { name: 'WeekCalendarView WeekAlignDate', id: 'data-weekcalendarview--week-align-date' },
+  // #339: one widened day column, light theme.
+  { name: 'WeekCalendarView ExpandedDate', id: 'data-weekcalendarview--expanded-date' },
   // #337: one-line chips give the title its room before the time, light theme.
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
 ]
@@ -389,6 +397,8 @@ async function waitForPopoverSettled(page: Page, selector: string): Promise<void
 const narrowChipStories = [
   { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
+  // #339: the other columns held at their 40px floor.
+  { name: 'WeekCalendarView ExpandedDate', id: 'data-weekcalendarview--expanded-date' },
 ]
 test.describe('390px', () => {
   test.use({ viewport: { width: 390, height: 844 } })

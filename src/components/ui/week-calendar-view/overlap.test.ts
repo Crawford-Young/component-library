@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildOverlapLayout,
+  drawnSpan,
   MIN_VISUAL_MINUTES,
+  MINUTES_PER_DAY,
   minutesOfDay,
   wallClockSpan,
   type PositionedEvent,
@@ -689,5 +691,118 @@ describe('minutesOfDay / wallClockSpan (#299)', () => {
     const span = wallClockSpan(new Date(2026, 5, 13, 9, 0), new Date('nope'))
     expect(span.start).toBe(540)
     expect(span.end).toBeNaN()
+  })
+})
+
+// #338: a fixed hour window clips what the grid draws, and layout measures overlap on the clip.
+describe('drawnSpan', () => {
+  const WINDOW = { start: 9 * 60, end: 17 * 60 }
+  const at = (h: number, m = 0): Date => new Date(2026, 4, 4, h, m)
+
+  it('draws an event inside the window at its own span, uncut', () => {
+    expect(drawnSpan(at(10), at(11), WINDOW)).toEqual({
+      start: 600,
+      end: 660,
+      cutStart: false,
+      cutEnd: false,
+    })
+  })
+
+  it('clips an event crossing the window start and marks its start cut', () => {
+    expect(drawnSpan(at(7, 30), at(10), WINDOW)).toEqual({
+      start: 540,
+      end: 600,
+      cutStart: true,
+      cutEnd: false,
+    })
+  })
+
+  it('clips an event crossing the window end and marks its end cut', () => {
+    expect(drawnSpan(at(16), at(18, 30), WINDOW)).toEqual({
+      start: 960,
+      end: 1020,
+      cutStart: false,
+      cutEnd: true,
+    })
+  })
+
+  it('a short clip at the window end keeps its 15-minute minimum inside the window', () => {
+    expect(drawnSpan(at(16, 55), at(18), WINDOW)).toEqual({
+      start: 1020 - MIN_VISUAL_MINUTES,
+      end: 1020,
+      cutStart: false,
+      cutEnd: true,
+    })
+  })
+
+  it('a short clip at the window start grows down from it', () => {
+    expect(drawnSpan(at(8), at(9, 5), WINDOW)).toEqual({
+      start: 540,
+      end: 540 + MIN_VISUAL_MINUTES,
+      cutStart: true,
+      cutEnd: false,
+    })
+  })
+
+  it('is null for an event wholly outside the window, edges included', () => {
+    expect(drawnSpan(at(6), at(7), WINDOW)).toBeNull()
+    expect(drawnSpan(at(8), at(9), WINDOW)).toBeNull()
+    expect(drawnSpan(at(17), at(18), WINDOW)).toBeNull()
+    expect(drawnSpan(at(19), at(20), WINDOW)).toBeNull()
+  })
+
+  it('keeps a zero-length event at the window start', () => {
+    expect(drawnSpan(at(9), at(9), WINDOW)).toEqual({
+      start: 540,
+      end: 540 + MIN_VISUAL_MINUTES,
+      cutStart: false,
+      cutEnd: false,
+    })
+  })
+
+  it('without a window draws the whole day as before: 24:00 caps, nothing is cut', () => {
+    expect(drawnSpan(at(23, 50), at(23, 55))).toEqual({
+      start: MINUTES_PER_DAY - MIN_VISUAL_MINUTES,
+      end: MINUTES_PER_DAY,
+      cutStart: false,
+      cutEnd: false,
+    })
+    expect(drawnSpan(at(21), new Date(2026, 4, 5, 2))).toEqual({
+      start: 21 * 60,
+      end: MINUTES_PER_DAY,
+      cutStart: false,
+      cutEnd: false,
+    })
+  })
+})
+
+describe('buildOverlapLayout in a fixed window (#338)', () => {
+  const WINDOW = { start: 9 * 60, end: 17 * 60 }
+
+  it('leaves out events wholly outside the window', () => {
+    const layout = buildOverlapLayout(
+      [
+        e('before', '2026-05-04T06:00:00', '2026-05-04T07:00:00'),
+        e('in', '2026-05-04T10:00:00', '2026-05-04T11:00:00'),
+        e('after', '2026-05-04T18:00:00', '2026-05-04T19:00:00'),
+      ],
+      WINDOW,
+    )
+    expect(layout.map((p) => p.event.id)).toEqual(['in'])
+  })
+
+  it('measures overlap on the clipped spans', () => {
+    // Clipped, the long event starts at 9:00, under 30 minutes before the 9:10 one: they share
+    // columns. Unclipped it would start at 6:00 and the 9:10 one would overlay it instead.
+    const events = [
+      e('long', '2026-05-04T06:00:00', '2026-05-04T10:00:00'),
+      e('short', '2026-05-04T09:10:00', '2026-05-04T09:40:00'),
+    ]
+    const clipped = buildOverlapLayout(events, WINDOW)
+    expect(clipped.map((p) => [p.event.id, p.left, p.width])).toEqual([
+      ['long', 0, 0.5],
+      ['short', 0.5, 0.5],
+    ])
+    expect(buildOverlapLayout(events).find((p) => p.event.id === 'long')!.width).toBe(1)
   })
 })

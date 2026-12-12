@@ -71,6 +71,39 @@ export function wallClockSpan(from: Date, to: Date): WallClockSpan {
   }
 }
 
+/** The part of the day the grid shows, in local wall-clock minutes. */
+export interface MinuteWindow {
+  readonly start: number
+  readonly end: number
+}
+
+const WHOLE_DAY: MinuteWindow = { start: 0, end: MINUTES_PER_DAY }
+
+/** What the grid draws of an event: its span clipped to the window, and which edges were cut. */
+export interface DrawnSpan extends WallClockSpan {
+  readonly cutStart: boolean
+  readonly cutEnd: boolean
+}
+
+/**
+ * The span the grid draws for an event in `window` (default the whole day), or null when none of
+ * it lies inside (#338). Clipped to the window and never under `MIN_VISUAL_MINUTES`: a chip that
+ * short at the window's end sits up so it ends there, as one before midnight ends at 24:00.
+ */
+export function drawnSpan(
+  from: Date,
+  to: Date,
+  window: MinuteWindow = WHOLE_DAY,
+): DrawnSpan | null {
+  const span = wallClockSpan(from, to)
+  if (span.start >= window.end || (span.start < window.start && span.end <= window.start)) {
+    return null
+  }
+  const start = Math.min(Math.max(span.start, window.start), window.end - MIN_VISUAL_MINUTES)
+  const end = Math.max(Math.min(span.end, window.end), start + MIN_VISUAL_MINUTES)
+  return { start, end, cutStart: span.start < window.start, cutEnd: span.end > window.end }
+}
+
 /** Events whose boxes split one region of the day column into side-by-side columns. */
 interface Group<T> {
   /** Events starting under 30 minutes after this join: the first start, or a forced joiner's. */
@@ -227,7 +260,8 @@ function layoutPass<T>(
  * group's first event share columns side by side; a later event that would otherwise stay under
  * its width floor joins the newest group it overlaps as one more column. Overlap is measured on
  * the drawn height in local wall-clock minutes (so on a DST day too), which is never under
- * `MIN_VISUAL_MINUTES` and never runs past local midnight.
+ * `MIN_VISUAL_MINUTES` and never runs past local midnight, or past `window` when one is given
+ * (#338): then events are laid out on their clipped spans and those wholly outside it left out.
  *
  * What holds, for every later (higher) event over an earlier one it overlaps in time:
  * - always: it never covers the earlier event's leftmost sixth, where the title starts;
@@ -239,16 +273,16 @@ function layoutPass<T>(
  */
 export function buildOverlapLayout<T extends TimedEvent>(
   events: readonly T[],
+  window?: MinuteWindow,
 ): PositionedEvent<T>[] {
-  const timed: Timed<T>[] = events.map((event) => {
+  const timed: Timed<T>[] = events.flatMap((event) => {
     // Local wall-clock minutes, as `getEventStyle` draws the chip: an end on a later day reads as
     // 24:00, and a chip under its minimum height is drawn up to end at 24:00, not past midnight.
-    const begin = new Date(event.start)
     const finish = new Date(event.end)
-    const span = wallClockSpan(begin, finish)
-    const start = Math.min(span.start, MINUTES_PER_DAY - MIN_VISUAL_MINUTES)
-    const end = Math.max(span.end, start + MIN_VISUAL_MINUTES)
-    return { event, start, end, rawEnd: finish.getTime() }
+    const span = drawnSpan(new Date(event.start), finish, window)
+    return span === null
+      ? []
+      : [{ event, start: span.start, end: span.end, rawEnd: finish.getTime() }]
   })
   // By start; on a tie the longer event first, so the shorter one is drawn on top of it. Then by
   // raw end and id, so equal spans never depend on input order.

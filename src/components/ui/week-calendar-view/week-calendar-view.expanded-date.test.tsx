@@ -1,0 +1,175 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import { WeekCalendarView, type WeekCalendarDayCount } from './week-calendar-view'
+
+/*
+ * #339: `expandedDate` widens one day column to about twice the others at dayCount 7 and 3; every
+ * column-aligned layer (headers, all-day row, hour grid) shares the one template.
+ */
+
+// Wednesday 2026-05-06; its week runs Sun 3 .. Sat 9.
+const WED = '2026-05-06'
+const THU = '2026-05-07'
+const ONE = 'minmax(40px, 1fr)'
+const TWO = 'minmax(40px, 2fr)'
+
+const ALL_DAY: CalendarEvent = {
+  id: 'a',
+  title: 'Offsite',
+  start: '2026-05-06T00:00:00',
+  end: '2026-05-06T23:59:00',
+  allDay: true,
+}
+
+const zeroRect = {
+  left: 0,
+  right: 0,
+  top: 0,
+  bottom: 0,
+  width: 0,
+  height: 0,
+  x: 0,
+  y: 0,
+  toJSON: () => ({}),
+} as DOMRect
+
+function rect(left: number, right: number): DOMRect {
+  return { ...zeroRect, left, right, x: left, width: right - left, bottom: 1000, height: 1000 }
+}
+
+/** The header row, all-day row and hour grid templates, in that order. */
+function templates(): string[] {
+  const header = screen.getByRole('button', { name: /^Wed 6$/ }).parentElement!
+  const allDay = screen.getByText('All day').parentElement!
+  const grid = document.querySelector('[data-drag-cell]')!.parentElement!.parentElement!
+  return [header, allDay, grid].map((el) => el.style.gridTemplateColumns)
+}
+
+function weekTemplate(expandedIdx: number, count: number): string {
+  const cols = Array.from({ length: count }, (_, i) => (i === expandedIdx ? TWO : ONE))
+  return ['3rem', ...cols].join(' ')
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('expandedDate', () => {
+  it('without it every column is an equal 1fr track', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} />)
+    expect(templates()).toEqual(Array(3).fill('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr'))
+  })
+
+  it('at dayCount 7 widens the matching column 2x, floored at 40px, in all three rows', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={WED} />)
+    expect(templates()).toEqual(Array(3).fill(weekTemplate(3, 7)))
+  })
+
+  it('at dayCount 3 widens the matching column', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        dayCount={3}
+        events={[ALL_DAY]}
+        expandedDate={THU}
+      />,
+    )
+    expect(templates()).toEqual(Array(3).fill(weekTemplate(1, 3)))
+  })
+
+  it('a date outside the range renders byte-identical output', () => {
+    const plain = render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} />)
+    const html = plain.container.innerHTML
+    plain.unmount()
+    const { container } = render(
+      <WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate="2026-05-10" />,
+    )
+    expect(container.innerHTML).toBe(html)
+  })
+
+  it('a malformed date has no effect', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate="May 6" />)
+    expect(templates()[0]).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+  })
+
+  it.each<WeekCalendarDayCount>([1, 2, 4, 5, 6])('is a no-op at dayCount %i', (count) => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        dayCount={count}
+        events={[ALL_DAY]}
+        expandedDate={WED}
+      />,
+    )
+    expect(templates()[0]).toBe(['3rem', ...Array(count).fill('1fr')].join(' '))
+  })
+
+  it('stops applying once navigation moves the date out of range', async () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={WED} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    const header = screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!
+    expect(header.style.gridTemplateColumns).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+  })
+
+  it('a clicked day header still expands its column as before, over expandedDate', async () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={WED} />)
+    await userEvent.click(screen.getByRole('button', { name: /^Mon 4$/ }))
+    expect(templates()).toEqual(Array(3).fill('3rem 1fr 3fr 1fr 1fr 1fr 1fr 1fr'))
+    await userEvent.click(screen.getByRole('button', { name: /^Mon 4$/ }))
+    expect(templates()).toEqual(Array(3).fill(weekTemplate(3, 7)))
+  })
+
+  it('leaves the header pressed state and chip detail to header clicks', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[
+          {
+            id: 'p',
+            title: 'Planning',
+            start: '2026-05-06T10:00:00',
+            end: '2026-05-06T11:00:00',
+            description: 'Quarterly goals',
+          },
+        ]}
+        expandedDate={WED}
+      />,
+    )
+    expect(screen.getByRole('button', { name: /^Wed 6$/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByText('Quarterly goals')).not.toBeInTheDocument()
+  })
+
+  it('maps a pointer to the day under it by each column’s real (unequal) box', async () => {
+    const onCreate = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        dayCount={3}
+        events={[]}
+        hourCount={14}
+        expandedDate={THU}
+        onEventCreate={onCreate}
+      />,
+    )
+    const cells = document.querySelectorAll('[data-drag-cell]')
+    const [wedCol, thuCol, friCol] = [0, 14, 28].map((i) => cells[i]?.parentElement)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this === wedCol) return rect(0, 80)
+      if (this === thuCol) return rect(80, 240)
+      return this === friCol ? rect(240, 320) : zeroRect
+    })
+    // x = 230 is Friday in equal thirds of 320px but inside the widened Thursday.
+    fireEvent.pointerDown(cells[0], { pointerId: 1, clientY: 0 })
+    fireEvent.pointerMove(cells[0], { pointerId: 1, clientX: 230, clientY: 0, shiftKey: true })
+    fireEvent.pointerUp(cells[0], { pointerId: 1, shiftKey: true })
+    await userEvent.type(screen.getByLabelText('Event title'), 'Span')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(
+      onCreate.mock.calls.map((c) => new Date((c[0] as CalendarEvent).start).getDate()),
+    ).toEqual([6, 7])
+  })
+})

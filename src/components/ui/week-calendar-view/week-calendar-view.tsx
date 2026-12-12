@@ -3,11 +3,13 @@ import { customColorStyle } from '@/lib/color'
 import { cn } from '@/lib/utils'
 import {
   buildOverlapLayout,
+  drawnSpan,
   MIN_VISUAL_MINUTES,
-  MINUTES_PER_DAY,
   MINUTES_PER_HOUR,
   minutesOfDay,
   wallClockSpan,
+  type MinuteWindow,
+  type WallClockSpan,
 } from './overlap'
 import {
   CalendarEventChip,
@@ -92,6 +94,17 @@ export interface WeekCalendarViewProps {
    */
   readonly weekAlign?: 'sunday' | 'date'
   /**
+   * A local day (`YYYY-MM-DD`, compared with each column's local calendar day) whose column is
+   * drawn about twice as wide as the others, which shrink equally (e.g. today). Applies at
+   * `dayCount` 7 and 3 only; at any other `dayCount`, or when no column shows that day, it has
+   * no effect and the columns stay equal. No column (the widened one included) goes below 40px:
+   * where the grid is too narrow for 2x, the other columns hold at 40px and the widened one takes
+   * what is left; a grid too narrow for every column at 40px scrolls sideways. The day headers,
+   * all-day row and hour grid share the widths. A clicked day header's own expansion wins while
+   * it is open.
+   */
+  readonly expandedDate?: string
+  /**
    * Controlled anchor date (local day). When set, the range always follows it (later changes
    * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
    */
@@ -163,16 +176,25 @@ export interface WeekCalendarViewProps {
   /**
    * First hour of the grid's minimum window (default 8). The window grows to fit every timed
    * event on the shown days: down to the earliest event's start hour, so no event is pinned to
-   * the top. Ignored while `sleepEnabled` (the whole day shows) or `dayWindows` is set (their
-   * union is the minimum).
+   * the top (unless `fixedWindow`). Ignored while `sleepEnabled` (the whole day shows) or
+   * `dayWindows` is set (their union is the minimum).
    */
   readonly hourStart?: number
   /**
    * Hours in the grid's minimum window (default 14). The window grows to fit every timed event on
    * the shown days: up to the latest event's end hour (24 for one running past midnight), so no
-   * event is drawn off the grid. All-day events never grow it.
+   * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it.
    */
   readonly hourCount?: number
+  /**
+   * Holds the grid to exactly its window: `hourStart`..`hourStart + hourCount`, or the
+   * `dayWindows` union when set (#338). Timed events never grow it; an event crossing an edge is
+   * drawn clipped to the window, square and without a resize strip on the cut edge, and stays
+   * clickable and draggable; one wholly outside is not drawn on the grid. Overlap is laid out on
+   * the clipped spans. No effect while `sleepEnabled` (the window is the whole day). Default
+   * `false`: the window grows to fit every timed event.
+   */
+  readonly fixedWindow?: boolean
   readonly hourHeight?: number
   readonly use24h?: boolean
   readonly onEventClick?: (event: CalendarEvent) => void
@@ -337,20 +359,16 @@ function getEventStyle(
   slot: EventSlot,
   hourStart: number,
   hourCount: number,
-  event: CalendarEvent,
+  span: WallClockSpan,
   widthRatio = 1,
 ): React.CSSProperties {
   // Wall-clock minutes, like the gutter labels, so a 23- or 25-hour DST day doesn't shift chips.
-  // The window always holds the span (`extendHourWindow`).
-  const span = wallClockSpan(new Date(event.start), new Date(event.end))
+  // The window always holds the drawn span (`extendHourWindow`, or `drawnSpan`'s clip). A chip
+  // under its minimum height at the window's end sits up so it ends there, as layout has it.
   const windowStart = hourStart * MINUTES_PER_HOUR
   const windowMinutes = hourCount * MINUTES_PER_HOUR
-  // A chip under its minimum height just before midnight sits up so it ends at 24:00, where
-  // `buildOverlapLayout` lays it out too.
-  const shownStart = Math.min(span.start, MINUTES_PER_DAY - MIN_VISUAL_MINUTES)
-  const shownEnd = Math.max(span.end, shownStart + MIN_VISUAL_MINUTES)
-  const top = ((shownStart - windowStart) / windowMinutes) * 100
-  const height = ((shownEnd - shownStart) / windowMinutes) * 100
+  const top = ((span.start - windowStart) / windowMinutes) * 100
+  const height = ((span.end - span.start) / windowMinutes) * 100
   return {
     position: 'absolute',
     top: `${top}%`,
@@ -658,6 +676,12 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
+/** Day counts where `expandedDate` widens a column (#339). */
+const EXPANDED_DATE_DAY_COUNTS: readonly number[] = [3, DAYS_PER_WEEK]
+/** No column shrinks below this (px) while `expandedDate` widens one. */
+const EXPANDED_MIN_COLUMN_PX = 40
+/** The widened column's share against the others' 1fr. */
+const EXPANDED_COLUMN_FR = 2
 /** Horizontal travel (px) a touch release must reach to count as a swipe. */
 const SWIPE_MIN_PX = 48
 /** A swipe's |dx| must exceed this multiple of its |dy|. */
@@ -747,6 +771,7 @@ export function WeekCalendarView({
   defaultWeekStart,
   dayCount = DAYS_PER_WEEK,
   weekAlign = 'sunday',
+  expandedDate,
   date,
   onDateChange,
   hideNav = false,
@@ -759,6 +784,7 @@ export function WeekCalendarView({
   events,
   hourStart = 8,
   hourCount = 14,
+  fixedWindow = false,
   hourHeight = 56,
   use24h = false,
   onEventClick,
@@ -839,24 +865,25 @@ export function WeekCalendarView({
       ),
     [localEvents, days],
   )
-  // One overlap layout per day, redone only when the timed events or the days change: hover,
-  // drag and selection re-render the grid far more often (#268).
-  const dayLayouts = React.useMemo(
-    () =>
-      days.map((day) =>
-        buildOverlapLayout(timedEvents.filter((e) => isSameDay(new Date(e.start), day))),
-      ),
-    [days, timedEvents],
-  )
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
 
+  // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
+  const widenedIdx = EXPANDED_DATE_DAY_COUNTS.includes(dayCount)
+    ? days.findIndex((d) => formatDateISO(d) === expandedDate)
+    : -1
+
   const gridTemplateColumns = React.useMemo(() => {
+    if (expandedDayIndex === null && widenedIdx !== -1) {
+      // A fixed minimum, not `1fr`'s content-based one, so every row resolves the same widths.
+      const track = (fr: number): string => `minmax(${EXPANDED_MIN_COLUMN_PX}px, ${fr}fr)`
+      return `3rem ${days.map((_, i) => track(i === widenedIdx ? EXPANDED_COLUMN_FR : 1)).join(' ')}`
+    }
     const cols = Array.from({ length: dayCount }, (_, i) =>
       i === expandedDayIndex ? '3fr' : '1fr',
     ).join(' ')
     return `3rem ${cols}`
-  }, [expandedDayIndex, dayCount])
+  }, [expandedDayIndex, dayCount, widenedIdx, days])
 
   const [dragMode, dragActions] = useDragState()
   const [shrunk, setShrunk] = React.useState<ShrunkChip | null>(null)
@@ -1167,14 +1194,39 @@ export function WeekCalendarView({
     : unionWindow !== undefined
       ? Math.ceil(unionWindow.sleep) - Math.floor(unionWindow.wake)
       : hourCount
+  // A fixed window clips what the grid draws (#338); otherwise the whole day can be drawn.
+  const layoutWindow = React.useMemo<MinuteWindow | undefined>(
+    () =>
+      fixedWindow
+        ? {
+            start: baseHourStart * MINUTES_PER_HOUR,
+            end: (baseHourStart + baseHourCount) * MINUTES_PER_HOUR,
+          }
+        : undefined,
+    [fixedWindow, baseHourStart, baseHourCount],
+  )
+  // One overlap layout per day, redone only when the timed events or the days change: hover,
+  // drag and selection re-render the grid far more often (#268).
+  const dayLayouts = React.useMemo(
+    () =>
+      days.map((day) =>
+        buildOverlapLayout(
+          timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
+          layoutWindow,
+        ),
+      ),
+    [days, timedEvents, layoutWindow],
+  )
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
     () =>
-      extendHourWindow(
-        { hourStart: baseHourStart, hourCount: baseHourCount },
-        dayLayouts.flatMap((slots) => slots.map((slot) => slot.event)),
-      ),
-    [baseHourStart, baseHourCount, dayLayouts],
+      fixedWindow
+        ? { hourStart: baseHourStart, hourCount: baseHourCount }
+        : extendHourWindow(
+            { hourStart: baseHourStart, hourCount: baseHourCount },
+            dayLayouts.flatMap((slots) => slots.map((slot) => slot.event)),
+          ),
+    [fixedWindow, baseHourStart, baseHourCount, dayLayouts],
   )
 
   function pointerToSlot(clientY: number): number {
@@ -1459,11 +1511,13 @@ export function WeekCalendarView({
               <div className="pointer-events-none absolute inset-0 isolate">
                 {positioned.map((slot) => {
                   const evt = slot.event
+                  // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.
+                  const drawn = drawnSpan(new Date(evt.start), new Date(evt.end), layoutWindow)!
                   const evtStyle = getEventStyle(
                     slot,
                     effectiveHourStart,
                     effectiveHourCount,
-                    evt,
+                    drawn,
                     edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
                   )
                   const isOverflow = isOverflowEvent(evt.id)
@@ -1485,6 +1539,9 @@ export function WeekCalendarView({
                         slot.overlays && 'outline outline-1 outline-background',
                         edgeHoverEnabled &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
+                        // An edge cut by a fixed window (#338) is square, with no resize strip.
+                        drawn.cutStart && 'rounded-t-none [&_[data-resize=start]]:hidden',
+                        drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
                       )}
                       onEdgeHover={
                         edgeHoverEnabled
@@ -1688,6 +1745,7 @@ export function WeekCalendarView({
                     endSlot={Math.max(dragMode.startSlot, dragMode.currentSlot) + 1}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
+                    clip={fixedWindow}
                   />
                 )}
               {/* Ghost: move — all recurrence columns + current drag column */}
@@ -1703,6 +1761,7 @@ export function WeekCalendarView({
                     }
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
+                    clip={fixedWindow}
                     color={dragMode.event.color}
                     colorHex={dragMode.event.colorHex}
                   />
@@ -1716,6 +1775,7 @@ export function WeekCalendarView({
                     endSlot={dragMode.currentSlot + 1}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
+                    clip={fixedWindow}
                     color={dragMode.event.color}
                     colorHex={dragMode.event.colorHex}
                   />
@@ -1729,6 +1789,7 @@ export function WeekCalendarView({
                     endSlot={timeToSlot(dragMode.event.end)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
+                    clip={fixedWindow}
                     color={dragMode.event.color}
                     colorHex={dragMode.event.colorHex}
                   />
@@ -1742,6 +1803,7 @@ export function WeekCalendarView({
                     endSlot={timeToSlot(dragMode.event.end)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
+                    clip={fixedWindow}
                     color={dragMode.event.color}
                     colorHex={dragMode.event.colorHex}
                     label="Recur"
