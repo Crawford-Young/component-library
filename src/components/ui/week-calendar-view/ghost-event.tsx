@@ -15,6 +15,9 @@ export interface GhostEventProps {
   readonly label?: string
 }
 
+/** #279: no opacity anywhere, so the label keeps its full contrast; the dashed border says ghost. */
+const LABEL_CLASS = 'pointer-events-none px-1 text-[9px] font-medium leading-tight'
+
 function formatSlotTime(slot: number): string {
   const totalMins = slot * 15
   const h = Math.floor(totalMins / 60) % 12 || 12
@@ -32,12 +35,6 @@ export function GhostEvent({
   label,
 }: GhostEventProps): React.JSX.Element {
   const custom = customColorStyle(colorHex)
-  // #279: the frame's opacity already dims the label. A named colour's label is dimmed again; a
-  // custom colour may sit right at 4.5:1 with its text, so its label is not.
-  const labelCls = cn(
-    'pointer-events-none px-1 text-[9px] font-medium leading-tight',
-    custom === undefined && 'opacity-80',
-  )
   const top = ((startSlot / 4 - hourStart) / hourCount) * 100
   const height = Math.max(((endSlot - startSlot) / 4 / hourCount) * 100, (0.25 / hourCount) * 100)
   const showTimeLabel = endSlot - startSlot >= 2
@@ -46,18 +43,18 @@ export function GhostEvent({
       data-testid="ghost-event"
       aria-hidden="true"
       className={cn(
-        'pointer-events-none absolute inset-x-0 rounded border-2 border-dashed opacity-60',
+        'pointer-events-none absolute inset-x-0 rounded border-2 border-dashed border-current',
         eventColorVariants({ color }),
       )}
       style={{ top: `${top}%`, height: `${height}%`, ...custom }}
     >
       {label !== undefined && (
-        <span aria-hidden="true" className={labelCls}>
+        <span aria-hidden="true" className={LABEL_CLASS}>
           {label}
         </span>
       )}
       {label === undefined && showTimeLabel && (
-        <span aria-hidden="true" className={labelCls}>
+        <span aria-hidden="true" className={LABEL_CLASS}>
           {formatSlotTime(startSlot)} – {formatSlotTime(endSlot)}
         </span>
       )}
