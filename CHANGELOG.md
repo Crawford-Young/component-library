@@ -1,5 +1,12 @@
 # @cy/ui
 
+## 0.47.2
+
+### Patch Changes
+
+- ff845fc: `CalendarEventChip`: a keyboard-focused chip shows its focus ring on all four sides (#288). The ring was drawn outside the trigger, inside a chip root that clips its text, so only its left and right bars showed. It is now two bands inside the chip's own edge, drawn by the root while its trigger has `:focus-visible`: 1px of `--ring` (3:1 on the page in both themes) then 2px of the text colour (4.5:1 on the fill, named colour or `colorHex`). The cluster buttons draw the same bands on themselves. The selected ring, the overlay chip's 1px edge and chip geometry are unchanged; under forced colours an inset outline shows instead (consumers compiling with Tailwind 3; on Tailwind v4 `outline-none` is `outline-style: none`, a library-wide gap tracked separately).
+- ff845fc: `WeekCalendarView`: a grid chip too narrow for its title's first letter and an ellipsis (the title's 2em claim; 20px inside the chip's padding, 36px for a locked chip, whose title keeps 16px for the resting lock) renders as a colour block with no text, so a phone week never shows a cut glyph. The text is clipped away `sr-only` style by a container query, so the trigger keeps its accessible name, opens its popover, and keeps its overlay edge and focus ring. The resting lock hides only on a chip under 14px, where its icon would be cut. Desktop layout is unchanged; a `CalendarEventChip` outside a container renders as before (#289).
+
 ## 0.47.1
 
 ### Patch Changes
