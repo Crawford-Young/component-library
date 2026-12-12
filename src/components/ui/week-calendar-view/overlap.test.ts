@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { buildOverlapLayout, MIN_VISUAL_MINUTES, type PositionedEvent } from './overlap'
 
+/** The 20k-day fuzz tests take ~3s alone; under parallel suites they passed Vitest's 5s default. */
+const FUZZ_TIMEOUT_MS = 30_000
+
 interface TestEvent {
   readonly id: string
   readonly start: string
@@ -434,42 +437,50 @@ describe('buildOverlapLayout', () => {
     expectBox(result, 'd', 5 / 12, 1 / 4)
   })
 
-  it('keeps every event of a fuzzed workday at the width floor', () => {
-    for (const events of fuzzedWorkdays()) {
-      const result = buildOverlapLayout(events)
-      for (const r of result) {
-        const floor = 1 / Math.max(MAX_SPANS_AT_QUARTER, peakOverlap(events, r.event))
-        expect(r.width, `${r.event.id} of ${events.map((x) => x.start).join()}`).toBeGreaterThan(
-          floor - EPS,
-        )
+  it(
+    'keeps every event of a fuzzed workday at the width floor',
+    () => {
+      for (const events of fuzzedWorkdays()) {
+        const result = buildOverlapLayout(events)
+        for (const r of result) {
+          const floor = 1 / Math.max(MAX_SPANS_AT_QUARTER, peakOverlap(events, r.event))
+          expect(r.width, `${r.event.id} of ${events.map((x) => x.start).join()}`).toBeGreaterThan(
+            floor - EPS,
+          )
+        }
       }
-    }
-  })
+    },
+    FUZZ_TIMEOUT_MS,
+  )
 
-  it('draws fewer slivers and sub-quarter events on fuzzed workdays than the column layout', () => {
-    let slivers = 0
-    let columnSlivers = 0
-    let narrow = 0
-    let columnNarrow = 0
-    let narrowDays = 0
-    let columnNarrowDays = 0
-    // Many widths are exactly a fifth or a quarter, computed by subtraction: compare past float noise.
-    const under = (limit: number) => (w: number) => w < limit - EPS
-    for (const events of fuzzedWorkdays()) {
-      const widths = buildOverlapLayout(events).map((r) => r.width)
-      const columnWidths = columnLayoutWidths(events)
-      slivers += widths.filter(under(SLIVER)).length
-      columnSlivers += columnWidths.filter(under(SLIVER)).length
-      narrow += widths.filter(under(QUARTER)).length
-      columnNarrow += columnWidths.filter(under(QUARTER)).length
-      if (widths.some(under(QUARTER))) narrowDays++
-      if (columnWidths.some(under(QUARTER))) columnNarrowDays++
-    }
-    expect(slivers).toBeLessThan(columnSlivers)
-    expect(narrow).toBeLessThan(columnNarrow)
-    // A day with five spans overlapping at once has a fifth-wide event in either layout.
-    expect(narrowDays).toBeLessThanOrEqual(columnNarrowDays)
-  })
+  it(
+    'draws fewer slivers and sub-quarter events on fuzzed workdays than the column layout',
+    () => {
+      let slivers = 0
+      let columnSlivers = 0
+      let narrow = 0
+      let columnNarrow = 0
+      let narrowDays = 0
+      let columnNarrowDays = 0
+      // Many widths are exactly a fifth or a quarter, computed by subtraction: compare past float noise.
+      const under = (limit: number) => (w: number) => w < limit - EPS
+      for (const events of fuzzedWorkdays()) {
+        const widths = buildOverlapLayout(events).map((r) => r.width)
+        const columnWidths = columnLayoutWidths(events)
+        slivers += widths.filter(under(SLIVER)).length
+        columnSlivers += columnWidths.filter(under(SLIVER)).length
+        narrow += widths.filter(under(QUARTER)).length
+        columnNarrow += columnWidths.filter(under(QUARTER)).length
+        if (widths.some(under(QUARTER))) narrowDays++
+        if (columnWidths.some(under(QUARTER))) columnNarrowDays++
+      }
+      expect(slivers).toBeLessThan(columnSlivers)
+      expect(narrow).toBeLessThan(columnNarrow)
+      // A day with five spans overlapping at once has a fifth-wide event in either layout.
+      expect(narrowDays).toBeLessThanOrEqual(columnNarrowDays)
+    },
+    FUZZ_TIMEOUT_MS,
+  )
 
   it('takes the free space beside a narrower event it overlaps', () => {
     // a and b share columns; c starts after b has ended, so only a's left third binds it.
