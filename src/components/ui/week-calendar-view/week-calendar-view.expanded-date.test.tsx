@@ -332,4 +332,27 @@ describe('header expansion yields to prop changes (#355)', () => {
       screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
     ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
   })
+
+  it('a toggled-off-and-on select column does not carry over a later deferred echo', async () => {
+    function Manual(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      const [next, setNext] = React.useState<Date | null>(null)
+      return (
+        <>
+          <button type="button" onClick={() => next && setD(next)}>
+            echo
+          </button>
+          <WeekCalendarView date={d} onDateChange={setNext} events={[]} />
+        </>
+      )
+    }
+    render(<Manual />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await userEvent.click(screen.getByRole('button', { name: /^Wed 6$/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Wed 6$/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'echo' }))
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+  })
 })

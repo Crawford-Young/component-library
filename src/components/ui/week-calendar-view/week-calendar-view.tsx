@@ -102,7 +102,8 @@ export interface WeekCalendarViewProps {
    * where the grid is too narrow for 2x, the other columns hold at 40px and the widened one takes
    * what is left; a grid too narrow for every column at 40px scrolls sideways. The day headers,
    * all-day row and hour grid share the widths. A clicked day header's own expansion wins while
-   * it is open, and clears when `expandedDate` or the visible range changes through props.
+   * it is open, and clears when `expandedDate`, `dayCount` or `weekAlign` change, or `date` moves the
+   * visible range.
    */
   readonly expandedDate?: string
   /**
@@ -888,8 +889,8 @@ export function WeekCalendarView({
   )
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
-  // A header expansion yields to the app: it clears when `expandedDate` or the visible range
-  // changes through props (`date`, `dayCount`, `weekAlign`) (#355). Keyed on prop values only, so
+  // A header expansion yields to the app: it clears when `expandedDate`, `dayCount` or
+  // `weekAlign` change, or `date` moves the visible range (#355). Keyed on prop values only, so
   // library navigation of an uncontrolled view never triggers it.
   const propRange = date ? rangeStartOf(date) : ''
   const propRest = `${dayCount}|${weekAlign}|${expandedDate ?? ''}`
