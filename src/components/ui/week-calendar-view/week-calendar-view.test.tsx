@@ -1048,16 +1048,82 @@ describe('day expand', () => {
 })
 
 describe('overlap layout', () => {
-  it('renders two overlapping events side by side', () => {
+  const chipRoot = (name: RegExp): HTMLElement =>
+    screen.getByRole('button', { name }).parentElement as HTMLElement
+  // `calc(<pct>% + 1px)` / `calc(<pct>% - 2px)` -> the percentage, to compare as a number.
+  const pct = (value: string): number => parseFloat(/calc\(([\d.]+)%/.exec(value)![1])
+
+  it('renders two events starting within 30 minutes side by side', () => {
+    const sameStart: CalendarEvent[] = [
+      { id: 'o1', title: 'Event A', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 'o2', title: 'Event B', start: '2026-05-04T09:15:00', end: '2026-05-04T10:15:00' },
+    ]
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={sameStart} />)
+    expect(chipRoot(/event a/i).style.left).toBe('calc(0% + 1px)')
+    expect(chipRoot(/event a/i).style.width).toBe('calc(50% - 2px)')
+    expect(chipRoot(/event b/i).style.left).toBe('calc(50% + 1px)')
+    expect(chipRoot(/event b/i).style.width).toBe('calc(50% - 2px)')
+  })
+
+  it('overlays an event starting 30 minutes later, indented by a third, on top', () => {
     const overlapping: CalendarEvent[] = [
       { id: 'o1', title: 'Event A', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
       { id: 'o2', title: 'Event B', start: '2026-05-04T09:30:00', end: '2026-05-04T10:30:00' },
     ]
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={overlapping} />)
-    const chipA = screen.getByRole('button', { name: /event a/i })
-    const chipB = screen.getByRole('button', { name: /event b/i })
-    expect(chipA.parentElement?.style.left).toBe('calc(0% + 1px)')
-    expect(chipB.parentElement?.style.left).toBe('calc(50% + 1px)')
+    const a = chipRoot(/event a/i)
+    const b = chipRoot(/event b/i)
+    // The first event keeps the full column width.
+    expect(a.style.left).toBe('calc(0% + 1px)')
+    expect(a.style.width).toBe('calc(100% - 2px)')
+    expect(pct(b.style.left)).toBeCloseTo(100 / 3)
+    expect(pct(b.style.width)).toBeCloseTo(200 / 3)
+    expect(Number(b.style.zIndex)).toBeGreaterThan(Number(a.style.zIndex))
+  })
+
+  it('keeps an all-day block at full width under short events inside it', () => {
+    const packed: CalendarEvent[] = [
+      { id: 'w', title: 'Work', start: '2026-05-04T08:30:00', end: '2026-05-04T17:00:00' },
+      { id: 's1', title: 'Water', start: '2026-05-04T10:00:00', end: '2026-05-04T10:05:00' },
+      { id: 's2', title: 'Stretch', start: '2026-05-04T12:00:00', end: '2026-05-04T12:05:00' },
+    ]
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={packed} />)
+    expect(chipRoot(/work/i).style.width).toBe('calc(100% - 2px)')
+    expect(pct(chipRoot(/water/i).style.left)).toBeCloseTo(100 / 3)
+    expect(pct(chipRoot(/stretch/i).style.left)).toBeCloseTo(100 / 3)
+  })
+
+  it('draws a chip no shorter than 15 minutes', () => {
+    const tiny: CalendarEvent[] = [
+      { id: 't', title: 'Pill', start: '2026-05-04T09:00:00', end: '2026-05-04T09:05:00' },
+    ]
+    render(
+      <WeekCalendarView defaultWeekStart={WEEK_START} events={tiny} hourStart={8} hourCount={14} />,
+    )
+    expect(parseFloat(chipRoot(/pill/i).style.height)).toBeCloseTo((0.25 / 14) * 100)
+  })
+
+  it('stacks chips in an isolated, click-through layer so overlays paint above them', () => {
+    const overlapping: CalendarEvent[] = [
+      { id: 'o1', title: 'Event A', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+    ]
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={overlapping}
+        sleepStart={22}
+        sleepEnd={7}
+        hourStart={0}
+        hourCount={24}
+      />,
+    )
+    const root = chipRoot(/event a/i)
+    expect(root).toHaveClass('pointer-events-auto')
+    const layer = root.parentElement!
+    expect(layer).toHaveClass('pointer-events-none', 'absolute', 'inset-0', 'isolate')
+    // The day column holds the hour cells and the layer side by side; the sleep band is not in it.
+    expect(layer.parentElement!.querySelector(':scope > [data-drag-cell]')).not.toBeNull()
+    expect(layer.querySelector('[data-drag-cell]')).toBeNull()
   })
 })
 

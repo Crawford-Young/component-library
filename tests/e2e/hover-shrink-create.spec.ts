@@ -129,21 +129,31 @@ for (const { theme, hex, isDark } of themes) {
   })
 }
 
-test('a 30-minute chip shrinks only from the last 4px of its edge, below the cluster', async ({
-  page,
-}) => {
+test('a 30-minute chip shrinks only from the lower half of its edge', async ({ page }) => {
   await openStory(page)
   const root = shortChip(page)
   const before = (await root.boundingBox())!
-  // Level with the quick-action cluster the strip is covered: nothing happens.
+  // Above the strip (it keeps the chip's lower 14px): nothing happens.
   await page.mouse.move(before.x + before.width - EDGE_INSET_PX, before.y + before.height / 2 - 8)
   await page.waitForTimeout(RESTORE_MID_MS)
   expect((await root.boundingBox())!.width).toBeCloseTo(before.width, 0)
-  // In the 4px strip under the cluster it shrinks.
+  // In the strip it shrinks.
   await page.mouse.move(
     before.x + before.width - EDGE_INSET_PX,
     before.y + before.height - SHORT_CHIP_EDGE_PX,
   )
+  await expect
+    .poll(async () => (await root.boundingBox())!.width / before.width)
+    .toBeLessThan(SHRUNK_MAX_RATIO)
+})
+
+// #268: a 15-minute chip is 14px tall, shorter than the cluster, so its strip runs the full
+// height; with a fixed `top-6` the strip had a negative height and the chip never shrank.
+test('a 15-minute chip shrinks from the middle of its right edge', async ({ page }) => {
+  await openStory(page)
+  const root = page.getByRole('button', { name: /^Stretch/ }).locator('xpath=..')
+  const before = (await root.boundingBox())!
+  await page.mouse.move(before.x + before.width - EDGE_INSET_PX, before.y + before.height / 2)
   await expect
     .poll(async () => (await root.boundingBox())!.width / before.width)
     .toBeLessThan(SHRUNK_MAX_RATIO)

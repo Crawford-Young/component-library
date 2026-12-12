@@ -145,6 +145,9 @@ const stories = [
   { name: 'WeekCalendarView FourDayView', id: 'data-weekcalendarview--four-day-view' },
   { name: 'WeekCalendarView Selection', id: 'data-weekcalendarview--selection' },
   { name: 'WeekCalendarView TouchSwipe', id: 'data-weekcalendarview--touch-swipe' },
+  // #268: overlay layout and one-line short chips (light-theme entries below).
+  { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
+  { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -281,6 +284,9 @@ const lightToneStories = [
   { name: 'ActionConfirmCard Pending', id: 'ui-actionconfirmcard--pending' },
   { name: 'ActionConfirmCard Goal', id: 'ui-actionconfirmcard--goal' },
   { name: 'ActionConfirmCard Event', id: 'ui-actionconfirmcard--event' },
+  // #268: dense week and day, light theme (the loop above covers dark).
+  { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
+  { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
 ]
 
 for (const { name, id } of lightToneStories) {

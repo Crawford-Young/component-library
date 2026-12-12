@@ -39,6 +39,7 @@ export default tseslint.config(
       'node_modules/**',
       'scripts/**',
       '.worktrees/**',
+      '.claude/**',
     ],
   },
 )

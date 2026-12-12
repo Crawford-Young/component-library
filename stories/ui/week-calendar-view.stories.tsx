@@ -433,7 +433,7 @@ export const QuickActions: Story = {
     docs: {
       description: {
         story:
-          'Every chip handler wired: the complete circle and lock are idle-visible, quick edit and delete reveal on hover or focus. Each is a 24×24px target around a 12px icon (WCAG 2.5.8), so the title reserves 48px idle and 96px on hover. The e2e suite freezes the clock inside this week so the current-time label renders, and sweeps this story with axe `target-size` on in both themes.',
+          'Every chip handler wired. On a fine pointer, quick edit, delete, the complete circle and the lock reveal on hover or focus; a fixed event (Deep work) shows its lock at rest. Each is a 24×24px target around a 12px icon (WCAG 2.5.8), so the title reserves 24px per button while they show and, at rest, only the resting lock. On a coarse pointer a tap opens the popover, and a selected chip shows complete and lock as 44px targets. The e2e suite freezes the clock inside this week so the current-time label renders, and sweeps this story with axe `target-size` on in both themes.',
       },
     },
   },
@@ -950,7 +950,7 @@ export const HoverShrinkCreate: Story = {
     docs: {
       description: {
         story:
-          'With `hoverShrinkCreate`, hovering the right edge of a chip with a mouse or pen shrinks it to 70% of its column slot, and a normal drag in the freed area creates an event beside it. The chip restores when the pointer leaves it or a drag starts or ends. Touch is unchanged, and `prefers-reduced-motion` resizes instantly with no transition. Needs `onEventCreate`; default off. The edge strip starts below the quick-action cluster; on a 30-minute chip (`Quick sync`) only the last 4px of the right edge is hoverable.',
+          'With `hoverShrinkCreate`, hovering the right edge of a chip with a mouse or pen shrinks it to 70% of its column slot, and a normal drag in the freed area creates an event beside it. The chip restores when the pointer leaves it or a drag starts or ends. Touch is unchanged, and `prefers-reduced-motion` resizes instantly with no transition. Needs `onEventCreate`; default off. The edge strip starts below the quick-action cluster on a tall chip; a shorter chip keeps at least its lower 14px (`Quick sync`, 30 minutes), and a 15-minute chip (`Stretch`) its whole right edge.',
       },
     },
   },
@@ -984,6 +984,13 @@ export const HoverShrinkCreate: Story = {
         start: '2026-05-07T09:00:00',
         end: '2026-05-07T09:30:00',
         color: 'blue',
+      },
+      {
+        id: 'hs4',
+        title: 'Stretch',
+        start: '2026-05-07T11:00:00',
+        end: '2026-05-07T11:15:00',
+        color: 'green',
       },
     ],
   },
@@ -1122,7 +1129,7 @@ export const DenseWeek: Story = {
     docs: {
       description: {
         story:
-          'A packed week (#268) with every chip handler wired. Work keeps its full width; an event starting inside it renders on top, indented from the left; only events starting within 30 minutes of each other share columns. Events under 30 minutes are one-line chips (title and start time). The complete and lock buttons reveal on hover or focus; a fixed event shows its lock at rest.',
+          'A packed week (#268) with every chip handler wired. Work keeps its full width; an event starting inside it renders on top, indented from the left; only events starting within 30 minutes of each other share columns. Events under 30 minutes are one-line chips (title and start time). The complete and lock buttons reveal on hover or focus; a fixed event shows its lock at rest. Selection is on, so a long press on a touch screen selects a chip and shows complete and lock as 44px targets.',
       },
     },
   },
@@ -1135,6 +1142,14 @@ export const DenseWeek: Story = {
     onEventDelete: () => {},
     onEventToggleComplete: () => {},
     onEventToggleLock: () => {},
+    selectionToolbar: (ctx) => (
+      <>
+        <span className="text-xs text-muted-foreground">{ctx.selectedEvents.length} selected</span>
+        <button type="button" className="rounded border px-2 py-1 text-xs" onClick={ctx.clear}>
+          Clear
+        </button>
+      </>
+    ),
   },
 }
 

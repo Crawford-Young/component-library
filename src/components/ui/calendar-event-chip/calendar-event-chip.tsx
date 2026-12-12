@@ -355,6 +355,9 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
   return window.innerWidth - rect.right >= needed || rect.left >= needed ? 'right' : 'bottom'
 }
 
+/** An event shorter than this (ms) renders as a one-line chip: title, then start time (#268). */
+const SHORT_EVENT_MS = 30 * 60_000
+
 // Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe
 // target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
 // on top of the trigger button, so any smaller box is centred inside another target. Square, not
@@ -363,13 +366,37 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
 const clusterButtonCls =
   'pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
-// Idle: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
+// At rest: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
 // even if focus-within support/timing is inconsistent.
-const quickActionButtonCls = cn(
+const revealCls =
+  'opacity-0 pointer-events-none motion-safe:transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+
+// Quick edit / delete never show on a coarse pointer: there the popover carries them.
+const quickActionButtonCls = cn(clusterButtonCls, revealCls, '[@media(pointer:coarse)]:hidden')
+
+// Complete and lock: on a coarse pointer the cluster only renders on a selected chip (#268), and
+// then shows both at once as 44x44px touch targets.
+const touchClusterButtonCls = cn(
   clusterButtonCls,
-  'opacity-0 pointer-events-none motion-safe:transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto',
+  '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto',
 )
+
+// Title reserve on hover / focus-within (fine pointer, `sm` up): one 24px box per cluster button.
+const HOVER_RESERVE = [
+  '',
+  'sm:group-hover:pr-6 sm:group-focus-within:pr-6',
+  'sm:group-hover:pr-12 sm:group-focus-within:pr-12',
+  'sm:group-hover:pr-[72px] sm:group-focus-within:pr-[72px]',
+  'sm:group-hover:pr-24 sm:group-focus-within:pr-24',
+] as const
+
+// Title reserve on a selected chip with a coarse pointer: one 44px box per touch button.
+const TOUCH_RESERVE = [
+  '',
+  '[@media(pointer:coarse)]:pr-11',
+  '[@media(pointer:coarse)]:pr-[88px]',
+] as const
 
 export function CalendarEventChip({
   event,
@@ -479,12 +506,14 @@ export function CalendarEventChip({
   }
 
   const heightPct = typeof style.height === 'string' ? parseFloat(style.height) : NaN
+  // A grid chip (WeekCalendarView passes a % height) always shows when it starts (#268).
+  const inGrid = !isNaN(heightPct)
+  const isShort = new Date(event.end).getTime() - new Date(event.start).getTime() < SHORT_EVENT_MS
   const showTimeRange = expanded
-  const showStartTime = !expanded && !isNaN(heightPct) && heightPct > 4
+  const showStartTime = !expanded && inGrid
   const showLocation =
-    (expanded && event.location !== undefined) ||
-    (!expanded && !isNaN(heightPct) && heightPct > 10 && event.location !== undefined)
-  const showDescription = expanded && event.description !== undefined
+    !isShort && event.location !== undefined && (expanded || (inGrid && heightPct > 10))
+  const showDescription = !isShort && expanded && event.description !== undefined
 
   const timeRange = formatTimeRange(event.start, event.end, use24h)
   const startDate = new Date(event.start)
@@ -500,6 +529,30 @@ export function CalendarEventChip({
   const isUntitled = event.title.trim() === ''
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
+  const touchButtons = Number(showCheckbox) + Number(showLock)
+  const clusterButtons =
+    Number(onEdit !== undefined) + Number(onDelete !== undefined) + touchButtons
+  // Room on the right of the title so it never runs under what sits in the chip's top-right
+  // corner (the cluster is an absolutely positioned sibling, see below). At rest that is only
+  // what shows at rest: a locked chip's 16px resting lock below `sm` / on coarse pointers (#242),
+  // or its 24px lock button from `sm` up when the lock is wired; nothing on an unlocked chip
+  // (#268). On hover / focus-within (`sm` up) the cluster's full width, 24px per button. On a
+  // selected chip with a coarse pointer, the 44px complete / lock targets.
+  const titleReserve = cn(
+    'motion-safe:transition-[padding]',
+    isLocked && 'pr-4',
+    isLocked && showLock && 'sm:pr-6',
+    HOVER_RESERVE[clusterButtons],
+    selected && TOUCH_RESERVE[touchButtons],
+  )
+  const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
+  const timeText = showTimeRange ? timeRange : showStartTime ? displayStartTime : null
+  const timeContent = (
+    <>
+      {timeText}
+      {showStreak && <InlineStreak streak={event.streak!} />}
+    </>
+  )
 
   return (
     <div
@@ -508,6 +561,12 @@ export function CalendarEventChip({
         'group relative',
         eventColorVariants({ color: event.color }),
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+        // A selected chip's 44px touch cluster is taller than a short chip: on a coarse pointer
+        // it hangs out of the root, over the neighbours (#268). `!` outranks the view's inline
+        // z-index; the trigger clips its own content, so the title still truncates.
+        selected &&
+          touchButtons > 0 &&
+          '[@media(pointer:coarse)]:overflow-visible [@media(pointer:coarse)]:!z-50',
         className,
       )}
       style={style}
@@ -517,7 +576,8 @@ export function CalendarEventChip({
           <button
             type="button"
             className={cn(
-              'block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+              // A column from the top, so a tall chip's title sits at its top, not centred.
+              'flex h-full w-full cursor-pointer flex-col justify-start overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
               onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
             )}
             onClick={(e) => {
@@ -572,42 +632,36 @@ export function CalendarEventChip({
               }
             }}
           >
-            <div
-              className={cn(
-                // Reserve room on the right for the cluster (sibling, absolutely positioned —
-                // see below), so truncated title text never runs under it. Each cluster button is
-                // a 24px box (#222), so the reserve is the cluster's width, chosen by whether the
-                // lock button is wired (it's idle-visible, unlike edit/delete which only reveal on
-                // hover):
-                //   - Lock NOT wired: idle pr-6 (24px) clears the always-visible checkbox alone;
-                //     hover/focus-within pr-[72px] clears the 3-button cluster once quick
-                //     edit/delete reveal.
-                //   - Lock wired: idle pr-12 (48px) clears checkbox + lock; hover pr-24 (96px)
-                //     clears all four.
-                // Below `sm` the cluster isn't rendered (#233), so there is nothing to reserve — except the 16px resting lock of a locked chip (#242, `pr-4`).
-                'truncate font-semibold motion-safe:transition-[padding]',
-                // A locked chip shows a lock at rest below `sm` / on coarse pointers (#242), so
-                // reserve its width there; `sm:` takes over with the cluster's own reserve.
-                isLocked && 'pr-4',
-                showLock
-                  ? 'sm:pr-12 sm:group-hover:pr-24 sm:group-focus-within:pr-24'
-                  : 'sm:pr-6 sm:group-hover:pr-[72px] sm:group-focus-within:pr-[72px]',
-                event.completed && 'line-through',
-              )}
-            >
-              {isUntitled ? <span className="sr-only">Event</span> : event.title}
-            </div>
-            {showTimeRange && (
-              <div className="text-[9px]">
-                {timeRange}
-                {showStreak && <InlineStreak streak={event.streak!} />}
+            {isShort ? (
+              // One line (#268): a 15-minute chip is 14px tall. The title gives way (truncates)
+              // before the time, which never shrinks.
+              <div className={cn('flex items-baseline gap-1 leading-tight', titleReserve)}>
+                <span
+                  className={cn(
+                    'min-w-0 truncate font-semibold',
+                    event.completed && 'line-through',
+                  )}
+                >
+                  {titleContent}
+                </span>
+                {timeText !== null && (
+                  // Never shrinks while the title has room; narrower than itself, it ellipsizes.
+                  <span className="max-w-full shrink-0 truncate text-[9px]">{timeContent}</span>
+                )}
               </div>
-            )}
-            {showStartTime && (
-              <div className="text-[9px]">
-                {displayStartTime}
-                {showStreak && <InlineStreak streak={event.streak!} />}
-              </div>
+            ) : (
+              <>
+                <div
+                  className={cn(
+                    'truncate font-semibold',
+                    titleReserve,
+                    event.completed && 'line-through',
+                  )}
+                >
+                  {titleContent}
+                </div>
+                {timeText !== null && <div className="truncate text-[9px]">{timeContent}</div>}
+              </>
             )}
             {showLocation && <div className="truncate text-[9px]">{event.location}</div>}
             {showDescription && <div className="line-clamp-2 text-[9px]">{event.description}</div>}
@@ -632,7 +686,9 @@ export function CalendarEventChip({
               <div
                 data-hover-edge=""
                 aria-hidden="true"
-                className="absolute right-0 top-6 w-2 bottom-[clamp(0px,calc(100%-28px),6px)]"
+                // Below the 24px cluster on a tall chip; on a shorter one it moves up to keep at
+                // least 14px, so a 15-minute (14px) chip's whole right edge is reachable (#268).
+                className="absolute right-0 top-[clamp(0px,calc(100%-14px),24px)] w-2 bottom-[clamp(0px,calc(100%-28px),6px)]"
                 onPointerEnter={(e) => {
                   if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
                     onEdgeHover(rootRef.current!.getBoundingClientRect())
@@ -788,7 +844,7 @@ export function CalendarEventChip({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1.5"
+                      className="gap-1.5 [@media(pointer:coarse)]:min-h-11"
                       onClick={() => onToggleComplete(event)}
                     >
                       <CheckIcon />
@@ -799,7 +855,7 @@ export function CalendarEventChip({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1.5"
+                      className="gap-1.5 [@media(pointer:coarse)]:min-h-11"
                       onClick={() => onToggleLock!(event)}
                     >
                       {/* State icon, as on the chip's own lock button: closed when locked. */}
@@ -852,13 +908,21 @@ export function CalendarEventChip({
         </PopoverContent>
       </Popover>
       {isLocked && (
-        // Resting lock indicator where the quick-action cluster is hidden (below `sm`, coarse
-        // pointers; #242): a fixed chip must not look free until its popover opens. Visual and
-        // tap-through (aria-hidden): the trigger's name carries ", locked" at every width, and the
-        // popover still carries the lock button.
+        // Resting lock indicator (#242): a fixed chip must not look free until its popover opens.
+        // With the lock wired, the cluster's own lock button shows at rest from `sm` up on a fine
+        // pointer, so this one covers only below `sm` and coarse pointers. Without it, this shows
+        // at every width (#268), stepping aside while the cluster is revealed over the corner.
+        // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
+        // width, and the popover still carries the lock button.
         <span
           aria-hidden
-          className="pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center sm:hidden [@media(pointer:coarse)]:flex"
+          className={cn(
+            'pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center',
+            showLock
+              ? 'sm:hidden [@media(pointer:coarse)]:flex'
+              : clusterButtons > 0 && 'sm:group-hover:hidden sm:group-focus-within:hidden',
+            !showLock && selected && showCheckbox && '[@media(pointer:coarse)]:hidden',
+          )}
         >
           <Lock className="h-3 w-3" aria-hidden />
         </span>
@@ -869,13 +933,21 @@ export function CalendarEventChip({
         // Absolutely positioned in the chip's top-right corner; the title's reserve above keeps
         // truncated text from running under it. No gap and no negative margins: the 24px boxes
         // sit edge to edge, so none overlaps (and partly obscures) a neighbour.
+        // Fine pointer, `sm` up (#268): every button is hidden at rest and reveals on chip hover /
+        // focus-within or its own focus, except a locked event's lock, which shows at rest.
         // Hidden below `sm` (#233): a phone day column is narrower than the cluster, which then
         // covered the trigger's top 24px, so most taps toggled complete/lock instead of opening
-        // the event. There a tap anywhere opens the popover, which carries complete and lock. Also
-        // hidden on coarse pointers at any width (#233: on a tablet the cluster is wider than the
-        // trigger). The wrapper itself takes no pointer events, so the idle (hidden) quick
-        // edit/delete area still lets taps through to the trigger; each button opts back in.
-        <div className="pointer-events-none absolute right-0 top-0 z-10 hidden items-center sm:flex [@media(pointer:coarse)]:hidden">
+        // the event. There a tap anywhere opens the popover, which carries complete and lock. On
+        // coarse pointers it is hidden at any width (#233: on a tablet the cluster is wider than
+        // the trigger) unless the chip is selected (#268), when complete and lock show as 44px
+        // targets. The wrapper itself takes no pointer events, so the hidden buttons' area still
+        // lets taps through to the trigger; each button opts back in.
+        <div
+          className={cn(
+            'pointer-events-none absolute right-0 top-0 z-10 hidden items-center sm:flex',
+            selected ? '[@media(pointer:coarse)]:flex' : '[@media(pointer:coarse)]:hidden',
+          )}
+        >
           {onEdit !== undefined && (
             <button
               type="button"
@@ -912,7 +984,7 @@ export function CalendarEventChip({
               role="checkbox"
               aria-checked={event.completed === true}
               aria-label={event.completed === true ? 'Mark incomplete' : 'Mark complete'}
-              className={clusterButtonCls}
+              className={cn(touchClusterButtonCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleComplete!(event)
@@ -935,7 +1007,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label={isLocked ? unlockLabel : lockLabel}
-              className={clusterButtonCls}
+              className={cn(touchClusterButtonCls, !isLocked && revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleLock!(event)
