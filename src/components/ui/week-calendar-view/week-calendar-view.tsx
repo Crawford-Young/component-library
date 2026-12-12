@@ -707,6 +707,12 @@ function timeToSlot(iso: string): number {
   return d.getHours() * SLOTS_PER_HOUR + Math.floor(d.getMinutes() / SLOT_MINS)
 }
 
+// A move's start slot, floored at 00:00 of the target day (#351): a press offset taller than the
+// pointer's distance from the grid top would otherwise go negative and build an invalid ISO.
+function movedStartSlot(currentSlot: number, slotOffset: number): number {
+  return Math.max(0, currentSlot - slotOffset)
+}
+
 function slotToTime(slot: number, datePart: string): string {
   const h = Math.floor(slot / SLOTS_PER_HOUR)
   const m = (slot % SLOTS_PER_HOUR) * SLOT_MINS
@@ -1307,7 +1313,7 @@ export function WeekCalendarView({
         endSlot,
       })
     } else if (dragMode.type === 'moving') {
-      const slotStart = dragMode.currentSlot - dragMode.slotOffset
+      const slotStart = movedStartSlot(dragMode.currentSlot, dragMode.slotOffset)
       const durationMs =
         new Date(dragMode.event.end).getTime() - new Date(dragMode.event.start).getTime()
       // dragMode.event is the ORIGINAL event (arbitrary consumer-supplied ISO) for a
@@ -1753,10 +1759,9 @@ export function WeekCalendarView({
                 (dragMode.dayIdx === dayIdx ||
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
-                    startSlot={dragMode.currentSlot - dragMode.slotOffset}
+                    startSlot={movedStartSlot(dragMode.currentSlot, dragMode.slotOffset)}
                     endSlot={
-                      dragMode.currentSlot -
-                      dragMode.slotOffset +
+                      movedStartSlot(dragMode.currentSlot, dragMode.slotOffset) +
                       eventDurationSlots(dragMode.event)
                     }
                     hourStart={effectiveHourStart}
