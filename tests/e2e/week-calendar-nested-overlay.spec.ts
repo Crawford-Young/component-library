@@ -54,6 +54,8 @@ interface ChipText {
   readonly titleWidth: number
   /** The title's first character lies inside the title box and the chip's box. */
   readonly firstCharShown: boolean
+  /** The title overflows its box but ends in an ellipsis, or it fits whole. */
+  readonly titleEndsCleanly: boolean
   /** 'whole' inside every clipping box, 'gone' outside one, 'cut' partly in; null: no time. */
   readonly time: 'whole' | 'gone' | 'cut' | null
 }
@@ -100,7 +102,10 @@ function chipText(trigger: Locator): Promise<ChipText> {
         time = 'whole'
       else time = 'cut'
     }
-    return { titleWidth: titleBox.width, firstCharShown, time }
+    const titleEndsCleanly =
+      title.scrollWidth <= title.clientWidth + 1 ||
+      getComputedStyle(title).textOverflow === 'ellipsis'
+    return { titleWidth: titleBox.width, firstCharShown, titleEndsCleanly, time }
   }, SLACK_PX)
 }
 
@@ -136,6 +141,9 @@ for (const { theme, hex, isDark } of THEMES) {
           const shown = await chipText(page.getByRole('button', { name: chip }))
           expect(shown.titleWidth, String(chip)).toBeGreaterThan(0)
           expect(shown.firstCharShown, String(chip)).toBe(true)
+          expect(shown.titleEndsCleanly, String(chip)).toBe(true)
+          // Every chip in the story shows a start time: a null here means the lookup broke.
+          expect(shown.time, String(chip)).not.toBeNull()
           expect(shown.time, String(chip)).not.toBe('cut')
           if (timeMustShow) expect(shown.time, String(chip)).toBe('whole')
         }
