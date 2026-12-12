@@ -41,8 +41,8 @@ export function Sidebar({
   }, [])
   // Phone-width default: start collapsed below the md breakpoint. Read in an effect, not during
   // render, so SSR and the hydration pass stay identical; the stored preference is a wide-screen
-  // one and is never overwritten here. Declared after the stored-preference effect, so it runs last
-  // and wins: a stored 'false' cannot undo the phone default.
+  // one and is never overwritten here. Both effects only ever collapse, so their order does not
+  // matter: a stored 'false' never expands over the phone default.
   // jsdom (a common consumer test env) has no matchMedia at all.
   React.useEffect(() => {
     if (typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
@@ -56,7 +56,11 @@ export function Sidebar({
     const next = !collapsed
     if (!controlled) {
       setInternalCollapsed(next)
-      localStorage.setItem('sidebar-collapsed', String(next))
+      try {
+        localStorage.setItem('sidebar-collapsed', String(next))
+      } catch {
+        // Privacy modes and full quotas throw; the toggle itself still applies.
+      }
     }
     onCollapsedChange?.(next)
   }

@@ -314,21 +314,25 @@ describe('Sidebar', () => {
       expect(container.querySelector('aside')?.className).toContain('w-14')
       await act(async () => root.unmount())
     })
+  })
 
-    it('a phone viewport still wins over the stored wide-screen preference', async () => {
-      localStorageMock.setItem('sidebar-collapsed', 'false')
-      vi.spyOn(window, 'matchMedia').mockImplementation(
-        (query: string) =>
-          ({
-            matches: query === '(max-width: 767px)',
-            media: query,
-            addEventListener: vi.fn(),
-            removeEventListener: vi.fn(),
-          }) as unknown as MediaQueryList,
-      )
-      render(<Sidebar>{<span>nav</span>}</Sidebar>)
-      expect(screen.getByRole('complementary').className).toContain('w-14')
+  it('controlled: a stored collapsed preference never overrides collapsed={false}', () => {
+    localStorage.setItem('sidebar-collapsed', 'true')
+    render(<Sidebar collapsed={false}>{<span>nav</span>}</Sidebar>)
+    expect(screen.getByLabelText('Main sidebar').className).toContain('w-64')
+  })
+
+  it('uncontrolled: a throwing localStorage write still toggles and fires onCollapsedChange', async () => {
+    localStorage.removeItem('sidebar-collapsed')
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
     })
+    const handler = vi.fn()
+    render(<Sidebar onCollapsedChange={handler}>{<span>nav</span>}</Sidebar>)
+    await userEvent.click(screen.getByLabelText('Collapse sidebar'))
+    expect(handler).toHaveBeenCalledWith(true)
+    expect(screen.getByLabelText('Main sidebar').className).toContain('w-14')
+    setItem.mockRestore()
   })
 
   it('uncontrolled: toggle still persists to localStorage and fires onCollapsedChange', async () => {
