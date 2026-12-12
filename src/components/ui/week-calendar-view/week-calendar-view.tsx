@@ -1405,7 +1405,6 @@ export function WeekCalendarView({
                     event={evt}
                     style={evtStyle}
                     className={cn(
-                      isOverflow && 'opacity-70',
                       edgeHoverEnabled && 'motion-safe:transition-[width] motion-safe:duration-150',
                     )}
                     onEdgeHover={

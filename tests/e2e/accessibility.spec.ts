@@ -345,6 +345,22 @@ for (const { theme, hex, isDark } of popoverThemes) {
   })
 }
 
+// The loop above runs dark only; the overnight continuation chip's white text must also hold AA
+// on light (#270: it was dimmed with opacity-70).
+test('WeekCalendarView OvernightLocalVsUtc (light) has no axe violations', async ({ page }) => {
+  await page.goto(
+    '/iframe.html?id=data-weekcalendarview--overnight-local-vs-utc&viewMode=story&globals=backgrounds.value:!hex(ffffff)',
+  )
+  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+    .toBe(false)
+
+  const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+
+  expect(results.violations).toEqual([])
+})
+
 for (const { name, id } of openPopoverStories) {
   for (const { theme, hex, isDark } of popoverThemes) {
     test(`${name} open event popover (${theme}) has no axe violations`, async ({ page }) => {
