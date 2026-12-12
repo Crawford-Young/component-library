@@ -81,6 +81,10 @@ The deployed Storybook host must stay out of search results: it is a component g
 - **Do not "fix" that Allow into a `Disallow: /`.** The two are not additive — a Disallow destroys the header's precondition. Googlebot never fetches a disallowed URL, so it would never receive the noindex, and this host has been serving 200 long enough to plausibly be indexed already: disallowing would freeze whatever is in the index, permanently, because recrawl can never discover the noindex. The result reads as "definitely deindexed" and guarantees the opposite. `robots.txt` carries a comment block saying so; this entry is the second copy, because the file-local comment only helps someone already editing that file.
 - If this host ever gains real content and should be indexed, drop the header block from `vercel.json` — `robots.txt` needs no change either way.
 
+## Vercel deploys — `main` only
+
+`vercel.json` sets `git.deploymentEnabled` to `{ "main": true, "**": false }`: only `main` deploys, so branch and PR pushes make no preview (previews used up the account's daily deployment limit). A PR that needs a preview says so in its body, and the director enables it by adding `"<branch>": true` to that branch's `vercel.json` (Vercel reads the config from the deployed commit; a branch matching several patterns deploys if any is `true`), removed again before merge. Before/after pictures come from local Playwright captures, not previews.
+
 ## Extension conventions (slot generalization, 2026-07-21)
 
 Every component maps to one class; its extension mechanism is fixed by the class:
