@@ -1967,7 +1967,7 @@ describe('dense calendar chips (#268)', () => {
       }
     })
 
-    it('a locked one-line chip shows its resting lock at every width', () => {
+    it('a locked one-line chip shows its resting lock at every width its icon fits', () => {
       const { container } = render(
         <CalendarEventChip
           event={{ ...quarter, locked: true }}
@@ -1978,7 +1978,9 @@ describe('dense calendar chips (#268)', () => {
       expect(screen.queryByRole('button', { name: 'Unlock event' })).toBeNull()
       const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
       expect(indicator).toHaveClass('flex')
-      expect(indicator.className).not.toContain('hidden')
+      // Only a chip too narrow for the 12px icon hides it (#289).
+      const hides = indicator.className.split(' ').filter((c) => c.includes('hidden'))
+      expect(hides).toEqual(['[@container(max-width:5.98px)]:!hidden'])
       const row = screen.getByText('Stretch').parentElement!
       expect(row).toHaveClass('pr-4')
       expect(row.className).not.toContain('pr-6')
@@ -2179,5 +2181,91 @@ describe('dense calendar chips (#268)', () => {
         expect(within(dialog).getByRole('button', { name })).toHaveClass(`${COARSE}:min-h-11`)
       }
     })
+  })
+})
+
+describe('text-less narrow chips (#289)', () => {
+  /** The title's claim (#287): a first letter and an ellipsis, 2em of the chip's 10px text. */
+  const TITLE_CLAIM_PX = 20
+  /** The locked title's reserve for the resting lock (`pr-4`). */
+  const LOCK_RESERVE_PX = 16
+  /** A size container query reads the chip's content box: the title's own width. */
+  const below = (px: number): string => `[@container(max-width:${px - 0.02}px)]`
+  const TEXTLESS = `${below(TITLE_CLAIM_PX)}:sr-only`
+  const LOCKED_TEXTLESS = `${below(TITLE_CLAIM_PX + LOCK_RESERVE_PX)}:sr-only`
+  const gridStyle: React.CSSProperties = { ...style, height: '12%' }
+  const tall: CalendarEvent = { ...event, end: '2026-05-04T10:00:00', location: 'Room 4' }
+  const short: CalendarEvent = { ...event, end: '2026-05-04T09:15:00' }
+
+  it('a chip too narrow for its title claim clips every visible text line away', () => {
+    render(<CalendarEventChip event={tall} style={gridStyle} />)
+    const trigger = screen.getByRole('button', { name: /^team standup/i })
+    for (const line of [
+      screen.getByText('Team standup'),
+      screen.getByText('9:00').parentElement!,
+      screen.getByText('Room 4'),
+    ]) {
+      expect(line).toHaveClass(TEXTLESS)
+      expect(line.parentElement).toBe(trigger)
+    }
+    // The trigger stays full size: a colour block that still takes taps and draws the ring.
+    expect(trigger.className).not.toContain('sr-only')
+  })
+
+  it('clips the one-line row of a short chip as a whole', () => {
+    render(<CalendarEventChip event={short} style={gridStyle} />)
+    const row = screen.getByText('Team standup').parentElement!
+    expect(row).toContainElement(screen.getByText('9:00'))
+    expect(row).toHaveClass(TEXTLESS)
+  })
+
+  it('clips an expanded chip description too', () => {
+    render(
+      <CalendarEventChip
+        event={{ ...tall, description: 'Agenda in doc' }}
+        style={gridStyle}
+        expanded
+      />,
+    )
+    expect(screen.getByText('Agenda in doc')).toHaveClass(TEXTLESS)
+    expect(screen.getByText('9:00–10:00 AM').parentElement).toHaveClass(TEXTLESS)
+  })
+
+  it('a locked chip goes text-less where its title loses the claim beside the resting lock', () => {
+    render(
+      <CalendarEventChip
+        event={{ ...tall, locked: true }}
+        style={gridStyle}
+        onToggleLock={vi.fn()}
+      />,
+    )
+    const title = screen.getByText('Team standup')
+    expect(title).toHaveClass(LOCKED_TEXTLESS)
+    expect(title).not.toHaveClass(TEXTLESS)
+    expect(screen.getByText('9:00').parentElement).toHaveClass(LOCKED_TEXTLESS)
+  })
+
+  it('keeps the text in the accessible name: clipped, never display:none or aria-hidden', () => {
+    render(<CalendarEventChip event={tall} style={gridStyle} />)
+    const trigger = screen.getByRole('button', { name: /^team standup/i })
+    expect(trigger).toHaveAccessibleName(/^Team standup.*9:00.*9:00–10:00 AM/)
+    for (const el of trigger.querySelectorAll('*')) {
+      expect(el.className).not.toMatch(/@container\(max-width:[\d.]+px\)\]:(hidden|invisible)/)
+    }
+    expect(trigger).not.toHaveAttribute('aria-label')
+  })
+
+  it('the resting lock hides only where its 12px icon would be cut (chip under 14px)', () => {
+    const { container } = render(
+      <CalendarEventChip
+        event={{ ...tall, locked: true }}
+        style={gridStyle}
+        onToggleLock={vi.fn()}
+      />,
+    )
+    const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
+    // 14px chip less its 8px of side padding: a 6px content box. Important, so it outranks the
+    // indicator's other display variants whatever order Tailwind emits them in.
+    expect(indicator).toHaveClass(`${below(6)}:!hidden`)
   })
 })
