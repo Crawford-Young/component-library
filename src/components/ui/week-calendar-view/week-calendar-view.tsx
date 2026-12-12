@@ -832,6 +832,10 @@ export function WeekCalendarView({
   const currentWeek = getSundayISO(navDate)
   const rangeStart = sundayWeek ? currentWeek : formatDateISO(navDate)
 
+  function expansionKeyFor(start: string): string {
+    return `${start}|${dayCount}|${expandedDate ?? ''}`
+  }
+
   function handleDateChange(next: Date, source: CalendarNavSource): void {
     setInternalDate(next)
     onDateChange?.(next, source)
@@ -840,6 +844,8 @@ export function WeekCalendarView({
     if (source === 'select') {
       // The chosen day's column: its weekday in a Sunday-first week, the range start otherwise.
       setExpandedDayIndex(sundayWeek ? next.getDay() : 0)
+      // This move is the library's own: don't let the render-time reset below undo it.
+      setExpansionKey(expansionKeyFor(sundayWeek ? getSundayISO(next) : formatDateISO(next)))
     } else {
       setExpandedDayIndex(null)
     }
@@ -874,6 +880,14 @@ export function WeekCalendarView({
   )
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
+  // A header expansion yields to the app: it clears when `expandedDate` or the visible range
+  // (`date`, `dayCount`, `weekAlign`) changes through props (#355).
+  const [expansionKey, setExpansionKey] = React.useState(() => expansionKeyFor(rangeStart))
+  const currentExpansionKey = expansionKeyFor(rangeStart)
+  if (expansionKey !== currentExpansionKey) {
+    setExpansionKey(currentExpansionKey)
+    setExpandedDayIndex(null)
+  }
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
   const widenedIdx = EXPANDED_DATE_DAY_COUNTS.includes(dayCount)

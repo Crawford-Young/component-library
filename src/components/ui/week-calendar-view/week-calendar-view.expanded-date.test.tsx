@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView, type WeekCalendarDayCount } from './week-calendar-view'
@@ -178,5 +179,64 @@ describe('expandedDate', () => {
     expect(
       onCreate.mock.calls.map((c) => new Date((c[0] as CalendarEvent).start).getDate()),
     ).toEqual([6, 7])
+  })
+})
+
+describe('header expansion yields to prop changes (#355)', () => {
+  const expandMon = () => userEvent.click(screen.getByRole('button', { name: /^Mon 4$/ }))
+  const header = () => screen.getByRole('button', { name: /^Wed 6$/ }).parentElement!.style
+
+  it('clears when expandedDate changes, so the app wins', async () => {
+    const view = <WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} />
+    const { rerender } = render(view)
+    await expandMon()
+    rerender(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={WED} />)
+    expect(templates()).toEqual(Array(3).fill(weekTemplate(3, 7)))
+    await expandMon()
+    rerender(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={THU} />)
+    expect(templates()[0]).toBe(weekTemplate(4, 7))
+  })
+
+  it('clears when expandedDate is cleared', async () => {
+    const { rerender } = render(
+      <WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={WED} />,
+    )
+    await expandMon()
+    rerender(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} />)
+    expect(header().gridTemplateColumns).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+  })
+
+  it('clears when the date prop moves the range', async () => {
+    const { rerender } = render(<WeekCalendarView date={new Date(`${WED}T00:00:00`)} events={[]} />)
+    await expandMon()
+    expect(header().gridTemplateColumns).toBe('3rem 1fr 3fr 1fr 1fr 1fr 1fr 1fr')
+    rerender(<WeekCalendarView date={new Date('2026-05-13T00:00:00')} events={[]} />)
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+  })
+
+  it('clears when dayCount changes', async () => {
+    const { rerender } = render(<WeekCalendarView defaultWeekStart={WED} events={[]} />)
+    await expandMon()
+    rerender(<WeekCalendarView defaultWeekStart={WED} dayCount={7} weekAlign="date" events={[]} />)
+    expect(
+      screen.getByRole('button', { name: /^Wed 6$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    await userEvent.click(screen.getByRole('button', { name: /^Wed 6$/ }))
+    rerender(<WeekCalendarView defaultWeekStart={WED} dayCount={3} events={[]} />)
+    expect(header().gridTemplateColumns).toBe('3rem 1fr 1fr 1fr')
+  })
+
+  it('keeps the column a controlled date-select expands, through the parent echo', () => {
+    function Controlled(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return <WeekCalendarView date={d} onDateChange={setD} events={[]} />
+    }
+    render(<Controlled />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe('3rem 1fr 1fr 1fr 3fr 1fr 1fr 1fr')
   })
 })
