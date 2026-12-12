@@ -377,4 +377,62 @@ describe('header expansion yields to prop changes (#355)', () => {
       '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
     )
   })
+  const PLAIN_WEEK =
+    '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)'
+
+  it('a controlled parent that ignores a date-select leaves the grid plain (#358)', () => {
+    render(
+      <WeekCalendarView date={new Date(`${WED}T00:00:00`)} onDateChange={() => {}} events={[]} />,
+    )
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    expect(header().gridTemplateColumns).toBe(PLAIN_WEEK)
+  })
+
+  it('an ignored date-select does not widen a column when the app later jumps to that week (#358)', async () => {
+    function Ignoring(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return (
+        <>
+          <button type="button" onClick={() => setD(new Date('2026-05-12T00:00:00'))}>
+            jump
+          </button>
+          <WeekCalendarView date={d} onDateChange={() => {}} events={[]} />
+        </>
+      )
+    }
+    render(<Ignoring />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await userEvent.click(screen.getByRole('button', { name: 'jump' }))
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe(PLAIN_WEEK)
+  })
+
+  it('an ignored date-select within the visible week leaves the grid plain (#358)', () => {
+    render(
+      <WeekCalendarView date={new Date(`${WED}T00:00:00`)} onDateChange={() => {}} events={[]} />,
+    )
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '8' } })
+    expect(header().gridTemplateColumns).toBe(PLAIN_WEEK)
+  })
+
+  it('a date-select within the visible week expands once the parent applies it (#358)', () => {
+    function Applying(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return <WeekCalendarView date={d} onDateChange={setD} events={[]} />
+    }
+    render(<Applying />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '8' } })
+    expect(header().gridTemplateColumns).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr)',
+    )
+  })
+  it('keeps a header expansion when the app moves date within the same week (#358)', async () => {
+    const { rerender } = render(<WeekCalendarView date={new Date(`${WED}T00:00:00`)} events={[]} />)
+    await expandMon()
+    rerender(<WeekCalendarView date={new Date('2026-05-08T00:00:00')} events={[]} />)
+    expect(header().gridTemplateColumns).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
+  })
 })

@@ -681,9 +681,9 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
-/** A library date-select's target range and column, until the controlled `date` echoes it. */
+/** A library date-select's target day and column, held until the controlled `date` echoes it. */
 interface PendingEcho {
-  readonly range: string
+  readonly day: string
   readonly index: number
 }
 
@@ -851,12 +851,15 @@ export function WeekCalendarView({
     if (nextWeek !== currentWeek) onWeekChange?.(nextWeek)
     if (source === 'select') {
       // The chosen day's column: its weekday in a Sunday-first week, the range start otherwise.
-      setExpandedDayIndex(sundayWeek ? next.getDay() : 0)
-      // A controlled parent echoes this move back through `date`, maybe in a later render: that
-      // one prop change is the library's own, so the reset below skips it, as long as the column it
-      // expanded is still the open one.
       const index = sundayWeek ? next.getDay() : 0
-      setPendingEcho(date ? { range: rangeStartOf(next), index } : null)
+      if (date) {
+        // Controlled: the parent may ignore the move, so the column widens only once `date`
+        // arrives at the chosen day, maybe in a later render (#358).
+        setPendingEcho({ day: formatDateISO(next), index })
+      } else {
+        setExpandedDayIndex(index)
+        setPendingEcho(null)
+      }
     } else {
       setExpandedDayIndex(null)
       setPendingEcho(null)
@@ -896,17 +899,18 @@ export function WeekCalendarView({
   // `weekAlign` change, or `date` moves the visible range (#355). Keyed on prop values only, so
   // library navigation of an uncontrolled view never triggers it.
   const propRange = date ? rangeStartOf(date) : ''
+  const propDay = date ? formatDateISO(date) : ''
   const propRest = `${dayCount}|${weekAlign}|${expandedDate ?? ''}`
-  const [seen, setSeen] = React.useState({ range: propRange, rest: propRest })
+  const [seen, setSeen] = React.useState({ range: propRange, day: propDay, rest: propRest })
   const [pendingEcho, setPendingEcho] = React.useState<PendingEcho | null>(null)
-  if (seen.range !== propRange || seen.rest !== propRest) {
-    setSeen({ range: propRange, rest: propRest })
+  if (seen.range !== propRange || seen.day !== propDay || seen.rest !== propRest) {
+    setSeen({ range: propRange, day: propDay, rest: propRest })
     setPendingEcho(null)
-    const isEcho =
-      seen.rest === propRest &&
-      propRange === pendingEcho?.range &&
-      expandedDayIndex === pendingEcho.index
-    if (!isEcho) setExpandedDayIndex(null)
+    if (seen.rest === propRest && propDay === pendingEcho?.day) {
+      setExpandedDayIndex(pendingEcho.index)
+    } else if (seen.range !== propRange || seen.rest !== propRest) {
+      setExpandedDayIndex(null)
+    }
   }
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
