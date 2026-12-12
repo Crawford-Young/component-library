@@ -1,5 +1,19 @@
 # @cy/ui
 
+## 0.48.0
+
+### Minor Changes
+
+- ab85a12: `WeekCalendarView` `weekAlign?: 'sunday' | 'date'` (default `'sunday'`, unchanged). With `'date'` a 7-day view starts on the anchor date itself instead of its Sunday (a Saturday anchor shows Sat..Fri): the nav bar steps 7 days, swipe stays off, and `dayWindows`, the today marker and recurrence days follow each column's real weekday. `onWeekChange` still emits the Sunday of the first displayed day. `CalendarNavBar` takes the same `weekAlign`: with `'date'` at 7 days, Today is disabled only when `currentDate` is today.
+
+### Patch Changes
+
+- ab85a12: `CalendarEventChip`: a one-line (under 30 minutes) chip gives its title the room first. The start time joins the line only where the whole title fits beside it; otherwise it wraps out of view (it stays in the accessible name and the popover) and the title, alone on its line, ellipsizes only if it still doesn't fit. Short chips no longer read "N… 10:00". Tall chips are unchanged.
+- ab85a12: `CalendarEventChip`: the text-less band and the resting-lock / title-reserve band are now exact complements (`not (max-width: …)`), so exactly one applies at every fractional width in every engine; before, Chromium's 1/64px query tolerance could match both for one step.
+- ab85a12: `FeedbackWidget` capture: while a screenshot renders, html-to-image's own resource and stylesheet fetches and its stylesheet `console.error` lines (which name the URLs it fetched or read) are left out of the network and console buffers, as are fetch error warns that name a URL. The app's own requests and console lines during the capture are still recorded, except an init-less fetch of one of those exact stylesheet URLs and a line in exactly one of those library shapes (#328).
+- ab85a12: `MiniMonth` day, previous and next buttons draw the calendar's two inset focus bands (1px `--ring`, 2px text colour) instead of a plain `--ring` ring, which was invisible on the selected day in dark (ring equal to the `bg-primary` fill) and faint in light.
+- ab85a12: `WeekCalendarView`: a drag- or tap-create that starts inside sleep hours (outside a `dayWindows` wake..sleep window, or outside `sleepEnd`..`sleepStart`) now opens the create form like anywhere else instead of being silently dropped. The sleep band is still drawn and chips in it are unchanged.
+
 ## 0.47.8
 
 ### Patch Changes
