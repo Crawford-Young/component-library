@@ -3,11 +3,14 @@ import { expect, test } from '@playwright/test'
 /*
  * #356: the toolbar row (CalendarNavBar) overflowed a 390px viewport (the ExpandedDate story by
  * 9px) and clipped the next button. At 390px it must fit its own box, and every nav button must
- * be fully on screen and at least 24px square (axe `target-size`).
+ * be fully on screen and at least 24px square (axe `target-size`). The Month select gives up
+ * width but stays readable ("May" in full; long months clip).
  */
 
 const VIEWPORT = { width: 390, height: 844 }
 const MIN_TARGET_PX = 24
+/** The Month select measures ~72px at 390px; below this it would show no readable label. */
+const MIN_MONTH_SELECT_PX = 48
 const TOOLBAR = '[role="region"] > div:first-child'
 const STORIES = [
   'default',
@@ -40,7 +43,9 @@ for (const theme of THEMES) {
           const r = b.getBoundingClientRect()
           return { name: b.textContent, left: r.left, right: r.right, w: r.width, h: r.height }
         })
+        const month = el.querySelector('select[aria-label="Month"]')
         return {
+          monthWidth: month === null ? 0 : month.getBoundingClientRect().width,
           scrollWidth: el.scrollWidth,
           clientWidth: el.clientWidth,
           buttons,
@@ -48,6 +53,7 @@ for (const theme of THEMES) {
         }
       })
       expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth)
+      expect(m.monthWidth, 'Month select width').toBeGreaterThanOrEqual(MIN_MONTH_SELECT_PX)
       expect(m.buttons.length).toBeGreaterThanOrEqual(3)
       for (const b of m.buttons) {
         expect(b.left, `${b.name} left`).toBeGreaterThanOrEqual(0)
