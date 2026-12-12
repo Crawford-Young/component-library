@@ -68,6 +68,39 @@ type MutableNetworkEntry = { -readonly [K in keyof FeedbackNetworkEntry]: Feedba
 
 const NOOP = (): void => undefined
 
+// html-to-image 1.11 (`lib/dataurl.js`) warns the URL of an inlined resource it failed to fetch,
+// cache-bust timestamp included, as one string argument. A URL the screenshot library fetched
+// never belongs in a report (#273; #271 made our own failure warn name-only for the same reason).
+const SCREENSHOT_LIBRARY_WARN = /^(?:Resource ".*" not found|Failed to fetch resource: .*)$/
+let screenshotWindows = 0
+
+function isScreenshotLibraryWarn(level: ConsoleLevel, args: readonly unknown[]): boolean {
+  return (
+    screenshotWindows > 0 &&
+    level === 'warn' &&
+    args.length === 1 &&
+    typeof args[0] === 'string' &&
+    SCREENSHOT_LIBRARY_WARN.test(args[0])
+  )
+}
+
+/**
+ * Internal (not in the barrel): while any returned close has not run, every capture skips
+ * html-to-image's fetched-resource warns. A close runs once; repeats are no-ops, so a stray second
+ * call can never drive the counter below zero and silently turn the filter off. A counter, not a console patch, so
+ * overlapping screenshots and a consumer's own later `console.warn` patch never fight over restore
+ * order.
+ */
+export function openScreenshotWindow(): () => void {
+  screenshotWindows += 1
+  let closed = false
+  return () => {
+    if (closed) return
+    closed = true
+    screenshotWindows -= 1
+  }
+}
+
 function pushBounded<T>(buffer: T[], item: T, limit: number): void {
   buffer.push(item)
   if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
@@ -191,6 +224,12 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     for (const level of ['error', 'warn'] as const satisfies readonly ConsoleLevel[]) {
       const original = targetConsole[level]
       targetConsole[level] = (...args: unknown[]): void => {
+        // Skipped from the report only: the line still reaches the real console below, because
+        // the developer's own devtools are where a 404ing asset should be seen, as without us.
+        if (isScreenshotLibraryWarn(level, args)) {
+          original.apply(targetConsole, args)
+          return
+        }
         try {
           const message = scrub(formatConsoleArgs(args))
           pushBounded(consoleEntries, { level, message, at: new Date(now()).toISOString() }, limit)

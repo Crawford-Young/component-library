@@ -320,6 +320,70 @@ for (const width of [390, 768]) {
   })
 }
 
+// #275: a locked chip with no `onToggleLock` has its resting lock as the only lock. A fine pointer
+// hides it while the cluster is revealed over the corner; on a coarse pointer no cluster ever
+// shows, so a hover or focus that sticks after a tap must not hide it.
+const LOCKED_NO_TOGGLE = 'data-calendareventchip--locked-no-lock-toggle'
+const FIXED_CHIP = /^Fixed by the host/
+
+/** The chip's resting lock: the aria-hidden corner span that is a direct child of its root. */
+function restingLock(page: Page): Locator {
+  return page
+    .getByRole('button', { name: FIXED_CHIP })
+    .locator('xpath=..')
+    .locator(':scope > span[aria-hidden="true"]')
+}
+
+for (const { theme, hex, isDark } of themes) {
+  test.describe(`resting lock of a locked chip without a lock toggle #275 (${theme})`, () => {
+    test.describe('on a coarse pointer', () => {
+      test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+      test('stays visible while hover and focus stick after a tap', async ({ page }) => {
+        await openStory(page, LOCKED_NO_TOGGLE, hex, isDark)
+        expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+        const trigger = page.getByRole('button', { name: FIXED_CHIP })
+        const lock = restingLock(page)
+        await expect(lock).toBeVisible()
+
+        await trigger.tap()
+        const dialog = page.getByRole('dialog', { name: 'Fixed by the host' })
+        await expect(dialog).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(dialog).toBeHidden()
+        // The tap left the chip hovered and focus returned to it: the states that hid the lock.
+        await expect(trigger).toBeFocused()
+        expect(await trigger.locator('xpath=..').evaluate((el) => el.matches(':hover'))).toBe(true)
+        await expect(lock).toBeVisible()
+        await expect(lock).toHaveCSS('display', 'flex')
+      })
+    })
+
+    test.describe('on a fine pointer', () => {
+      test.use({ viewport: { width: 1024, height: 768 } })
+
+      test('shows at rest and steps aside on hover and focus, replaced by no second lock', async ({
+        page,
+      }) => {
+        await openStory(page, LOCKED_NO_TOGGLE, hex, isDark)
+        expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches)).toBe(true)
+        const trigger = page.getByRole('button', { name: FIXED_CHIP })
+        const lock = restingLock(page)
+        await expect(lock).toBeVisible()
+
+        await trigger.hover()
+        await expect(lock).toBeHidden()
+        await page.mouse.move(0, 0)
+        await expect(lock).toBeVisible()
+        await trigger.focus()
+        await expect(lock).toBeHidden()
+        // No lock button exists to take its place: nothing here can unlock the event.
+        await expect(page.getByRole('button', { name: /lock event/i })).toHaveCount(0)
+      })
+    })
+  })
+}
+
 interface Point {
   readonly x: number
   readonly y: number

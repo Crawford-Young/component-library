@@ -82,6 +82,27 @@ function expectClean(shown: ChipText, at: string): void {
   expect(shown.time, `${at}: time`).not.toBe('cut')
 }
 
+/** Fractional-width probe around the text-less to title switch (#306), in px of chip width. */
+const SEAM_WINDOW_PX = 0.1
+const SEAM_STEP_PX = 0.005
+/** Chromium lays out in 1/64px steps and matches a container query within one step. */
+const SEAM_BOTH_PX = 2 / 64
+/** Bisection stops this close to the switch. */
+const SEAM_RESOLUTION_PX = 0.001
+
+/** The narrowest width at which `trigger`'s chip shows its title, found by bisection. */
+async function titleStartsAt(trigger: Locator, fontPx: number): Promise<number> {
+  let lo = MIN_WIDTH_PX
+  let hi = MAX_WIDTH_EM * fontPx
+  while (hi - lo > SEAM_RESOLUTION_PX) {
+    const mid = (lo + hi) / 2
+    await resize(trigger, fontPx, mid)
+    if ((await chipText(trigger)).textless) lo = mid
+    else hi = mid
+  }
+  return hi
+}
+
 const COLOR_MODES = [
   { name: 'normal colours', forcedColors: 'none' },
   { name: 'forced colours', forcedColors: 'active' },
@@ -131,5 +152,32 @@ for (const { name: mode, forcedColors } of COLOR_MODES) {
         }
       })
     }
+  })
+}
+
+for (const fontPx of FONT_SIZES_PX) {
+  test(`NarrowTitles at ${fontPx}px text: a locked chip's lock gives way wherever its title shows, with no cut glyph, at the text-less seam`, async ({
+    page,
+  }) => {
+    await openStory(page)
+    let locked = 0
+    for (const trigger of await rowChips(page)) {
+      await resize(trigger, fontPx, MAX_WIDTH_EM * fontPx)
+      if (!/, locked$/.test(await accessibleName(trigger))) continue
+      locked++
+      const start = await titleStartsAt(trigger, fontPx)
+      for (let d = -SEAM_WINDOW_PX; d <= SEAM_WINDOW_PX; d += SEAM_STEP_PX) {
+        const width = start + d
+        await resize(trigger, fontPx, width)
+        const shown = await chipText(trigger)
+        const at = `${shown.title} at ${width.toFixed(3)}px (switch ${start.toFixed(3)}px)`
+        expectClean(shown, at)
+        // The lock gives way wherever the title shows; a colour block keeps its lock, but for the
+        // one 1/64px layout step where Chromium matches both bands (see `TITLE_FIT`).
+        if (!shown.textless) expect(shown.iconsShown, at).toBe(0)
+        else if (width < start - SEAM_BOTH_PX) expect(shown.iconsShown, at).toBe(1)
+      }
+    }
+    expect(locked).toBeGreaterThan(0)
   })
 }
