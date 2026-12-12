@@ -1,0 +1,104 @@
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test'
+
+/*
+ * #280: on touch, a long press that selects a chip mounts the selection toolbar above the grid,
+ * which pushes the grid down under the still-held finger. The click that ends the press then
+ * hit-tests onto whatever is under the finger now (in DenseWeek, the Work event that Mon 10:00
+ * Water sits on) and opened its popover. The press only selects: no popover may open, and the
+ * next ordinary tap must still open one. Touches go through CDP, so the browser itself emits the
+ * pointer events and the click (whether a real device emits that click is not tested here).
+ */
+
+const DENSE_WEEK = 'data-weekcalendarview--dense-week'
+/** Past the chip's 500ms long press. */
+const HOLD_MS = 800
+/** Time for a click the touch release produced to land and open a popover. */
+const SETTLE_MS = 400
+
+test.use({
+  viewport: { width: 1024, height: 1024 },
+  hasTouch: true,
+  isMobile: true,
+  timezoneId: 'America/New_York',
+})
+
+async function openStory(page: Page): Promise<void> {
+  await page.goto(
+    `/iframe.html?id=${DENSE_WEEK}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
+  )
+  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+}
+
+async function centreOf(target: Locator): Promise<{ readonly x: number; readonly y: number }> {
+  const box = (await target.boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+async function touchStart(cdp: CDPSession, at: { readonly x: number; readonly y: number }) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+}
+
+async function touchEnd(cdp: CDPSession): Promise<void> {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+/** Holds a finger at the target's centre past the long press, then lifts it there. */
+async function longPress(page: Page, cdp: CDPSession, target: Locator): Promise<void> {
+  await touchStart(cdp, await centreOf(target))
+  await page.waitForTimeout(HOLD_MS)
+  await touchEnd(cdp)
+}
+
+function water(page: Page): Locator {
+  // Monday's column comes first in the DOM.
+  return page.getByRole('button', { name: /^Water\s*10:00/ }).first()
+}
+
+test.describe('long press select on a 1024px touch screen #280', () => {
+  test('selects the chip and opens no popover, even with the grid shifted under it', async ({
+    page,
+  }) => {
+    await openStory(page)
+    const cdp = await page.context().newCDPSession(page)
+    const target = water(page)
+    const before = await target.boundingBox()
+
+    await longPress(page, cdp, target)
+
+    const toolbar = page.getByRole('toolbar', { name: 'Selected events' })
+    await expect(toolbar).toContainText('1 selected')
+    await expect(target).toHaveAccessibleName(/selected$/)
+    // The premise of the bug: the toolbar shifted the chip away from under the finger.
+    expect((await target.boundingBox())!.y).toBeGreaterThan(before!.y)
+    await page.waitForTimeout(SETTLE_MS)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('the next tap after a long press still opens a popover', async ({ page }) => {
+    await openStory(page)
+    const cdp = await page.context().newCDPSession(page)
+    const target = water(page)
+
+    await longPress(page, cdp, target)
+    await expect(page.getByRole('toolbar', { name: 'Selected events' })).toContainText('1 selected')
+
+    // Straight after the release, an ordinary tap on another chip opens its popover.
+    const stretch = page.getByRole('button', { name: /^Stretch\s*6:30/ })
+    await touchStart(cdp, await centreOf(stretch))
+    await touchEnd(cdp)
+    await expect(page.getByRole('dialog', { name: 'Stretch' })).toBeVisible()
+  })
+
+  test('a tap well after a long press opens the tapped chip popover', async ({ page }) => {
+    await openStory(page)
+    const cdp = await page.context().newCDPSession(page)
+    const target = water(page)
+
+    await longPress(page, cdp, target)
+    await page.waitForTimeout(SETTLE_MS)
+    await touchStart(cdp, await centreOf(target))
+    await touchEnd(cdp)
+    await expect(page.getByRole('dialog', { name: 'Water' })).toBeVisible()
+  })
+})

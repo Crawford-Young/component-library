@@ -1739,6 +1739,64 @@ describe('multi-select (company-ops#33)', () => {
     expect(onSelectToggle).toHaveBeenCalledOnce()
   })
 
+  // #280: the press selected, so the view mounted its selection toolbar and shifted the grid; the
+  // release's click then hit-tested onto the event that had moved under the finger.
+  it('the click ending a long-press opens nothing, even when it lands on another element', () => {
+    vi.useFakeTimers(TIMERS)
+    const onClick = vi.fn()
+    const onOtherClick = vi.fn()
+    render(
+      <>
+        <CalendarEventChip event={event} style={style} onSelectToggle={vi.fn()} />
+        <CalendarEventChip
+          event={{ ...event, id: 'e2', title: 'Work' }}
+          style={style}
+          onClick={onClick}
+        />
+        <button type="button" onClick={onOtherClick}>
+          Other
+        </button>
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    const work = screen.getByRole('button', { name: /^work/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(500))
+    fireEvent.pointerUp(work, { pointerType: 'touch' })
+    expect(fireEvent.click(work)).toBe(false)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // One click only: the next tap on the same element opens its popover.
+    fireEvent.pointerDown(work, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(work, { pointerType: 'touch' })
+    fireEvent.click(work)
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { name: 'Work' })).toBeInTheDocument()
+    // A long press whose click never came expires shortly after the release.
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(500))
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+    act(() => vi.advanceTimersByTime(1000))
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }))
+    expect(onOtherClick).toHaveBeenCalledOnce()
+  })
+
+  it('an unmount after a long-press disarms its click guard', () => {
+    vi.useFakeTimers(TIMERS)
+    const onClick = vi.fn()
+    const { unmount } = render(
+      <CalendarEventChip event={event} style={style} onSelectToggle={vi.fn()} />,
+    )
+    fireEvent.pointerDown(screen.getByRole('button', { name: /team standup/i }), {
+      pointerType: 'touch',
+    })
+    act(() => vi.advanceTimersByTime(500))
+    unmount()
+    render(<CalendarEventChip event={event} style={style} onClick={onClick} />)
+    fireEvent.click(screen.getByRole('button', { name: /team standup/i }))
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
   it('a long-press that leaves no click behind does not swallow the next tap', () => {
     vi.useFakeTimers(TIMERS)
     const onClick = vi.fn()
