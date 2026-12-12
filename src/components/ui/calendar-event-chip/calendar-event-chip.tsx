@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TimeInput } from '@/components/ui/time-input'
+import { armClickGuard } from './click-guard'
 
 export type CalendarEventColor =
   | 'default'
@@ -560,15 +561,23 @@ export function CalendarEventChip({
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
   const longPressRef = React.useRef<PendingLongPress | null>(null)
-  // Set when a long-press toggled the selection: the click that ends the press must not open.
+  // Set when a long-press toggled the selection: the browser's context menu must not open.
   const longPressFiredRef = React.useRef(false)
+  // Swallows the click that ends a long press, wherever it lands (#280).
+  const disarmClickGuardRef = React.useRef<(() => void) | null>(null)
 
   function cancelLongPress(): void {
     if (longPressRef.current !== null) clearTimeout(longPressRef.current.timer)
     longPressRef.current = null
   }
 
-  React.useEffect(() => cancelLongPress, [])
+  React.useEffect(
+    () => () => {
+      cancelLongPress()
+      disarmClickGuardRef.current?.()
+    },
+    [],
+  )
 
   function startLongPress(e: React.PointerEvent): void {
     longPressFiredRef.current = false
@@ -580,6 +589,8 @@ export function CalendarEventChip({
       timer: setTimeout(() => {
         longPressRef.current = null
         longPressFiredRef.current = true
+        disarmClickGuardRef.current?.()
+        disarmClickGuardRef.current = armClickGuard(rootRef.current!.ownerDocument)
         onSelectToggle(event)
       }, LONG_PRESS_MS),
     }
@@ -729,11 +740,6 @@ export function CalendarEventChip({
             onClick={(e) => {
               // preventDefault also stops the Radix trigger's own open toggle, which runs after
               // this handler and skips a default-prevented event.
-              if (longPressFiredRef.current) {
-                longPressFiredRef.current = false
-                e.preventDefault()
-                return
-              }
               if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault()
                 onSelectToggle(event)
@@ -742,8 +748,9 @@ export function CalendarEventChip({
               onClick?.(event)
             }}
             onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== ' ') return
+              // Any key ends the touch gesture, so a keyboard context menu is not suppressed.
               longPressFiredRef.current = false
+              if (e.key !== 'Enter' && e.key !== ' ') return
               if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
                 // Default-prevented keydown never activates the button, so no click follows.
                 e.preventDefault()
