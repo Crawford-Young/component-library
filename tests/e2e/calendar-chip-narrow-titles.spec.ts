@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { chipText, type ChipText } from './chip-text'
 
 /*
- * #297: a chip shows its title wherever its claim (a first glyph and an ellipsis: 2em, 2.4em for
+ * #297: a chip shows its title wherever its claim (a first glyph and an ellipsis: 2.15em, 2.4em for
  * an emoji) fits in its text area, inside the focus ring's 3px bands; a locked chip's resting lock
  * gives way to the title; only a chip under the claim is a colour block. The thresholds are in em,
  * so they follow the chip's own text size. Sweeping each NarrowTitles chip from 8px to past its
@@ -18,10 +18,10 @@ const MIN_WIDTH_PX = 8
 /** Past the widest claim, in em of the chip text: a locked emoji's 2.4em + 1rem + padding. */
 const MAX_WIDTH_EM = 6
 const FONT_SIZES_PX = [10, 14] as const
-/** The focus ring's bands (#288), 3px inside each side of the chip: the text area is within. */
-const FOCUS_BANDS_PX = 3
+/** Where narrow text starts, inside each side of the chip: 4px padding less the 2px reach. */
+const TEXT_INSET_PX = 2
 /** The claim, in em: a first letter and an ellipsis; an emoji is wider. */
-const CLAIM_EM = { letter: 2, emoji: 2.4 } as const
+const CLAIM_EM = { letter: 2.15, emoji: 2.4 } as const
 
 type State = 'textless' | 'text'
 const ORDER: readonly State[] = ['textless', 'text']
@@ -112,7 +112,7 @@ for (const fontPx of FONT_SIZES_PX) {
           const claim =
             (/^\p{Extended_Pictographic}/u.test(shown.title) ? CLAIM_EM.emoji : CLAIM_EM.letter) *
             fontPx
-          expect(width - 2 * FOCUS_BANDS_PX, `${at}: blank with room`).toBeLessThan(claim)
+          expect(width - 2 * TEXT_INSET_PX, `${at}: blank with room`).toBeLessThan(claim)
         }
         // Text-less or not, the name stays the whole title and time at every width.
         await expect(trigger, at).toHaveAccessibleName(name)

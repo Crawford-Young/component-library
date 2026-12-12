@@ -402,15 +402,16 @@ const chipRootFocusCls =
 
 /*
  * A chip too narrow for its title is a colour block with no text (#289). The title claims a
- * first glyph and an ellipsis (#287): 2em, or 2.4em where the first glyph is an emoji (about
- * 1.25em, so 2.2em with the ellipsis). Inside a container (WeekCalendarView makes each chip one)
- * a size query reads the chip's content box, inside its side padding. A container query's em is
- * the container's font size, the chip's own text size, so every threshold follows a consumer
- * `className` that changes it (#297). Where the content box is under the claim, the trigger
- * reaches 1px into each side padding (`reach`): its text then starts 3px in, just clear of the
- * focus ring's 3px of bands (#288), and the claim fits down to a content box 2px under it, so a
- * ~27px phone overlay shows "W…" (0.47.2 blanked it). Under that, each text line is clipped away
- * as `sr-only` does (`textless`), so the trigger's accessible name, built from that text (#167),
+ * first glyph and an ellipsis (#287): 2.15em, the widest letter plus ellipsis across common
+ * sans fonts (DejaVu Sans "W…" 2.10em, Inter "%…" 1.96em), or 2.4em where the first glyph is an
+ * emoji (about 1.25em, so 2.2em with the ellipsis). Inside a container (WeekCalendarView makes
+ * each chip one) a size query reads the chip's content box, inside its side padding. A container
+ * query's em is the container's font size, the chip's own text size, so every threshold follows
+ * a consumer `className` that changes it (#297). Where the content box is under the claim, the
+ * trigger reaches 2px into each side padding (`reach`), so the claim fits down to a content box
+ * 4px under it and a ~27px phone overlay shows "W…" (0.47.2 blanked it); its text then starts 2px
+ * in, 1px inside the focus ring's text-colour band (#288). Under that, each text line is clipped
+ * away as `sr-only` does (`textless`), so the trigger's accessible name, built from that text (#167),
  * is unchanged, and the trigger itself still fills the chip, takes taps and draws the focus ring.
  * A locked chip's title keeps 1rem (`pr-4`) beside its resting lock only where the claim still
  * fits beside it; under that the lock gives way to the title: it hides (`lockHide`) and the
@@ -432,21 +433,21 @@ interface TitleFit {
 const TITLE_FIT = {
   letter: {
     reach:
-      '[@container(max-width:1.998em)]:-mx-px [@container(max-width:1.998em)]:w-[calc(100%+2px)]',
-    textless: '[@container(max-width:calc(2em_-_2.02px))]:sr-only',
+      '[@container(max-width:2.148em)]:-mx-0.5 [@container(max-width:2.148em)]:w-[calc(100%+4px)]',
+    textless: '[@container(max-width:calc(2.15em_-_4.02px))]:sr-only',
     lockHide:
-      '[@container(min-width:calc(2em_-_2px))_and_(max-width:calc(2em_+_1rem_-_0.02px))]:!hidden',
+      '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
     reserveDrop:
-      '[@container(min-width:calc(2em_-_2px))_and_(max-width:calc(2em_+_1rem_-_0.02px))]:!pr-0',
+      '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!pr-0',
   },
   emoji: {
     reach:
-      '[@container(max-width:2.398em)]:-mx-px [@container(max-width:2.398em)]:w-[calc(100%+2px)]',
-    textless: '[@container(max-width:calc(2.4em_-_2.02px))]:sr-only',
+      '[@container(max-width:2.398em)]:-mx-0.5 [@container(max-width:2.398em)]:w-[calc(100%+4px)]',
+    textless: '[@container(max-width:calc(2.4em_-_4.02px))]:sr-only',
     lockHide:
-      '[@container(min-width:calc(2.4em_-_2px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!hidden',
+      '[@container(min-width:calc(2.4em_-_4px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!hidden',
     reserveDrop:
-      '[@container(min-width:calc(2.4em_-_2px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!pr-0',
+      '[@container(min-width:calc(2.4em_-_4px))_and_(max-width:calc(2.4em_+_1rem_-_0.02px))]:!pr-0',
   },
 } as const satisfies Record<'letter' | 'emoji', TitleFit>
 /** A title whose first glyph draws as an emoji: a pictograph, a flag or a keycap. */
@@ -779,7 +780,7 @@ export function CalendarEventChip({
           >
             {isShort ? (
               // One line (#268): a 15-minute chip is 14px tall. The title wins (#287): it claims
-              // 2em (a first letter and an ellipsis; 2.4em for an emoji, #297) before the time
+              // 2.15em (a first letter and an ellipsis; 2.4em for an emoji, #297) before the time
               // may join its line. A time that doesn't fit whole beside that wraps onto a second
               // line, which this one-line box clips; it stays in the accessible name. Then the
               // title grows up to its own text and ellipsizes beyond that.
@@ -793,7 +794,7 @@ export function CalendarEventChip({
                 <span
                   className={cn(
                     'min-w-0 max-w-max grow truncate font-semibold',
-                    fit === TITLE_FIT.emoji ? 'basis-[2.4em]' : 'basis-[2em]',
+                    fit === TITLE_FIT.emoji ? 'basis-[2.4em]' : 'basis-[2.15em]',
                     event.completed && 'line-through',
                   )}
                 >

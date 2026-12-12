@@ -5,9 +5,9 @@ import type { CalendarEvent } from './calendar-event-chip'
 
 /*
  * #297: 0.47.2 (#289) blanked chips that had room for their title's first letter and an
- * ellipsis. A chip now shows its title wherever that claim fits in its text area: the 2em claim
- * (2.4em for an emoji first) in em, so it follows the chip's own text size; within 2px of it the
- * trigger reaches 1px into each side padding, still clear of the 3px focus bands; a locked chip's
+ * ellipsis. A chip now shows its title wherever that claim fits in its text area: the 2.15em claim
+ * (2.4em for an emoji first) in em, so it follows the chip's own text size; within 4px of it the
+ * trigger reaches 2px into each side padding; a locked chip's
  * resting lock gives way to the title. Only a chip under the claim is a colour block.
  */
 
@@ -35,14 +35,14 @@ const between = (min: string, max: string): string =>
   `[@container(min-width:${min})_and_(max-width:${max})]`
 
 /** Under the claim even with the trigger's 2px reach into the padding: a colour block. */
-const TEXTLESS = `${below('calc(2em_-_2.02px)')}:sr-only`
-const EMOJI_TEXTLESS = `${below('calc(2.4em_-_2.02px)')}:sr-only`
-/** Under the claim in the content box: the trigger reaches 1px into each side padding. */
-const REACH = [`${below('1.998em')}:-mx-px`, `${below('1.998em')}:w-[calc(100%+2px)]`]
-const EMOJI_REACH = [`${below('2.398em')}:-mx-px`, `${below('2.398em')}:w-[calc(100%+2px)]`]
+const TEXTLESS = `${below('calc(2.15em_-_4.02px)')}:sr-only`
+const EMOJI_TEXTLESS = `${below('calc(2.4em_-_4.02px)')}:sr-only`
+/** Under the claim in the content box: the trigger reaches 2px into each side padding. */
+const REACH = [`${below('2.148em')}:-mx-0.5`, `${below('2.148em')}:w-[calc(100%+4px)]`]
+const EMOJI_REACH = [`${below('2.398em')}:-mx-0.5`, `${below('2.398em')}:w-[calc(100%+4px)]`]
 /** Room for the claim but not for the claim beside the resting lock's 1rem: the lock gives way. */
-const LOCK_BAND = between('calc(2em_-_2px)', 'calc(2em_+_1rem_-_0.02px)')
-const EMOJI_LOCK_BAND = between('calc(2.4em_-_2px)', 'calc(2.4em_+_1rem_-_0.02px)')
+const LOCK_BAND = between('calc(2.15em_-_4px)', 'calc(2.15em_+_1rem_-_0.02px)')
+const EMOJI_LOCK_BAND = between('calc(2.4em_-_4px)', 'calc(2.4em_+_1rem_-_0.02px)')
 
 const trigger = (): HTMLElement => screen.getByRole('button', { name: /^(water|☕)/i })
 /** The resting lock indicator: the aria-hidden, tap-through corner span. */
@@ -50,7 +50,7 @@ const restingLock = (container: HTMLElement): Element =>
   container.querySelector('span[aria-hidden="true"].pointer-events-none')!
 
 describe('text-less floor (#297)', () => {
-  it('clips every text line only under 2em less the 2px reach, in em of the chip text', () => {
+  it('clips every text line only under 2.15em less the 4px reach, in em of the chip text', () => {
     render(<CalendarEventChip event={tall} style={gridStyle} />)
     for (const line of [
       screen.getByText('Water'),
@@ -85,7 +85,7 @@ describe('text-less floor (#297)', () => {
     ['a letter', 'Water'],
     ['a digit', '1 on 1'],
     ['a symbol', '# Notes'],
-  ])('a title starting with %s keeps the 2em claim', (_, title) => {
+  ])('a title starting with %s keeps the 2.15em claim', (_, title) => {
     render(<CalendarEventChip event={{ ...tall, title }} style={gridStyle} />)
     expect(screen.getByText(title)).toHaveClass(TEXTLESS)
   })
@@ -94,19 +94,19 @@ describe('text-less floor (#297)', () => {
     render(<CalendarEventChip event={{ ...short, title: '☕ Coffee' }} style={gridStyle} />)
     const title = screen.getByText('☕ Coffee')
     expect(title).toHaveClass('basis-[2.4em]')
-    expect(title).not.toHaveClass('basis-[2em]')
+    expect(title).not.toHaveClass('basis-[2.15em]')
     expect(title.parentElement).toHaveClass(EMOJI_TEXTLESS)
   })
 
-  it('a one-line letter-first title keeps its 2em claim', () => {
+  it('a one-line letter-first title keeps its 2.15em claim', () => {
     render(<CalendarEventChip event={short} style={gridStyle} />)
-    expect(screen.getByText('Water')).toHaveClass('basis-[2em]')
+    expect(screen.getByText('Water')).toHaveClass('basis-[2.15em]')
     expect(screen.getByText('Water').parentElement).toHaveClass(TEXTLESS)
   })
 })
 
 describe('trigger reach under the claim (#297)', () => {
-  it('reaches 1px into each side padding below 2em of content box, and only there', () => {
+  it('reaches 2px into each side padding below 2.15em of content box, and only there', () => {
     render(<CalendarEventChip event={tall} style={gridStyle} />)
     expect(trigger()).toHaveClass(...REACH, 'w-full')
     // Never a plain margin: a standalone chip, outside a container, renders as before.
