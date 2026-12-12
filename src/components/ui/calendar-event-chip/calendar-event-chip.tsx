@@ -400,6 +400,23 @@ const revealCls =
 const chipRootFocusCls =
   'has-[>button:focus-visible]:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
 
+/*
+ * A chip too narrow for its title is a colour block with no text (#289). The title claims 2em,
+ * a first letter and an ellipsis (#287): 20px of the chip's 10px text. Inside a container
+ * (WeekCalendarView makes each chip one) a size query reads the chip's content box, inside its
+ * side padding, which is the title's own width; a locked chip's title also keeps 16px (`pr-4`)
+ * for the resting lock. Where the title can't have its 2em, each text line is clipped away as
+ * `sr-only` does, so the trigger's accessible name, built from that text (#167), is unchanged,
+ * and the trigger itself still fills the chip, takes taps and draws the focus ring. No container
+ * means no match: a standalone chip renders as before.
+ */
+const TEXTLESS_CLS = '[@container(max-width:19.98px)]:sr-only'
+const LOCKED_TEXTLESS_CLS = '[@container(max-width:35.98px)]:sr-only'
+// The resting lock's 12px icon sits 2px in from the chip's right edge, so a chip under 14px
+// (6px inside its padding) would cut it. Important: the indicator's other display variants
+// (`flex` inside narrow containers and on coarse pointers) must not bring it back.
+const LOCK_TOO_NARROW_CLS = '[@container(max-width:5.98px)]:!hidden'
+
 /** Classes that depend on whether the chip is wide enough for its on-chip cluster. */
 interface ClusterRoom {
   /** The cluster wrapper's display where it fits. */
@@ -633,6 +650,7 @@ export function CalendarEventChip({
     isLocked && showLock && room?.restReserve,
     isLocked ? room?.lockedHoverReserve : room?.hoverReserve,
   )
+  const textless = isLocked ? LOCKED_TEXTLESS_CLS : TEXTLESS_CLS
   const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
   const timeText = showTimeRange ? timeRange : showStartTime ? displayStartTime : null
   const timeContent = (
@@ -725,6 +743,7 @@ export function CalendarEventChip({
                 className={cn(
                   'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
                   titleReserve,
+                  textless,
                 )}
               >
                 <span
@@ -746,6 +765,7 @@ export function CalendarEventChip({
                     'truncate font-semibold',
                     titleReserve,
                     event.completed && 'line-through',
+                    textless,
                   )}
                 >
                   {titleContent}
@@ -753,14 +773,23 @@ export function CalendarEventChip({
                 {timeText !== null && (
                   // Whole or not at all (#287): the zero-width ::before is a line tall and first
                   // on the line, so a time narrower than the chip wraps onto the clipped second.
-                  <div className="flex h-[1lh] flex-wrap overflow-hidden text-[9px] before:h-full before:w-0 before:content-['']">
+                  <div
+                    className={cn(
+                      "flex h-[1lh] flex-wrap overflow-hidden text-[9px] before:h-full before:w-0 before:content-['']",
+                      textless,
+                    )}
+                  >
                     <span className="shrink-0 whitespace-nowrap">{timeContent}</span>
                   </div>
                 )}
               </>
             )}
-            {showLocation && <div className="truncate text-[9px]">{event.location}</div>}
-            {showDescription && <div className="line-clamp-2 text-[9px]">{event.description}</div>}
+            {showLocation && (
+              <div className={cn('truncate text-[9px]', textless)}>{event.location}</div>
+            )}
+            {showDescription && (
+              <div className={cn('line-clamp-2 text-[9px]', textless)}>{event.description}</div>
+            )}
             {!showTimeRange && <span className="sr-only">{`, ${timeRange}`}</span>}
             {isLocked && <span className="sr-only">, locked</span>}
             {selected && <span className="sr-only">, selected</span>}
@@ -1015,6 +1044,7 @@ export function CalendarEventChip({
           aria-hidden
           className={cn(
             'pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center',
+            LOCK_TOO_NARROW_CLS,
             showLock
               ? room !== undefined && cn(room.lockHide, '[@media(pointer:coarse)]:flex')
               : room?.lockStepAside,

@@ -345,6 +345,36 @@ async function waitForPopoverSettled(page: Page, selector: string): Promise<void
   )
 }
 
+// #289: at phone width narrow chips are text-less colour blocks (name kept, text clipped); the
+// loops above run at 1280px, where none is, so sweep the dense stories at 390px in both themes.
+const narrowChipStories = [
+  { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
+  { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
+]
+test.describe('390px', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  for (const { name, id } of narrowChipStories) {
+    for (const { theme, hex, isDark } of [
+      { theme: 'dark', hex: '09090b', isDark: true },
+      { theme: 'light', hex: 'ffffff', isDark: false },
+    ]) {
+      test(`${name} at 390px (${theme}) has no axe violations`, async ({ page }) => {
+        await page.goto(
+          `/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
+        )
+        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+          .toBe(isDark)
+
+        const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+
+        expect(results.violations).toEqual([])
+      })
+    }
+  }
+})
+
 // #185: the event popover opens portaled outside #storybook-root and its dialog had no accessible
 // name (axe aria-dialog-name). The loops above never open it, so open it and sweep the dialog in
 // both themes (dark 09090b, light ffffff).
