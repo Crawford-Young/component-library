@@ -3,6 +3,7 @@
 import * as React from 'react'
 
 import { eventColorVariants, type CalendarEventColor } from '@/components/ui/calendar-event-chip'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -81,7 +82,7 @@ export function ColorSwatchPicker({
             eventColorVariants({ color: c }),
             SWATCH_SIZE_CLASSES[size],
             'cursor-pointer overflow-visible rounded-full p-0',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+            `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`,
             value === c && 'ring-2 ring-ring ring-offset-1',
           )}
         />

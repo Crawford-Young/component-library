@@ -36,11 +36,16 @@ function chip(name: RegExp): HTMLElement {
   return screen.getByRole('button', { name }).parentElement!
 }
 
+/** The overlay edge classes `el` carries. Exact tokens: a chip also carries focus outline classes. */
+function edgeOf(el: HTMLElement): string[] {
+  return EDGE_CLASSES.filter((c) => el.classList.contains(c))
+}
+
 describe('WeekCalendarView overlay edge (#287)', () => {
   it('gives the chip drawn over another event the edge, and not its host', () => {
     renderView([host, nested])
     expect(chip(/^water/i)).toHaveClass(...EDGE_CLASSES)
-    expect(chip(/^studio block/i).className).not.toMatch(/\boutline/)
+    expect(edgeOf(chip(/^studio block/i))).toEqual([])
   })
 
   it('gives the edge with a colorHex too', () => {
@@ -56,7 +61,7 @@ describe('WeekCalendarView overlay edge (#287)', () => {
       { ...host, end: '2026-05-04T10:00:00' },
       { ...nested, start: '2026-05-04T08:30:00' },
     ])
-    expect(chip(/^water/i).className).not.toMatch(/\boutline/)
-    expect(chip(/^studio block/i).className).not.toMatch(/\boutline/)
+    expect(edgeOf(chip(/^water/i))).toEqual([])
+    expect(edgeOf(chip(/^studio block/i))).toEqual([])
   })
 })

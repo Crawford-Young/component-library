@@ -413,6 +413,47 @@ describe('MonthCalendarView selection', () => {
       expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
     })
 
+    it('swallows a release click that lands on another pill, so the pressed pill stays selected (#309)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch', clientX: 5, clientY: 5 })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+      fireEvent.pointerUp(pill, { pointerType: 'touch' })
+      // The toolbar shifted the grid, so the release lands on another pill.
+      fireEvent.click(screen.getByRole('button', { name: '2:15pm Planning' }))
+      expect(screen.getByRole('button', { name: '2:15pm Planning' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+    })
+
+    it('swallows a release click that lands on a cell instead of clearing the selection (#309)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      fireEvent.pointerUp(pill, { pointerType: 'touch' })
+      fireEvent.click(cells()[10]!)
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+      // One-shot: the next ordinary click is not swallowed.
+      fireEvent.click(cells()[10]!)
+      expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+    })
+
+    it('disarms the click guard on unmount', () => {
+      const { unmount } = setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      unmount()
+      expect(fireEvent.click(document.body)).toBe(true)
+    })
+
     it('a later pointerdown re-arms the click after a long press', () => {
       const onEventClick = vi.fn()
       setup({ onEventClick, defaultSelectedEventIds: [] })
@@ -819,8 +860,13 @@ describe('MonthCalendarView colorHex review fixes (#277)', () => {
     const pill = screen.getByRole('button', { name })
     expect(pill).toHaveClass(BANDS)
     expect(Array.from(pill.classList).filter((t) => t.startsWith('focus-visible:ring'))).toEqual([])
-    // Forced colours drop box-shadows; the outline that replaces them sits inside the pill.
-    expect(pill).toHaveClass('focus-visible:outline-none', 'focus-visible:-outline-offset-2')
+    // Forced colours drop box-shadows and repaint a transparent outline (#293), inside the pill.
+    expect(pill).toHaveClass(
+      'focus-visible:outline',
+      'focus-visible:outline-2',
+      'focus-visible:outline-transparent',
+      'focus-visible:-outline-offset-2',
+    )
   })
 
   it('a selected pill keeps its outset ring beside the focus bands', () => {

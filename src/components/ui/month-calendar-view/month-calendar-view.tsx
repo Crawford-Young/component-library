@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
+import { FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import {
   eventColorVariants,
@@ -8,6 +9,7 @@ import {
   type ConfirmLockedChange,
   type EventSelectionContext,
 } from '@/components/ui/calendar-event-chip'
+import { armClickGuard } from '@/components/ui/calendar-event-chip/click-guard'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 
 export type { LockedChangeContext } from '@/components/ui/calendar-event-chip'
@@ -131,10 +133,9 @@ function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
  * at its edge, which reaches 3:1 on the page, then 2px of the text colour, which reaches 4.5:1 on
  * the fill, named or `colorHex` (#277). `--ring` alone measured 1.2-2.5:1 against named fills. A
  * shadow utility, so Tailwind layers it beside the selected ring (outside the box). Forced colours
- * drop box-shadows; the transparent outline `outline-none` leaves shows there, inside the pill.
+ * drop box-shadows and repaint the bands' transparent outline instead (#293), inside the pill.
  */
-const PILL_FOCUS_CLS =
-  'focus-visible:outline-none focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+const PILL_FOCUS_CLS = FOCUS_BANDS
 
 interface EventPillProps {
   readonly event: CalendarEvent
@@ -153,14 +154,22 @@ function EventPill({
 }: EventPillProps): React.JSX.Element {
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const origin = React.useRef<{ x: number; y: number } | null>(null)
-  const fired = React.useRef(false)
+  // Swallows the click that ends a long press, wherever it lands (#309): the selection toolbar
+  // mounting shifts the grid, so the release can hit another pill or a cell.
+  const disarmClickGuard = React.useRef<(() => void) | null>(null)
 
   const cancel = (): void => {
     if (timer.current !== null) clearTimeout(timer.current)
     timer.current = null
     origin.current = null
   }
-  React.useEffect(() => cancel, [])
+  React.useEffect(
+    () => () => {
+      cancel()
+      disarmClickGuard.current?.()
+    },
+    [],
+  )
 
   return (
     <button
@@ -173,12 +182,13 @@ function EventPill({
       )}
       style={customColorStyle(event.colorHex)}
       onPointerDown={(e) => {
-        fired.current = false
         if (e.pointerType !== 'touch') return
         origin.current = { x: e.clientX, y: e.clientY }
+        const doc = e.currentTarget.ownerDocument
         timer.current = setTimeout(() => {
-          fired.current = true
           timer.current = null
+          disarmClickGuard.current?.()
+          disarmClickGuard.current = armClickGuard(doc)
           onLongPress(event)
         }, LONG_PRESS_MS)
       }}
@@ -192,10 +202,6 @@ function EventPill({
       onPointerLeave={cancel}
       onClick={(e) => {
         e.stopPropagation()
-        if (fired.current) {
-          fired.current = false
-          return
-        }
         onActivate(event, e.ctrlKey || e.metaKey)
       }}
     >
@@ -415,7 +421,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       aria-current={key === todayKey ? 'date' : undefined}
                       className={cn(
                         'flex size-6 shrink-0 items-center justify-center self-start rounded-full text-xs',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
                         key === todayKey
                           ? 'bg-primary font-semibold text-primary-foreground'
                           : outside
@@ -439,7 +445,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                           <button
                             type="button"
                             aria-label={`${hidden} more ${hidden === 1 ? 'event' : 'events'} on ${label}`}
-                            className="min-h-6 w-full min-w-0 truncate rounded px-1 text-left text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className={`min-h-6 w-full min-w-0 truncate rounded px-1 text-left text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             +{hidden} more
