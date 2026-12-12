@@ -183,6 +183,9 @@ describe('expandedDate', () => {
 })
 
 describe('header expansion yields to prop changes (#355)', () => {
+  const PLAIN_WEEK =
+    '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)'
+
   const expandMon = () => userEvent.click(screen.getByRole('button', { name: /^Mon 4$/ }))
   const header = () => screen.getByRole('button', { name: /^Wed 6$/ }).parentElement!.style
 
@@ -377,9 +380,6 @@ describe('header expansion yields to prop changes (#355)', () => {
       '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
     )
   })
-  const PLAIN_WEEK =
-    '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)'
-
   it('a controlled parent that ignores a date-select leaves the grid plain (#358)', () => {
     render(
       <WeekCalendarView date={new Date(`${WED}T00:00:00`)} onDateChange={() => {}} events={[]} />,
@@ -427,6 +427,7 @@ describe('header expansion yields to prop changes (#355)', () => {
       '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr)',
     )
   })
+
   it('keeps a header expansion when the app moves date within the same week (#358)', async () => {
     const { rerender } = render(<WeekCalendarView date={new Date(`${WED}T00:00:00`)} events={[]} />)
     await expandMon()
@@ -435,4 +436,74 @@ describe('header expansion yields to prop changes (#355)', () => {
       '3rem minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
     )
   })
+
+  it('a parent that echoes the selected week start still widens the chosen day (#358)', () => {
+    function Normalising(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return (
+        <WeekCalendarView
+          date={d}
+          onDateChange={(n) =>
+            setD(new Date(n.getFullYear(), n.getMonth(), n.getDate() - n.getDay()))
+          }
+          events={[]}
+        />
+      )
+    }
+    render(<Normalising />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe(
+      '3rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)',
+    )
+  })
+
+  it('an app jump to another day of the selected week does not widen (#358)', async () => {
+    function Ignoring(): React.JSX.Element {
+      const [d, setD] = React.useState(new Date(`${WED}T00:00:00`))
+      return (
+        <>
+          <button type="button" onClick={() => setD(new Date('2026-05-12T00:00:00'))}>
+            jump
+          </button>
+          <WeekCalendarView date={d} onDateChange={() => {}} events={[]} />
+        </>
+      )
+    }
+    render(<Ignoring />)
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+    await userEvent.click(screen.getByRole('button', { name: 'jump' }))
+    expect(
+      screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style.gridTemplateColumns,
+    ).toBe(PLAIN_WEEK)
+  })
+
+  it.each([
+    ['dayCount', { dayCount: 4 as const }],
+    ['weekAlign', { weekAlign: 'date' as const }],
+    ['expandedDate', { expandedDate: '2026-05-14' }],
+  ])(
+    'a select echoed together with a %s change does not apply the stale index (#358)',
+    (_n, extra) => {
+      function Echoing(): React.JSX.Element {
+        const [state, setState] = React.useState<{ d: Date } & Record<string, unknown>>({
+          d: new Date(`${WED}T00:00:00`),
+        })
+        return (
+          <WeekCalendarView
+            date={state.d}
+            onDateChange={(n) => setState({ d: n, ...extra })}
+            events={[]}
+            {...state}
+          />
+        )
+      }
+      render(<Echoing />)
+      fireEvent.change(screen.getByLabelText('Day'), { target: { value: '13' } })
+      const cols = screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!.style
+        .gridTemplateColumns
+      expect(cols).not.toContain('3fr')
+    },
+  )
 })

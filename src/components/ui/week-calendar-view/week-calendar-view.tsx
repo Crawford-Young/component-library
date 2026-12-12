@@ -109,6 +109,9 @@ export interface WeekCalendarViewProps {
   /**
    * Controlled anchor date (local day). When set, the range always follows it (later changes
    * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
+   * A Day/Month/Year select widens its column only once `date` echoes it: `date` arriving as the
+   * selected local day or as that day's range start (the `onWeekChange` value) widens; any other
+   * date, including a UTC-midnight round trip in a negative-offset zone, does not.
    */
   readonly date?: Date
   /**
@@ -681,9 +684,14 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
-/** A library date-select's target day and column, held until the controlled `date` echoes it. */
+/**
+ * A library date-select's target day, that day's range start and its column, held until the
+ * controlled `date` echoes the day or the range start (a parent normalising to `onWeekChange`'s
+ * value).
+ */
 interface PendingEcho {
   readonly day: string
+  readonly rangeStart: string
   readonly index: number
 }
 
@@ -855,7 +863,7 @@ export function WeekCalendarView({
       if (date) {
         // Controlled: the parent may ignore the move, so the column widens only once `date`
         // arrives at the chosen day, maybe in a later render (#358).
-        setPendingEcho({ day: formatDateISO(next), index })
+        setPendingEcho({ day: formatDateISO(next), rangeStart: rangeStartOf(next), index })
       } else {
         setExpandedDayIndex(index)
         setPendingEcho(null)
@@ -906,7 +914,11 @@ export function WeekCalendarView({
   if (seen.range !== propRange || seen.day !== propDay || seen.rest !== propRest) {
     setSeen({ range: propRange, day: propDay, rest: propRest })
     setPendingEcho(null)
-    if (seen.rest === propRest && propDay === pendingEcho?.day) {
+    if (
+      seen.rest === propRest &&
+      pendingEcho !== null &&
+      (propDay === pendingEcho.day || propDay === pendingEcho.rangeStart)
+    ) {
       setExpandedDayIndex(pendingEcho.index)
     } else if (seen.range !== propRange || seen.rest !== propRest) {
       setExpandedDayIndex(null)
