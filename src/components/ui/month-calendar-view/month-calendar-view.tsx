@@ -126,6 +126,16 @@ function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
   return a.id.localeCompare(b.id)
 }
 
+/**
+ * A pill's focus ring (#295), the same two inset bands as a calendar chip's (#288): 1px of `--ring`
+ * at its edge, which reaches 3:1 on the page, then 2px of the text colour, which reaches 4.5:1 on
+ * the fill, named or `colorHex` (#277). `--ring` alone measured 1.2-2.5:1 against named fills. A
+ * shadow utility, so Tailwind layers it beside the selected ring (outside the box). Forced colours
+ * drop box-shadows; the transparent outline `outline-none` leaves shows there, inside the pill.
+ */
+const PILL_FOCUS_CLS =
+  'focus-visible:outline-none focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+
 interface EventPillProps {
   readonly event: CalendarEvent
   readonly use24h: boolean
@@ -144,7 +154,6 @@ function EventPill({
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const origin = React.useRef<{ x: number; y: number } | null>(null)
   const fired = React.useRef(false)
-  const custom = customColorStyle(event.colorHex)
 
   const cancel = (): void => {
     if (timer.current !== null) clearTimeout(timer.current)
@@ -159,12 +168,10 @@ function EventPill({
       className={cn(
         eventColorVariants({ color: event.color }),
         'flex min-h-6 w-full min-w-0 items-center text-left',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        PILL_FOCUS_CLS,
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
-        // #277: a custom pill's focus ring is inset in its text colour (4.5:1 by construction).
-        custom !== undefined && 'focus-visible:ring-inset focus-visible:ring-current',
       )}
-      style={custom}
+      style={customColorStyle(event.colorHex)}
       onPointerDown={(e) => {
         fired.current = false
         if (e.pointerType !== 'touch') return

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { GhostEvent } from './ghost-event'
 
@@ -87,20 +87,27 @@ describe('GhostEvent colorHex (#277)', () => {
     expect(ghost.style.height).not.toBe('')
   })
 
-  it('does not dim a custom-coloured time label any further than its frame (#279)', () => {
-    const ghost = renderGhost({ colorHex: '#039BE5' })
-    expect(ghost.querySelector('span')).not.toHaveClass('opacity-80')
+  it('dims no text, custom or named (#279): no opacity on the frame or a label', () => {
+    for (const props of [{ colorHex: '#039BE5' }, { color: 'blue' as const, label: 'Recur' }]) {
+      const ghost = renderGhost(props)
+      expect(ghost.className).not.toMatch(/(^|\s)opacity-/)
+      expect(ghost.querySelector('span')!.className).not.toMatch(/(^|\s)opacity-/)
+      cleanup()
+    }
   })
 
-  it('does not dim a custom-coloured label any further than its frame (#279)', () => {
-    const ghost = renderGhost({ colorHex: '#039BE5', label: 'Recur' })
-    expect(ghost.querySelector('span')).not.toHaveClass('opacity-80')
+  it('draws its dashed border in the text colour, which contrasts with any fill (#279)', () => {
+    for (const props of [{ colorHex: '#FFFFFF' }, { color: 'blue' as const }]) {
+      const ghost = renderGhost(props)
+      expect(ghost.className).toContain('border-current')
+      expect(ghost.className).not.toContain('border-foreground')
+      cleanup()
+    }
   })
 
   it('falls back to the named colour variant for an invalid colorHex', () => {
     const ghost = renderGhost({ color: 'blue', colorHex: 'blue' })
     expect(ghost).toHaveClass('bg-blue-600')
     expect(ghost.style.backgroundColor).toBe('')
-    expect(ghost.querySelector('span')).toHaveClass('opacity-80')
   })
 })

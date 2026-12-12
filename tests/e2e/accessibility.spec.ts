@@ -138,6 +138,8 @@ const stories = [
   { name: 'CalendarEventChip AdornmentCluster', id: 'data-calendareventchip--adornment-cluster' },
   { name: 'CalendarEventChip LockedChip', id: 'data-calendareventchip--locked-chip' },
   { name: 'CalendarEventChip FocusRing', id: 'data-calendareventchip--focus-ring' },
+  // #297: titles, locks and colour blocks at narrow widths (light-theme entry below).
+  { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
   { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {
     name: 'CalendarEventChip LockedNoCheckbox',
@@ -314,6 +316,8 @@ const lightToneStories = [
   },
   // #287: same-colour nested overlays, light theme.
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
+  // #297: titles, locks and colour blocks at narrow widths, light theme.
+  { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
 ]
 
 for (const { name, id } of lightToneStories) {

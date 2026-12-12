@@ -495,3 +495,79 @@ export const FocusRing: Story = {
     </div>
   ),
 }
+
+/** Chip widths for NarrowTitles, px: from a plain colour block to a whole title. */
+const NARROW_WIDTHS = [10, 14, 18, 22, 26, 30, 36, 42, 48] as const
+
+interface NarrowTitleRow {
+  readonly event: CalendarEvent
+  /** The row's height, px: a tall chip, or a 15-minute one-line chip. */
+  readonly height: number
+}
+
+const NARROW_TITLE_ROWS: readonly NarrowTitleRow[] = [
+  {
+    event: { id: 'n1', title: 'Water', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+    height: 48,
+  },
+  {
+    event: {
+      id: 'n2',
+      title: 'Walk',
+      start: '2026-05-04T10:00:00',
+      end: '2026-05-04T10:15:00',
+      color: 'teal',
+    },
+    height: 14,
+  },
+  {
+    event: {
+      id: 'n3',
+      title: '☕ Coffee',
+      start: '2026-05-04T11:00:00',
+      end: '2026-05-04T12:00:00',
+      color: 'amber',
+    },
+    height: 48,
+  },
+  {
+    event: {
+      id: 'n4',
+      title: 'Work',
+      start: '2026-05-04T13:00:00',
+      end: '2026-05-04T17:00:00',
+      color: 'violet',
+      locked: true,
+    },
+    height: 48,
+  },
+]
+
+export const NarrowTitles: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Each row is one event at chip widths from 10px to 48px, each chip a size container as in `WeekCalendarView` (#297). A chip shows its title wherever a first letter and an ellipsis fit (2em of its text, 2.4em for an emoji first, as in "☕ Coffee"), so 26px shows "W…"; the locked "Work" drops its resting lock until the title also fits beside it; narrower, a plain colour block that keeps its full accessible name. The thresholds are in em, so they follow the chip\'s text size.',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex flex-col gap-2 p-2">
+      {NARROW_TITLE_ROWS.map(({ event, height }) => (
+        <div key={event.id} className="flex items-start gap-2">
+          {NARROW_WIDTHS.map((width) => (
+            <div key={width} className="relative" style={{ width, height }}>
+              <CalendarEventChip
+                event={{ ...event, id: `${event.id}-${width}` }}
+                style={focusRingChip('0%', '100%', '0px', '100%')}
+                className="[container-type:inline-size]"
+                onToggleLock={event.locked === true ? () => {} : undefined}
+              />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  ),
+}

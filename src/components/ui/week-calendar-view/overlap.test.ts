@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { buildOverlapLayout, MIN_VISUAL_MINUTES, type PositionedEvent } from './overlap'
 
 /** The 20k-day fuzz tests take ~3s alone; under parallel suites they passed Vitest's 5s default. */
@@ -588,5 +588,56 @@ describe('buildOverlapLayout', () => {
     const work = at('work', '08:30', '17:00')
     const [first] = buildOverlapLayout([work])
     expect(first?.event).toBe(work)
+  })
+})
+
+// #284: the grid draws chips on local wall-clock minutes (`getEventStyle`), so on a DST day the
+// layout must measure on that same scale, not on real instants. Every test pins `process.env.TZ`.
+describe('buildOverlapLayout — DST days, wall-clock spans (#284)', () => {
+  const ORIGINAL_TZ = process.env['TZ']
+
+  afterEach(() => {
+    if (ORIGINAL_TZ === undefined) {
+      delete process.env['TZ']
+    } else {
+      process.env['TZ'] = ORIGINAL_TZ
+    }
+  })
+
+  it('sets two events in the repeated 1 AM hour of a fall-back day side by side', () => {
+    process.env['TZ'] = 'America/New_York'
+    // Sun 1 Nov 2026: 2 AM EDT falls back to 1 AM EST. 1:00-1:30 EDT and 1:15-1:45 EST start
+    // 75 real minutes apart and never meet, but are drawn 1:00-1:30 and 1:15-1:45, overlapping.
+    const result = buildOverlapLayout([
+      e('edt', '2026-11-01T01:00:00-04:00', '2026-11-01T01:30:00-04:00'),
+      e('est', '2026-11-01T01:15:00-05:00', '2026-11-01T01:45:00-05:00'),
+    ])
+    expectBox(result, 'edt', 0, 1 / 2)
+    expectBox(result, 'est', 1 / 2, 1 / 2)
+  })
+
+  it('keeps events apart on a fall-back day when their drawn spans do not overlap', () => {
+    process.env['TZ'] = 'America/New_York'
+    // 12:30 EDT-1:30 EST runs two real hours, through 1:45 EDT, but is drawn 12:30-1:30. 1:45
+    // EDT-2:00 EDT ends at 1:00 EST on the wall clock, so the 15-minute minimum draws it
+    // 1:45-2:00, below the first.
+    const result = buildOverlapLayout([
+      e('long', '2026-11-01T00:30:00-04:00', '2026-11-01T01:30:00-05:00'),
+      e('after', '2026-11-01T01:45:00-04:00', '2026-11-01T02:00:00-04:00'),
+    ])
+    expectBox(result, 'long', 0, 1)
+    expectBox(result, 'after', 0, 1)
+  })
+
+  it('measures the group window in wall-clock minutes on a spring-forward day', () => {
+    process.env['TZ'] = 'America/New_York'
+    // Sun 8 Mar 2026: 2 AM EST springs forward to 3 AM EDT. 3:00 EDT is 15 real minutes after
+    // 1:45 EST but drawn 75 minutes below it, so it nests inside rather than sharing columns.
+    const result = buildOverlapLayout([
+      e('across', '2026-03-08T01:45:00-05:00', '2026-03-08T03:15:00-04:00'),
+      e('after', '2026-03-08T03:00:00-04:00', '2026-03-08T03:30:00-04:00'),
+    ])
+    expectBox(result, 'across', 0, 1)
+    expectBox(result, 'after', 1 / 3, 2 / 3)
   })
 })
