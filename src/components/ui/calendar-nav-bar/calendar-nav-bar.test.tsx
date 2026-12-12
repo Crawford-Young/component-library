@@ -224,3 +224,39 @@ describe('Today button', () => {
     expect(prevIdx).toBeLessThan(todayIdx)
   })
 })
+
+describe('weekAlign', () => {
+  it('"date" at 7 days disables Today only when currentDate is today', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 4, 10, 10, 0, 0)) // Sun May 10
+    const { rerender } = render(
+      <CalendarNavBar currentDate={date} onDateChange={vi.fn()} weekAlign="date" />,
+    )
+    // Mon May 11 shares Sun May 10's week, but a week anchored on May 11 excludes it.
+    expect(screen.getByRole('button', { name: 'Today' })).not.toBeDisabled()
+    rerender(
+      <CalendarNavBar
+        currentDate={new Date(2026, 4, 10)}
+        onDateChange={vi.fn()}
+        weekAlign="date"
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled()
+    vi.useRealTimers()
+  })
+
+  it('"sunday" (the default) keeps the same-week rule at 7 days', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 4, 10, 10, 0, 0)) // Sun May 10
+    render(<CalendarNavBar currentDate={date} onDateChange={vi.fn()} weekAlign="sunday" />)
+    expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled()
+    vi.useRealTimers()
+  })
+
+  it('"date" still steps 7 days', async () => {
+    const handler = vi.fn()
+    render(<CalendarNavBar currentDate={date} onDateChange={handler} weekAlign="date" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    expect((handler.mock.calls[0][0] as Date).getDate()).toBe(18)
+  })
+})

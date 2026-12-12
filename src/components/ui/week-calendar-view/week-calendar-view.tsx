@@ -63,22 +63,35 @@ export type {
   RecurrenceFrequency,
 } from '@/components/ui/calendar-event-chip'
 
-/** Days a `WeekCalendarView` shows side by side: 7 is a Sunday-first week, 1 a single day. */
+/**
+ * Days a `WeekCalendarView` shows side by side: 7 is a week (Sunday-first unless `weekAlign` is
+ * `'date'`), 1 a single day.
+ */
 export type WeekCalendarDayCount = 1 | 2 | 3 | 4 | 5 | 6 | 7
 
 export interface WeekCalendarViewProps {
   /**
    * Initial anchor date (`YYYY-MM-DD`, local). At `dayCount` 7 the range starts on that date's
-   * Sunday; below 7 it starts on the date itself.
+   * Sunday (on the date itself with `weekAlign="date"`); below 7 it starts on the date itself.
    */
   readonly defaultWeekStart?: string
   /**
-   * Days shown side by side, 1..7 (default 7). At 7 the range is the anchor's Sunday-first week;
-   * below 7 it starts on the anchor day, and the nav bar steps by `dayCount` days. The region is
+   * Days shown side by side, 1..7 (default 7). At 7 the range is the anchor's Sunday-first week
+   * (see `weekAlign`); below 7 it starts on the anchor day, and the nav bar steps by `dayCount`
+   * days. The region is
    * named "Week calendar" at 7, "Day calendar" at 1 and "N-day calendar" otherwise. Per-weekday
    * inputs (`dayWindows`) always follow each column's real weekday.
    */
   readonly dayCount?: WeekCalendarDayCount
+  /**
+   * Where a 7-day range starts (default `'sunday'`). `'sunday'` snaps it to the anchor's
+   * Sunday-first week. `'date'` starts it on the anchor date itself, exactly as below 7: the
+   * columns run from the anchor's weekday (a Saturday anchor shows Sat..Fri), the nav bar steps
+   * 7 days and its Today is disabled only on today's own date, and swipe stays off. `dayWindows`,
+   * the today marker and recurrence days follow each column's real weekday either way.
+   * `onWeekChange` still emits the Sunday of the first displayed day. No effect below 7 days.
+   */
+  readonly weekAlign?: 'sunday' | 'date'
   /**
    * Controlled anchor date (local day). When set, the range always follows it (later changes
    * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
@@ -237,8 +250,9 @@ export interface WeekCalendarViewProps {
    * week's Sunday local-ISO date string (`getSundayISO` output, same shape
    * `defaultWeekStart` accepts). Does NOT fire on mount, and does NOT fire
    * for a `select`-source date change that stays within the currently
-   * displayed week (e.g. day-column expand). Below 7 days the payload is the Sunday of the
-   * new range's first day, and it fires only when that Sunday changes. With a controlled
+   * displayed week (e.g. day-column expand). Below 7 days, and at 7 with `weekAlign="date"`,
+   * the payload is the Sunday of the new range's first day (not the first column's date), and it
+   * fires only when that Sunday changes. With a controlled
    * `date` it fires on the navigation request; a parent-driven `date` change never fires it.
    */
   readonly onWeekChange?: (weekStart: string) => void
@@ -732,6 +746,7 @@ function formatDateISO(d: Date): string {
 export function WeekCalendarView({
   defaultWeekStart,
   dayCount = DAYS_PER_WEEK,
+  weekAlign = 'sunday',
   date,
   onDateChange,
   hideNav = false,
@@ -777,10 +792,12 @@ export function WeekCalendarView({
     defaultWeekStart ? new Date(`${defaultWeekStart}T00:00:00`) : new Date(),
   )
   const navDate = date ?? internalDate
-  const isWeek = dayCount === DAYS_PER_WEEK
-  // The displayed week's Sunday — the `onWeekChange` payload and, at 7 days, the range start.
+  // A Sunday-first week; with `weekAlign="date"` a 7-day range starts on the anchor like below 7.
+  const sundayWeek = dayCount === DAYS_PER_WEEK && weekAlign === 'sunday'
+  // The displayed range's first day's Sunday — the `onWeekChange` payload and, in a Sunday-first
+  // week, the range start.
   const currentWeek = getSundayISO(navDate)
-  const rangeStart = isWeek ? currentWeek : formatDateISO(navDate)
+  const rangeStart = sundayWeek ? currentWeek : formatDateISO(navDate)
 
   function handleDateChange(next: Date, source: CalendarNavSource): void {
     setInternalDate(next)
@@ -788,8 +805,8 @@ export function WeekCalendarView({
     const nextWeek = getSundayISO(next)
     if (nextWeek !== currentWeek) onWeekChange?.(nextWeek)
     if (source === 'select') {
-      // The chosen day's column: its weekday in a week, the range start otherwise.
-      setExpandedDayIndex(isWeek ? next.getDay() : 0)
+      // The chosen day's column: its weekday in a Sunday-first week, the range start otherwise.
+      setExpandedDayIndex(sundayWeek ? next.getDay() : 0)
     } else {
       setExpandedDayIndex(null)
     }
@@ -1334,7 +1351,12 @@ export function WeekCalendarView({
       onPointerCancel={handleTouchCancel}
     >
       {!hideNav && (
-        <CalendarNavBar currentDate={navDate} onDateChange={handleDateChange} stepDays={dayCount} />
+        <CalendarNavBar
+          currentDate={navDate}
+          onDateChange={handleDateChange}
+          stepDays={dayCount}
+          weekAlign={weekAlign}
+        />
       )}
 
       {selectionToolbar !== undefined && selectedIds.length > 0 && (

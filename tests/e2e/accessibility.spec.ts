@@ -158,6 +158,8 @@ const stories = [
   { name: 'WeekCalendarView FourDayView', id: 'data-weekcalendarview--four-day-view' },
   { name: 'WeekCalendarView Selection', id: 'data-weekcalendarview--selection' },
   { name: 'WeekCalendarView TouchSwipe', id: 'data-weekcalendarview--touch-swipe' },
+  // #335: a 7-day week starting on its anchor date (light-theme entry below).
+  { name: 'WeekCalendarView WeekAlignDate', id: 'data-weekcalendarview--week-align-date' },
   // #268: overlay layout and one-line short chips (light-theme entries below).
   { name: 'WeekCalendarView DenseWeek', id: 'data-weekcalendarview--dense-week' },
   { name: 'WeekCalendarView DenseDay', id: 'data-weekcalendarview--dense-day' },
@@ -346,6 +348,8 @@ const lightToneStories = [
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #297: titles, locks and colour blocks at narrow widths, light theme.
   { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
+  // #335: a 7-day week starting on its anchor date, light theme.
+  { name: 'WeekCalendarView WeekAlignDate', id: 'data-weekcalendarview--week-align-date' },
 ]
 
 for (const { name, id } of lightToneStories) {
