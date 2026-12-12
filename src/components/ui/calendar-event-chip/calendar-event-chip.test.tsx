@@ -1994,6 +1994,29 @@ describe('dense calendar chips (#268)', () => {
       expect(screen.getByText('Stretch')).toHaveClass('line-through')
     })
 
+    // #350: a long event clipped by a fixed window is drawn short; its layout follows the drawn span.
+    it('a long event drawn clipped under 30 minutes is one line too', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...quarter, title: 'Hill run', end: '2026-05-04T09:00:00' }}
+          style={{ ...gridStyle, '--chip-drawn-minutes': 20 } as React.CSSProperties}
+        />,
+      )
+      expect(screen.getByText('Hill run').parentElement).toBe(
+        screen.getByText('7:00').parentElement,
+      )
+    })
+
+    it('a long event drawn clipped to 30 minutes or more keeps the tall layout', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...quarter, title: 'Hill run', end: '2026-05-04T09:00:00' }}
+          style={{ ...gridStyle, '--chip-drawn-minutes': 30 } as React.CSSProperties}
+        />,
+      )
+      expect(screen.getByText('Hill run').parentElement).toBe(trigger(/^hill run/i))
+    })
+
     it('a 5-minute event is one line too', () => {
       render(
         <CalendarEventChip

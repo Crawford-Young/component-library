@@ -1388,7 +1388,7 @@ export const FixedWindow: Story = {
     docs: {
       description: {
         story:
-          'An 8am–8pm window held fixed (`fixedWindow`, #338): events outside it never grow the grid. The 6:30 run and the 7pm class cross its edges, so each is drawn clipped, its cut edge square and without a resize strip; the dawn swim and the late film lie wholly outside and are not drawn. The red-eye flight from Wednesday night shows only its Thursday morning part, cut at 8am. On Friday the 6am shift, clipped to start at 8am, shares its column with the 8:15 sync, since overlap is laid out on the clipped spans. Compare `OutsideHourWindow`, where the window grows instead.',
+          'An 8am–8pm window held fixed (`fixedWindow`, #338): events outside it never grow the grid. The 6:30 run and the 7pm class cross its edges, so each is drawn clipped, its cut edge square and without a resize strip; the dawn swim and the late film lie wholly outside and are not drawn. The red-eye flight from Wednesday night shows only its Thursday morning part, cut at 8am. On Friday the 6am shift, clipped to start at 8am, shares its column with the 8:15 sync, since overlap is laid out on the clipped spans. On Saturday the closing shift runs to 11pm but only its last 15 minutes show, so it is drawn as one line like any short event (#350). Compare `OutsideHourWindow`, where the window grows instead.',
       },
     },
   },
@@ -1454,6 +1454,13 @@ export const FixedWindow: Story = {
         start: '2026-05-08T08:15:00',
         end: '2026-05-08T09:00:00',
         color: 'cyan',
+      },
+      {
+        id: 'fw-closing',
+        title: 'Closing shift',
+        start: '2026-05-09T19:45:00',
+        end: '2026-05-09T23:00:00',
+        color: 'rose',
       },
     ],
   },
