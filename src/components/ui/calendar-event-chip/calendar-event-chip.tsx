@@ -477,7 +477,9 @@ interface ClusterRoom {
   /** The resting lock where the cluster's own lock button shows instead. */
   readonly lockHide: string
   /** The resting lock stepping aside while the cluster is revealed over the corner. */
-  readonly lockStepAside: string
+  // Absent on the 4-button row: a chip reaches 4 buttons only with the lock wired, and then the
+  // cluster's own lock replaces the resting one (`lockHide`), so nothing steps aside (#327).
+  readonly lockStepAside?: string
 }
 
 // By cluster button count (#268). The cluster shows from `sm` up, as it always has, except inside
@@ -539,8 +541,6 @@ const CLUSTER_ROOM: readonly (ClusterRoom | undefined)[] = [
     lockedHoverReserve:
       'sm:[@media(pointer:fine)]:group-hover:pr-24 sm:[@media(pointer:fine)]:group-focus-within:pr-24 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-hover:pr-4 sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-focus-within:pr-4',
     lockHide: 'sm:hidden [@container(max-width:151.98px)]:flex',
-    lockStepAside:
-      'sm:[@media(pointer:fine)]:group-hover:hidden sm:[@media(pointer:fine)]:group-focus-within:hidden sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-hover:flex sm:[@media(pointer:fine)]:[@container(max-width:151.98px)]:group-focus-within:flex',
   },
 ]
 
