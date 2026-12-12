@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { toPng } = vi.hoisted(() => ({ toPng: vi.fn() }))
 vi.mock('html-to-image', () => ({ toPng }))
 
+import { createFeedbackCapture, type FeedbackCaptureTarget } from './capture'
 import { FEEDBACK_WIDGET_ATTR, captureFeedbackScreenshot } from './screenshot'
 
 interface PngOptions {
@@ -99,5 +100,142 @@ describe('captureFeedbackScreenshot', () => {
     toPng.mockRejectedValue(new Error('tainted canvas'))
 
     await expect(captureFeedbackScreenshot()).rejects.toThrow('tainted canvas')
+  })
+})
+
+// html-to-image 1.11.13 (lib/dataurl.js) warns these when an inlined resource fails to load.
+const NOT_FOUND_WARN = 'Resource "https://cdn.example.com/avatar.png?1765540800000" not found'
+const FETCH_FAILED_WARN =
+  'Failed to fetch resource: https://cdn.example.com/font.woff2?1765540800000'
+
+describe('captureFeedbackScreenshot — html-to-image console lines', () => {
+  function makeConsoleCapture() {
+    const realWarn = vi.fn()
+    const realError = vi.fn()
+    const target: FeedbackCaptureTarget = { console: { warn: realWarn, error: realError } }
+    const capture = createFeedbackCapture({ target })
+    const release = capture.install()
+    const messages = (): string[] => capture.snapshot().console.map((entry) => entry.message)
+    return { target, realWarn, realError, release, messages }
+  }
+
+  it("keeps html-to-image's fetched-resource warns out of the capture during a capture", async () => {
+    const c = makeConsoleCapture()
+    toPng.mockImplementation(async () => {
+      c.target.console.warn(NOT_FOUND_WARN)
+      c.target.console.warn(FETCH_FAILED_WARN)
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    expect(c.messages()).toEqual([])
+    // The developer's own devtools still show the line, unchanged.
+    expect(c.realWarn.mock.calls).toEqual([[NOT_FOUND_WARN], [FETCH_FAILED_WARN]])
+    c.release()
+  })
+
+  it('still captures and forwards every other console line during a capture', async () => {
+    const c = makeConsoleCapture()
+    const detail = { retry: 2 }
+    toPng.mockImplementation(async () => {
+      c.target.console.warn('slow frame', detail)
+      // Not html-to-image's exact shape (one string argument): kept.
+      c.target.console.warn(NOT_FOUND_WARN, detail)
+      // html-to-image's warn of a fetch error message, which carries no URL: kept.
+      c.target.console.warn('Failed to fetch')
+      // Only warn is filtered.
+      c.target.console.error(NOT_FOUND_WARN)
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    expect(c.messages()).toEqual([
+      'slow frame {"retry":2}',
+      `${NOT_FOUND_WARN} {"retry":2}`,
+      'Failed to fetch',
+      NOT_FOUND_WARN,
+    ])
+    expect(c.realWarn.mock.calls).toEqual([
+      ['slow frame', detail],
+      [NOT_FOUND_WARN, detail],
+      ['Failed to fetch'],
+    ])
+    expect(c.realError.mock.calls).toEqual([[NOT_FOUND_WARN]])
+    c.release()
+  })
+
+  it.each([
+    ['resolves', () => toPng.mockResolvedValue('data:image/png;base64,AAAA')],
+    ['rejects', () => toPng.mockRejectedValue(new Error('tainted canvas'))],
+    [
+      'throws',
+      () =>
+        toPng.mockImplementation(() => {
+          throw new Error('sync failure')
+        }),
+    ],
+  ])('captures html-to-image-shaped warns again once a capture %s', async (_, arrange) => {
+    const c = makeConsoleCapture()
+    arrange()
+
+    await captureFeedbackScreenshot().catch(() => undefined)
+    c.target.console.warn(NOT_FOUND_WARN)
+
+    expect(c.messages()).toEqual([NOT_FOUND_WARN])
+    c.release()
+  })
+
+  it('filters until the last of two overlapping captures settles', async () => {
+    const c = makeConsoleCapture()
+    const settle: ((shot: string) => void)[] = []
+    toPng.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          settle.push(resolve)
+        }),
+    )
+
+    // Started one after the other: two concurrent first imports race vitest's module mock.
+    const first = captureFeedbackScreenshot()
+    await vi.waitFor(() => expect(settle).toHaveLength(1))
+    const second = captureFeedbackScreenshot()
+    await vi.waitFor(() => expect(settle).toHaveLength(2))
+    settle[0]?.('data:image/png;base64,AAAA')
+    await first
+    c.target.console.warn(NOT_FOUND_WARN)
+    expect(c.messages()).toEqual([])
+
+    settle[1]?.('data:image/png;base64,BBBB')
+    await second
+    c.target.console.warn(NOT_FOUND_WARN)
+    expect(c.messages()).toEqual([NOT_FOUND_WARN])
+    c.release()
+  })
+
+  it("leaves a consumer's later console.warn patch in place and in the chain", async () => {
+    const c = makeConsoleCapture()
+    const seen: unknown[][] = []
+    const captured = c.target.console.warn
+    const consumerPatch = (...args: unknown[]): void => {
+      seen.push(args)
+      captured(...args)
+    }
+    toPng.mockImplementation(async () => {
+      c.target.console.warn = consumerPatch
+      c.target.console.warn(NOT_FOUND_WARN)
+      c.target.console.warn('consumer line')
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+    c.target.console.warn('after')
+
+    expect(c.target.console.warn).toBe(consumerPatch)
+    expect(seen).toEqual([[NOT_FOUND_WARN], ['consumer line'], ['after']])
+    expect(c.messages()).toEqual(['consumer line', 'after'])
+    expect(c.realWarn.mock.calls).toEqual([[NOT_FOUND_WARN], ['consumer line'], ['after']])
+    c.release()
   })
 })

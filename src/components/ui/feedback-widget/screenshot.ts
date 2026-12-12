@@ -1,3 +1,5 @@
+import { openScreenshotWindow } from './capture'
+
 /** Elements carrying this attribute (the widget's own trigger and dialog) are left out of shots. */
 export const FEEDBACK_WIDGET_ATTR = 'data-feedback-widget'
 
@@ -24,10 +26,24 @@ export interface FeedbackScreenshotOptions {
  * rendered whole. The library is a regular dependency (as an optional peer it broke consumer
  * builds that never use the widget: bundlers resolve the import even in unused chunks) loaded with
  * a dynamic `import()` on first capture, so apps that never open the widget never download it.
+ * While it runs, the feedback capture leaves out html-to-image's own fetched-resource warns, which
+ * carry the URL it failed to fetch (#273).
  */
 export async function captureFeedbackScreenshot(
   root?: HTMLElement,
   options: FeedbackScreenshotOptions = {},
+): Promise<string> {
+  const close = openScreenshotWindow()
+  try {
+    return await renderPng(root, options)
+  } finally {
+    close()
+  }
+}
+
+async function renderPng(
+  root: HTMLElement | undefined,
+  options: FeedbackScreenshotOptions,
 ): Promise<string> {
   const { toPng } = await import('html-to-image')
   const viewport = root === undefined && (options.scope ?? 'viewport') === 'viewport'
