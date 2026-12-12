@@ -11,7 +11,7 @@ import {
   type ConfirmLockedChange,
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
-import { gateLockedChange } from '@/components/ui/calendar-event-chip/selection'
+import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState } from './drag'
 import { GhostEvent } from './ghost-event'
@@ -1056,7 +1056,7 @@ export function WeekCalendarView({
     },
     editSelected: (patch) => {
       gateLockedChange(confirmLockedChange, 'edit', selectedEvents, (allowed) => {
-        for (const e of allowed) handleEventEdit({ ...e, ...patch })
+        for (const e of allowed) handleEventEdit(patchEvent(e, patch))
       })
     },
   }

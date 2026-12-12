@@ -135,3 +135,37 @@ export const Phone: Story = {
     </div>
   ),
 }
+
+// #277: arbitrary per-event colours (`colorHex`) on month pills, light and dark.
+const CUSTOM_COLOR_EVENTS: readonly CalendarEvent[] = [
+  event('cc1', 'Sunrise run', 4, 7, { colorHex: '#F6BF26' }),
+  event('cc2', 'Vendor call', 5, 11, { colorHex: '#039BE5' }),
+  event('cc3', 'Garden club', 6, 9, { colorHex: '#33B679' }),
+  event('cc4', 'Fixed review', 7, 13, { colorHex: '#7986CB', locked: true }),
+  event('cc5', 'Pottery class', 8, 10, { colorHex: '#E67C73' }),
+  event('cc6', 'Quick check-in', 11, 14, { colorHex: '#616161' }),
+  event('cc7', 'Blank canvas', 12, 9, { colorHex: '#FFFFFF' }),
+  event('cc8', 'Night shift handover', 13, 11, { colorHex: '#000000' }),
+  event('cc9', 'Shorthand hex', 14, 9, { colorHex: '#0af' }),
+  event('cc10', 'Invalid hex falls back', 15, 11, { color: 'violet', colorHex: 'teal' }),
+  {
+    id: 'cc-ad1',
+    title: 'Offsite',
+    start: new Date(2026, 4, 19).toISOString(),
+    end: new Date(2026, 4, 20).toISOString(),
+    allDay: true,
+    colorHex: '#F6BF26',
+  },
+]
+
+export const CustomColors: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`colorHex` paints a pill in any `#rgb` / `#rrggbb` colour, winning over `color`. Only the background is needed: the text is black or white, whichever has the higher contrast, so it always reaches 4.5:1, and the focus ring is drawn inset in that text colour. An invalid value falls back to `color`.',
+      },
+    },
+  },
+  args: { date: DATE, events: CUSTOM_COLOR_EVENTS },
+}

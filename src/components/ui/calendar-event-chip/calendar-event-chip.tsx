@@ -40,7 +40,10 @@ export interface CalendarEvent {
    * own colour). When set and valid it wins over `color`. Only the background is needed: the text
    * is black or white, whichever has the higher contrast on it, and one of the two always reaches
    * at least 4.5:1. Any other value is ignored, and the chip falls back to `color`. Painted on the
-   * week view's timed chips, all-day row and drag ghosts, and on month view pills.
+   * week view's timed chips, all-day row and drag ghosts, and on month view pills; a custom chip's
+   * focus rings are drawn in its text colour. A named colour replaces it: picking a swatch in the
+   * chip's edit form, or an `editSelected` patch with `color` and no `colorHex`, emits the event
+   * with `colorHex: undefined` (explicitly, so a consumer merging the change drops it too).
    */
   readonly colorHex?: string
   readonly description?: string
@@ -193,7 +196,8 @@ interface PendingLongPress {
 
 interface DraftEvent {
   title: string
-  color: CalendarEventColor
+  /** Unset while the event shows a valid `colorHex`: no swatch is selected until one is picked. */
+  color: CalendarEventColor | undefined
   location: string
   description: string
   startTime: string
@@ -228,7 +232,7 @@ function parseHHMM(time: string): [hour: number, minute: number] {
 function toDraft(ev: CalendarEvent): DraftEvent {
   return {
     title: ev.title,
-    color: ev.color ?? 'default',
+    color: customColorStyle(ev.colorHex) !== undefined ? undefined : (ev.color ?? 'default'),
     location: ev.location ?? '',
     description: ev.description ?? '',
     startTime: fmt24h(new Date(ev.start)),
@@ -381,7 +385,12 @@ const clusterButtonCls =
 const revealCls =
   'opacity-0 pointer-events-none motion-safe:transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
 
-const quickActionButtonCls = cn(clusterButtonCls, revealCls)
+/**
+ * A custom-coloured chip's focus ring (#277): inset, in the chip's text colour, which reaches
+ * 4.5:1 on its background by construction. `--ring` can sit near any arbitrary colour.
+ */
+const customRingCls =
+  'focus-visible:ring-inset focus-visible:ring-current focus-visible:ring-offset-0'
 
 /** Classes that depend on whether the chip is wide enough for its on-chip cluster. */
 interface ClusterRoom {
@@ -551,12 +560,14 @@ export function CalendarEventChip({
     // Recurrence editing was removed from the popover: an edit preserves the event's stored
     // recurrence fields (`recurrenceDays`/`recurrenceFrequency`/`recurrenceCount`/`seriesDays`)
     // untouched via the `...event` spread, so a fanned event keeps fanning out after an edit.
-    // Picking a different swatch drops `colorHex`, which would otherwise still win over it.
-    const { colorHex: _dropped, ...withoutHex } = event
+    // A swatch pick replaces the event's colour: `colorHex` is cleared explicitly, as location and
+    // description are, so the drop survives a consumer merging the edit into its own record.
+    const picked = draft.color !== undefined && draft.color !== toDraft(event).color
     onEdit!({
-      ...(draft.color === (event.color ?? 'default') ? event : withoutHex),
+      ...event,
       title: draft.title,
-      color: draft.color,
+      color: draft.color ?? event.color,
+      ...(picked ? { colorHex: undefined } : {}),
       location: draft.location !== '' ? draft.location : undefined,
       description: draft.description !== '' ? draft.description : undefined,
       start,
@@ -591,6 +602,7 @@ export function CalendarEventChip({
   // #277: an arbitrary colour, inline over the variant's classes. Everything inside inherits its
   // text colour; nothing there sets a colour of its own or dims text with opacity.
   const custom = customColorStyle(event.colorHex)
+  const clusterCls = cn(clusterButtonCls, custom !== undefined && customRingCls)
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
   // A one-line chip never has room for the cluster beside its title and time (#268): its
@@ -642,6 +654,7 @@ export function CalendarEventChip({
               // A column from the top, so a tall chip's title sits at its top, not centred.
               'flex h-full w-full cursor-pointer flex-col justify-start overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
               onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
+              custom !== undefined && customRingCls,
             )}
             onClick={(e) => {
               // preventDefault also stops the Radix trigger's own open toggle, which runs after
@@ -1017,7 +1030,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label="Quick edit"
-              className={quickActionButtonCls}
+              className={cn(clusterCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 setDraft(toDraft(event))
@@ -1033,7 +1046,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label="Quick delete"
-              className={quickActionButtonCls}
+              className={cn(clusterCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onDelete(event)
@@ -1049,7 +1062,7 @@ export function CalendarEventChip({
               role="checkbox"
               aria-checked={event.completed === true}
               aria-label={event.completed === true ? 'Mark incomplete' : 'Mark complete'}
-              className={cn(clusterButtonCls, revealCls)}
+              className={cn(clusterCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleComplete!(event)
@@ -1072,7 +1085,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label={isLocked ? unlockLabel : lockLabel}
-              className={cn(clusterButtonCls, !isLocked && revealCls)}
+              className={cn(clusterCls, !isLocked && revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleLock!(event)

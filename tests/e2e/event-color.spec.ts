@@ -1,10 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 /*
  * #277: `CalendarEvent.colorHex` in a real browser: the chip, the all-day row and the drag ghost
  * paint the custom colour with a readable black or white text colour.
  */
 const STORY = 'data-weekcalendarview--custom-colors'
+const MONTH_STORY = 'data-monthcalendarview--custom-colors'
 /** #F6BF26 and the black text picked for it, as computed style reports them. */
 const AMBER = 'rgb(246, 191, 38)'
 const BLACK = 'rgb(0, 0, 0)'
@@ -19,8 +20,13 @@ const themes = [
   { theme: 'light', hex: 'ffffff', isDark: false },
 ] as const
 
-async function openStory(page: Page, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
+async function openStory(
+  page: Page,
+  hex: string,
+  isDark: boolean,
+  story: string = STORY,
+): Promise<void> {
+  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
   await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
@@ -37,7 +43,46 @@ function colours(page: Page, selector: string): Promise<{ bg: string; fg: string
     })
 }
 
+/**
+ * The focus ring's colour: Tailwind's ring is the box-shadow layer with a non-zero spread (the
+ * offset layer has none), read off the focused element's computed style.
+ */
+async function focusRing(locator: Locator): Promise<{ ring: string | null; text: string }> {
+  await locator.focus()
+  return locator.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    const layers = cs.boxShadow.match(/rgba?\([^)]+\)[^,]*/g) ?? []
+    const ring = layers.find((l) => !/0px 0px 0px 0px/.test(l))
+    return { ring: ring?.match(/rgba?\([^)]+\)/)?.[0] ?? null, text: cs.color }
+  })
+}
+
 for (const { theme, hex, isDark } of themes) {
+  test(`custom chip, cluster button and month pill focus rings use the text colour (${theme})`, async ({
+    page,
+  }) => {
+    await openStory(page, hex, isDark)
+    // A keypress first, so programmatic focus matches :focus-visible.
+    await page.keyboard.press('Shift')
+    const trigger = page.getByRole('button', { name: /^Sunrise run/ })
+    expect(await focusRing(trigger)).toEqual({ ring: BLACK, text: BLACK })
+    const quickEdit = trigger.locator('xpath=..').getByRole('button', { name: 'Quick edit' })
+    expect(await focusRing(quickEdit)).toEqual({ ring: BLACK, text: BLACK })
+    const darkChip = page.getByRole('button', { name: /^Night shift handover/ })
+    expect(await focusRing(darkChip)).toEqual({ ring: WHITE, text: WHITE })
+
+    await openStory(page, hex, isDark, MONTH_STORY)
+    await page.keyboard.press('Shift')
+    expect(await focusRing(page.getByRole('button', { name: /Sunrise run/ }))).toEqual({
+      ring: BLACK,
+      text: BLACK,
+    })
+    expect(await focusRing(page.getByRole('button', { name: /Quick check-in/ }))).toEqual({
+      ring: WHITE,
+      text: WHITE,
+    })
+  })
+
   test(`chip and all-day item take colorHex with readable text (${theme})`, async ({ page }) => {
     await openStory(page, hex, isDark)
     const chip = page.getByRole('button', { name: /^Sunrise run/ }).locator('xpath=..')
