@@ -203,9 +203,11 @@ describe('CalendarEventChip colorHex (#277)', () => {
     const ROOT_RING = `has-[>button:focus-visible]:${BANDS}`
     const OWN_RING = `focus-visible:${BANDS}`
     // Forced colours drop box-shadows and repaint a transparent outline instead (#293), pulled
-    // inside the box. Arbitrary properties, so Tailwind 3 and 4 both emit it.
+    // inside the box.
     const OWN_OUTLINE = [
-      'focus-visible:[outline:2px_solid_transparent]',
+      'focus-visible:outline',
+      'focus-visible:outline-2',
+      'focus-visible:outline-transparent',
       'focus-visible:-outline-offset-2',
     ]
     // Where `:has()` works the root draws the trigger's ring, so the trigger drops its own.
@@ -226,7 +228,9 @@ describe('CalendarEventChip colorHex (#277)', () => {
       // #294: in forced colours the root draws the outline, 2px inside its edge, which is its side
       // padding, so it no longer covers the first 2px of the title and time.
       expect(trigger.parentElement).toHaveClass(
-        'forced-colors:has-[>button:focus-visible]:[outline:2px_solid_transparent]',
+        'forced-colors:has-[>button:focus-visible]:outline',
+        'forced-colors:has-[>button:focus-visible]:outline-2',
+        'forced-colors:has-[>button:focus-visible]:outline-transparent',
         'forced-colors:has-[>button:focus-visible]:-outline-offset-2',
       )
     })

@@ -183,7 +183,12 @@ describe('ContextMenu', () => {
     )
     expect(items).toHaveLength(6)
     for (const item of items) {
-      expect(item).toHaveClass('focus:[outline:2px_solid_transparent]', 'focus:-outline-offset-2')
+      expect(item).toHaveClass(
+        'focus:outline',
+        'focus:outline-2',
+        'focus:outline-transparent',
+        'focus:-outline-offset-2',
+      )
       expect(item).not.toHaveClass('outline-none')
     }
   })

@@ -96,17 +96,6 @@ for (const { theme, hex, isDark } of THEMES) {
     expectRingOnEverySide(await edgeLines(page, selected.chip), 'selected')
   })
 
-  test(`a focused host chip draws above the chips overlaying it (#294, ${theme})`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 900 })
-    await openStory(page, NESTED, hex, isDark)
-    const host = chipOf(page, /^Studio block/)
-    await host.chip.scrollIntoViewIfNeeded()
-    await tabOnto(page, host.trigger)
-    expectRingOnEverySide(await edgeLines(page, host.chip), 'host')
-  })
-
   test(`without :has() the trigger draws the ring itself (#294, ${theme})`, async ({ page }) => {
     await openStory(page, CHIP_STORY, hex, isDark)
     await withoutHas(page)

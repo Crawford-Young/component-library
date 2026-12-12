@@ -39,17 +39,25 @@ test('a focused chip outlines its root, inside its edge and clear of the title',
   // One outline: the root's, drawn where `:has()` works, so the trigger drops its own.
   expect(await outlineStyle(trigger)).toBe('none')
 
-  const { bandInnerLeft, textLeft } = await root.evaluate((node) => {
+  const { width, offset, bandInnerLeft, textLeft } = await root.evaluate((node) => {
     const cs = getComputedStyle(node)
-    // Outline offset -2px, width 2px: the band runs from the left edge 2px inward.
+    // The band's inner edge sits -offset inside the left edge; it runs `width` outward from there.
     const inner = node.getBoundingClientRect().left - parseFloat(cs.outlineOffset)
     const walker = document.createTreeWalker(node.querySelector('button')!, NodeFilter.SHOW_TEXT)
     let text: Node | null = walker.nextNode()
     while (text !== null && text.textContent!.trim() === '') text = walker.nextNode()
     const range = document.createRange()
     range.selectNodeContents(text!)
-    return { bandInnerLeft: inner, textLeft: range.getBoundingClientRect().left }
+    return {
+      width: cs.outlineWidth,
+      offset: cs.outlineOffset,
+      bandInnerLeft: inner,
+      textLeft: range.getBoundingClientRect().left,
+    }
   })
+  // Width 2px at offset -2px: the band fills the 2px inside the edge and never leaves the chip.
+  expect(width).toBe('2px')
+  expect(offset).toBe('-2px')
   expect(textLeft).toBeGreaterThanOrEqual(bandInnerLeft)
 })
 

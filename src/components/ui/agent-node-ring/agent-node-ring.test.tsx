@@ -374,7 +374,7 @@ describe('AgentNodeRing - dense focus and selection', () => {
     for (const size of ['root', 'default'] as const) {
       const { unmount } = render(<AgentNodeRing name="implementer" size={size} />)
       const classes = classesOf(screen.getByRole('button'))
-      expect(classes, size).toContain('focus-visible:[outline:2px_solid_transparent]')
+      expect(classes, size).toContain('focus-visible:outline-transparent')
       expect(classes, size).not.toContain('focus-visible:outline-none')
       expect(classes, size).toContain('focus-visible:ring-ring')
       unmount()
@@ -388,7 +388,7 @@ describe('AgentNodeRing - dense focus and selection', () => {
     expect(classes).toContain('focus-visible:outline-ring')
     expect(classes).not.toContain('focus-visible:ring-ring')
     expect(classes).not.toContain('focus-visible:outline-none')
-    expect(classes).not.toContain('focus-visible:[outline:2px_solid_transparent]')
+    expect(classes).not.toContain('focus-visible:outline-transparent')
   })
 
   it("steps a selected dense dot's outline out on focus (#159)", () => {

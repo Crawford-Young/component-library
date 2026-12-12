@@ -1485,10 +1485,6 @@ export function WeekCalendarView({
                         // An inline-size container, so the chip's cluster hides where the chip
                         // is too narrow for it (#268). Safe here: every chip has a calc() width.
                         'pointer-events-auto [container-type:inline-size]',
-                        // A chip holding keyboard focus draws above the chips overlaying it, so
-                        // its focus bands aren't hidden (#294). `!`: its stacking is an inline
-                        // z-index. The layer is `isolate`, so this never leaves the grid.
-                        'has-[:focus-visible]:!z-[9999]',
                         // A chip drawn over another event gets a 1px edge in the page
                         // background (#287), so it stays its own event on a same-colour host.
                         // An outline: no box change, and the selected ring (a box-shadow) and
