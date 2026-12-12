@@ -436,3 +436,62 @@ export const ColorPalette: Story = {
     </div>
   ),
 }
+
+const focusRingChip = (top: string, height: string, left = '1px', width = 'calc(100% - 2px)') =>
+  ({ position: 'absolute', top, height, left, width }) satisfies React.CSSProperties
+
+export const FocusRing: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Tab onto each chip (#288): a focused chip draws its ring inside its own box on all four sides, so the chip clipping its text never cuts it. The ring is two bands, an outer one in `--ring` that stands out from the page and an inner one in the text colour that stands out from the fill, whatever the colour (a named one, a `colorHex`, or an overlay chip with its 1px page-coloured edge). The cluster buttons draw the same ring.',
+      },
+    },
+  },
+  render: () => (
+    <div className="relative h-72 w-64 rounded border">
+      <CalendarEventChip
+        event={{
+          id: 'f1',
+          title: 'Default colour',
+          start: '2026-05-04T09:00:00',
+          end: '2026-05-04T10:00:00',
+        }}
+        style={focusRingChip('4%', '20%')}
+        onEdit={() => {}}
+        onDelete={() => {}}
+      />
+      <CalendarEventChip
+        event={{
+          id: 'f2',
+          title: 'Custom colour',
+          start: '2026-05-04T10:00:00',
+          end: '2026-05-04T11:00:00',
+          colorHex: '#F6BF26',
+        }}
+        style={focusRingChip('28%', '20%')}
+        onEdit={() => {}}
+      />
+      <CalendarEventChip
+        event={{
+          id: 'f3',
+          title: 'Host block',
+          start: '2026-05-04T11:00:00',
+          end: '2026-05-04T13:00:00',
+        }}
+        style={focusRingChip('52%', '44%')}
+      />
+      <CalendarEventChip
+        event={{
+          id: 'f4',
+          title: 'Overlay',
+          start: '2026-05-04T11:30:00',
+          end: '2026-05-04T12:30:00',
+        }}
+        style={focusRingChip('62%', '22%', '30%', '68%')}
+        className="outline outline-1 outline-background"
+      />
+    </div>
+  ),
+}

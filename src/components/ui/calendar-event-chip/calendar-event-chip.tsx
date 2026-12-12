@@ -377,7 +377,7 @@ const SHORT_EVENT_MS = 30 * 60_000
 // rounded-full: browsers hit-test the border radius, so a circle would take clicks on a 24px disc,
 // not the 24x24 box axe measures.
 const clusterButtonCls =
-  'pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  'pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center focus-visible:outline-none focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
 
 // At rest: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
@@ -385,12 +385,37 @@ const clusterButtonCls =
 const revealCls =
   'opacity-0 pointer-events-none motion-safe:transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
 
-/**
- * A custom-coloured chip's focus ring (#277): inset, in the chip's text colour, which reaches
- * 4.5:1 on its background by construction. `--ring` can sit near any arbitrary colour.
+/*
+ * Focus rings on a chip (#288), the same on its trigger and its cluster buttons: two bands inside
+ * the focused box, 1px of `--ring` at its edge, then 2px of the text colour. The text colour
+ * reaches 4.5:1 on the fill, named or `colorHex` (#277); `--ring` reaches 3:1 on the page in
+ * either theme, so the edge shows even where the text colour matches the page. Inside the box,
+ * because the chip root clips its text: an outset ring on the trigger, which fills the root top
+ * to bottom, lost its top and bottom. The trigger's bands are drawn by the root (`:has`), so they
+ * run along the chip's own edge, in its side padding clear of the text; a shadow utility, so
+ * Tailwind layers it beside the selected ring (outside the box) instead of replacing it. Forced
+ * colours drop box-shadows; the transparent outline `outline-none` leaves shows there instead,
+ * pulled inside the box.
  */
-const customRingCls =
-  'focus-visible:ring-inset focus-visible:ring-current focus-visible:ring-offset-0'
+const chipRootFocusCls =
+  'has-[>button:focus-visible]:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
+
+/*
+ * A chip too narrow for its title is a colour block with no text (#289). The title claims 2em,
+ * a first letter and an ellipsis (#287): 20px of the chip's 10px text. Inside a container
+ * (WeekCalendarView makes each chip one) a size query reads the chip's content box, inside its
+ * side padding, which is the title's own width; a locked chip's title also keeps 16px (`pr-4`)
+ * for the resting lock. Where the title can't have its 2em, each text line is clipped away as
+ * `sr-only` does, so the trigger's accessible name, built from that text (#167), is unchanged,
+ * and the trigger itself still fills the chip, takes taps and draws the focus ring. No container
+ * means no match: a standalone chip renders as before.
+ */
+const TEXTLESS_CLS = '[@container(max-width:19.98px)]:sr-only'
+const LOCKED_TEXTLESS_CLS = '[@container(max-width:35.98px)]:sr-only'
+// The resting lock's 12px icon sits 2px in from the chip's right edge, so a chip under 14px
+// (6px inside its padding) would cut it. Important: the indicator's other display variants
+// (`flex` inside narrow containers and on coarse pointers) must not bring it back.
+const LOCK_TOO_NARROW_CLS = '[@container(max-width:5.98px)]:!hidden'
 
 /** Classes that depend on whether the chip is wide enough for its on-chip cluster. */
 interface ClusterRoom {
@@ -602,7 +627,6 @@ export function CalendarEventChip({
   // #277: an arbitrary colour, inline over the variant's classes. Everything inside inherits its
   // text colour; nothing there sets a colour of its own or dims text with opacity.
   const custom = customColorStyle(event.colorHex)
-  const clusterCls = cn(clusterButtonCls, custom !== undefined && customRingCls)
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
   // A one-line chip never has room for the cluster beside its title and time (#268): its
@@ -626,6 +650,7 @@ export function CalendarEventChip({
     isLocked && showLock && room?.restReserve,
     isLocked ? room?.lockedHoverReserve : room?.hoverReserve,
   )
+  const textless = isLocked ? LOCKED_TEXTLESS_CLS : TEXTLESS_CLS
   const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
   const timeText = showTimeRange ? timeRange : showStartTime ? displayStartTime : null
   const timeContent = (
@@ -641,6 +666,7 @@ export function CalendarEventChip({
       className={cn(
         'group relative',
         eventColorVariants({ color: event.color }),
+        chipRootFocusCls,
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
         className,
       )}
@@ -652,9 +678,8 @@ export function CalendarEventChip({
             type="button"
             className={cn(
               // A column from the top, so a tall chip's title sits at its top, not centred.
-              'flex h-full w-full cursor-pointer flex-col justify-start overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+              'flex h-full w-full cursor-pointer flex-col justify-start overflow-hidden text-left focus-visible:outline-none focus-visible:-outline-offset-2',
               onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
-              custom !== undefined && customRingCls,
             )}
             onClick={(e) => {
               // preventDefault also stops the Radix trigger's own open toggle, which runs after
@@ -718,6 +743,7 @@ export function CalendarEventChip({
                 className={cn(
                   'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
                   titleReserve,
+                  textless,
                 )}
               >
                 <span
@@ -739,6 +765,7 @@ export function CalendarEventChip({
                     'truncate font-semibold',
                     titleReserve,
                     event.completed && 'line-through',
+                    textless,
                   )}
                 >
                   {titleContent}
@@ -746,14 +773,23 @@ export function CalendarEventChip({
                 {timeText !== null && (
                   // Whole or not at all (#287): the zero-width ::before is a line tall and first
                   // on the line, so a time narrower than the chip wraps onto the clipped second.
-                  <div className="flex h-[1lh] flex-wrap overflow-hidden text-[9px] before:h-full before:w-0 before:content-['']">
+                  <div
+                    className={cn(
+                      "flex h-[1lh] flex-wrap overflow-hidden text-[9px] before:h-full before:w-0 before:content-['']",
+                      textless,
+                    )}
+                  >
                     <span className="shrink-0 whitespace-nowrap">{timeContent}</span>
                   </div>
                 )}
               </>
             )}
-            {showLocation && <div className="truncate text-[9px]">{event.location}</div>}
-            {showDescription && <div className="line-clamp-2 text-[9px]">{event.description}</div>}
+            {showLocation && (
+              <div className={cn('truncate text-[9px]', textless)}>{event.location}</div>
+            )}
+            {showDescription && (
+              <div className={cn('line-clamp-2 text-[9px]', textless)}>{event.description}</div>
+            )}
             {!showTimeRange && <span className="sr-only">{`, ${timeRange}`}</span>}
             {isLocked && <span className="sr-only">, locked</span>}
             {selected && <span className="sr-only">, selected</span>}
@@ -1008,6 +1044,7 @@ export function CalendarEventChip({
           aria-hidden
           className={cn(
             'pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center',
+            LOCK_TOO_NARROW_CLS,
             showLock
               ? room !== undefined && cn(room.lockHide, '[@media(pointer:coarse)]:flex')
               : room?.lockStepAside,
@@ -1043,7 +1080,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label="Quick edit"
-              className={cn(clusterCls, revealCls)}
+              className={cn(clusterButtonCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 setDraft(toDraft(event))
@@ -1059,7 +1096,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label="Quick delete"
-              className={cn(clusterCls, revealCls)}
+              className={cn(clusterButtonCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onDelete(event)
@@ -1075,7 +1112,7 @@ export function CalendarEventChip({
               role="checkbox"
               aria-checked={event.completed === true}
               aria-label={event.completed === true ? 'Mark incomplete' : 'Mark complete'}
-              className={cn(clusterCls, revealCls)}
+              className={cn(clusterButtonCls, revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleComplete!(event)
@@ -1098,7 +1135,7 @@ export function CalendarEventChip({
             <button
               type="button"
               aria-label={isLocked ? unlockLabel : lockLabel}
-              className={cn(clusterCls, !isLocked && revealCls)}
+              className={cn(clusterButtonCls, !isLocked && revealCls)}
               onClick={(e) => {
                 e.stopPropagation()
                 onToggleLock!(event)
