@@ -1,5 +1,14 @@
 # @cy/ui
 
+## 0.47.3
+
+### Patch Changes
+
+- 1bbb931: `WeekCalendarView` drag ghost: the label and frame no longer use opacity, so the ghost text keeps its full contrast (the dimmed ghost measured 2.2:1 on named colours, 4.2:1 on a light custom colour). The dashed border is drawn in the ghost's text colour, so it stays at least 4.5:1 against the fill for any event colour and the preview still reads as a ghost.
+- 1bbb931: `MonthCalendarView` event pills draw the same focus ring as a calendar chip: two inset bands, 1px of `--ring` at the edge (3:1 on the page) and 2px of the text colour inside it (4.5:1 on the fill), for named and `colorHex` pills alike. The `--ring` ring it replaces measured 1.25 to 2.49:1 against named pill fills. A selected pill keeps its outset ring while focused. In forced-colours mode Tailwind 3 consumers get an outline inside the pill.
+- 1bbb931: `CalendarEventChip`: fix the 0.47.2 narrow-chip regression (#297). A chip in a `WeekCalendarView` shows its title wherever a first letter and an ellipsis fit, so ~27px phone overlays show "W…" again instead of a blank colour block: the title claims 2.15em (the widest letter plus ellipsis across common sans fonts), and under that much content box the trigger reaches 2px into each side padding. A locked chip's resting lock gives way to the title where the title fits but not beside the lock (it stays in the popover and ", locked" stays in the name), so a 41px locked chip shows its title. Only a chip too narrow for a letter and an ellipsis is a colour block. The thresholds are in em, so they follow a consumer `className` that changes the chip's text size, and a title starting with an emoji claims room for the emoji and an ellipsis (2.4em) instead of showing a lone ellipsis.
+- 1bbb931: `WeekCalendarView` overlap layout measures event spans in local wall-clock minutes, as the grid draws the chips, so on a DST-change day two events in the repeated 1 AM hour are set side by side instead of drawn on top of each other. Minute-aligned events on other days lay out unchanged; spans are measured in whole minutes, as the grid draws them.
+
 ## 0.47.2
 
 ### Patch Changes
