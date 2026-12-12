@@ -1,13 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
+import { AA_TEXT, contrast } from './contrast'
 
 /*
  * #279: the drag ghost's text must reach AA against what shows behind it, counting every opacity
  * on the way (the text's own and its frame's), not just the computed text colour.
  */
-const AA = 4.5
 const DRAG_PX = 60
 const DRAG_STEPS = 6
-const MAX_CHANNEL = 255
 
 const stories = [
   { name: 'named colour', id: 'data-weekcalendarview--interactive', chip: /^Drag to move/ },
@@ -58,19 +57,6 @@ function blend(top: readonly number[], alpha: number, under: readonly number[]):
   return [0, 1, 2].map((i) => top[i]! * alpha + under[i]! * (1 - alpha))
 }
 
-function luminance(rgb: readonly number[]): number {
-  const [r, g, b] = rgb.map((c) => {
-    const v = c / MAX_CHANNEL
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-}
-
-function ratio(a: readonly number[], b: readonly number[]): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi! + 0.05) / (lo! + 0.05)
-}
-
 for (const { theme, hex, isDark } of themes) {
   for (const { name, id, chip } of stories) {
     test(`drag ghost text reaches AA on its fill, ${name} (${theme})`, async ({ page }) => {
@@ -92,7 +78,7 @@ for (const { theme, hex, isDark } of themes) {
       const inner = blend(l.text, l.textOpacity * l.text[3]!, l.fill)
       const fill = blend(l.fill, l.frameOpacity, l.backdrop)
       const text = blend(inner, l.frameOpacity, l.backdrop)
-      expect(ratio(text, fill)).toBeGreaterThanOrEqual(AA)
+      expect(contrast(text, fill)).toBeGreaterThanOrEqual(AA_TEXT)
     })
   }
 }

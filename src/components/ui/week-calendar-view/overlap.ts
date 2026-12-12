@@ -18,8 +18,8 @@ export interface PositionedEvent<T extends TimedEvent> {
   readonly overlays: boolean
 }
 
-const MINUTES_PER_HOUR = 60
-const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
+export const MINUTES_PER_HOUR = 60
+export const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
 /** The grid draws no chip shorter than this, so layout measures overlap on it too. */
 export const MIN_VISUAL_MINUTES = 15
 /** Events starting less than this far after a group's first event share its columns. */
@@ -48,14 +48,27 @@ interface Timed<T> extends Span {
   readonly rawEnd: number
 }
 
-function minutesOfDay(d: Date): number {
+/** Minutes since LOCAL midnight, from local getters (a DST day is not 24h of these). */
+export function minutesOfDay(d: Date): number {
   return d.getHours() * MINUTES_PER_HOUR + d.getMinutes()
 }
 
-/** Whether `to` falls on a later local calendar day than `from`. */
-function endsOnLaterDay(from: Date, to: Date): boolean {
+/** A drawn time span in local wall-clock minutes of the start's day. */
+export interface WallClockSpan {
+  readonly start: number
+  readonly end: number
+}
+
+/**
+ * The span as the week grid draws it (#284, #299): local wall-clock minutes of `from`'s day, an
+ * end on a later local day reading as 24:00. Layout and drawing share this, so they cannot drift.
+ */
+export function wallClockSpan(from: Date, to: Date): WallClockSpan {
   const day = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  return day(to) > day(from)
+  return {
+    start: minutesOfDay(from),
+    end: day(to) > day(from) ? MINUTES_PER_DAY : minutesOfDay(to),
+  }
 }
 
 /** Events whose boxes split one region of the day column into side-by-side columns. */
@@ -232,9 +245,9 @@ export function buildOverlapLayout<T extends TimedEvent>(
     // 24:00, and a chip under its minimum height is drawn up to end at 24:00, not past midnight.
     const begin = new Date(event.start)
     const finish = new Date(event.end)
-    const start = Math.min(minutesOfDay(begin), MINUTES_PER_DAY - MIN_VISUAL_MINUTES)
-    const wallEnd = endsOnLaterDay(begin, finish) ? MINUTES_PER_DAY : minutesOfDay(finish)
-    const end = Math.max(wallEnd, start + MIN_VISUAL_MINUTES)
+    const span = wallClockSpan(begin, finish)
+    const start = Math.min(span.start, MINUTES_PER_DAY - MIN_VISUAL_MINUTES)
+    const end = Math.max(span.end, start + MIN_VISUAL_MINUTES)
     return { event, start, end, rawEnd: finish.getTime() }
   })
   // By start; on a tie the longer event first, so the shorter one is drawn on top of it. Then by

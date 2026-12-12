@@ -484,6 +484,12 @@ interface ClusterRoom {
 // emit them after it. Hover / focus scoped to fine pointers: a tablet keeps hover / focus-within
 // sticky after a tap, but a coarse pointer never shows the cluster. Whole class strings, so
 // Tailwind's scanner sees every one.
+// The thresholds stay in px on purpose (#300): unlike the title claim (`TITLE_FIT`, em, #297),
+// most of the room is fixed-px parts. Each button is a 24px target whatever the font size (axe
+// `target-size`, #222), and the title reserves beside them (`pr-4`, `pr-6`, 24px steps) are px
+// too, so an em threshold would move the show/hide point away from the reserves it has to match.
+// The 56px minimum title room is also kept px: letting it grow with the font would be a layout
+// change to how much title a cluster must leave, not a unit fix.
 const CLUSTER_ROOM: readonly (ClusterRoom | undefined)[] = [
   undefined,
   {

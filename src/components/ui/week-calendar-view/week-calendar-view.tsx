@@ -1,7 +1,14 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
 import { cn } from '@/lib/utils'
-import { buildOverlapLayout, MIN_VISUAL_MINUTES } from './overlap'
+import {
+  buildOverlapLayout,
+  MIN_VISUAL_MINUTES,
+  MINUTES_PER_DAY,
+  MINUTES_PER_HOUR,
+  minutesOfDay,
+  wallClockSpan,
+} from './overlap'
 import {
   CalendarEventChip,
   eventColorVariants,
@@ -285,10 +292,6 @@ function shiftWallClock(iso: string, days: number, minutes: number): string {
   ).toISOString()
 }
 
-function minutesOfDay(d: Date): number {
-  return d.getHours() * 60 + d.getMinutes()
-}
-
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
 
@@ -325,7 +328,7 @@ function getEventStyle(
 ): React.CSSProperties {
   // Wall-clock minutes, like the gutter labels, so a 23- or 25-hour DST day doesn't shift chips.
   // The window always holds the span (`extendHourWindow`).
-  const span = wallClockSpan(event)
+  const span = wallClockSpan(new Date(event.start), new Date(event.end))
   const windowStart = hourStart * MINUTES_PER_HOUR
   const windowMinutes = hourCount * MINUTES_PER_HOUR
   // A chip under its minimum height just before midnight sits up so it ends at 24:00, where
@@ -560,21 +563,6 @@ function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEv
   return result
 }
 
-/** Local wall-clock minutes on the start's day; an end on a later day reads as 24:00. */
-interface WallClockSpan {
-  readonly start: number
-  readonly end: number
-}
-
-function wallClockSpan(event: CalendarEvent): WallClockSpan {
-  const start = new Date(event.start)
-  const end = new Date(event.end)
-  return {
-    start: minutesOfDay(start),
-    end: localDayDiff(start, end) > 0 ? MINUTES_PER_DAY : minutesOfDay(end),
-  }
-}
-
 interface HourWindow {
   readonly hourStart: number
   readonly hourCount: number
@@ -589,7 +577,7 @@ function extendHourWindow(base: HourWindow, events: readonly CalendarEvent[]): H
   let first = base.hourStart
   let last = base.hourStart + base.hourCount
   for (const event of events) {
-    const span = wallClockSpan(event)
+    const span = wallClockSpan(new Date(event.start), new Date(event.end))
     // An unparseable start or end (NaN) has no place on the grid to make room for.
     if (!Number.isFinite(span.start + span.end)) continue
     const startHour = span.start / MINUTES_PER_HOUR
@@ -644,13 +632,11 @@ function formatHour(hour: number, use24h: boolean): string {
   return `${h}${hour < 12 ? 'am' : 'pm'}`
 }
 
-const MINUTES_PER_HOUR = 60
 const SLOTS_PER_HOUR = 4
 const SLOT_MINS = 15
 const DAYS_PER_WEEK = 7
 const DAY_START_HOUR = 0
 const HOURS_PER_DAY = 24
-const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR
 /**
  * Pointer travel (px) a chip press must exceed before a move-drag engages. Below
  * this, a press-release is treated as a plain click so the chip's Radix popover

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { AA_TEXT, contrast } from './contrast'
 
 // #222: calendar findings from a consumer's axe 4.14 / Lighthouse run. axe ships `target-size`
 // (WCAG 2.5.8) disabled, so these sweeps turn it on. Sizes are read back off real layout:
@@ -11,7 +12,6 @@ const TIME_INPUT_MD = 'ui-timeinput--form-size'
 const NOW = new Date('2026-05-06T15:30:00Z')
 const MIN_TARGET_PX = 24
 const ICON_PX = 12
-const AA_TEXT = 4.5
 // The chip's 8px corner radius (overflow-hidden) clips a ~14px² sliver off the last box's outer
 // corner; probing 3px in stays inside that arc and still catches any real loss of hit area.
 const HIT_PROBE_INSET_PX = 3
@@ -77,19 +77,6 @@ async function measureButtons(buttons: Locator): Promise<TargetBox[]> {
       }),
     HIT_PROBE_INSET_PX,
   )
-}
-
-function luminance([r, g, b]: readonly number[]): number {
-  const lin = (c: number): number => {
-    const v = c / 255
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!)
-}
-
-function contrast(a: readonly number[], b: readonly number[]): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi! + 0.05) / (lo! + 0.05)
 }
 
 for (const { theme, hex, isDark } of themes) {
