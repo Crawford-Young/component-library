@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FOCUS_BANDS } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
 const DAYS_PER_WEEK = 7
@@ -142,7 +142,7 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
             type="button"
             aria-label="Previous month"
             onClick={() => shiftMonth(-1)}
-            className={`inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+            className={`inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
@@ -153,7 +153,7 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
             type="button"
             aria-label="Next month"
             onClick={() => shiftMonth(1)}
-            className={`inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+            className={`inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
           >
             <ChevronRight className="size-4" aria-hidden="true" />
           </button>
@@ -196,7 +196,7 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
                         onClick={() => pick(day)}
                         onKeyDown={(e) => onKeyDown(e, day)}
                         className={cn(
-                          `relative inline-flex size-8 items-center justify-center rounded-md text-sm ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
+                          `relative inline-flex size-8 items-center justify-center rounded-md text-sm ${FOCUS_BANDS}`,
                           outside ? 'text-muted-foreground' : 'text-foreground',
                           inRange && 'bg-accent-subtle text-accent-subtle-foreground',
                           !inRange && 'hover:bg-muted',
