@@ -1,5 +1,12 @@
 # @cy/ui
 
+## 0.49.0
+
+### Minor Changes
+
+- 17bb116: `WeekCalendarView` `expandedDate?: string` (`YYYY-MM-DD`, matched on each column's local day): at `dayCount` 7 and 3 that day's column is about twice as wide as the others, which shrink equally, and no column goes below 40px (on a narrow grid the others hold at 40px and the widened one takes the rest). The day headers, all-day row and hour grid share the widths, and chips, overlap layout and pointer hit-testing follow the real column boxes. Absent, out of range or at another `dayCount`, the output is unchanged. A clicked day header's own expansion still wins while it is open.
+- 17bb116: `WeekCalendarView` `fixedWindow` (#338): holds the grid to exactly `hourStart`..`hourStart + hourCount` (or the `dayWindows` union). Timed events no longer grow it; an event crossing an edge is drawn clipped, its cut edge square and without a resize strip, and stays clickable and draggable (its drag ghost is clipped too); one wholly outside is not drawn. Overlap is laid out on the clipped spans. Default `false` renders exactly as before.
+
 ## 0.48.0
 
 ### Minor Changes
