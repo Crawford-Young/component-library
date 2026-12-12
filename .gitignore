@@ -1,4 +1,5 @@
-node_modules/
+# No trailing slash: a worktree may symlink node_modules, and `dir/` only matches directories.
+node_modules
 dist/
 .env
 .env.local

@@ -97,6 +97,22 @@ describe('MiniMonth', () => {
     expect(day(6)).not.toHaveAttribute('data-in-range')
   })
 
+  it('draws the two inset focus bands on every day and nav button, not a plain ring (#340)', () => {
+    render(<MiniMonth value={dec6} onValueChange={() => {}} />)
+    const buttons = screen.getAllByRole('button')
+    // Selected Dec 6 plus every other day (plain, outside-month, today) and prev / next.
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(
+      expect.arrayContaining(['Previous month', 'Next month']),
+    )
+    for (const button of buttons) {
+      expect(button.className).toContain(
+        'focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]',
+      )
+      expect(button.className).toContain('focus-visible:-outline-offset-2')
+      expect(button.className).not.toContain('focus-visible:ring-2')
+    }
+  })
+
   it('uses a roving tabindex and arrow keys, crossing month boundaries', async () => {
     const onValueChange = vi.fn()
     const user = userEvent.setup()
