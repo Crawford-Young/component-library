@@ -68,15 +68,46 @@ type MutableNetworkEntry = { -readonly [K in keyof FeedbackNetworkEntry]: Feedba
 
 const NOOP = (): void => undefined
 
-// html-to-image 1.11 (`lib/dataurl.js`) warns the URL of an inlined resource it failed to fetch,
-// cache-bust timestamp included, as one string argument. A URL the screenshot library fetched
-// never belongs in a report (#273; #271 made our own failure warn name-only for the same reason).
-const SCREENSHOT_LIBRARY_WARN = /^(?:Resource ".*" not found|Failed to fetch resource: .*)$/
-let screenshotWindows = 0
+// A URL the screenshot library fetched never belongs in a report (#273, #328; #271 made our own
+// failure warn name-only for the same reason). html-to-image 1.11 (`lib/dataurl.js`) warns, as one
+// string argument, the URL of an inlined resource it failed to fetch (cache-bust timestamp
+// included) or the fetch error's `message`. Chromium 158 (run) names the URL in that message only
+// when it rejects the URL itself (credentials in it, or unparseable): `Failed to execute 'fetch'
+// on 'Window': …`, network failures read "Failed to fetch". Gecko's URL errors carry its WebIDL
+// binding prefix `Window.fetch: `; its network failure ("NetworkError when attempting to fetch
+// resource.") and Safari's ("Load failed") name no URL (neither engine run here). Messages with no
+// URL stay in the report as diagnostics.
+const SCREENSHOT_LIBRARY_WARN =
+  /^(?:Resource ".*" not found|Failed to fetch resource: .*|Failed to execute 'fetch' on 'Window': .*|Window\.fetch: .*)$/
+
+// html-to-image 1.11 `lib/embed-webfonts.js` :161, :169, :186, :189 and :203 (`es` :96-:135),
+// each two arguments: these messages name a stylesheet URL, a rule (with its `url(…)`s), or carry
+// an error naming the URL that failed. The second argument is whatever html-to-image caught (an
+// Error, a DOMException or a FileReader event), so only :161 and :169 pin its type.
+const INSERT_RULE_ERROR = 'Error inserting rule from remote css'
+const LOAD_CSS_ERROR = 'Error loading remote css'
+const ANY_DETAIL_ERRORS: ReadonlySet<string> = new Set([
+  'Error loading remote stylesheet',
+  'Error inlining remote css file',
+])
+const READ_RULES_ERROR = /^Error while reading CSS rules from .*$/
+
+/**
+ * Internal (not in the barrel): the `fetchRequestInit` the screenshot hands html-to-image, which
+ * passes it to `fetch(url, init)` as is (1.11.13, `lib` and `es` `dataurl.js` / `embed-webfonts.js`:
+ * never spread or copied), so a request carrying this exact object is html-to-image's own and the
+ * capture leaves it out. Compared by reference, so an app request is never mistaken for one,
+ * whatever its init holds; not a header, which would cost a CORS preflight and reach third-party
+ * servers. Empty, so the requests go out exactly as with html-to-image's default.
+ */
+export const SCREENSHOT_FETCH_INIT: RequestInit = Object.freeze({})
+
+// One entry per open window: the stylesheet URLs its screenshot may fetch without an init.
+const screenshotWindows = new Set<ReadonlySet<string>>()
 
 function isScreenshotLibraryWarn(level: ConsoleLevel, args: readonly unknown[]): boolean {
   return (
-    screenshotWindows > 0 &&
+    screenshotWindows.size > 0 &&
     level === 'warn' &&
     args.length === 1 &&
     typeof args[0] === 'string' &&
@@ -84,20 +115,51 @@ function isScreenshotLibraryWarn(level: ConsoleLevel, args: readonly unknown[]):
   )
 }
 
+function isInsertRuleDetail(detail: unknown): boolean {
+  if (typeof detail !== 'object' || detail === null) return false
+  const keys = Object.keys(detail)
+  return (
+    keys.length === 2 &&
+    keys.includes('error') &&
+    typeof (detail as { readonly rule?: unknown }).rule === 'string'
+  )
+}
+
+function isScreenshotLibraryError(level: ConsoleLevel, args: readonly unknown[]): boolean {
+  if (screenshotWindows.size === 0 || level !== 'error' || args.length !== 2) return false
+  const [message, detail] = args
+  if (typeof message !== 'string') return false
+  if (message === INSERT_RULE_ERROR) return isInsertRuleDetail(detail)
+  if (message === LOAD_CSS_ERROR) return typeof detail === 'string'
+  return ANY_DETAIL_ERRORS.has(message) || READ_RULES_ERROR.test(message)
+}
+
+// html-to-image fetches a stylesheet (an `@import`, or a cross-origin sheet whose rules it cannot
+// read) with `fetch(url)`: no init, so the marker cannot reach it. That request is matched on its
+// shape instead, during a window only: a string URL, no init, one of the window's sheet URLs.
+function isScreenshotLibraryFetch(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+): boolean {
+  if (init === SCREENSHOT_FETCH_INIT) return true
+  if (init !== undefined || typeof input !== 'string') return false
+  for (const urls of screenshotWindows) if (urls.has(input)) return true
+  return false
+}
+
 /**
  * Internal (not in the barrel): while any returned close has not run, every capture skips
- * html-to-image's fetched-resource warns. A close runs once; repeats are no-ops, so a stray second
- * call can never drive the counter below zero and silently turn the filter off. A counter, not a console patch, so
- * overlapping screenshots and a consumer's own later `console.warn` patch never fight over restore
- * order.
+ * html-to-image's fetched-resource warns, its stylesheet `console.error` lines, and init-less
+ * fetches of the given stylesheet URLs. A close runs once; repeats are no-ops, so a stray second
+ * call can never close another window and silently turn the filter off. A registry, not a console
+ * or fetch patch, so overlapping screenshots and a consumer's own later patch never fight over
+ * restore order.
  */
-export function openScreenshotWindow(): () => void {
-  screenshotWindows += 1
-  let closed = false
+export function openScreenshotWindow(stylesheetUrls: readonly string[] = []): () => void {
+  const entry: ReadonlySet<string> = new Set(stylesheetUrls)
+  screenshotWindows.add(entry)
   return () => {
-    if (closed) return
-    closed = true
-    screenshotWindows -= 1
+    screenshotWindows.delete(entry)
   }
 }
 
@@ -156,6 +218,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     const originalFetch = target.fetch
     if (originalFetch) {
       target.fetch = async (input, init) => {
+        if (isScreenshotLibraryFetch(input, init)) return originalFetch.call(target, input, init)
         const { url, method } = fetchTarget(input)
         const started = now()
         const entry = startEntry(init?.method ?? method ?? 'GET', url, base)
@@ -226,7 +289,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       targetConsole[level] = (...args: unknown[]): void => {
         // Skipped from the report only: the line still reaches the real console below, because
         // the developer's own devtools are where a 404ing asset should be seen, as without us.
-        if (isScreenshotLibraryWarn(level, args)) {
+        if (isScreenshotLibraryWarn(level, args) || isScreenshotLibraryError(level, args)) {
           original.apply(targetConsole, args)
           return
         }

@@ -1,4 +1,4 @@
-import { openScreenshotWindow } from './capture'
+import { SCREENSHOT_FETCH_INIT, openScreenshotWindow } from './capture'
 
 /** Elements carrying this attribute (the widget's own trigger and dialog) are left out of shots. */
 export const FEEDBACK_WIDGET_ATTR = 'data-feedback-widget'
@@ -26,19 +26,38 @@ export interface FeedbackScreenshotOptions {
  * rendered whole. The library is a regular dependency (as an optional peer it broke consumer
  * builds that never use the widget: bundlers resolve the import even in unused chunks) loaded with
  * a dynamic `import()` on first capture, so apps that never open the widget never download it.
- * While it runs, the feedback capture leaves out html-to-image's own fetched-resource warns, which
- * carry the URL it failed to fetch (#273).
+ * While it runs, the feedback capture leaves out html-to-image's own requests and the warns and
+ * errors that name a URL it fetched or read (#273, #328); the app's own requests and lines stay.
  */
 export async function captureFeedbackScreenshot(
   root?: HTMLElement,
   options: FeedbackScreenshotOptions = {},
 ): Promise<string> {
-  const close = openScreenshotWindow()
+  const close = openScreenshotWindow(libraryStylesheetUrls())
   try {
     return await renderPng(root, options)
   } finally {
     close()
   }
+}
+
+/**
+ * The stylesheet URLs html-to-image 1.11 fetches with a bare `fetch(url)` (`embed-webfonts.js`
+ * `getCSSRules`): each readable sheet's `@import` hrefs as written, and the href of a sheet whose
+ * rules it cannot read (cross-origin). Same walk and the same `IMPORT_RULE` test as the library.
+ */
+function libraryStylesheetUrls(): string[] {
+  const urls: string[] = []
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      for (const rule of Array.from(sheet.cssRules)) {
+        if (rule.type === CSSRule.IMPORT_RULE) urls.push((rule as CSSImportRule).href)
+      }
+    } catch {
+      if (sheet.href !== null) urls.push(sheet.href)
+    }
+  }
+  return urls
 }
 
 async function renderPng(
@@ -50,6 +69,7 @@ async function renderPng(
   return toPng(root ?? (viewport ? document.documentElement : document.body), {
     pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
     cacheBust: true,
+    fetchRequestInit: SCREENSHOT_FETCH_INIT,
     imagePlaceholder: TRANSPARENT_PIXEL,
     onImageErrorHandler: () => undefined,
     filter: (node: Node) => !(node instanceof Element && node.hasAttribute(FEEDBACK_WIDGET_ATTR)),

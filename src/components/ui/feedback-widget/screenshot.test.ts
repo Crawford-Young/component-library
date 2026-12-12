@@ -1,9 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { toPng } = vi.hoisted(() => ({ toPng: vi.fn() }))
 vi.mock('html-to-image', () => ({ toPng }))
 
-import { createFeedbackCapture, openScreenshotWindow, type FeedbackCaptureTarget } from './capture'
+import {
+  SCREENSHOT_FETCH_INIT,
+  createFeedbackCapture,
+  openScreenshotWindow,
+  type FeedbackCaptureTarget,
+} from './capture'
 import { FEEDBACK_WIDGET_ATTR, captureFeedbackScreenshot } from './screenshot'
 
 interface PngOptions {
@@ -15,6 +20,7 @@ interface PngOptions {
   readonly filter: (node: Node) => boolean
   readonly imagePlaceholder?: string
   readonly onImageErrorHandler?: () => unknown
+  readonly fetchRequestInit?: RequestInit
 }
 
 beforeEach(() => {
@@ -252,6 +258,301 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
     expect(seen).toEqual([[NOT_FOUND_WARN], ['consumer line'], ['after']])
     expect(c.messages()).toEqual(['consumer line', 'after'])
     expect(c.realWarn.mock.calls).toEqual([[NOT_FOUND_WARN], ['consumer line'], ['after']])
+    c.release()
+  })
+})
+
+// #328: html-to-image 1.11.13 fetches every inlined resource through the global `fetch` (which
+// the capture patches), and logs stylesheet failures with `console.error`.
+const IMPORT_URL = 'https://fonts.example.com/css2?family=Inter'
+const CROSS_ORIGIN_SHEET = 'https://cdn.example.com/theme.css'
+const READABLE_SHEET = 'https://app.example.com/app.css'
+
+function makeNetworkCapture() {
+  const realFetch = vi.fn(async (..._args: unknown[]) => new Response('', { status: 200 }))
+  const realWarn = vi.fn()
+  const realError = vi.fn()
+  const target: FeedbackCaptureTarget = {
+    fetch: realFetch as unknown as typeof fetch,
+    console: { warn: realWarn, error: realError },
+  }
+  const capture = createFeedbackCapture({ target })
+  const release = capture.install()
+  const appFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    (target.fetch as typeof fetch)(input, init)
+  const paths = (): string[] => capture.snapshot().network.map((entry) => entry.path)
+  const messages = (): string[] => capture.snapshot().console.map((entry) => entry.message)
+  return { target, realFetch, realWarn, realError, release, appFetch, paths, messages }
+}
+
+describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'styleSheets')
+  })
+
+  it('hands html-to-image a request init it never spreads, the marker the capture skips', async () => {
+    await captureFeedbackScreenshot()
+    const { fetchRequestInit } = toPng.mock.calls[0]?.[1] as PngOptions
+
+    expect(fetchRequestInit).toBeDefined()
+    expect(fetchRequestInit).toBe(SCREENSHOT_FETCH_INIT)
+    // An empty init: html-to-image's requests go out exactly as with its default (none).
+    expect(Object.keys(SCREENSHOT_FETCH_INIT as object)).toEqual([])
+    expect(Object.isFrozen(SCREENSHOT_FETCH_INIT)).toBe(true)
+  })
+
+  it('leaves marked requests out of the network buffer, unchanged on the wire', async () => {
+    const c = makeNetworkCapture()
+    const missing = new Response('Not found: /private/avatar.png', { status: 404 })
+    c.realFetch.mockResolvedValueOnce(missing)
+    const offline = new TypeError('Failed to fetch')
+    c.realFetch.mockRejectedValueOnce(offline)
+
+    const url = 'https://cdn.example.com/private/avatar.png?1765540800000'
+    await expect(c.appFetch(url, SCREENSHOT_FETCH_INIT)).resolves.toBe(missing)
+    await expect(c.appFetch(url, SCREENSHOT_FETCH_INIT)).rejects.toBe(offline)
+
+    expect(c.realFetch.mock.calls).toEqual([
+      [url, SCREENSHOT_FETCH_INIT],
+      [url, SCREENSHOT_FETCH_INIT],
+    ])
+    expect(c.realFetch.mock.calls[0]?.[1]).toBe(SCREENSHOT_FETCH_INIT)
+    expect(c.paths()).toEqual([])
+    c.release()
+  })
+
+  it("records the app's own fetches made while a screenshot renders", async () => {
+    const c = makeNetworkCapture()
+    toPng.mockImplementation(async () => {
+      await c.appFetch('/api/events?week=2026-12-06')
+      // Equal to the marker but not it: an app's own empty init is still the app's request.
+      await c.appFetch('/api/events', {})
+      await c.appFetch(new Request('https://app.example.com/api/sync', { method: 'POST' }))
+      await c.appFetch(
+        'https://cdn.example.com/private/avatar.png?1765540800000',
+        SCREENSHOT_FETCH_INIT,
+      )
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    expect(c.paths()).toEqual(['/api/events?week=2026-12-06', '/api/events', '/api/sync'])
+    c.release()
+  })
+
+  it('leaves out the stylesheets html-to-image fetches without an init, during the capture only', async () => {
+    const securityError = (): never => {
+      throw new DOMException('Cannot access rules', 'SecurityError')
+    }
+    Object.defineProperty(document, 'styleSheets', {
+      configurable: true,
+      value: [
+        // A readable sheet: html-to-image fetches its @import rules' hrefs, as written.
+        {
+          href: null,
+          cssRules: [{ type: CSSRule.STYLE_RULE }, { type: CSSRule.IMPORT_RULE, href: IMPORT_URL }],
+        },
+        // A cross-origin sheet: reading its rules throws, so html-to-image fetches its href.
+        {
+          href: CROSS_ORIGIN_SHEET,
+          get cssRules() {
+            return securityError()
+          },
+        },
+        // A readable sheet's own href is never fetched by html-to-image.
+        { href: READABLE_SHEET, cssRules: [] },
+        // An unreadable sheet without an href is skipped by html-to-image too.
+        {
+          href: null,
+          get cssRules() {
+            return securityError()
+          },
+        },
+      ],
+    })
+    const c = makeNetworkCapture()
+    toPng.mockImplementation(async () => {
+      await c.appFetch(IMPORT_URL)
+      await c.appFetch(CROSS_ORIGIN_SHEET)
+      await c.appFetch(READABLE_SHEET)
+      // html-to-image's stylesheet fetch passes no init and a string URL: any other shape is kept.
+      await c.appFetch(IMPORT_URL, {})
+      await c.appFetch(new URL(CROSS_ORIGIN_SHEET))
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+    await c.appFetch(IMPORT_URL)
+
+    expect(c.paths()).toEqual([
+      '/app.css',
+      '/css2?family=Inter',
+      '/theme.css',
+      '/css2?family=Inter',
+    ])
+    c.release()
+  })
+
+  it('keeps each overlapping window to its own stylesheets until that window closes', async () => {
+    const c = makeNetworkCapture()
+    const closeFirst = openScreenshotWindow([IMPORT_URL])
+    const closeSecond = openScreenshotWindow([CROSS_ORIGIN_SHEET])
+
+    await c.appFetch(IMPORT_URL)
+    await c.appFetch(CROSS_ORIGIN_SHEET)
+    expect(c.paths()).toEqual([])
+
+    closeFirst()
+    closeFirst()
+    await c.appFetch(IMPORT_URL)
+    await c.appFetch(CROSS_ORIGIN_SHEET)
+    expect(c.paths()).toEqual(['/css2?family=Inter'])
+
+    closeSecond()
+    await c.appFetch(CROSS_ORIGIN_SHEET)
+    expect(c.paths()).toEqual(['/css2?family=Inter', '/theme.css'])
+    c.release()
+  })
+
+  it('skips the marker in real html-to-image, which passes it to fetch by reference', async () => {
+    const actual = await vi.importActual<typeof import('html-to-image')>('html-to-image')
+    // toSvg runs the same clone + inline pass as toPng, without the canvas happy-dom lacks.
+    toPng.mockImplementation((node: HTMLElement, options: object) => actual.toSvg(node, options))
+    const realFetch = vi.fn(
+      async (..._args: unknown[]) =>
+        new Response(new Blob(['png'], { type: 'image/png' }), { status: 200 }),
+    )
+    const target = {
+      get fetch(): typeof fetch {
+        return globalThis.fetch
+      },
+      set fetch(next: typeof fetch) {
+        globalThis.fetch = next
+      },
+      console: { warn: vi.fn(), error: vi.fn() },
+    } satisfies FeedbackCaptureTarget
+    vi.stubGlobal('fetch', realFetch)
+    const capture = createFeedbackCapture({ target })
+    const release = capture.install()
+    const root = document.createElement('div')
+    root.style.backgroundImage = 'url("https://cdn.example.com/private/backdrop-328.png")'
+    document.body.append(root)
+
+    try {
+      await captureFeedbackScreenshot(root)
+    } finally {
+      root.remove()
+      release()
+      vi.unstubAllGlobals()
+    }
+
+    const libraryCall = realFetch.mock.calls.find(([url]) =>
+      String(url).startsWith('https://cdn.example.com/private/backdrop-328.png?'),
+    )
+    expect(libraryCall?.[1]).toBe(SCREENSHOT_FETCH_INIT)
+    expect(capture.snapshot().network).toEqual([])
+  })
+})
+
+// html-to-image 1.11.13 `lib/embed-webfonts.js` :161, :169, :186, :189 and :203 (`es` :96-:135).
+const sheetError = new DOMException('Cannot access rules', 'SecurityError')
+const LIBRARY_ERRORS: readonly (readonly unknown[])[] = [
+  [
+    'Error inserting rule from remote css',
+    {
+      rule: '@font-face { src: url(https://fonts.example.com/inter.woff2) }',
+      error: new DOMException('Bad rule', 'SyntaxError'),
+    },
+  ],
+  [
+    'Error loading remote css',
+    'Error: Resource "https://fonts.example.com/inter.woff2?1765540800000" not found',
+  ],
+  ['Error loading remote stylesheet', new TypeError('Failed to fetch')],
+  ['Error inlining remote css file', sheetError],
+  [`Error while reading CSS rules from ${CROSS_ORIGIN_SHEET}`, sheetError],
+  ['Error while reading CSS rules from null', sheetError],
+]
+
+describe('captureFeedbackScreenshot — html-to-image console.error lines', () => {
+  it('keeps them out of the capture during a capture and still logs them', async () => {
+    const c = makeNetworkCapture()
+    toPng.mockImplementation(async () => {
+      for (const args of LIBRARY_ERRORS) c.target.console.error(...args)
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    expect(c.messages()).toEqual([])
+    expect(c.realError.mock.calls).toEqual(LIBRARY_ERRORS)
+    c.release()
+  })
+
+  it('captures every other error line during a capture, and theirs once it settles', async () => {
+    const c = makeNetworkCapture()
+    const nearMisses: readonly (readonly unknown[])[] = [
+      ['Error loading remote css'],
+      ['Error loading remote css', new Error('not a string')],
+      ['Error loading remote stylesheet', new TypeError('Failed to fetch'), 'extra'],
+      ['Error inlining remote css file'],
+      ['Error inserting rule from remote css', { rule: 'a{}' }],
+      ['Error inserting rule from remote css', { rule: 'a{}', reason: sheetError }],
+      ['Error inserting rule from remote css', { rule: 'a{}', error: sheetError, extra: true }],
+      ['Error inserting rule from remote css', { rule: 1, error: sheetError }],
+      ['Error inserting rule from remote css', null],
+      ['Error inserting rule from remote css', 'a{}'],
+      [`App: Error while reading CSS rules from ${CROSS_ORIGIN_SHEET}`, sheetError],
+      [new Error('Error loading remote stylesheet'), sheetError],
+      ['Week grid failed to render', sheetError],
+    ]
+    toPng.mockImplementation(async () => {
+      for (const args of nearMisses) c.target.console.error(...args)
+      // Only console.error carries these shapes.
+      c.target.console.warn('Error loading remote stylesheet', sheetError)
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+    c.target.console.error(...(LIBRARY_ERRORS[1] ?? []))
+
+    expect(c.messages()).toHaveLength(nearMisses.length + 2)
+    expect(c.messages()[0]).toBe('Error loading remote css')
+    expect(c.messages().at(-1)).toMatch(/^Error loading remote css Error: Resource /)
+    expect(c.realError).toHaveBeenCalledTimes(nearMisses.length + 1)
+    c.release()
+  })
+})
+
+// Fetch TypeErrors that name the URL (Chromium 158, run here; Gecko's `Window.fetch: ` binding
+// prefix, from source), which html-to-image warns as `error.message` alone.
+const URL_FETCH_ERRORS = [
+  "Failed to execute 'fetch' on 'Window': Request cannot be constructed from a URL that includes credentials: https://user:secret@cdn.example.com/avatar.png?1765540800000",
+  "Failed to execute 'fetch' on 'Window': Failed to parse URL from http://[bad/avatar.png?1765540800000",
+  'Window.fetch: https://user:secret@cdn.example.com/avatar.png?1765540800000 is an url with embedded credentials.',
+]
+
+describe('captureFeedbackScreenshot — fetch error messages html-to-image warns', () => {
+  it('leaves out the ones that name a URL and keeps the bare network-failure ones', async () => {
+    const c = makeNetworkCapture()
+    toPng.mockImplementation(async () => {
+      for (const message of URL_FETCH_ERRORS) c.target.console.warn(message)
+      // Chromium, Firefox and Safari network failures: no URL in the message.
+      c.target.console.warn('Failed to fetch')
+      c.target.console.warn('NetworkError when attempting to fetch resource.')
+      c.target.console.warn('Load failed')
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    expect(c.messages()).toEqual([
+      'Failed to fetch',
+      'NetworkError when attempting to fetch resource.',
+      'Load failed',
+    ])
+    expect(c.realWarn).toHaveBeenCalledTimes(URL_FETCH_ERRORS.length + 3)
     c.release()
   })
 })
