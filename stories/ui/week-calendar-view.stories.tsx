@@ -1313,3 +1313,58 @@ export const OutsideHourWindow: Story = {
     ],
   },
 }
+
+// #287: events nested inside a longer one of the same colour, with and without `colorHex`.
+const NESTED_EVENTS: readonly CalendarEvent[] = [
+  { id: 'n-host', title: 'Studio block', start: '2026-05-04T08:30:00', end: '2026-05-04T17:00:00' },
+  { id: 'n-15', title: 'Water', start: '2026-05-04T10:00:00', end: '2026-05-04T10:15:00' },
+  { id: 'n-30', title: 'Stretch', start: '2026-05-04T11:30:00', end: '2026-05-04T12:00:00' },
+  { id: 'n-60', title: 'Reading hour', start: '2026-05-04T14:00:00', end: '2026-05-04T15:00:00' },
+  {
+    id: 'nh-host',
+    title: 'Field day',
+    start: '2026-05-05T08:30:00',
+    end: '2026-05-05T17:00:00',
+    colorHex: '#039BE5',
+  },
+  {
+    id: 'nh-15',
+    title: 'Snack',
+    start: '2026-05-05T10:00:00',
+    end: '2026-05-05T10:15:00',
+    colorHex: '#039BE5',
+  },
+  {
+    id: 'nh-30',
+    title: 'Check-in',
+    start: '2026-05-05T11:30:00',
+    end: '2026-05-05T12:00:00',
+    colorHex: '#039BE5',
+  },
+  {
+    id: 'nh-60',
+    title: 'Survey walk',
+    start: '2026-05-05T14:00:00',
+    end: '2026-05-05T15:00:00',
+    colorHex: '#039BE5',
+  },
+]
+
+export const NestedOverlay: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Events drawn on top of a longer one of the same colour (#287): Monday in the default colour, Tuesday in a `colorHex`. Each chip drawn over another event has a 1px edge in the page background colour, so it reads as its own event. On a narrow chip the title wins: the start time shows only when it fits whole beside at least the first letter of the title, and is otherwise dropped (it stays in the accessible name).',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    events: NESTED_EVENTS,
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+  },
+}

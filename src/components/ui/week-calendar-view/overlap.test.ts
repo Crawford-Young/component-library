@@ -160,7 +160,9 @@ describe('buildOverlapLayout', () => {
 
   it('gives a lone event the full column width', () => {
     const result = buildOverlapLayout([at('1', '09:00', '10:00')])
-    expect(result).toEqual([{ event: at('1', '09:00', '10:00'), left: 0, width: 1, zIndex: 1 }])
+    expect(result).toEqual([
+      { event: at('1', '09:00', '10:00'), left: 0, width: 1, zIndex: 1, overlays: false },
+    ])
   })
 
   it('keeps an all-day block full width and indents short events inside it by a third', () => {
@@ -539,6 +541,47 @@ describe('buildOverlapLayout', () => {
     expect(box(result, 'work').zIndex).toBe(1)
     expect(box(result, 'water').zIndex).toBe(2)
     expect(box(result, 'sync').zIndex).toBe(3)
+  })
+
+  describe('overlays (#287)', () => {
+    it('flags an event drawn over a longer one; the host and a lone event are not', () => {
+      const result = buildOverlapLayout([
+        at('work', '08:30', '17:00'),
+        at('water', '10:00', '10:15'),
+        at('sync', '13:30', '14:30'),
+      ])
+      expect(box(result, 'work').overlays).toBe(false)
+      expect(box(result, 'water').overlays).toBe(true)
+      expect(box(result, 'sync').overlays).toBe(true)
+      expect(buildOverlapLayout([at('solo', '09:00', '10:00')])[0]!.overlays).toBe(false)
+    })
+
+    it('side-by-side columns of one group do not overlay each other', () => {
+      const result = buildOverlapLayout([
+        at('a', '09:00', '10:00'),
+        at('b', '09:10', '10:00'),
+        at('c', '09:20', '10:00'),
+      ])
+      for (const id of ['a', 'b', 'c']) expect(box(result, id).overlays, id).toBe(false)
+    })
+
+    it('flags a later event drawn over the right part of a split group', () => {
+      const result = buildOverlapLayout([
+        at('a', '09:00', '11:00'),
+        at('b', '09:15', '09:45'),
+        at('c', '09:50', '10:30'),
+      ])
+      expect(box(result, 'a').overlays).toBe(false)
+      expect(box(result, 'b').overlays).toBe(false)
+      expect(box(result, 'c').overlays).toBe(true)
+    })
+
+    it('never counts an event that has already ended, or one beside it, as covered', () => {
+      // b ends as c starts: same full-width box, no shared instant.
+      const result = buildOverlapLayout([at('b', '09:00', '10:00'), at('c', '10:00', '11:00')])
+      expect(box(result, 'b').overlays).toBe(false)
+      expect(box(result, 'c').overlays).toBe(false)
+    })
   })
 
   it('keeps the input event objects', () => {

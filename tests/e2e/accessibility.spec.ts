@@ -161,6 +161,8 @@ const stories = [
     name: 'WeekCalendarView OutsideHourWindow',
     id: 'data-weekcalendarview--outside-hour-window',
   },
+  // #287: same-colour nested overlays (light-theme entry below).
+  { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -309,6 +311,8 @@ const lightToneStories = [
     name: 'WeekCalendarView OutsideHourWindow',
     id: 'data-weekcalendarview--outside-hour-window',
   },
+  // #287: same-colour nested overlays, light theme.
+  { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
 ]
 
 for (const { name, id } of lightToneStories) {

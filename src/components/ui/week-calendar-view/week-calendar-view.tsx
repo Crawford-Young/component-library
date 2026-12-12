@@ -1485,6 +1485,11 @@ export function WeekCalendarView({
                         // An inline-size container, so the chip's cluster hides where the chip
                         // is too narrow for it (#268). Safe here: every chip has a calc() width.
                         'pointer-events-auto [container-type:inline-size]',
+                        // A chip drawn over another event gets a 1px edge in the page
+                        // background (#287), so it stays its own event on a same-colour host.
+                        // An outline: no box change, and the selected ring (a box-shadow) and
+                        // the trigger's focus ring still draw.
+                        slot.overlays && 'outline outline-1 outline-background',
                         edgeHoverEnabled &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
                       )}

@@ -709,20 +709,27 @@ export function CalendarEventChip({
             }}
           >
             {isShort ? (
-              // One line (#268): a 15-minute chip is 14px tall. The title gives way (truncates)
-              // before the time, which never shrinks.
-              <div className={cn('flex items-baseline gap-1 leading-tight', titleReserve)}>
+              // One line (#268): a 15-minute chip is 14px tall. The title wins (#287): it claims
+              // 2em (a first letter and an ellipsis) before the time may join its line. A time
+              // that doesn't fit whole beside that wraps onto a second line, which this one-line
+              // box clips; it stays in the accessible name. Then the title grows up to its own
+              // text and ellipsizes beyond that.
+              <div
+                className={cn(
+                  'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
+                  titleReserve,
+                )}
+              >
                 <span
                   className={cn(
-                    'min-w-0 truncate font-semibold',
+                    'min-w-0 max-w-max grow basis-[2em] truncate font-semibold',
                     event.completed && 'line-through',
                   )}
                 >
                   {titleContent}
                 </span>
                 {timeText !== null && (
-                  // Never shrinks while the title has room; narrower than itself, it ellipsizes.
-                  <span className="max-w-full shrink-0 truncate text-[9px]">{timeContent}</span>
+                  <span className="shrink-0 whitespace-nowrap text-[9px]">{timeContent}</span>
                 )}
               </div>
             ) : (
@@ -736,7 +743,13 @@ export function CalendarEventChip({
                 >
                   {titleContent}
                 </div>
-                {timeText !== null && <div className="truncate text-[9px]">{timeContent}</div>}
+                {timeText !== null && (
+                  // Whole or not at all (#287): the zero-width ::before is a line tall and first
+                  // on the line, so a time narrower than the chip wraps onto the clipped second.
+                  <div className="flex h-[1lh] flex-wrap overflow-hidden text-[9px] before:h-full before:w-0 before:content-['']">
+                    <span className="shrink-0 whitespace-nowrap">{timeContent}</span>
+                  </div>
+                )}
               </>
             )}
             {showLocation && <div className="truncate text-[9px]">{event.location}</div>}
