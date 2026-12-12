@@ -214,6 +214,17 @@ describe('buildOverlapLayout', () => {
     expectBox(spaced, 'b', 0, 1)
   })
 
+  it('lays a sub-minimum event before midnight out where the grid draws it, ending at 24:00', () => {
+    // 23:55-24:00 is drawn 23:45-24:00 so it stays on the grid; that overlaps 23:40-23:50
+    // (drawn to 23:55), and the two start 5 minutes apart, so they share columns.
+    const result = buildOverlapLayout([
+      at('a', '23:40', '23:50'),
+      e('b', `${DAY}T23:55:00`, '2026-05-05T00:00:00'),
+    ])
+    expectBox(result, 'a', 0, 1 / 2)
+    expectBox(result, 'b', 1 / 2, 1 / 2)
+  })
+
   it('treats adjacent events (end === start) as non-overlapping', () => {
     const result = buildOverlapLayout([at('1', '09:00', '10:00'), at('2', '10:00', '11:00')])
     expectBox(result, '1', 0, 1)
