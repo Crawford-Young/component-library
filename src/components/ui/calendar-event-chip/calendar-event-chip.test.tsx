@@ -1877,9 +1877,9 @@ describe('dense calendar chips (#268)', () => {
       const row = title.parentElement!
       // One line tall and clipping, so an item that wraps lands on a line nobody sees.
       expect(row).toHaveClass('flex-wrap', 'h-[1lh]', 'overflow-hidden')
-      // The title claims 2em (a first letter and an ellipsis) before the time may join its
+      // The title claims 2.15em (a first letter and an ellipsis) before the time may join its
       // line, then grows up to its own text and ellipsizes beyond that.
-      expect(title).toHaveClass('min-w-0', 'truncate', 'basis-[2em]', 'grow', 'max-w-max')
+      expect(title).toHaveClass('min-w-0', 'truncate', 'basis-[2.15em]', 'grow', 'max-w-max')
       // The time never shrinks or ellipsizes: it fits whole beside the title or wraps away.
       expect(time).toHaveClass('shrink-0', 'whitespace-nowrap', 'text-[9px]')
       expect(time).not.toHaveClass('truncate')
@@ -1983,7 +1983,7 @@ describe('dense calendar chips (#268)', () => {
       const hides = indicator.className.split(' ').filter((c) => c.includes('hidden'))
       expect(hides).toEqual([
         '[@container(max-width:5.98px)]:!hidden',
-        '[@container(min-width:calc(2em_-_2px))_and_(max-width:calc(2em_+_1rem_-_0.02px))]:!hidden',
+        '[@container(min-width:calc(2.15em_-_4px))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
       ])
       const row = screen.getByText('Stretch').parentElement!
       expect(row).toHaveClass('pr-4')
@@ -2192,10 +2192,10 @@ describe('text-less narrow chips (#289)', () => {
   /** A size container query reads the chip's content box: the title's own width. */
   const below = (px: number): string => `[@container(max-width:${px - 0.02}px)]`
   /**
-   * The title's claim (#287): a first letter and an ellipsis, 2em of the chip's text, less the 2px
+   * The title's claim (#287): a first letter and an ellipsis, 2.15em of the chip's text, less the 4px
    * the trigger reaches into the side padding under it (#297); a locked chip's lock gives way.
    */
-  const TEXTLESS = '[@container(max-width:calc(2em_-_2.02px))]:sr-only'
+  const TEXTLESS = '[@container(max-width:calc(2.15em_-_4.02px))]:sr-only'
   const gridStyle: React.CSSProperties = { ...style, height: '12%' }
   const tall: CalendarEvent = { ...event, end: '2026-05-04T10:00:00', location: 'Room 4' }
   const short: CalendarEvent = { ...event, end: '2026-05-04T09:15:00' }
