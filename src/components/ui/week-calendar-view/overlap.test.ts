@@ -606,8 +606,8 @@ describe('buildOverlapLayout — DST days, wall-clock spans (#284)', () => {
 
   it('sets two events in the repeated 1 AM hour of a fall-back day side by side', () => {
     process.env['TZ'] = 'America/New_York'
-    // Sun 1 Nov 2026: 2 AM EDT falls back to 1 AM EST. 1:00-1:30 EDT and 1:15-1:45 EST are an
-    // hour apart in real time, but both are drawn at 1:00-1:45 on the grid.
+    // Sun 1 Nov 2026: 2 AM EDT falls back to 1 AM EST. 1:00-1:30 EDT and 1:15-1:45 EST start
+    // 75 real minutes apart and never meet, but are drawn 1:00-1:30 and 1:15-1:45, overlapping.
     const result = buildOverlapLayout([
       e('edt', '2026-11-01T01:00:00-04:00', '2026-11-01T01:30:00-04:00'),
       e('est', '2026-11-01T01:15:00-05:00', '2026-11-01T01:45:00-05:00'),
@@ -618,8 +618,9 @@ describe('buildOverlapLayout — DST days, wall-clock spans (#284)', () => {
 
   it('keeps events apart on a fall-back day when their drawn spans do not overlap', () => {
     process.env['TZ'] = 'America/New_York'
-    // 12:30 EDT-1:30 EST runs two real hours, through 1:45 EDT, but is drawn 12:30-1:30; 1:45
-    // EDT is drawn below it.
+    // 12:30 EDT-1:30 EST runs two real hours, through 1:45 EDT, but is drawn 12:30-1:30. 1:45
+    // EDT-2:00 EDT ends at 1:00 EST on the wall clock, so the 15-minute minimum draws it
+    // 1:45-2:00, below the first.
     const result = buildOverlapLayout([
       e('long', '2026-11-01T00:30:00-04:00', '2026-11-01T01:30:00-05:00'),
       e('after', '2026-11-01T01:45:00-04:00', '2026-11-01T02:00:00-04:00'),
