@@ -1103,15 +1103,13 @@ export function CalendarEventChip({
       {isLocked && (
         // Resting lock indicator (#242): a fixed chip must not look free until its popover opens.
         // With the lock wired, the cluster's own lock button shows at rest wherever the cluster
-        // does (`sm` up, fine pointer, room for it), so this one covers everywhere else. Without
-        // it, this shows at every width (#268). `LOCK_TOO_NARROW_CLS` and `fit.lockHide` apply
-        // whether or not the lock button is wired: it hides under a 14px chip (a 6px content
-        // box, `LOCK_TOO_NARROW_CLS`) and where it gives way to the title (#297, `TITLE_FIT`).
-        // The two use different frames: `LOCK_TOO_NARROW_CLS` is quoted in chip width, the
-        // `TITLE_FIT` bands read the content box (chip width less 8px of padding), so the title
-        // takes over from a content box over the claim less 4.02px up to the claim plus the
-        // lock's 1rem. It also steps aside while a fine pointer reveals the cluster over the
-        // corner. A one-line chip has no cluster, so it shows there at every other width.
+        // does (`sm` up, fine pointer, room for it), so this one covers everywhere else (#268).
+        // Whether or not the lock button is wired, two width bands hide it, both read on the
+        // chip's content box (chip width less 8px of padding): `LOCK_TOO_NARROW_CLS` under a 6px
+        // box (a 14px chip), and `fit.lockHide` where it gives way to the title (#297,
+        // `TITLE_FIT`): from a box over the claim less 4.02px up to the claim plus the lock's
+        // 1rem. It also steps aside while a fine pointer reveals the cluster over the corner. A
+        // one-line chip has no cluster, so outside those bands it always shows there.
         // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
         // width, and the popover still carries the lock button.
         <span
