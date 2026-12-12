@@ -57,9 +57,9 @@ afterEach(() => {
 })
 
 describe('expandedDate', () => {
-  it('without it every column is an equal 1fr track', () => {
+  it('without it every column is an equal minmax(0, 1fr) track', () => {
     render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} />)
-    expect(templates()).toEqual(Array(3).fill('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr'))
+    expect(templates()).toEqual(Array(3).fill('3rem ' + Array(7).fill('minmax(0, 1fr)').join(' ')))
   })
 
   it('at dayCount 7 widens the matching column 2x, floored at 40px, in all three rows', () => {
@@ -91,7 +91,7 @@ describe('expandedDate', () => {
 
   it('a malformed date has no effect', () => {
     render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate="May 6" />)
-    expect(templates()[0]).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    expect(templates()[0]).toBe('3rem ' + Array(7).fill('minmax(0, 1fr)').join(' '))
   })
 
   it.each<WeekCalendarDayCount>([1, 2, 4, 5, 6])('is a no-op at dayCount %i', (count) => {
@@ -103,20 +103,27 @@ describe('expandedDate', () => {
         expandedDate={WED}
       />,
     )
-    expect(templates()[0]).toBe(['3rem', ...Array(count).fill('1fr')].join(' '))
+    expect(templates()[0]).toBe(['3rem', ...Array(count).fill('minmax(0, 1fr)')].join(' '))
   })
 
   it('stops applying once navigation moves the date out of range', async () => {
     render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={WED} />)
     await userEvent.click(screen.getByRole('button', { name: 'Next week' }))
     const header = screen.getByRole('button', { name: /^Wed 13$/ }).parentElement!
-    expect(header.style.gridTemplateColumns).toBe('3rem 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+    expect(header.style.gridTemplateColumns).toBe(
+      '3rem ' + Array(7).fill('minmax(0, 1fr)').join(' '),
+    )
   })
 
   it('a clicked day header still expands its column as before, over expandedDate', async () => {
     render(<WeekCalendarView defaultWeekStart={WED} events={[ALL_DAY]} expandedDate={WED} />)
     await userEvent.click(screen.getByRole('button', { name: /^Mon 4$/ }))
-    expect(templates()).toEqual(Array(3).fill('3rem 1fr 3fr 1fr 1fr 1fr 1fr 1fr'))
+    expect(templates()).toEqual(
+      Array(3).fill(
+        '3rem ' +
+          ['minmax(0, 1fr)', 'minmax(0, 3fr)', ...Array(5).fill('minmax(0, 1fr)')].join(' '),
+      ),
+    )
     await userEvent.click(screen.getByRole('button', { name: /^Mon 4$/ }))
     expect(templates()).toEqual(Array(3).fill(weekTemplate(3, 7)))
   })

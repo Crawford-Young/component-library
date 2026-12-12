@@ -885,8 +885,10 @@ export function WeekCalendarView({
       const track = (fr: number): string => `minmax(${EXPANDED_MIN_COLUMN_PX}px, ${fr}fr)`
       return `3rem ${days.map((_, i) => track(i === widenedIdx ? EXPANDED_COLUMN_FR : 1)).join(' ')}`
     }
+    // `minmax(0, …)`: a bare `1fr` keeps a content minimum, so a `truncate` all-day title
+    // widened its column in the all-day row's own grid and misaligned it (#348).
     const cols = Array.from({ length: dayCount }, (_, i) =>
-      i === expandedDayIndex ? '3fr' : '1fr',
+      i === expandedDayIndex ? 'minmax(0, 3fr)' : 'minmax(0, 1fr)',
     ).join(' ')
     return `3rem ${cols}`
   }, [expandedDayIndex, dayCount, widenedIdx, days])
