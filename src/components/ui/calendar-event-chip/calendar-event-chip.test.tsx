@@ -23,6 +23,18 @@ const style: React.CSSProperties = {
   width: 'calc(100% - 2px)',
 }
 
+/** Hidden at rest, still keyboard-reachable; shown on chip hover / focus-within or own focus. */
+const REVEAL_CLASSES = [
+  'opacity-0',
+  'pointer-events-none',
+  'group-hover:opacity-100',
+  'group-hover:pointer-events-auto',
+  'group-focus-within:opacity-100',
+  'group-focus-within:pointer-events-auto',
+  'focus-visible:opacity-100',
+  'focus-visible:pointer-events-auto',
+]
+
 describe('CalendarEventChip', () => {
   it('renders chip with event title', () => {
     render(<CalendarEventChip event={event} style={style} />)
@@ -541,10 +553,10 @@ describe('CalendarEventChip', () => {
     expect(screen.getByText('9:00')).toBeInTheDocument()
   })
 
-  it('hides start time when height <= 4%', () => {
+  it('shows start time on a short grid chip too (#268: no height threshold)', () => {
     const shortStyle = { ...style, height: '3%' }
     render(<CalendarEventChip event={event} style={shortStyle} />)
-    expect(screen.queryByText('9:00')).not.toBeInTheDocument()
+    expect(screen.getByText('9:00')).toBeInTheDocument()
   })
 
   it('fires onClick prop when chip clicked', async () => {
@@ -1069,11 +1081,11 @@ describe('inline complete circle', () => {
         expect(btn.className).toContain('group-hover:opacity-100')
         expect(btn.className).toContain('group-hover:pointer-events-auto')
         expect(btn.className).toContain('focus-visible:opacity-100')
-        expect(btn.className).not.toContain('hidden')
+        expect(btn).not.toHaveClass('hidden')
       }
     })
 
-    it('checkbox has no hover-reveal or absolute-positioning classes of its own (always visible, inline within the cluster)', () => {
+    it('checkbox reveals on hover / focus like quick edit, inline within the cluster (#268)', () => {
       render(
         <CalendarEventChip
           event={{ ...event, completable: true }}
@@ -1082,8 +1094,9 @@ describe('inline complete circle', () => {
         />,
       )
       const box = screen.getByRole('checkbox', { name: 'Mark complete' })
-      expect(box.className).not.toContain('opacity-0')
+      for (const cls of REVEAL_CLASSES) expect(box).toHaveClass(cls)
       expect(box.className).not.toContain('absolute')
+      expect(box).not.toHaveClass('hidden')
     })
 
     it('cluster wrapper is absolutely positioned in the chip corner, not inline in the title flow', () => {
@@ -1136,7 +1149,7 @@ describe('inline complete circle', () => {
       expect(screen.queryByRole('button', { name: 'Unlock event' })).not.toBeInTheDocument()
     })
 
-    it('lock button rendered (idle-visible) when onToggleLock provided and event unlocked', () => {
+    it('lock button rendered when onToggleLock provided and event unlocked', () => {
       render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
       expect(screen.getByRole('button', { name: 'Lock event' })).toBeInTheDocument()
     })
@@ -1173,11 +1186,23 @@ describe('inline complete circle', () => {
       expect(screen.getByRole('button', { name: 'Unfix event' })).toBeInTheDocument()
     })
 
-    it('lock button has no hover-reveal classes (always visible like the checkbox)', () => {
+    it('the lock button of an unlocked event reveals on hover / focus (#268)', () => {
       render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />)
       const lockBtn = screen.getByRole('button', { name: 'Lock event' })
-      expect(lockBtn.className).not.toContain('opacity-0')
-      expect(lockBtn.className).not.toContain('pointer-events-none')
+      for (const cls of REVEAL_CLASSES) expect(lockBtn).toHaveClass(cls)
+    })
+
+    it('the lock button of a locked event shows at rest (#268)', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...event, locked: true }}
+          style={style}
+          onToggleLock={vi.fn()}
+        />,
+      )
+      const lockBtn = screen.getByRole('button', { name: 'Unlock event' })
+      expect(lockBtn).not.toHaveClass('opacity-0')
+      expect(lockBtn).not.toHaveClass('pointer-events-none')
     })
 
     it('names the action, not the state: no aria-pressed in either state (#212)', () => {
@@ -1388,10 +1413,15 @@ describe('inline complete circle', () => {
       expect(screen.queryByText(/streak/)).not.toBeInTheDocument()
     })
 
-    it('streak hides with the time line on tiny chips (height ≤ 4%)', () => {
+    it('streak stays beside the start time on short chips (#268)', () => {
       render(
         <CalendarEventChip event={{ ...event, streak: 4 }} style={{ ...style, height: '3%' }} />,
       )
+      expect(screen.getByRole('button', { name: /4-day streak/ })).toBeInTheDocument()
+    })
+
+    it('streak hides with the time line when the chip is not in a grid', () => {
+      render(<CalendarEventChip event={{ ...event, streak: 4 }} style={{ position: 'static' }} />)
       expect(screen.queryByText(/streak/)).not.toBeInTheDocument()
     })
 
@@ -1796,5 +1826,242 @@ describe('multi-select (company-ops#33)', () => {
     unmount()
     vi.advanceTimersByTime(600)
     expect(onSelectToggle).not.toHaveBeenCalled()
+  })
+})
+
+// #268: a packed week stays readable. Media-query and hover behaviour is class-level here
+// (happy-dom has no layout or media); `tests/e2e/calendar-a11y.spec.ts` reads it in a browser.
+describe('dense calendar chips (#268)', () => {
+  const COARSE = '[@media(pointer:coarse)]'
+  const quarter: CalendarEvent = {
+    id: 'q',
+    title: 'Stretch',
+    start: '2026-05-04T07:00:00',
+    end: '2026-05-04T07:15:00',
+  }
+  const gridStyle: React.CSSProperties = { ...style, height: '1.7857%' }
+  const trigger = (name: RegExp = /^stretch/i): HTMLElement => screen.getByRole('button', { name })
+
+  describe('one-line short chips', () => {
+    it('an event under 30 minutes puts its title and start time on one line', () => {
+      render(<CalendarEventChip event={quarter} style={gridStyle} />)
+      const title = screen.getByText('Stretch')
+      const time = screen.getByText('7:00')
+      const row = title.parentElement!
+      expect(time.parentElement).toBe(row)
+      expect(row).not.toBe(trigger())
+      expect(row).toHaveClass('flex', 'items-baseline')
+      expect(row).not.toHaveClass('flex-col')
+      // Title gives way first; the time never shrinks.
+      expect(title).toHaveClass('truncate', 'min-w-0')
+      expect(time).toHaveClass('shrink-0', 'text-[9px]')
+      // Narrower than the time itself (a phone week column), the time ellipsizes instead of
+      // being cut mid-digit; it is capped at the row width, so the title has gone first.
+      expect(time).toHaveClass('max-w-full', 'truncate')
+      expect(title.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('a one-line chip has no vertical padding and a line height that fits 14px', () => {
+      render(<CalendarEventChip event={quarter} style={gridStyle} />)
+      const row = screen.getByText('Stretch').parentElement!
+      expect(row).toHaveClass('leading-tight')
+      expect(trigger()).not.toHaveClass('py-0.5')
+      expect(trigger().className).not.toMatch(/\bp[ty]?-/)
+    })
+
+    it('a 30-minute event keeps the title and time on separate lines', () => {
+      render(<CalendarEventChip event={event} style={style} />)
+      expect(screen.getByText('Team standup').parentElement).toBe(trigger(/^team standup/i))
+      expect(screen.getByText('9:00').parentElement).toBe(trigger(/^team standup/i))
+      // Its time line ellipsizes in a narrow column too.
+      expect(screen.getByText('9:00')).toHaveClass('truncate')
+    })
+
+    it('strikes through a completed one-line title', () => {
+      render(<CalendarEventChip event={{ ...quarter, completed: true }} style={gridStyle} />)
+      expect(screen.getByText('Stretch')).toHaveClass('line-through')
+    })
+
+    it('a 5-minute event is one line too', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...quarter, title: 'Water', end: '2026-05-04T07:05:00' }}
+          style={gridStyle}
+        />,
+      )
+      expect(screen.getByText('Water').parentElement).toBe(screen.getByText('7:00').parentElement)
+    })
+
+    it('an expanded short chip shows the time range on the same line', () => {
+      render(<CalendarEventChip event={quarter} style={gridStyle} expanded />)
+      const title = screen.getByText('Stretch')
+      expect(screen.getByText('7:00–7:15 AM').parentElement).toBe(title.parentElement)
+      expect(title.parentElement).not.toBe(trigger())
+      expect(screen.queryByText('7:00')).not.toBeInTheDocument()
+    })
+
+    it('keeps the accessible name: title, then the time range, then state', () => {
+      render(<CalendarEventChip event={{ ...quarter, locked: true }} style={gridStyle} selected />)
+      expect(trigger()).toHaveAccessibleName(
+        /^Stretch\s*7:00\s*,\s*7:00–7:15 AM\s*,\s*locked\s*,\s*selected$/,
+      )
+    })
+
+    it('reserves the cluster width on the one-line row, so the start time clears it', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...quarter, completable: true }}
+          style={gridStyle}
+          onToggleComplete={vi.fn()}
+          onToggleLock={vi.fn()}
+        />,
+      )
+      const row = screen.getByText('Stretch').parentElement!
+      // Complete + lock wired: two 24px buttons.
+      expect(row).toHaveClass('sm:group-hover:pr-12')
+    })
+
+    it('a one-line chip is not in a grid: no start time, title only', () => {
+      render(<CalendarEventChip event={quarter} style={{ position: 'static' }} />)
+      expect(screen.queryByText('7:00')).not.toBeInTheDocument()
+      expect(screen.getByText('Stretch')).toBeInTheDocument()
+    })
+  })
+
+  it('a tall chip starts its content at the top', () => {
+    render(<CalendarEventChip event={event} style={{ ...style, height: '40%' }} />)
+    expect(trigger(/^team standup/i)).toHaveClass('flex', 'flex-col', 'justify-start')
+  })
+
+  describe('cluster at rest on a fine pointer', () => {
+    it('reserves no title room at rest for an unlocked chip', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...event, completable: true }}
+          style={style}
+          onToggleComplete={vi.fn()}
+          onToggleLock={vi.fn()}
+        />,
+      )
+      const title = screen.getByText('Team standup')
+      expect(title.className).not.toMatch(/(^|\s)(sm:)?pr-(4|6|12)(\s|$)/)
+      expect(title).toHaveClass('sm:group-hover:pr-12', 'sm:group-focus-within:pr-12')
+    })
+
+    it('reserves the 24px lock at rest for a locked chip with the lock wired', () => {
+      render(
+        <CalendarEventChip
+          event={{ ...event, locked: true }}
+          style={style}
+          onToggleLock={vi.fn()}
+        />,
+      )
+      expect(screen.getByText('Team standup')).toHaveClass('sm:pr-6')
+    })
+
+    it('a locked chip without onToggleLock shows the resting lock at every width', () => {
+      const { container } = render(
+        <CalendarEventChip event={{ ...event, locked: true }} style={style} />,
+      )
+      const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
+      expect(indicator).toHaveClass('flex')
+      expect(indicator).not.toHaveClass('sm:hidden')
+      expect(indicator).not.toHaveClass('hidden')
+      expect(screen.getByText('Team standup')).toHaveClass('pr-4')
+      expect(screen.getByText('Team standup')).not.toHaveClass('sm:pr-6')
+    })
+  })
+
+  describe('coarse pointers', () => {
+    const allHandlers = {
+      onEdit: vi.fn(),
+      onDelete: vi.fn(),
+      onToggleComplete: vi.fn(),
+      onToggleLock: vi.fn(),
+    }
+    const completable = { ...event, completable: true }
+
+    it('keeps the cluster hidden at rest', () => {
+      render(<CalendarEventChip event={completable} style={style} {...allHandlers} />)
+      const cluster = screen.getByRole('checkbox').parentElement!
+      expect(cluster).toHaveClass(`${COARSE}:hidden`)
+      expect(cluster).not.toHaveClass(`${COARSE}:flex`)
+    })
+
+    it('shows complete and lock as 44px targets on a selected chip', () => {
+      render(<CalendarEventChip event={completable} style={style} {...allHandlers} selected />)
+      const cluster = screen.getByRole('checkbox').parentElement!
+      expect(cluster).toHaveClass(`${COARSE}:flex`)
+      expect(cluster).not.toHaveClass(`${COARSE}:hidden`)
+      for (const btn of [
+        screen.getByRole('checkbox', { name: 'Mark complete' }),
+        screen.getByRole('button', { name: 'Lock event' }),
+      ]) {
+        expect(btn).toHaveClass(`${COARSE}:h-11`, `${COARSE}:w-11`)
+        expect(btn).toHaveClass(`${COARSE}:opacity-100`, `${COARSE}:pointer-events-auto`)
+      }
+      // Quick edit / delete live in the popover on touch.
+      for (const name of ['Quick edit', 'Quick delete']) {
+        expect(screen.getByRole('button', { name })).toHaveClass(`${COARSE}:hidden`)
+      }
+      // The title clears both 44px buttons.
+      expect(screen.getByText('Team standup')).toHaveClass(`${COARSE}:pr-[88px]`)
+    })
+
+    it('a selected chip lets the 44px cluster overflow its root and rises above neighbours', () => {
+      const { container } = render(
+        <CalendarEventChip event={completable} style={style} {...allHandlers} selected />,
+      )
+      const root = container.firstElementChild as HTMLElement
+      expect(root).toHaveClass(`${COARSE}:overflow-visible`, `${COARSE}:!z-50`)
+      // The title still truncates inside the trigger, which clips its own content.
+      expect(trigger(/^team standup/i)).toHaveClass('overflow-hidden')
+      expect(screen.getByText('Team standup')).toHaveClass('truncate')
+    })
+
+    it('an unselected chip, or a selected one with no touch cluster, keeps overflow hidden', () => {
+      const { container, rerender } = render(
+        <CalendarEventChip event={completable} style={style} {...allHandlers} />,
+      )
+      const root = (): HTMLElement => container.firstElementChild as HTMLElement
+      expect(root().className).not.toContain(`${COARSE}:overflow-visible`)
+      expect(root().className).not.toContain(`${COARSE}:!z-50`)
+      rerender(<CalendarEventChip event={event} style={style} onEdit={vi.fn()} selected />)
+      expect(root().className).not.toContain(`${COARSE}:overflow-visible`)
+      expect(root()).toHaveClass('overflow-hidden')
+    })
+
+    it('hides the resting lock on a selected chip whose touch cluster has the complete button', () => {
+      const { container } = render(
+        <CalendarEventChip
+          event={{ ...completable, locked: true }}
+          style={style}
+          onToggleComplete={vi.fn()}
+          selected
+        />,
+      )
+      // No lock button is wired, so the resting lock would sit under the 44px complete target.
+      const indicator = container.querySelector('span[aria-hidden="true"].pointer-events-none')!
+      expect(indicator).toHaveClass(`${COARSE}:hidden`)
+    })
+
+    it('reserves one 44px button when only lock is wired', () => {
+      render(<CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} selected />)
+      expect(screen.getByText('Team standup')).toHaveClass(`${COARSE}:pr-11`)
+    })
+
+    it('reserves nothing extra for a selected chip with no cluster', () => {
+      render(<CalendarEventChip event={event} style={style} selected />)
+      expect(screen.getByText('Team standup').className).not.toContain(`${COARSE}:pr-`)
+    })
+
+    it('the popover complete and lock actions are at least 44px tall', async () => {
+      render(<CalendarEventChip event={completable} style={style} {...allHandlers} />)
+      await userEvent.click(trigger(/^team standup/i))
+      const dialog = screen.getByRole('dialog', { name: 'Team standup' })
+      for (const name of ['Mark complete', 'Lock event']) {
+        expect(within(dialog).getByRole('button', { name })).toHaveClass(`${COARSE}:min-h-11`)
+      }
+    })
   })
 })

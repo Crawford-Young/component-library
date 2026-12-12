@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
@@ -13,7 +13,8 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: true,
     setupFiles: ['./tests/setup.ts'],
-    exclude: ['**/node_modules/**', '**/tests/e2e/**', '**/.worktrees/**'],
+    // `.claude/worktrees/` holds other agents' checkouts: their tests run on their own React.
+    exclude: [...configDefaults.exclude, '**/tests/e2e/**', '**/.worktrees/**', '.claude/**'],
     fakeTimers: {
       toFake: ['Date'],
     },

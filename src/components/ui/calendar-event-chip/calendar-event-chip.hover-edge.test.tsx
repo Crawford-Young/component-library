@@ -33,8 +33,11 @@ describe('CalendarEventChip right-edge hover strip', () => {
     expect(el).not.toHaveAttribute('tabindex')
     expect(el.className).toContain('absolute')
     expect(el.className).toContain('right-0')
-    // Starts below the 24px quick-action cluster (z-10) so that cluster never covers it.
-    expect(el.className).toContain('top-6')
+    // Starts below the 24px quick-action cluster (z-10) on a tall chip, so that cluster never
+    // covers it; on a chip under 28px tall it moves up to keep at least 14px, and on a 14px
+    // (15-minute) chip it runs the full height (#268).
+    expect(el.className).toContain('top-[clamp(0px,calc(100%-14px),24px)]')
+    expect(el.className).not.toContain('top-6')
     // Keeps the 6px bottom resize corner, shrinking to the chip's last 4px on a short chip.
     expect(el.className).toContain('bottom-[clamp(0px,calc(100%-28px),6px)]')
     expect(el.className).toContain('w-2')

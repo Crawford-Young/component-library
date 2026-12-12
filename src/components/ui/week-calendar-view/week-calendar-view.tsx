@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
-import { buildOverlapLayout } from './overlap'
+import { buildOverlapLayout, MIN_VISUAL_MINUTES } from './overlap'
 import {
   CalendarEventChip,
   eventColorVariants,
@@ -291,20 +291,21 @@ interface ShrunkChip {
  * `getEventStyle` places them), top and height from the live box, which a width change never moves.
  * The live box itself can be part-grown while a restore transition runs.
  */
-function layoutBox(
-  columnRect: DOMRect,
-  column: number,
-  totalColumns: number,
-  live: DOMRect,
-): DOMRect {
-  const left = columnRect.left + (column / totalColumns) * columnRect.width + 1
-  const width = columnRect.width / totalColumns - 2
+function layoutBox(columnRect: DOMRect, slot: EventSlot, live: DOMRect): DOMRect {
+  const left = columnRect.left + slot.left * columnRect.width + 1
+  const width = slot.width * columnRect.width - 2
   return new DOMRect(left, live.top, width, live.height)
 }
 
+/** An event's place in its day column from `buildOverlapLayout`: fractions of the width. */
+interface EventSlot {
+  readonly left: number
+  readonly width: number
+  readonly zIndex: number
+}
+
 function getEventStyle(
-  column: number,
-  totalColumns: number,
+  slot: EventSlot,
   hourStart: number,
   hourCount: number,
   event: CalendarEvent,
@@ -320,17 +321,16 @@ function getEventStyle(
   const clampedEnd = end > dayEnd ? dayEnd : end
   const totalMs = hourCount * MS_PER_HOUR
   const top = ((clampedStart.getTime() - dayStart.getTime()) / totalMs) * 100
-  const minHeight = (0.5 / hourCount) * 100
+  const minHeight = (MIN_VISUAL_MINUTES / 60 / hourCount) * 100
   const rawHeight = ((clampedEnd.getTime() - clampedStart.getTime()) / totalMs) * 100
   const height = Math.max(rawHeight, minHeight)
-  const left = (column / totalColumns) * 100
-  const width = (widthRatio / totalColumns) * 100
   return {
     position: 'absolute',
     top: `${top}%`,
     height: `${height}%`,
-    left: `calc(${left}% + 1px)`,
-    width: `calc(${width}% - 2px)`,
+    left: `calc(${slot.left * 100}% + 1px)`,
+    width: `calc(${slot.width * widthRatio * 100}% - 2px)`,
+    zIndex: slot.zIndex,
   }
 }
 
@@ -1387,217 +1387,226 @@ export function WeekCalendarView({
               {dayIsToday && (
                 <TimeIndicator hourStart={effectiveHourStart} hourCount={effectiveHourCount} />
               )}
-              {positioned.map(({ event: evt, column, totalColumns }) => {
-                const evtStyle = getEventStyle(
-                  column,
-                  totalColumns,
-                  effectiveHourStart,
-                  effectiveHourCount,
-                  evt,
-                  edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
-                )
-                const isOverflow = isOverflowEvent(evt.id)
-                const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
-                const originalId = getBaseId(evt.id)
-                return (
-                  <CalendarEventChip
-                    key={evt.id}
-                    event={evt}
-                    style={evtStyle}
-                    className={cn(
-                      edgeHoverEnabled && 'motion-safe:transition-[width] motion-safe:duration-150',
-                    )}
-                    onEdgeHover={
-                      edgeHoverEnabled
-                        ? (rect) => {
-                            // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
-                            if (
-                              dragMode.type === 'idle' &&
-                              pendingDragRef.current === null &&
-                              shrunk?.id !== evt.id
-                            ) {
-                              setShrunk({
-                                id: evt.id,
-                                rect: layoutBox(
-                                  dayColRefs.current[dayIdx]!.getBoundingClientRect(),
-                                  column,
-                                  totalColumns,
-                                  rect,
-                                ),
-                              })
+              {/* Chips in their own stacking context (#268): their overlap z-indexes order them
+                  among themselves but never paint over the ghosts, sleep band or time line
+                  after this layer. It takes no pointer events, so a press between chips still
+                  reaches the hour cells under it; each chip opts back in. */}
+              <div className="pointer-events-none absolute inset-0 isolate">
+                {positioned.map((slot) => {
+                  const evt = slot.event
+                  const evtStyle = getEventStyle(
+                    slot,
+                    effectiveHourStart,
+                    effectiveHourCount,
+                    evt,
+                    edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
+                  )
+                  const isOverflow = isOverflowEvent(evt.id)
+                  const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
+                  const originalId = getBaseId(evt.id)
+                  return (
+                    <CalendarEventChip
+                      key={evt.id}
+                      event={evt}
+                      style={evtStyle}
+                      className={cn(
+                        'pointer-events-auto',
+                        edgeHoverEnabled &&
+                          'motion-safe:transition-[width] motion-safe:duration-150',
+                      )}
+                      onEdgeHover={
+                        edgeHoverEnabled
+                          ? (rect) => {
+                              // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
+                              if (
+                                dragMode.type === 'idle' &&
+                                pendingDragRef.current === null &&
+                                shrunk?.id !== evt.id
+                              ) {
+                                setShrunk({
+                                  id: evt.id,
+                                  rect: layoutBox(
+                                    dayColRefs.current[dayIdx]!.getBoundingClientRect(),
+                                    slot,
+                                    rect,
+                                  ),
+                                })
+                              }
                             }
-                          }
-                        : undefined
-                    }
-                    expanded={dayIdx === expandedDayIndex}
-                    use24h={use24h}
-                    selected={selection.isSelected(originalId)}
-                    onSelectToggle={
-                      selectionEnabled ? () => toggleSelection(originalId) : undefined
-                    }
-                    onClick={onEventClick}
-                    onEdit={
-                      isOverflow || onEventEdit === undefined
-                        ? undefined
-                        : (editedEvent) =>
-                            gateChip('edit', originalId, () => {
+                          : undefined
+                      }
+                      expanded={dayIdx === expandedDayIndex}
+                      use24h={use24h}
+                      selected={selection.isSelected(originalId)}
+                      onSelectToggle={
+                        selectionEnabled ? () => toggleSelection(originalId) : undefined
+                      }
+                      onClick={onEventClick}
+                      onEdit={
+                        isOverflow || onEventEdit === undefined
+                          ? undefined
+                          : (editedEvent) =>
+                              gateChip('edit', originalId, () => {
+                                if (!isRecur) {
+                                  handleEventEdit(editedEvent)
+                                  return
+                                }
+                                // The chip's handleSave emits real toISOString() instants, so the
+                                // edited instance's intended wall-clock time must be read via
+                                // Date getters (never `.substring(10)`, which is the instant's
+                                // UTC-written clock, not the viewer's local one) and anchored to
+                                // the ORIGINAL event's local calendar day (via Date getters, not
+                                // `.substring(0, 10)` on its own possibly offset-bearing ISO).
+                                const original = localEvents.find((e) => e.id === originalId)!
+                                const origAnchor = new Date(original.start)
+                                const editedStart = new Date(editedEvent.start)
+                                const editedEnd = new Date(editedEvent.end)
+                                const endDayOffset = localDayDiff(editedStart, editedEnd)
+                                handleEventEdit({
+                                  ...editedEvent,
+                                  id: originalId,
+                                  start: new Date(
+                                    origAnchor.getFullYear(),
+                                    origAnchor.getMonth(),
+                                    origAnchor.getDate(),
+                                    editedStart.getHours(),
+                                    editedStart.getMinutes(),
+                                  ).toISOString(),
+                                  end: new Date(
+                                    origAnchor.getFullYear(),
+                                    origAnchor.getMonth(),
+                                    origAnchor.getDate() + endDayOffset,
+                                    editedEnd.getHours(),
+                                    editedEnd.getMinutes(),
+                                  ).toISOString(),
+                                })
+                              })
+                      }
+                      onDelete={
+                        isOverflow || onEventDelete === undefined
+                          ? undefined
+                          : (deletedEvent) =>
+                              gateChip('delete', originalId, () => {
+                                if (!isRecur) {
+                                  handleEventDelete(deletedEvent)
+                                  return
+                                }
+                                handleEventDelete(localEvents.find((e) => e.id === originalId)!)
+                              })
+                      }
+                      onToggleComplete={
+                        isOverflow || onEventToggleComplete === undefined
+                          ? undefined
+                          : (toggledEvent) => {
                               if (!isRecur) {
-                                handleEventEdit(editedEvent)
+                                handleEventToggleComplete(toggledEvent)
                                 return
                               }
-                              // The chip's handleSave emits real toISOString() instants, so the
-                              // edited instance's intended wall-clock time must be read via
-                              // Date getters (never `.substring(10)`, which is the instant's
-                              // UTC-written clock, not the viewer's local one) and anchored to
-                              // the ORIGINAL event's local calendar day (via Date getters, not
-                              // `.substring(0, 10)` on its own possibly offset-bearing ISO).
-                              const original = localEvents.find((e) => e.id === originalId)!
-                              const origAnchor = new Date(original.start)
-                              const editedStart = new Date(editedEvent.start)
-                              const editedEnd = new Date(editedEvent.end)
-                              const endDayOffset = localDayDiff(editedStart, editedEnd)
-                              handleEventEdit({
-                                ...editedEvent,
-                                id: originalId,
-                                start: new Date(
-                                  origAnchor.getFullYear(),
-                                  origAnchor.getMonth(),
-                                  origAnchor.getDate(),
-                                  editedStart.getHours(),
-                                  editedStart.getMinutes(),
-                                ).toISOString(),
-                                end: new Date(
-                                  origAnchor.getFullYear(),
-                                  origAnchor.getMonth(),
-                                  origAnchor.getDate() + endDayOffset,
-                                  editedEnd.getHours(),
-                                  editedEnd.getMinutes(),
-                                ).toISOString(),
-                              })
-                            })
-                    }
-                    onDelete={
-                      isOverflow || onEventDelete === undefined
-                        ? undefined
-                        : (deletedEvent) =>
-                            gateChip('delete', originalId, () => {
+                              handleEventToggleComplete(
+                                localEvents.find((e) => e.id === originalId)!,
+                              )
+                            }
+                      }
+                      lockLabel={lockLabel}
+                      unlockLabel={unlockLabel}
+                      onToggleLock={
+                        isOverflow || onEventToggleLock === undefined
+                          ? undefined
+                          : (toggledEvent) => {
                               if (!isRecur) {
-                                handleEventDelete(deletedEvent)
+                                handleEventToggleLock(toggledEvent)
                                 return
                               }
-                              handleEventDelete(localEvents.find((e) => e.id === originalId)!)
-                            })
-                    }
-                    onToggleComplete={
-                      isOverflow || onEventToggleComplete === undefined
-                        ? undefined
-                        : (toggledEvent) => {
-                            if (!isRecur) {
-                              handleEventToggleComplete(toggledEvent)
-                              return
+                              handleEventToggleLock(localEvents.find((e) => e.id === originalId)!)
                             }
-                            handleEventToggleComplete(localEvents.find((e) => e.id === originalId)!)
-                          }
-                    }
-                    lockLabel={lockLabel}
-                    unlockLabel={unlockLabel}
-                    onToggleLock={
-                      isOverflow || onEventToggleLock === undefined
-                        ? undefined
-                        : (toggledEvent) => {
-                            if (!isRecur) {
-                              handleEventToggleLock(toggledEvent)
-                              return
+                      }
+                      onEditActivity={
+                        isOverflow || onEventEditActivity === undefined
+                          ? undefined
+                          : (editActivityEvent) => {
+                              if (!isRecur) {
+                                onEventEditActivity(editActivityEvent)
+                                return
+                              }
+                              onEventEditActivity(localEvents.find((e) => e.id === originalId)!)
                             }
-                            handleEventToggleLock(localEvents.find((e) => e.id === originalId)!)
-                          }
-                    }
-                    onEditActivity={
-                      isOverflow || onEventEditActivity === undefined
-                        ? undefined
-                        : (editActivityEvent) => {
-                            if (!isRecur) {
-                              onEventEditActivity(editActivityEvent)
-                              return
+                      }
+                      onDuplicate={
+                        isOverflow || onEventDuplicate === undefined
+                          ? undefined
+                          : (duplicateEvent) => {
+                              if (!isRecur) {
+                                onEventDuplicate(duplicateEvent)
+                                return
+                              }
+                              onEventDuplicate(localEvents.find((e) => e.id === originalId)!)
                             }
-                            onEventEditActivity(localEvents.find((e) => e.id === originalId)!)
-                          }
-                    }
-                    onDuplicate={
-                      isOverflow || onEventDuplicate === undefined
-                        ? undefined
-                        : (duplicateEvent) => {
-                            if (!isRecur) {
-                              onEventDuplicate(duplicateEvent)
-                              return
+                      }
+                      renderPopover={isRecur || isOverflow ? undefined : renderEventPopover}
+                      allowLockedDrag={confirmLockedChange !== undefined}
+                      onMoveStart={
+                        isOverflow
+                          ? undefined
+                          : (ev, clientY, clientX, shiftKey) => {
+                              setShrunk(null)
+                              if (shiftKey && onEventEdit !== undefined) {
+                                const source = isRecur
+                                  ? localEvents.find((e) => e.id === originalId)!
+                                  : ev
+                                dragActions.startRecurrenceSelect(source, dayIdx)
+                              } else if (onEventMove !== undefined) {
+                                const baseEvent = isRecur
+                                  ? localEvents.find((e) => e.id === originalId)!
+                                  : ev
+                                const slot = pointerToSlot(clientY)
+                                const slotOffset = Math.max(0, slot - timeToSlot(ev.start))
+                                // Arm the move but defer engagement until the pointer
+                                // crosses DRAG_SLOP_PX, so a stationary press stays a
+                                // click that opens the popover.
+                                pendingDragRef.current = {
+                                  originX: clientX,
+                                  originY: clientY,
+                                  engage: () =>
+                                    dragActions.startMove(
+                                      baseEvent,
+                                      dayIdx,
+                                      slotOffset,
+                                      slot,
+                                      isRecur,
+                                    ),
+                                }
+                              }
                             }
-                            onEventDuplicate(localEvents.find((e) => e.id === originalId)!)
-                          }
-                    }
-                    renderPopover={isRecur || isOverflow ? undefined : renderEventPopover}
-                    allowLockedDrag={confirmLockedChange !== undefined}
-                    onMoveStart={
-                      isOverflow
-                        ? undefined
-                        : (ev, clientY, clientX, shiftKey) => {
-                            setShrunk(null)
-                            if (shiftKey && onEventEdit !== undefined) {
-                              const source = isRecur
-                                ? localEvents.find((e) => e.id === originalId)!
-                                : ev
-                              dragActions.startRecurrenceSelect(source, dayIdx)
-                            } else if (onEventMove !== undefined) {
+                      }
+                      onResizeStart={
+                        isOverflow || onEventResize === undefined
+                          ? undefined
+                          : (ev, edge) => {
+                              setShrunk(null)
                               const baseEvent = isRecur
                                 ? localEvents.find((e) => e.id === originalId)!
                                 : ev
-                              const slot = pointerToSlot(clientY)
-                              const slotOffset = Math.max(0, slot - timeToSlot(ev.start))
-                              // Arm the move but defer engagement until the pointer
-                              // crosses DRAG_SLOP_PX, so a stationary press stays a
-                              // click that opens the popover.
-                              pendingDragRef.current = {
-                                originX: clientX,
-                                originY: clientY,
-                                engage: () =>
-                                  dragActions.startMove(
-                                    baseEvent,
-                                    dayIdx,
-                                    slotOffset,
-                                    slot,
-                                    isRecur,
-                                  ),
+                              if (edge === 'end') {
+                                dragActions.startResizeEnd(
+                                  baseEvent,
+                                  dayIdx,
+                                  timeToSlot(ev.end) - 1,
+                                  isRecur,
+                                )
+                              } else {
+                                dragActions.startResizeStart(
+                                  baseEvent,
+                                  dayIdx,
+                                  timeToSlot(ev.start),
+                                  isRecur,
+                                )
                               }
                             }
-                          }
-                    }
-                    onResizeStart={
-                      isOverflow || onEventResize === undefined
-                        ? undefined
-                        : (ev, edge) => {
-                            setShrunk(null)
-                            const baseEvent = isRecur
-                              ? localEvents.find((e) => e.id === originalId)!
-                              : ev
-                            if (edge === 'end') {
-                              dragActions.startResizeEnd(
-                                baseEvent,
-                                dayIdx,
-                                timeToSlot(ev.end) - 1,
-                                isRecur,
-                              )
-                            } else {
-                              dragActions.startResizeStart(
-                                baseEvent,
-                                dayIdx,
-                                timeToSlot(ev.start),
-                                isRecur,
-                              )
-                            }
-                          }
-                    }
-                  />
-                )
-              })}
+                      }
+                    />
+                  )
+                })}
+              </div>
               {/* Ghost: create (spans multiple columns) */}
               {dragMode.type === 'creating' &&
                 dayIdx >= Math.min(dragMode.startDayIdx, dragMode.currentDayIdx) &&

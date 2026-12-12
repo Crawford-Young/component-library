@@ -286,16 +286,68 @@ for (const width of [768, 1024]) {
   })
 }
 
+// #268: on a coarse pointer a selected chip shows complete and lock as 44px targets. A 15-minute
+// chip is 14px tall, so the cluster hangs out of the chip over the one below; it must not be
+// clipped by the chip or covered by its neighbour.
+const DENSE_DAY = 'data-weekcalendarview--dense-day'
+const TOUCH_TARGET_PX = 44
+const LONG_PRESS_HOLD_MS = 700
+
+test.describe('selected short chip on a touch tablet #268', () => {
+  test.use({ viewport: { width: 1024, height: 1024 }, hasTouch: true, isMobile: true })
+
+  test('long-press selects; complete and lock are whole 44px targets that work', async ({
+    page,
+  }) => {
+    await openStory(page, DENSE_DAY, '09090b', true)
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+    const trigger = page.getByRole('button', { name: /^Stretch/ })
+    const root = trigger.locator('xpath=..')
+    await expect(root.getByRole('checkbox')).toBeHidden()
+    const box = (await trigger.boundingBox())!
+    const init = { pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true, button: 0 }
+    const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }
+    await trigger.dispatchEvent('pointerdown', { ...init, ...at })
+    await page.waitForTimeout(LONG_PRESS_HOLD_MS)
+    await trigger.dispatchEvent('pointerup', { ...init, ...at })
+    await expect(trigger).toHaveAccessibleName(/selected$/)
+
+    const targets = await measureButtons(root.locator(':scope > div button:visible'))
+    expect(targets.map((b) => b.name)).toEqual(['Mark complete', 'Lock event'])
+    for (const b of targets) {
+      expect(b.width, b.name).toBeGreaterThanOrEqual(TOUCH_TARGET_PX)
+      expect(b.height, b.name).toBeGreaterThanOrEqual(TOUCH_TARGET_PX)
+      // Hit tests at every corner land on the button: not clipped, not under Breakfast.
+      expect(b.hitsEverywhere, b.name).toBe(true)
+    }
+    // The title still truncates inside the chip rather than spilling out of it.
+    const titleFits = await root.evaluate((el) => {
+      const title = el.querySelector(':scope > button span')!
+      return title.getBoundingClientRect().right <= el.getBoundingClientRect().right
+    })
+    expect(titleFits).toBe(true)
+
+    await root.getByRole('checkbox', { name: 'Mark complete' }).tap()
+    await expect(root.getByRole('checkbox', { name: 'Mark incomplete' })).toBeVisible()
+    await root.getByRole('button', { name: 'Lock event' }).tap()
+    await expect(root.getByRole('button', { name: 'Unlock event' })).toBeVisible()
+  })
+})
+
 test.describe('calendar chip cluster on a 1280px desktop #233', () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
-  // A mouse hovers before it clicks, which reveals quick edit / delete, so this hit-tests the
-  // idle chip directly: with nothing hovered, the hidden buttons' area belongs to the trigger.
-  test('idle hit tests over the hidden quick edit / delete area land on the trigger', async ({
-    page,
-  }) => {
+  // A mouse hovers before it clicks, which reveals the cluster, so this hit-tests the idle chip
+  // directly: with nothing hovered, the hidden buttons' area belongs to the trigger. Since #268
+  // every button is hidden at rest on an unlocked chip (complete and lock included); a locked chip
+  // keeps only its lock showing.
+  test('idle hit tests over the hidden cluster buttons land on the trigger', async ({ page }) => {
     await openStory(page, QUICK_ACTIONS, '09090b', true)
-    for (const title of ['Team standup', 'Morning run']) {
+    for (const [title, hidden] of [
+      ['Team standup', 4],
+      ['Morning run', 4],
+      ['Deep work', 3],
+    ] as const) {
       const trigger = page.getByRole('button', { name: new RegExp(`^${title}`) })
       const hits = await trigger.evaluate((btn) =>
         [...btn.parentElement!.querySelectorAll(':scope > div button')]
@@ -306,28 +358,39 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
             return hit !== null && btn.contains(hit)
           }),
       )
-      expect(hits, title).toEqual([true, true])
+      expect(hits, title).toEqual(Array<boolean>(hidden).fill(true))
     }
+    // The fixed event's lock shows at rest.
+    const lock = page.getByRole('button', { name: 'Unlock event' })
+    await expect(lock).toHaveCSS('opacity', '1')
   })
 
-  test('the title never runs under the cluster, idle or hovered', async ({ page }) => {
-    await openStory(page, QUICK_ACTIONS, '09090b', true)
-    const trigger = page.getByRole('button', { name: /^Morning run/ })
-    const gap = (): Promise<number> =>
-      trigger.locator('xpath=..').evaluate((root) => {
-        const title = root.querySelector(':scope > button > div')!
-        const s = getComputedStyle(title)
-        const textRight = title.getBoundingClientRect().right - parseFloat(s.paddingRight)
-        const visible = [...root.querySelectorAll(':scope > div button')].filter(
-          (b) => getComputedStyle(b).opacity !== '0',
-        )
-        return Math.min(...visible.map((b) => b.getBoundingClientRect().left)) - textRight
-      })
-    expect(await gap()).toBeGreaterThanOrEqual(0)
-    await trigger.hover()
-    await expect(page.getByRole('button', { name: 'Quick edit' }).first()).toHaveCSS('opacity', '1')
-    expect(await gap()).toBeGreaterThanOrEqual(0)
-  })
+  for (const title of ['Morning run', 'Deep work']) {
+    test(`the title of ${title} never runs under the cluster, idle or hovered`, async ({
+      page,
+    }) => {
+      await openStory(page, QUICK_ACTIONS, '09090b', true)
+      // Park the mouse away from every chip so "idle" really is idle.
+      await page.mouse.move(0, 0)
+      const trigger = page.getByRole('button', { name: new RegExp(`^${title}`) })
+      const gap = (): Promise<number> =>
+        trigger.locator('xpath=..').evaluate((root) => {
+          const title = root.querySelector(':scope > button > div')!
+          const s = getComputedStyle(title)
+          const textRight = title.getBoundingClientRect().right - parseFloat(s.paddingRight)
+          const visible = [...root.querySelectorAll(':scope > div button')].filter(
+            (b) => getComputedStyle(b).opacity !== '0',
+          )
+          return Math.min(...visible.map((b) => b.getBoundingClientRect().left)) - textRight
+        })
+      expect(await gap()).toBeGreaterThanOrEqual(0)
+      await trigger.hover()
+      await expect(
+        trigger.locator('xpath=..').getByRole('button', { name: 'Quick edit' }),
+      ).toHaveCSS('opacity', '1')
+      expect(await gap()).toBeGreaterThanOrEqual(0)
+    })
+  }
 
   test('icons stay 12px on a completed, locked chip', async ({ page }) => {
     await openStory(page, QUICK_ACTIONS, '09090b', true)

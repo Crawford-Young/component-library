@@ -38,7 +38,7 @@ const solo: CalendarEvent = {
 
 const overlapping: CalendarEvent[] = [
   solo,
-  { id: 'b', title: 'Review', start: '2026-05-06T09:30:00', end: '2026-05-06T10:30:00' },
+  { id: 'b', title: 'Review', start: '2026-05-06T09:15:00', end: '2026-05-06T10:15:00' },
 ]
 
 // The day column the chip sits in: with one full-width chip, its layout box is the column
@@ -314,6 +314,31 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
     expect(chipRoot(/review/i).style.width).toBe('calc(35% - 2px)')
     fireEvent.pointerMove(grid(), { clientX: 120, clientY: 70, pointerId: 1 })
     expect(chipRoot(/review/i).style.width).toBe('calc(50% - 2px)')
+  })
+
+  it('derives the layout box of an indented chip from its left and width fractions', () => {
+    // Review starts 30 min into Standup, so it is overlaid: indented by a third, two thirds wide.
+    mockRects()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[
+          solo,
+          { id: 'b', title: 'Review', start: '2026-05-06T09:30:00', end: '2026-05-06T10:30:00' },
+        ]}
+        onEventCreate={vi.fn()}
+        hoverShrinkCreate
+      />,
+    )
+    const width = (): number =>
+      parseFloat(/calc\(([\d.]+)%/.exec(chipRoot(/review/i).style.width)![1])
+    enter(strips()[1])
+    expect(width()).toBeCloseTo((200 / 3) * 0.7)
+    // Layout box: column 99..201, left a third in (133), inset 1px / 2px wide = 134..200.
+    fireEvent.pointerMove(grid(), { clientX: 140, clientY: 70, pointerId: 1 })
+    expect(width()).toBeCloseTo((200 / 3) * 0.7)
+    fireEvent.pointerMove(grid(), { clientX: 130, clientY: 70, pointerId: 1 })
+    expect(width()).toBeCloseTo(200 / 3)
   })
 
   it('does not bring back a shrink from before the prop was turned off', () => {
