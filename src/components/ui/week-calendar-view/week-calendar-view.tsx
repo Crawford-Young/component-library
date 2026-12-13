@@ -908,8 +908,8 @@ function formatDateISO(d: Date): string {
  * its claim (#367). A chip a cascade covers has only a few px of its own to touch; on touch,
  * tapping its day header expands that column (3fr, so the `expandedDate` prop's 2fr column is
  * not the same path), which lays a pair out as columns again, and a letter-titled triple just
- * barely. A group of 4 or more still cascades in the expanded column at phone width, and its
- * covered chips stay hard to hit by touch. Pointer, keyboard and screen readers reach every chip
+ * barely. A group of 4 or more still cascades in the expanded column below a ~390px grid, and
+ * its covered chips stay hard to hit by touch. Pointer, keyboard and screen readers reach every chip
  * as they are.
  */
 export function WeekCalendarView({

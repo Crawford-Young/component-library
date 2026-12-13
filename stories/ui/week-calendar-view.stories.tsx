@@ -1560,7 +1560,7 @@ export const NarrowOverlapGroups: Story = {
     docs: {
       description: {
         story:
-          'Groups of three and four events starting together (and a pair, one emoji-first, on the third day) in a 640px grid, ~83px columns (#367). Strips of a column that narrow, three or four, would be too narrow for any title, so each group cascades: the first keeps the column and the others are drawn over it, wide enough for a title and clear of the earlier title starts.',
+          'Groups of three and four events starting together (and a pair, one emoji-first, on the third day) in a 640px grid, ~83px columns (#367). Quarters of a column that narrow are too narrow for any title, and thirds only just miss the title floor, so each group cascades: the first keeps the column and the others are drawn over it, wide enough for a title and clear of the earlier title starts.',
       },
     },
   },

@@ -159,8 +159,8 @@ for (const { theme, hex, isDark } of THEMES) {
       }
     })
 
-    // #367: groups of 3 and 4 at a 640px grid (~83px columns, 28px a title).
-    test.describe('same-start groups in a 640px grid', () => {
+    // #367: groups of 3 (pinned at 600px, ~77px columns) and 4 (the story's 640px grid, ~83px).
+    test.describe('same-start groups in a narrow grid', () => {
       test.use({ viewport: { width: 1400, height: 900 } })
 
       test('cascades three, every title showing', async ({ page }) => {
@@ -169,9 +169,16 @@ for (const { theme, hex, isDark } of THEMES) {
         // splitting into strips (the first keeps the column, the rest are drawn over it).
         await setFrame(page, GROUPS_FRAME, THREE_FRAME_PX)
         const titles = ['Gym', 'Run', 'Yoga']
-        const boxes = await Promise.all(titles.map((t) => chipBox(page, t)))
-        expect(boxes[0]!.width).toBeGreaterThan(boxes[2]!.width + SLACK_PX)
-        for (const box of boxes.slice(1)) expect(box.left).toBeGreaterThan(boxes[0]!.left)
+        // Poll: a read straight after the resize can still see the 640px layout.
+        await expect
+          .poll(async () => {
+            const boxes = await Promise.all(titles.map((t) => chipBox(page, t)))
+            return (
+              boxes[0]!.width > boxes[2]!.width + SLACK_PX &&
+              boxes.slice(1).every((box) => box.left > boxes[0]!.left)
+            )
+          })
+          .toBe(true)
         for (const title of titles) {
           const shown = await chipText(trigger(page, title))
           expect(shown.textless, `${title} text-less`).toBe(false)
