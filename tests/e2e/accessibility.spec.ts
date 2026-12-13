@@ -175,6 +175,11 @@ const stories = [
   },
   // #338: a fixed hour window with clipped chips (light-theme entry below).
   { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
+  // #371: events hidden by a fixed window, reached through "N while asleep" markers (light below).
+  {
+    name: 'WeekCalendarView FixedWindowSleepEvents',
+    id: 'data-weekcalendarview--fixed-window-sleep-events',
+  },
   // #287: same-colour nested overlays (light-theme entry below).
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #362: a same-start pair cascaded in a phone-width column (light-theme entry below).
@@ -358,6 +363,11 @@ const lightToneStories = [
   },
   // #338: a fixed hour window with clipped chips, light theme.
   { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
+  // #371: "N while asleep" markers, light theme.
+  {
+    name: 'WeekCalendarView FixedWindowSleepEvents',
+    id: 'data-weekcalendarview--fixed-window-sleep-events',
+  },
   // #287: same-colour nested overlays, light theme.
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #362: a same-start pair cascaded in a phone-width column, light theme.

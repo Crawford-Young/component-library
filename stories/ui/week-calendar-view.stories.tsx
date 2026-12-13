@@ -1388,7 +1388,7 @@ export const FixedWindow: Story = {
     docs: {
       description: {
         story:
-          'An 8am–8pm window held fixed (`fixedWindow`, #338): events outside it never grow the grid. The 6:30 run and the 7pm class cross its edges, so each is drawn clipped, its cut edge square and without a resize strip; the dawn swim and the late film lie wholly outside and are not drawn. The red-eye flight from Wednesday night shows only its Thursday morning part, cut at 8am. On Friday the 6am shift, clipped to start at 8am, shares its column with the 8:15 sync, since overlap is laid out on the clipped spans. On Saturday the closing shift runs to 11pm but only its first 15 minutes (7:45–8:00) show, so it is drawn as one line like any short event (#350). Compare `OutsideHourWindow`, where the window grows instead.',
+          'An 8am–8pm window held fixed (`fixedWindow`, #338): events outside it never grow the grid. The 6:30 run and the 7pm class cross its edges, so each is drawn clipped, its cut edge square and without a resize strip; the dawn swim and the late film lie wholly outside, so they are not drawn but counted in an "N outside hours" marker at the edge they fall past (#371; no sleep settings here, so not "while asleep"), which lists them with their popover actions. The red-eye flight from Wednesday night is counted after 8pm on Wednesday and shows only its Thursday morning part, cut at 8am. On Friday the 6am shift, clipped to start at 8am, shares its column with the 8:15 sync, since overlap is laid out on the clipped spans. On Saturday the closing shift runs to 11pm but only its first 15 minutes (7:45–8:00) show, so it is drawn as one line like any short event (#350). Compare `OutsideHourWindow`, where the window grows instead.',
       },
     },
   },
@@ -1461,6 +1461,80 @@ export const FixedWindow: Story = {
         start: '2026-05-09T19:45:00',
         end: '2026-05-09T23:00:00',
         color: 'rose',
+      },
+    ],
+  },
+}
+
+// #371: awake 7am-10pm on weekdays and 9am-11pm at the weekend, so a fixed window is the 7am-11pm
+// union and every event wholly outside it falls in sleep.
+const SLEEP_ZONE_WINDOWS: readonly DayWindow[] = [
+  { wake: 9, sleep: 23 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 9, sleep: 23 },
+]
+
+export const FixedWindowSleepEvents: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A `fixedWindow` held to the `dayWindows` union, 7am–11pm (#371). Events wholly outside it are not drawn on the grid: each day with any gets a "N while asleep" marker at the edge they fall past, above the grid for those before wake and below it for those after sleep. A marker is a button named by the count, the edge and the day; it opens a list of those events as chips, each with its own popover (edit, delete, lock, complete), so a hidden event stays reachable by mouse, keyboard and touch. Monday has two early events before 7am; Tuesday a late film after 11pm; the red-eye from Wednesday night is counted after 11pm on Wednesday and before 7am on Thursday, where its continuation is read-only as on the grid. In a column too narrow for the words, the marker shows the moon and the count (its name is unchanged). With no sleep settings the marker reads "N outside hours" instead (see `FixedWindow`).',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    dayWindows: SLEEP_ZONE_WINDOWS,
+    fixedWindow: true,
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    onEventToggleLock: () => {},
+    events: [
+      {
+        id: 'sz-swim',
+        title: 'Dawn swim',
+        start: '2026-05-04T05:30:00',
+        end: '2026-05-04T06:15:00',
+        color: 'blue',
+      },
+      {
+        id: 'sz-stretch',
+        title: 'Stretch',
+        start: '2026-05-04T06:15:00',
+        end: '2026-05-04T06:45:00',
+        color: 'teal',
+      },
+      {
+        id: 'sz-sync',
+        title: 'Crew sync',
+        start: '2026-05-04T10:00:00',
+        end: '2026-05-04T11:00:00',
+      },
+      {
+        id: 'sz-film',
+        title: 'Late film',
+        start: '2026-05-05T23:15:00',
+        end: '2026-05-05T23:59:00',
+        color: 'rose',
+      },
+      {
+        id: 'sz-flight',
+        title: 'Red-eye flight',
+        start: '2026-05-06T23:30:00',
+        end: '2026-05-07T05:00:00',
+        color: 'indigo',
+      },
+      {
+        id: 'sz-lunch',
+        title: 'Lunch',
+        start: '2026-05-07T12:00:00',
+        end: '2026-05-07T13:00:00',
+        color: 'green',
       },
     ],
   },

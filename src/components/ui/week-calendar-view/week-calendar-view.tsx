@@ -28,6 +28,12 @@ import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar
 import { useDragState, type DragMode } from './drag'
 import { GhostEvent } from './ghost-event'
 import { SleepBand, type DayWindow } from './sleep-band'
+import {
+  asleepSides,
+  hiddenOutsideWindow,
+  SleepZoneRow,
+  type ListedChipProps,
+} from './sleep-zone-marker'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   EventCreateForm,
@@ -211,7 +217,10 @@ export interface WeekCalendarViewProps {
    * `dayWindows` union when set (#338). Timed events never grow it; an event crossing an edge is
    * drawn clipped to the window, square and without a resize strip on the cut edge, and stays
    * clickable and draggable; one wholly outside is not drawn on the grid. Overlap is laid out on
-   * the clipped spans. No effect while `sleepEnabled` (the window is the whole day). Default
+   * the clipped spans. A day with events wholly outside gets a marker at the edge they fall past
+   * (#371), "N while asleep" where that side is sleep (beyond the `dayWindows` union, or reached
+   * by the `sleepStart` / `sleepEnd` band), else "N outside hours"; it lists them as chips with
+   * their popover actions. No effect while `sleepEnabled` (the window is the whole day). Default
    * `false`: the window grows to fit every timed event.
    */
   readonly fixedWindow?: boolean
@@ -1327,6 +1336,113 @@ export function WeekCalendarView({
       )
   }
 
+  // The chip props a grid chip and a listed hidden chip (#371) share: selection, and the popover's
+  // actions, on a recurrence instance's base event and never on an overnight continuation.
+  function chipActions(evt: CalendarEvent): ListedChipProps {
+    const isOverflow = isOverflowEvent(evt.id)
+    const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
+    const originalId = getBaseId(evt.id)
+    return {
+      use24h,
+      selected: selection.isSelected(originalId),
+      onSelectToggle: selectionEnabled ? () => toggleSelection(originalId) : undefined,
+      onClick: onEventClick,
+      onEdit:
+        isOverflow || onEventEdit === undefined
+          ? undefined
+          : (editedEvent) =>
+              gateChip('edit', originalId, () => {
+                if (!isRecur) {
+                  handleEventEdit(editedEvent)
+                  return
+                }
+                // The chip's handleSave emits real toISOString() instants, so the
+                // edited instance's intended wall-clock time must be read via
+                // Date getters (never `.substring(10)`, which is the instant's
+                // UTC-written clock, not the viewer's local one) and anchored to
+                // the ORIGINAL event's local calendar day (via Date getters, not
+                // `.substring(0, 10)` on its own possibly offset-bearing ISO).
+                const original = localEvents.find((e) => e.id === originalId)!
+                const origAnchor = new Date(original.start)
+                const editedStart = new Date(editedEvent.start)
+                const editedEnd = new Date(editedEvent.end)
+                const endDayOffset = localDayDiff(editedStart, editedEnd)
+                handleEventEdit({
+                  ...editedEvent,
+                  id: originalId,
+                  start: new Date(
+                    origAnchor.getFullYear(),
+                    origAnchor.getMonth(),
+                    origAnchor.getDate(),
+                    editedStart.getHours(),
+                    editedStart.getMinutes(),
+                  ).toISOString(),
+                  end: new Date(
+                    origAnchor.getFullYear(),
+                    origAnchor.getMonth(),
+                    origAnchor.getDate() + endDayOffset,
+                    editedEnd.getHours(),
+                    editedEnd.getMinutes(),
+                  ).toISOString(),
+                })
+              }),
+      onDelete:
+        isOverflow || onEventDelete === undefined
+          ? undefined
+          : (deletedEvent) =>
+              gateChip('delete', originalId, () => {
+                if (!isRecur) {
+                  handleEventDelete(deletedEvent)
+                  return
+                }
+                handleEventDelete(localEvents.find((e) => e.id === originalId)!)
+              }),
+      onToggleComplete:
+        isOverflow || onEventToggleComplete === undefined
+          ? undefined
+          : (toggledEvent) => {
+              if (!isRecur) {
+                handleEventToggleComplete(toggledEvent)
+                return
+              }
+              handleEventToggleComplete(localEvents.find((e) => e.id === originalId)!)
+            },
+      lockLabel,
+      unlockLabel,
+      onToggleLock:
+        isOverflow || onEventToggleLock === undefined
+          ? undefined
+          : (toggledEvent) => {
+              if (!isRecur) {
+                handleEventToggleLock(toggledEvent)
+                return
+              }
+              handleEventToggleLock(localEvents.find((e) => e.id === originalId)!)
+            },
+      onEditActivity:
+        isOverflow || onEventEditActivity === undefined
+          ? undefined
+          : (editActivityEvent) => {
+              if (!isRecur) {
+                onEventEditActivity(editActivityEvent)
+                return
+              }
+              onEventEditActivity(localEvents.find((e) => e.id === originalId)!)
+            },
+      onDuplicate:
+        isOverflow || onEventDuplicate === undefined
+          ? undefined
+          : (duplicateEvent) => {
+              if (!isRecur) {
+                onEventDuplicate(duplicateEvent)
+                return
+              }
+              onEventDuplicate(localEvents.find((e) => e.id === originalId)!)
+            },
+      renderPopover: isRecur || isOverflow ? undefined : renderEventPopover,
+    }
+  }
+
   const selectionCtx: EventSelectionContext = {
     selectedEvents,
     clear: clearSelection,
@@ -1448,6 +1564,23 @@ export function WeekCalendarView({
       ),
     [days, timedEvents, layoutWindow, columnFloors],
   )
+  // Each day's events a fixed window leaves undrawn, reached through the edge markers (#371).
+  const hiddenByDay = React.useMemo(
+    () =>
+      layoutWindow &&
+      days.map((day) =>
+        hiddenOutsideWindow(
+          timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
+          layoutWindow,
+        ),
+      ),
+    [days, timedEvents, layoutWindow],
+  )
+  const hiddenSides = asleepSides(baseHourStart, baseHourStart + baseHourCount, {
+    dayWindows: resolvedDayWindows !== undefined,
+    sleepStart,
+    sleepEnd,
+  })
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
     () =>
@@ -1674,6 +1807,18 @@ export function WeekCalendarView({
         <AllDayRow days={days} events={allDayEvents} gridTemplateColumns={gridTemplateColumns} />
       )}
 
+      {hiddenByDay && (
+        <SleepZoneRow
+          side="before"
+          days={days}
+          hidden={hiddenByDay}
+          edge={formatHour(effectiveHourStart, use24h)}
+          asleep={hiddenSides.before}
+          gridTemplateColumns={gridTemplateColumns}
+          chipActions={chipActions}
+        />
+      )}
+
       {/* Hour grid */}
       <div
         ref={gridRef}
@@ -1794,113 +1939,7 @@ export function WeekCalendarView({
                           : undefined
                       }
                       expanded={dayIdx === expandedDayIndex}
-                      use24h={use24h}
-                      selected={selection.isSelected(originalId)}
-                      onSelectToggle={
-                        selectionEnabled ? () => toggleSelection(originalId) : undefined
-                      }
-                      onClick={onEventClick}
-                      onEdit={
-                        isOverflow || onEventEdit === undefined
-                          ? undefined
-                          : (editedEvent) =>
-                              gateChip('edit', originalId, () => {
-                                if (!isRecur) {
-                                  handleEventEdit(editedEvent)
-                                  return
-                                }
-                                // The chip's handleSave emits real toISOString() instants, so the
-                                // edited instance's intended wall-clock time must be read via
-                                // Date getters (never `.substring(10)`, which is the instant's
-                                // UTC-written clock, not the viewer's local one) and anchored to
-                                // the ORIGINAL event's local calendar day (via Date getters, not
-                                // `.substring(0, 10)` on its own possibly offset-bearing ISO).
-                                const original = localEvents.find((e) => e.id === originalId)!
-                                const origAnchor = new Date(original.start)
-                                const editedStart = new Date(editedEvent.start)
-                                const editedEnd = new Date(editedEvent.end)
-                                const endDayOffset = localDayDiff(editedStart, editedEnd)
-                                handleEventEdit({
-                                  ...editedEvent,
-                                  id: originalId,
-                                  start: new Date(
-                                    origAnchor.getFullYear(),
-                                    origAnchor.getMonth(),
-                                    origAnchor.getDate(),
-                                    editedStart.getHours(),
-                                    editedStart.getMinutes(),
-                                  ).toISOString(),
-                                  end: new Date(
-                                    origAnchor.getFullYear(),
-                                    origAnchor.getMonth(),
-                                    origAnchor.getDate() + endDayOffset,
-                                    editedEnd.getHours(),
-                                    editedEnd.getMinutes(),
-                                  ).toISOString(),
-                                })
-                              })
-                      }
-                      onDelete={
-                        isOverflow || onEventDelete === undefined
-                          ? undefined
-                          : (deletedEvent) =>
-                              gateChip('delete', originalId, () => {
-                                if (!isRecur) {
-                                  handleEventDelete(deletedEvent)
-                                  return
-                                }
-                                handleEventDelete(localEvents.find((e) => e.id === originalId)!)
-                              })
-                      }
-                      onToggleComplete={
-                        isOverflow || onEventToggleComplete === undefined
-                          ? undefined
-                          : (toggledEvent) => {
-                              if (!isRecur) {
-                                handleEventToggleComplete(toggledEvent)
-                                return
-                              }
-                              handleEventToggleComplete(
-                                localEvents.find((e) => e.id === originalId)!,
-                              )
-                            }
-                      }
-                      lockLabel={lockLabel}
-                      unlockLabel={unlockLabel}
-                      onToggleLock={
-                        isOverflow || onEventToggleLock === undefined
-                          ? undefined
-                          : (toggledEvent) => {
-                              if (!isRecur) {
-                                handleEventToggleLock(toggledEvent)
-                                return
-                              }
-                              handleEventToggleLock(localEvents.find((e) => e.id === originalId)!)
-                            }
-                      }
-                      onEditActivity={
-                        isOverflow || onEventEditActivity === undefined
-                          ? undefined
-                          : (editActivityEvent) => {
-                              if (!isRecur) {
-                                onEventEditActivity(editActivityEvent)
-                                return
-                              }
-                              onEventEditActivity(localEvents.find((e) => e.id === originalId)!)
-                            }
-                      }
-                      onDuplicate={
-                        isOverflow || onEventDuplicate === undefined
-                          ? undefined
-                          : (duplicateEvent) => {
-                              if (!isRecur) {
-                                onEventDuplicate(duplicateEvent)
-                                return
-                              }
-                              onEventDuplicate(localEvents.find((e) => e.id === originalId)!)
-                            }
-                      }
-                      renderPopover={isRecur || isOverflow ? undefined : renderEventPopover}
+                      {...chipActions(evt)}
                       allowLockedDrag={confirmLockedChange !== undefined}
                       onMoveStart={
                         isOverflow
@@ -2146,6 +2185,19 @@ export function WeekCalendarView({
           )
         })}
       </div>
+
+      {hiddenByDay && (
+        <SleepZoneRow
+          side="after"
+          days={days}
+          hidden={hiddenByDay}
+          // Never 24: no event starts at or after midnight, so a window to 24 hides none after it.
+          edge={formatHour(effectiveHourStart + effectiveHourCount, use24h)}
+          asleep={hiddenSides.after}
+          gridTemplateColumns={gridTemplateColumns}
+          chipActions={chipActions}
+        />
+      )}
     </div>
   )
 }
