@@ -277,10 +277,20 @@ async function waitForRevealSettled(page: Page): Promise<void> {
   )
 }
 
+// #396: the first stories a cold Storybook dev server serves can wait on Vite's dependency
+// re-optimisation ("optimized dependencies changed. reloading"), which under parallel workers
+// outlasts the 15s used elsewhere. Only this first-render wait gets the longer budget; the test
+// timeout is raised to match so it is not cut short, and the axe assertion is untouched.
+const COLD_START_ROOT_TIMEOUT_MS = 60_000
+const AXE_ANALYZE_BUDGET_MS = 30_000
+
 for (const { name, id } of stories) {
   test(`${name} has no axe violations`, async ({ page }) => {
+    test.setTimeout(COLD_START_ROOT_TIMEOUT_MS + AXE_ANALYZE_BUDGET_MS)
     await page.goto(`/iframe.html?id=${id}&viewMode=story`)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', {
+      timeout: COLD_START_ROOT_TIMEOUT_MS,
+    })
     if (id.startsWith('motion-')) await waitForRevealSettled(page)
 
     const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
