@@ -142,13 +142,13 @@ export function CalendarNavBar({
         </Button>
       </div>
       {/*
-        #361: no container query, so the bar keeps its content width in a shrink-to-fit parent.
-        The selects and Next share one flex item whose 13.75rem basis (220px at 16px text, scaling
-        with it) is under their natural width: where it fits beside the Previous / Today group the selects shrink on one row (#356),
-        where it does not the whole item wraps onto its own row, in DOM order, and Month keeps its
-        full width.
+        #361 / #377: no container query, so the bar keeps its content width in a shrink-to-fit
+        parent. The selects and Next share one flex item whose 16rem basis (256px at 16px text,
+        scaling with it) is their natural width: where it fits beside the Previous / Today group
+        the selects sit on one row at full width, where it does not the whole item wraps onto its
+        own row, in DOM order. Either way Month keeps its full width (no phone width clips it).
       */}
-      <div className="flex min-w-0 flex-1 basis-[13.75rem] items-center gap-1">
+      <div className="flex min-w-0 flex-1 basis-[16rem] items-center gap-1">
         <div className="mx-auto flex min-w-0 items-center gap-1">
           <select
             aria-label="Day"

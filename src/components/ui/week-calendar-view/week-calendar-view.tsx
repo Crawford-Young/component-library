@@ -346,18 +346,50 @@ function getSundayISO(date: Date): string {
   return `${y}-${m}-${dd}`
 }
 
-// Shift an instant by whole local days and wall-clock minutes; returns a real instant.
-function shiftWallClock(iso: string, days: number, minutes: number): string {
+/** Offsetless local wall-clock text, `YYYY-MM-DDTHH:MM[:SS[.sss]]`: no `Z`, no `±HH:MM`. */
+const LOCAL_TEXT = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/
+
+/** Year, month index, day, hours, minutes, seconds, milliseconds: `new Date(...)`'s local fields. */
+type WallClockFields = readonly [number, number, number, number, number, number, number]
+
+/**
+ * The local wall clock an event time stands for (#390), as `Date` constructor fields.
+ *
+ * Offsetless local text (what the create form and a lone drag write) is read from its written
+ * digits, as `fanOutCreate` steps it (#372): its digits are the viewer's local wall clock by
+ * construction, and where that time does not exist (Santiago skips 00:00 on 6 Sep 2026) the
+ * parsed `Date` reads 01:00, so its getters would carry 01:00 to every later day. Appending `Z`
+ * only lets the UTC getters return those written digits unchanged; no zone is read from them.
+ *
+ * Any other string carries `Z` or an offset: a real instant whose digits are not the viewer's
+ * clock, so it is read through the local getters. Its intent is lost where midnight was skipped
+ * (00:00 and a real 01:00 are the same instant there), so it keeps the time it is drawn at; only
+ * an all-day event at the first instant of its local day is known to mean that day's 00:00.
+ */
+function intendedWallClock(iso: string, allDay: boolean): WallClockFields {
+  if (LOCAL_TEXT.test(iso)) {
+    const w = new Date(`${iso}Z`)
+    return [
+      w.getUTCFullYear(),
+      w.getUTCMonth(),
+      w.getUTCDate(),
+      w.getUTCHours(),
+      w.getUTCMinutes(),
+      w.getUTCSeconds(),
+      w.getUTCMilliseconds(),
+    ]
+  }
   const d = new Date(iso)
-  return new Date(
-    d.getFullYear(),
-    d.getMonth(),
-    d.getDate() + days,
-    d.getHours(),
-    d.getMinutes() + minutes,
-    d.getSeconds(),
-    d.getMilliseconds(),
-  ).toISOString()
+  const [y, mo, day] = [d.getFullYear(), d.getMonth(), d.getDate()]
+  if (allDay && localMidnight(d).getTime() === d.getTime()) return [y, mo, day, 0, 0, 0, 0]
+  return [y, mo, day, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()]
+}
+
+// Shift an event time by whole local days and wall-clock minutes; returns a real instant. A
+// target time that does not exist resolves forward, as any local time in a gap does.
+function shiftWallClock(iso: string, days: number, minutes: number, allDay: boolean): string {
+  const [y, mo, d, h, mi, s, ms] = intendedWallClock(iso, allDay)
+  return new Date(y, mo, d + days, h, mi + minutes, s, ms).toISOString()
 }
 
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
@@ -878,7 +910,7 @@ function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
 // A resize never inverts the event (#365): the end edge stops one slot after the start, the start
 // edge one slot before the end, but never above the day's first slot. The end edge always sits in the start's column; the start edge is
 // clamped only when the end is on the same day — an end on a later day leaves no slot to cross.
-// The commit and the ghost both read this slot.
+// The ghost and the resize-end commit read this slot; the resize-start commit uses resizedStart.
 function resizeSlot(drag: ResizeDrag, days: Date[]): number {
   const { event, currentSlot } = drag
   if (drag.type === 'resizing-end') return Math.max(currentSlot, timeToSlot(event.start))
@@ -903,6 +935,23 @@ function resizedEnd(drag: ResizeDrag, days: Date[]): string {
   const end = slotToTime(resizeSlot(drag, days) + 1, resizeDateStr(drag, days))
   const earliest = new Date(new Date(drag.event.start).getTime() + SLOT_MINS * MS_PER_MINUTE)
   return new Date(end) < earliest ? isoFromDate(earliest) : end
+}
+
+// The start a resize-start commits, mirroring resizedEnd. A press-release keeps the start (#375);
+// a drag commits the slot's start, at most one slot duration before the end (#388: clamping by
+// slot rounded an end inside a slot down, so 10:00-10:10 committed 09:45), but never above the
+// column day's 00:00.
+function resizedStart(drag: ResizeDrag, days: Date[]): string {
+  if (!drag.moved) return drag.event.start
+  const dateStr = resizeDateStr(drag, days)
+  const start = slotToTime(drag.currentSlot, dateStr)
+  const latest = new Date(
+    Math.max(
+      new Date(drag.event.end).getTime() - SLOT_MINS * MS_PER_MINUTE,
+      new Date(`${dateStr}T00:00:00`).getTime(),
+    ),
+  )
+  return new Date(start) > latest ? isoFromDate(latest) : start
 }
 
 // The end slot of a resize-start ghost: a later-day end runs to the column bottom.
@@ -1357,8 +1406,8 @@ export function WeekCalendarView({
   function shiftEvent(event: CalendarEvent, days: number, minutes: number): CalendarEvent {
     return {
       ...event,
-      start: shiftWallClock(event.start, days, minutes),
-      end: shiftWallClock(event.end, days, minutes),
+      start: shiftWallClock(event.start, days, minutes, event.allDay === true),
+      end: shiftWallClock(event.end, days, minutes, event.allDay === true),
     }
   }
 
@@ -1759,11 +1808,7 @@ export function WeekCalendarView({
       const resized = { ...dragMode.event, end: resizedEnd(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
-      // A press-release keeps the start: the clamp would pull a sub-slot event's start back (#375).
-      const start = dragMode.moved
-        ? slotToTime(resizeSlot(dragMode, days), resizeDateStr(dragMode, days))
-        : dragMode.event.start
-      const resized = { ...dragMode.event, start }
+      const resized = { ...dragMode.event, start: resizedStart(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
