@@ -15,11 +15,12 @@ import { expect, test } from '@playwright/test'
  */
 
 const MIN_TARGET_PX = 24
-/** Month select floor per viewport: 390 shrinks it (#356); 360 and 320 wrap it to full width. */
+/** Month select floor per viewport: 390 stays one row and shrinks it (#356); 360 and 320 wrap
+ * it to full width. */
 const WIDTHS = [
-  { width: 390, minMonthPx: 48, fullMonth: false },
-  { width: 360, minMonthPx: 0, fullMonth: true },
-  { width: 320, minMonthPx: 0, fullMonth: true },
+  { width: 390, minMonthPx: 48, fullMonth: false, oneRow: true },
+  { width: 360, minMonthPx: 0, fullMonth: true, oneRow: false },
+  { width: 320, minMonthPx: 0, fullMonth: true, oneRow: false },
 ]
 const TOOLBAR = '[role="region"] > div:first-child'
 const STORIES = [
@@ -37,7 +38,7 @@ const THEMES = [
   { name: 'light', value: '!hex(ffffff)' },
 ]
 
-for (const { width, minMonthPx, fullMonth } of WIDTHS) {
+for (const { width, minMonthPx, fullMonth, oneRow } of WIDTHS) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 844 } })
     for (const theme of THEMES) {
@@ -53,7 +54,14 @@ for (const { width, minMonthPx, fullMonth } of WIDTHS) {
           const m = await toolbar.evaluate((el) => {
             const buttons = [...el.querySelectorAll('button')].map((b) => {
               const r = b.getBoundingClientRect()
-              return { name: b.textContent, left: r.left, right: r.right, w: r.width, h: r.height }
+              return {
+                name: b.textContent,
+                top: r.top,
+                left: r.left,
+                right: r.right,
+                w: r.width,
+                h: r.height,
+              }
             })
             const month = el.querySelector('select[aria-label="Month"]')
             // The width the select takes unconstrained: its widest label ("September") in full.
@@ -82,6 +90,8 @@ for (const { width, minMonthPx, fullMonth } of WIDTHS) {
             )
           }
           expect(m.buttons.length).toBeGreaterThanOrEqual(3)
+          const tops = new Set(m.buttons.map((b) => Math.round(b.top)))
+          expect(tops.size === 1, `one row: ${[...tops].join(', ')}`).toBe(oneRow)
           for (const b of m.buttons) {
             expect(b.left, `${b.name} left`).toBeGreaterThanOrEqual(0)
             expect(b.right, `${b.name} right`).toBeLessThanOrEqual(m.viewport)
@@ -121,22 +131,25 @@ test.describe('shrink-to-fit parents (#361)', () => {
         const nav = document.querySelector('#storybook-root > *')
         if (!(nav instanceof HTMLElement)) throw new Error('nav not found')
         const host = document.createElement('div')
-        host.className = cls === 'float-left' ? 'float-left' : cls
+        // Inline styles: tests/ is outside Tailwind's content globs, so its classes are not built.
+        if (cls === 'float-left') host.style.cssFloat = 'left'
         if (cls === 'w-fit') host.style.width = 'fit-content'
         if (cls === 'inline-block') host.style.display = 'inline-block'
         if (cls === 'inline-flex') host.style.display = 'inline-flex'
         nav.replaceWith(host)
         host.appendChild(nav)
         const buttons = [...nav.querySelectorAll('button')].map((b) => b.getBoundingClientRect())
-        const row = nav.firstElementChild
         return {
           navWidth: nav.getBoundingClientRect().width,
-          rowScroll: row instanceof HTMLElement ? row.scrollWidth : 0,
+          floated: getComputedStyle(host).float,
+          scrollWidth: nav instanceof HTMLElement ? nav.scrollWidth : 0,
+          clientWidth: nav instanceof HTMLElement ? nav.clientWidth : 0,
           buttonWidths: buttons.map((b) => b.width),
         }
       }, parent)
       expect(m.navWidth).toBeGreaterThan(250)
-      expect(m.rowScroll).toBeLessThanOrEqual(m.navWidth)
+      if (parent === 'float-left') expect(m.floated).toBe('left')
+      expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth)
       for (const w of m.buttonWidths) expect(w).toBeGreaterThanOrEqual(MIN_TARGET_PX)
     })
   }
