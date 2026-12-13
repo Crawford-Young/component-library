@@ -604,6 +604,18 @@ function localDayDiff(from: Date, to: Date): number {
   return Math.round((localMidnight(to).getTime() - localMidnight(from).getTime()) / MS_PER_DAY)
 }
 
+// An instance on `days`, or on one of the `lookback` local days before them whose run reaches
+// into them (#382): `splitOvernightEvents` then draws its continuation on the shown days. The
+// look-back is the instance's own day span, so the work stays bounded by the shown days plus it.
+function instanceDays(days: readonly Date[], lookback: number): Date[] {
+  const first = days[0]!
+  const before = Array.from(
+    { length: lookback },
+    (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() - lookback + i),
+  )
+  return [...before, ...days]
+}
+
 function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): CalendarEvent[] {
   const result: CalendarEvent[] = []
   for (const event of events) {
@@ -623,7 +635,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
     const startMinute = start.getMinutes()
     const endHour = end.getHours()
     const endMinute = end.getMinutes()
-    for (const day of days) {
+    for (const day of instanceDays(days, endDayOffset)) {
       const dayAbbr = DAY_ABBR[day.getDay()]
       if (!event.recurrenceDays.includes(dayAbbr)) continue
       const dateStr = formatDateISO(day)
