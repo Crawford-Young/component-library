@@ -624,6 +624,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
       if (!event.recurrenceDays.includes(dayAbbr)) continue
       const dateStr = formatDateISO(day)
       if (dateStr === originalStartDate) continue
+      if (localDayDiff(start, day) < 0) continue
       const instanceStart = new Date(
         day.getFullYear(),
         day.getMonth(),

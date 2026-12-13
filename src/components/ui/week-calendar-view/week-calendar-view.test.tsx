@@ -3933,6 +3933,28 @@ describe('dayWindows (per-day wake/sleep windows)', () => {
   })
 })
 
+describe('recurring series never draws before its original start day (#343)', () => {
+  const series: CalendarEvent = {
+    id: 'series',
+    title: 'Series',
+    start: '2026-05-06T09:00:00', // Wednesday
+    end: '2026-05-06T09:30:00',
+    recurrenceDays: ['Mon', 'Wed', 'Fri'],
+  }
+  const chipCount = (): number => screen.queryAllByRole('button', { name: /series/i }).length
+
+  it('draws the start day and later days, not earlier weekdays in the same week', () => {
+    render(<WeekCalendarView defaultWeekStart="2026-05-03" events={[series]} />)
+    // Mon 4 is before the series; Wed 6 (original) and Fri 8 are drawn.
+    expect(chipCount()).toBe(2)
+  })
+
+  it('draws nothing when the displayed range is wholly before the series', () => {
+    render(<WeekCalendarView defaultWeekStart="2026-04-26" events={[series]} />)
+    expect(chipCount()).toBe(0)
+  })
+})
+
 // Timezone correctness: `expandRecurringEvents`/`splitOvernightEvents` must derive day
 // membership, overnight detection, and generated timestamps from parsed `Date`s in
 // view-local terms — never from ISO substrings. Every test below pins `process.env.TZ`
