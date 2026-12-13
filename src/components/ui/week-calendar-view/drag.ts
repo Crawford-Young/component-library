@@ -24,6 +24,8 @@ export type DragMode =
       dayIdx: number
       currentSlot: number
       isRecurDrag: boolean
+      /** The pointer has left the seeded slot at least once; a press-release never has (#375). */
+      moved: boolean
     }
   | {
       type: 'resizing-start'
@@ -31,6 +33,8 @@ export type DragMode =
       dayIdx: number
       currentSlot: number
       isRecurDrag: boolean
+      /** The pointer has left the seeded slot at least once; a press-release never has (#375). */
+      moved: boolean
     }
   | { type: 'recurrence-select'; event: CalendarEvent; startDayIdx: number; currentDayIdx: number }
 
@@ -92,10 +96,10 @@ export function useDragState(): [DragMode, DragActions] {
         setMode({ type: 'recurrence-select', event, startDayIdx: dayIdx, currentDayIdx: dayIdx })
       },
       startResizeEnd(event, dayIdx, currentSlot, isRecurDrag = false) {
-        setMode({ type: 'resizing-end', event, dayIdx, currentSlot, isRecurDrag })
+        setMode({ type: 'resizing-end', event, dayIdx, currentSlot, isRecurDrag, moved: false })
       },
       startResizeStart(event, dayIdx, currentSlot, isRecurDrag = false) {
-        setMode({ type: 'resizing-start', event, dayIdx, currentSlot, isRecurDrag })
+        setMode({ type: 'resizing-start', event, dayIdx, currentSlot, isRecurDrag, moved: false })
       },
       updateSlot(dayIdx, slot, multiDay = false) {
         setMode((prev) => {
@@ -104,8 +108,9 @@ export function useDragState(): [DragMode, DragActions] {
             return { ...prev, currentDayIdx, currentSlot: slot }
           }
           if (prev.type === 'moving') return { ...prev, dayIdx, currentSlot: slot }
-          if (prev.type === 'resizing-end') return { ...prev, currentSlot: slot }
-          if (prev.type === 'resizing-start') return { ...prev, currentSlot: slot }
+          if (prev.type === 'resizing-end' || prev.type === 'resizing-start') {
+            return { ...prev, currentSlot: slot, moved: prev.moved || slot !== prev.currentSlot }
+          }
           if (prev.type === 'recurrence-select') return { ...prev, currentDayIdx: dayIdx }
           return prev
         })

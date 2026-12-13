@@ -884,13 +884,13 @@ function endsLater(drag: ResizeDrag, days: Date[]): boolean {
   )
 }
 
-// The end a resize-end commits. A later-day end the pointer never left stays as it was; otherwise
-// the slot's end, at least one slot duration after the start (a start inside a slot, 10:10, would
-// otherwise leave 5 minutes).
+// The end a resize-end commits. A press-release that never left its seeded slot keeps the end
+// (#375); a drag commits the slot's end, so a later-day end dragged back to the column bottom ends
+// at that day's midnight. At least one slot duration after the start (a start inside a slot, 10:10,
+// would otherwise leave 5 minutes).
 function resizedEnd(drag: ResizeDrag, days: Date[]): string {
-  const slot = resizeSlot(drag, days)
-  if (slot === LAST_SLOT && endsLater(drag, days)) return drag.event.end
-  const end = slotToTime(slot + 1, resizeDateStr(drag, days))
+  if (!drag.moved) return drag.event.end
+  const end = slotToTime(resizeSlot(drag, days) + 1, resizeDateStr(drag, days))
   const earliest = new Date(new Date(drag.event.start).getTime() + SLOT_MINS * MS_PER_MINUTE)
   return new Date(end) < earliest ? isoFromDate(earliest) : end
 }
@@ -1746,8 +1746,11 @@ export function WeekCalendarView({
       const resized = { ...dragMode.event, end: resizedEnd(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
-      const dateStr = resizeDateStr(dragMode, days)
-      const resized = { ...dragMode.event, start: slotToTime(resizeSlot(dragMode, days), dateStr) }
+      // A press-release keeps the start: the clamp would pull a sub-slot event's start back (#375).
+      const start = dragMode.moved
+        ? slotToTime(resizeSlot(dragMode, days), resizeDateStr(dragMode, days))
+        : dragMode.event.start
+      const resized = { ...dragMode.event, start }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)

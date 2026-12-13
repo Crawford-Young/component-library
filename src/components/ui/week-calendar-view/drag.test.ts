@@ -131,6 +131,41 @@ describe('useDragState', () => {
     }
   })
 
+  // #375: `moved` tells a press-release from a drag that came back to the seeded slot.
+  describe.each(['resizing-end', 'resizing-start'] as const)('%s moved flag', (type) => {
+    function start(actions: ReturnType<typeof useDragState>[1]): void {
+      if (type === 'resizing-end') actions.startResizeEnd(ev, 2, 36)
+      else actions.startResizeStart(ev, 2, 36)
+    }
+
+    function moved(mode: ReturnType<typeof useDragState>[0]): boolean {
+      if (mode.type !== type) throw new Error(`expected ${type}`)
+      return mode.moved
+    }
+
+    it('starts unmoved', () => {
+      const { result } = renderHook(() => useDragState())
+      act(() => start(result.current[1]))
+      expect(moved(result.current[0])).toBe(false)
+    })
+
+    it('stays unmoved while the pointer stays on the seeded slot', () => {
+      const { result } = renderHook(() => useDragState())
+      act(() => start(result.current[1]))
+      act(() => result.current[1].updateSlot(2, 36))
+      expect(moved(result.current[0])).toBe(false)
+    })
+
+    it('stays moved after leaving the seeded slot and coming back', () => {
+      const { result } = renderHook(() => useDragState())
+      act(() => start(result.current[1]))
+      act(() => result.current[1].updateSlot(2, 40))
+      expect(moved(result.current[0])).toBe(true)
+      act(() => result.current[1].updateSlot(2, 36))
+      expect(moved(result.current[0])).toBe(true)
+    })
+  })
+
   it('updateSlot updates only currentDayIdx in recurrence-select mode', () => {
     const { result } = renderHook(() => useDragState())
     act(() => result.current[1].startRecurrenceSelect(ev, 1))
