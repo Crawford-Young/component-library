@@ -72,20 +72,17 @@ describe('onExpandedDayChange (#363)', () => {
     expect(spy.mock.calls).toEqual([[day('2026-05-04')], [null]])
   })
 
-  it('fires null when dayCount or weekAlign change and clear it', async () => {
+  it.each([
+    ['dayCount', { dayCount: 4 }],
+    ['weekAlign', { weekAlign: 'date' as const }],
+  ])('fires null when %s changes and clears it', async (_name, extra) => {
     const spy = vi.fn()
     const { rerender } = render(
       <WeekCalendarView defaultWeekStart={WED} events={[]} onExpandedDayChange={spy} />,
     )
     await userEvent.click(header(/^Mon 4$/))
     rerender(
-      <WeekCalendarView
-        defaultWeekStart={WED}
-        dayCount={7}
-        weekAlign="date"
-        events={[]}
-        onExpandedDayChange={spy}
-      />,
+      <WeekCalendarView defaultWeekStart={WED} {...extra} events={[]} onExpandedDayChange={spy} />,
     )
     expect(spy.mock.calls).toEqual([[day('2026-05-04')], [null]])
   })
@@ -121,7 +118,7 @@ describe('onExpandedDayChange (#363)', () => {
     expect(spy.mock.calls).toEqual([[day('2026-05-13')]])
   })
 
-  it('does not fire when a header click changes nothing expanded', async () => {
+  it('does not fire when a nav step runs with nothing expanded', async () => {
     const spy = vi.fn()
     render(<WeekCalendarView defaultWeekStart={WED} events={[]} onExpandedDayChange={spy} />)
     await userEvent.click(screen.getByRole('button', { name: /next/i }))
