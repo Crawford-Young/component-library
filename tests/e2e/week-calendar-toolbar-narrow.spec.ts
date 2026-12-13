@@ -15,10 +15,17 @@ import { expect, test } from '@playwright/test'
  */
 
 const MIN_TARGET_PX = 24
-/** Month select floor per viewport: 390 stays one row and shrinks it (#356); 360 and 320 wrap
- * it to full width. */
+/**
+ * #377: the Month select shows "September" in full at every phone width, on one row or wrapped
+ * (`oneRow: null` leaves the row count to the layout: the band's toolbar width decides it, and
+ * what matters is that Month is never clipped). 360 and 320 must wrap (#361).
+ */
 const WIDTHS = [
-  { width: 390, minMonthPx: 48, fullMonth: false, oneRow: true },
+  { width: 414, minMonthPx: 0, fullMonth: true, oneRow: null },
+  { width: 400, minMonthPx: 0, fullMonth: true, oneRow: null },
+  { width: 382, minMonthPx: 0, fullMonth: true, oneRow: null },
+  { width: 412, minMonthPx: 0, fullMonth: true, oneRow: null },
+  { width: 390, minMonthPx: 0, fullMonth: true, oneRow: null },
   { width: 360, minMonthPx: 0, fullMonth: true, oneRow: false },
   { width: 320, minMonthPx: 0, fullMonth: true, oneRow: false },
 ]
@@ -91,7 +98,9 @@ for (const { width, minMonthPx, fullMonth, oneRow } of WIDTHS) {
           }
           expect(m.buttons.length).toBeGreaterThanOrEqual(3)
           const tops = new Set(m.buttons.map((b) => Math.round(b.top)))
-          expect(tops.size === 1, `one row: ${[...tops].join(', ')}`).toBe(oneRow)
+          if (oneRow !== null) {
+            expect(tops.size === 1, `one row: ${[...tops].join(', ')}`).toBe(oneRow)
+          }
           for (const b of m.buttons) {
             expect(b.left, `${b.name} left`).toBeGreaterThanOrEqual(0)
             expect(b.right, `${b.name} right`).toBeLessThanOrEqual(m.viewport)
