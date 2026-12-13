@@ -859,15 +859,22 @@ type ResizeDrag = Extract<DragMode, { type: 'resizing-end' | 'resizing-start' }>
 // The last slot of a day column, where a press on the end handle of a later-day end is seeded.
 const LAST_SLOT = HOURS_PER_DAY * SLOTS_PER_HOUR - 1
 
-// The slot a resize-end drag is seeded on: the one under the drawn end handle (#375), so pointer
-// jitter inside it stays a press. That is the slot holding the event's last instant (`end` - 1ms;
-// 10:10 is in 10:00-10:15), never above the start's slot; a later-day end seeds the column bottom.
-function resizeEndSeed(event: CalendarEvent): number {
-  const start = new Date(event.start)
-  const end = new Date(event.end)
-  if (localDayDiff(start, end) > 0) return LAST_SLOT
-  const last = new Date(end.getTime() - 1).toISOString()
-  return Math.max(timeToSlot(last), timeToSlot(event.start))
+// Whether an event ends on a later local day than it starts.
+function endsOnLaterDay(event: CalendarEvent): boolean {
+  return localDayDiff(new Date(event.start), new Date(event.end)) > 0
+}
+
+// The slot a resize drag is seeded on: the one under the pointer at press (#375), so jitter inside
+// it stays a press even where a 6px handle straddles two slots. A later-day end seeds the column
+// bottom. A seed never crosses the other edge: the start stays at or above the slot holding the
+// event's last instant (`end` - 1ms), the end at or below the start's slot.
+function resizeSeed(event: CalendarEvent, edge: 'start' | 'end', pointerSlot: number): number {
+  const firstSlot = timeToSlot(event.start)
+  if (edge === 'end') return endsOnLaterDay(event) ? LAST_SLOT : Math.max(pointerSlot, firstSlot)
+  const lastSlot = endsOnLaterDay(event)
+    ? LAST_SLOT
+    : Math.max(timeToSlot(new Date(new Date(event.end).getTime() - 1).toISOString()), firstSlot)
+  return Math.min(pointerSlot, lastSlot)
 }
 
 // The column date a resize commits against.
@@ -1176,6 +1183,9 @@ export function WeekCalendarView({
   }, [dragMode.type, resyncPending, events])
 
   const gridRef = React.useRef<HTMLDivElement>(null)
+  // The clientY of the last press in the grid, recorded in the capture phase so it is set before a
+  // chip's resize handle reports the press (#375): a resize is seeded on the slot under it.
+  const pressYRef = React.useRef(0)
   const dayColRefs = React.useRef<Array<HTMLDivElement | null>>([])
   const pendingDragRef = React.useRef<PendingDrag | null>(null)
   const swipeActive = swipeNavigation && dayCount < DAYS_PER_WEEK
@@ -1880,6 +1890,9 @@ export function WeekCalendarView({
         ref={gridRef}
         className={cn('relative grid', dragMode.type !== 'idle' && 'select-none cursor-grabbing')}
         style={{ gridTemplateColumns }}
+        onPointerDownCapture={(e) => {
+          pressYRef.current = e.clientY
+        }}
         onPointerMove={handleGridPointerMove}
         onPointerUp={handleGridPointerUp}
         onPointerLeave={edgeHoverEnabled ? () => setShrunk(null) : undefined}
@@ -2039,20 +2052,11 @@ export function WeekCalendarView({
                               const baseEvent = isRecur
                                 ? localEvents.find((e) => e.id === originalId)!
                                 : ev
+                              const seed = resizeSeed(ev, edge, pointerToSlot(pressYRef.current))
                               if (edge === 'end') {
-                                dragActions.startResizeEnd(
-                                  baseEvent,
-                                  dayIdx,
-                                  resizeEndSeed(ev),
-                                  isRecur,
-                                )
+                                dragActions.startResizeEnd(baseEvent, dayIdx, seed, isRecur)
                               } else {
-                                dragActions.startResizeStart(
-                                  baseEvent,
-                                  dayIdx,
-                                  timeToSlot(ev.start),
-                                  isRecur,
-                                )
+                                dragActions.startResizeStart(baseEvent, dayIdx, seed, isRecur)
                               }
                             }
                       }
