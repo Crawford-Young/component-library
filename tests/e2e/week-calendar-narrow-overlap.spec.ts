@@ -12,7 +12,12 @@ import { chipText } from './chip-text'
 
 const STORY = 'data-weekcalendarview--narrow-overlap'
 const GROUPS_STORY = 'data-weekcalendarview--narrow-overlap-groups'
+/** A 600px grid: ~77px columns, clear of the 84px three titles need. */
+const THREE_FRAME_PX = 600
+/** A grid whose columns (~58px) split a pair into halves just under an emoji title's 30px. */
+const EMOJI_FRAME_PX = 460
 const FRAME = '[data-testid="narrow-frame"]'
+const GROUPS_FRAME = '[data-testid="groups-frame"]'
 const WIDE_FRAMES_PX = [640, 1280] as const
 /** Sub-pixel slack when comparing layout boxes. */
 const SLACK_PX = 0.5
@@ -36,6 +41,10 @@ async function openStory(
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
+}
+
+async function setFrame(page: Page, frame: string, px: number): Promise<void> {
+  await page.locator(frame).evaluate((el, w) => ((el as HTMLElement).style.width = `${w}px`), px)
 }
 
 function trigger(page: Page, title: string): Locator {
@@ -101,6 +110,24 @@ for (const { theme, hex, isDark } of THEMES) {
         }
       })
 
+      test('expanding the day header splits the pair again', async ({ page }) => {
+        await openStory(page, hex, isDark)
+        const before = [await chipBox(page, 'Gym'), await chipBox(page, 'Run')]
+        expect(before[0]!.width).toBeGreaterThan(before[1]!.width + SLACK_PX)
+        await page.getByRole('button', { name: /^Mon/, pressed: false }).click()
+        // The column widens to 3fr, wide enough for two titles: halves, side by side.
+        await expect
+          .poll(async () => {
+            const [gym, run] = [await chipBox(page, 'Gym'), await chipBox(page, 'Run')]
+            return Math.abs(gym.width - run.width) < SLACK_PX && run.left >= gym.right - SLACK_PX
+          })
+          .toBe(true)
+        for (const title of ['Gym', 'Run']) {
+          const shown = await chipText(trigger(page, title))
+          expect(shown.textless, `${title} text-less`).toBe(false)
+        }
+      })
+
       test('has no axe violations', async ({ page }) => {
         await openStory(page, hex, isDark)
         const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
@@ -138,8 +165,9 @@ for (const { theme, hex, isDark } of THEMES) {
 
       test('cascades three, every title showing', async ({ page }) => {
         await openStory(page, hex, isDark, GROUPS_STORY)
-        // ~83px columns: three at 28px a title need 84, so the group cascades rather than
+        // ~77px columns: three at 28px a title need 84, so the group cascades rather than
         // splitting into strips (the first keeps the column, the rest are drawn over it).
+        await setFrame(page, GROUPS_FRAME, THREE_FRAME_PX)
         const titles = ['Gym', 'Run', 'Yoga']
         const boxes = await Promise.all(titles.map((t) => chipBox(page, t)))
         expect(boxes[0]!.width).toBeGreaterThan(boxes[2]!.width + SLACK_PX)
@@ -172,7 +200,27 @@ for (const { theme, hex, isDark } of THEMES) {
           await expect(page.getByRole('dialog', { name: title })).toBeVisible()
           await page.keyboard.press('Escape')
           await expect(page.getByRole('dialog', { name: title })).toBeHidden()
+          // Closing hands focus back to the trigger; wait for it before moving on.
+          await expect(button).toBeFocused()
         }
+      })
+
+      test('cascades an emoji-first pair where halves are under its 30px claim', async ({
+        page,
+      }) => {
+        await openStory(page, hex, isDark, GROUPS_STORY)
+        await setFrame(page, GROUPS_FRAME, EMOJI_FRAME_PX)
+        // Halves of this column are under 30px but over 28px: a fixed 28px floor would split the
+        // pair and leave the emoji chip text-less.
+        await expect
+          .poll(async () => {
+            const [rest, lap] = [await chipBox(page, 'Rest'), await chipBox(page, '🏃')]
+            return rest.width - lap.width > SLACK_PX && lap.left > rest.left
+          })
+          .toBe(true)
+        const lap = await chipText(trigger(page, '🏃'))
+        expect(lap.textless, 'emoji chip text-less').toBe(false)
+        expect(lap.firstCharShown, 'emoji shown').toBe(true)
       })
 
       test('has no axe violations', async ({ page }) => {

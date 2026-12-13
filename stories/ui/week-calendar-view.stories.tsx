@@ -1529,7 +1529,7 @@ export const NarrowOverlap: Story = {
     docs: {
       description: {
         story:
-          "Two events starting at the same time in a 310px frame, a 390px phone's 7-day grid (#362). Halves of a ~37px column would be too narrow for either title, so the pair cascades: the first by tie order keeps the full column, and the other is drawn over it, at least as wide as a title needs and clear of the first one's title start. In a column wide enough for two titles (a 640px grid or wider) the pair still splits in halves. The title floor follows the chip's font size and an emoji-first title's larger claim. Touch: an event covered in a cascade is reached by expanding the day header (the column widens and the pair lays out as halves again); pointer and keyboard reach every chip as they are.",
+          "Two events starting at the same time in a 310px frame, a 390px phone's 7-day grid (#362). Halves of a ~37px column would be too narrow for either title, so the pair cascades: the first by tie order keeps the full column, and the other is drawn over it, at least as wide as a title needs and clear of the first one's title start. In a column wide enough for two titles (a 640px grid or wider) the pair still splits in halves. The title floor follows the chip's font size and an emoji-first title's larger claim. Touch: an event covered in a cascade is reached by tapping its day header (the column widens to 3fr and the pair lays out as halves again; a group of 4 or more still cascades there at phone width); pointer and keyboard reach every chip as they are.",
       },
     },
   },
@@ -1560,7 +1560,7 @@ export const NarrowOverlapGroups: Story = {
     docs: {
       description: {
         story:
-          'Groups of three and four events starting together in a 640px grid, ~83px columns (#367). Strips of a column that narrow, three or four, would be too narrow for any title, so each group cascades: the first keeps the column and the others are drawn over it, wide enough for a title and clear of the earlier title starts.',
+          'Groups of three and four events starting together (and a pair, one emoji-first, on the third day) in a 640px grid, ~83px columns (#367). Strips of a column that narrow, three or four, would be too narrow for any title, so each group cascades: the first keeps the column and the others are drawn over it, wide enough for a title and clear of the earlier title starts.',
       },
     },
   },
@@ -1584,6 +1584,8 @@ export const NarrowOverlapGroups: Story = {
       { id: 'f2', title: 'Bike', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
       { id: 'f3', title: 'Read', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
       { id: 'f4', title: 'Cook', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'e1', title: 'Rest', start: '2026-05-06T09:00:00', end: '2026-05-06T10:00:00' },
+      { id: 'e2', title: '🏃 Lap', start: '2026-05-06T09:00:00', end: '2026-05-06T10:00:00' },
     ],
   },
 }

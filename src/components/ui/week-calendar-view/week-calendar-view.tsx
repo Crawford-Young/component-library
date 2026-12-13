@@ -378,7 +378,7 @@ function titleFloors(
     const column = columns[i]!
     const width = column.clientWidth
     if (width <= 0) return 0
-    const chip = column.querySelector('.isolate')?.firstElementChild
+    const chip = column.querySelector('[data-chip-layer]')?.firstElementChild
     const fontPx = chip ? Number.parseFloat(getComputedStyle(chip).fontSize) : Number.NaN
     return (
       (Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX) /
@@ -906,8 +906,11 @@ function formatDateISO(d: Date): string {
  * title (a phone's 7-day week): the group then cascades, the first keeping the column and the
  * rest drawn over it (#362). The width a title needs follows the chip's computed font size and
  * its claim (#367). A chip a cascade covers has only a few px of its own to touch; on touch,
- * expand the day header (`expandedDate`'s column), where the group lays out as columns again.
- * Pointer, keyboard and screen readers reach every chip as they are.
+ * tapping its day header expands that column (3fr, so the `expandedDate` prop's 2fr column is
+ * not the same path), which lays a pair out as columns again, and a letter-titled triple just
+ * barely. A group of 4 or more still cascades in the expanded column at phone width, and its
+ * covered chips stay hard to hit by touch. Pointer, keyboard and screen readers reach every chip
+ * as they are.
  */
 export function WeekCalendarView({
   defaultWeekStart,
@@ -1708,7 +1711,7 @@ export function WeekCalendarView({
                   among themselves but never paint over the ghosts, sleep band or time line
                   after this layer. It takes no pointer events, so a press between chips still
                   reaches the hour cells under it; each chip opts back in. */}
-              <div className="pointer-events-none absolute inset-0 isolate">
+              <div data-chip-layer="" className="pointer-events-none absolute inset-0 isolate">
                 {positioned.map((slot) => {
                   const evt = slot.event
                   // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.
