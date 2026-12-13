@@ -1,5 +1,19 @@
 # @cy/ui
 
+## 0.50.0
+
+### Minor Changes
+
+- 29585e9: `WeekCalendarView` gains `onExpandedDayChange(date: Date | null)`: it reports the day-header expansion (a header click or clear, a nav select, and every reset: prev / next / today / swipe, or `expandedDate`, `dayCount`, `weekAlign` or `date` moving the range). It never fires on the initial render, on a repeat of the same value, or for a parent-driven `expandedDate` alone.
+- 29585e9: `WeekCalendarView` with `fixedWindow`: events wholly outside the window, which are not drawn on the grid, are now reachable. Each day with such events gets a marker above the grid (before the window) or below it (after), reading "N while asleep" where that side is sleep (outside the `dayWindows` union, or where the sleep band reaches the edge) and "N outside hours" otherwise. The marker is a button named by the count, the edge and the day ("2 while asleep before 7am on Monday 4"); it opens a list of those events as chips with the same popover actions as on the grid (edit, delete, lock, complete). In a narrow column the marker shows the icon and the count. Deleting a listed event keeps focus in the list, and deleting the day's last one moves focus to the day header. No new props.
+
+### Patch Changes
+
+- 29585e9: `EventCreateForm` all-day creates always emit an end after the start: start is the local midnight of the first day and end is the exclusive local midnight after the last day (an overnight range covers two days). The "New activity…" request keeps the drawn timed bounds, so with All day ticked an overnight drag (23:00 → 01:00) now reports the next day's 01:00 end instead of an end before its start. Timed overnight behaviour is unchanged.
+- 29585e9: `CalendarNavBar`: where the Day / Month / Year selects and the next button do not fit beside the previous / Today buttons (toolbar under about 348px, so 360 and 320px phones), they wrap together onto their own row and the Month select keeps room for "September" (was clipped to "Se" at 360px and empty at 320px, failing axe `target-size`). Plain flex-wrap, no container query, so the bar keeps its content width in any shrink-to-fit parent. Tab order still follows the visual order. Toolbars from about 348px to 381px (viewports about 382-415px, including 390 and 412px phones) still show one row with a clipped long month name (the #356 behaviour), and 390px is unchanged.
+- 29585e9: `WeekCalendarView`: a resize no longer emits an inverted event. The end edge stops one slot after the start and the start edge one slot before the end, and the ghost follows the clamp.
+- 29585e9: `WeekCalendarView`: the narrow-column cascade's title floor follows the chip's computed font size and its title's claim (2.15em, 2.4em for an emoji-first title) instead of a fixed 28px, still 28px until measured. The covered-chip touch path (expand the day header) is documented.
+
 ## 0.49.2
 
 ### Patch Changes
