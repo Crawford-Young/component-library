@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView } from '@/components/ui/week-calendar-view'
 
-// #375: a resize that never left its press slot commits the event unchanged, whatever the edge
+// #375 / #392: a resize that never left its press slot commits nothing, whatever the edge
 // and the event length; one that moved commits the slot it was released on, so a later-day end
 // dragged back to the column bottom ends at that day's midnight. Full-day window and the default
 // 56px hour, so with happy-dom's zero rects a pointer at clientY = slot * 14 + 1 is on that slot.
@@ -47,13 +47,11 @@ const EVENTS: readonly [string, CalendarEvent][] = [
 
 describe('WeekCalendarView resize press-release (#375)', () => {
   describe.each(['start', 'end'] as const)('on the %s handle', (edge) => {
-    it.each(EVENTS)('leaves %s unchanged', (_name, event) => {
+    it.each(EVENTS)('commits nothing for %s', (_name, event) => {
       const onEventResize = renderWeek(event)
       fireEvent.pointerDown(handle(edge), { clientY: 100, clientX: 100 })
       fireEvent.pointerUp(handle(edge))
-      expect(onEventResize).toHaveBeenCalledTimes(1)
-      const resized = onEventResize.mock.calls[0][0] as CalendarEvent
-      expect([resized.start, resized.end]).toEqual([event.start, event.end])
+      expect(onEventResize).not.toHaveBeenCalled()
     })
   })
 
@@ -63,7 +61,7 @@ describe('WeekCalendarView resize press-release (#375)', () => {
     fireEvent.pointerDown(handle('start'), { clientY: slotY(40), clientX: 100 })
     fireEvent.pointerMove(handle('start'), { clientY: slotY(40) + 2, clientX: 100 })
     fireEvent.pointerUp(handle('start'))
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe(event.start)
+    expect(onEventResize).not.toHaveBeenCalled()
   })
 
   // The end handle sits at the chip's bottom edge, in the slot holding the event's last instant
@@ -75,13 +73,12 @@ describe('WeekCalendarView resize press-release (#375)', () => {
     ['10:00-11:00', ev('2026-05-04T10:00:00', '2026-05-04T11:00:00'), 43],
     ['an overnight span', ev('2026-05-04T22:00:00', '2026-05-05T02:00:00'), 95],
     ['a multi-day span', ev('2026-05-04T10:00:00', '2026-05-06T11:00:00'), 95],
-  ])('end-handle jitter inside its slot leaves %s unchanged', (_name, event, slot) => {
+  ])('end-handle jitter inside its slot commits nothing for %s', (_name, event, slot) => {
     const onEventResize = renderWeek(event)
     fireEvent.pointerDown(handle('end'), { clientY: slotY(slot), clientX: 100 })
     fireEvent.pointerMove(handle('end'), { clientY: slotY(slot) + 1, clientX: 100 })
     fireEvent.pointerUp(handle('end'))
-    const resized = onEventResize.mock.calls[0][0] as CalendarEvent
-    expect([resized.start, resized.end]).toEqual([event.start, event.end])
+    expect(onEventResize).not.toHaveBeenCalled()
   })
 
   // A 6px handle strip on an edge off a slot boundary straddles two slots: a press in either,
@@ -97,8 +94,7 @@ describe('WeekCalendarView resize press-release (#375)', () => {
     fireEvent.pointerDown(handle(edge), { clientY: y, clientX: 100 })
     fireEvent.pointerMove(handle(edge), { clientY: y + 1, clientX: 100 })
     fireEvent.pointerUp(handle(edge))
-    const resized = onEventResize.mock.calls[0][0] as CalendarEvent
-    expect([resized.start, resized.end]).toEqual([event.start, event.end])
+    expect(onEventResize).not.toHaveBeenCalled()
   })
 
   // An event shorter than a slot is drawn a slot tall, so its strips can run into the slot below
@@ -116,8 +112,7 @@ describe('WeekCalendarView resize press-release (#375)', () => {
       fireEvent.pointerDown(handle(edge), { clientY: y, clientX: 100 })
       fireEvent.pointerMove(handle(edge), { clientY: y + 1, clientX: 100 })
       fireEvent.pointerUp(handle(edge))
-      const resized = onEventResize.mock.calls[0][0] as CalendarEvent
-      expect([resized.start, resized.end]).toEqual([event.start, event.end])
+      expect(onEventResize).not.toHaveBeenCalled()
     },
   )
 })
@@ -175,12 +170,6 @@ describe('WeekCalendarView moved resize-start keeps a minimum length (#388)', ()
       '2026-05-04T09:55:00',
     ],
     [
-      '10:10-10:25 dragged past its end',
-      ev('2026-05-04T10:10:00', '2026-05-04T10:25:00'),
-      [40, 41, 44],
-      '2026-05-04T10:10:00',
-    ],
-    [
       '09:00-10:10 dragged past its end',
       ev('2026-05-04T09:00:00', '2026-05-04T10:10:00'),
       [36, 42],
@@ -191,12 +180,6 @@ describe('WeekCalendarView moved resize-start keeps a minimum length (#388)', ()
       ev('2026-05-04T10:00:00', '2026-05-04T11:00:00'),
       [40, 50],
       '2026-05-04T10:45:00',
-    ],
-    [
-      '00:00-00:10 moved and returned',
-      ev('2026-05-04T00:00:00', '2026-05-04T00:10:00'),
-      [0, 2, 0],
-      '2026-05-04T00:00:00',
     ],
     [
       '10:00-10:10 dragged up',
@@ -213,5 +196,82 @@ describe('WeekCalendarView moved resize-start keeps a minimum length (#388)', ()
   ] as const)('%s commits its start at the clamp', (_name, event, slots, start) => {
     const resized = dragStart(event, slots)
     expect([resized.start, resized.end]).toEqual([start, event.end])
+  })
+
+  // A drag whose clamped start equals the original is no change (#392).
+  it.each([
+    [
+      '10:10-10:25 dragged past its end',
+      ev('2026-05-04T10:10:00', '2026-05-04T10:25:00'),
+      [40, 41, 44],
+    ],
+    ['00:00-00:10 moved and returned', ev('2026-05-04T00:00:00', '2026-05-04T00:10:00'), [0, 2, 0]],
+  ] as const)('%s commits nothing (clamped to the original start)', (_name, event, slots) => {
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('start'), { clientY: slotY(slots[0]), clientX: 100 })
+    for (const slot of slots.slice(1)) {
+      fireEvent.pointerMove(handle('start'), { clientY: slotY(slot), clientX: 100 })
+    }
+    fireEvent.pointerUp(handle('start'))
+    expect(onEventResize).not.toHaveBeenCalled()
+  })
+})
+
+// #392: a resize that ends unchanged is not a change: no onEventResize and no locked-change prompt.
+describe('WeekCalendarView unmoved resize commits nothing (#392)', () => {
+  const EVENT = ev('2026-05-04T10:00:00', '2026-05-04T11:00:00')
+
+  function renderLocked(event: CalendarEvent, confirmLockedChange = vi.fn()) {
+    const onEventResize = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-04"
+        events={[{ ...event, locked: true }]}
+        hourStart={0}
+        hourCount={24}
+        onEventResize={onEventResize}
+        confirmLockedChange={confirmLockedChange}
+      />,
+    )
+    return { onEventResize, confirmLockedChange }
+  }
+
+  it.each(['start', 'end'] as const)(
+    'a press-release on the %s handle skips onEventResize',
+    (edge) => {
+      const onEventResize = renderWeek(EVENT)
+      fireEvent.pointerDown(handle(edge), { clientY: 100, clientX: 100 })
+      fireEvent.pointerUp(handle(edge))
+      expect(onEventResize).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['start', 'end'] as const)(
+    'a press-release on a locked event %s handle never prompts',
+    (edge) => {
+      const { onEventResize, confirmLockedChange } = renderLocked(EVENT)
+      fireEvent.pointerDown(handle(edge), { clientY: 100, clientX: 100 })
+      fireEvent.pointerUp(handle(edge))
+      expect(confirmLockedChange).not.toHaveBeenCalled()
+      expect(onEventResize).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a genuine resize of a locked event still prompts and commits once approved', () => {
+    const confirmLockedChange = vi.fn(() => true)
+    const { onEventResize } = renderLocked(EVENT, confirmLockedChange)
+    fireEvent.pointerDown(handle('end'), { clientY: slotY(43), clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(46), clientX: 100 })
+    fireEvent.pointerUp(handle('end'))
+    expect(confirmLockedChange).toHaveBeenCalledTimes(1)
+    expect(onEventResize).toHaveBeenCalledTimes(1)
+  })
+
+  it('a genuine unlocked resize still fires onEventResize once', () => {
+    const onEventResize = renderWeek(EVENT)
+    fireEvent.pointerDown(handle('end'), { clientY: slotY(43), clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(46), clientX: 100 })
+    fireEvent.pointerUp(handle('end'))
+    expect(onEventResize).toHaveBeenCalledTimes(1)
   })
 })

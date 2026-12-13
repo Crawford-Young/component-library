@@ -1760,11 +1760,16 @@ export function WeekCalendarView({
         }
       })
     } else if (dragMode.type === 'resizing-end') {
-      const resized = { ...dragMode.event, end: resizedEnd(dragMode, days) }
-      gateOne('edit', dragMode.event, () => handleEventResize(resized))
+      const end = resizedEnd(dragMode, days)
+      // A resize that ends where it began is not a change: no callback, no locked prompt (#392).
+      if (end !== dragMode.event.end) {
+        gateOne('edit', dragMode.event, () => handleEventResize({ ...dragMode.event, end }))
+      }
     } else if (dragMode.type === 'resizing-start') {
-      const resized = { ...dragMode.event, start: resizedStart(dragMode, days) }
-      gateOne('edit', dragMode.event, () => handleEventResize(resized))
+      const start = resizedStart(dragMode, days)
+      if (start !== dragMode.event.start) {
+        gateOne('edit', dragMode.event, () => handleEventResize({ ...dragMode.event, start }))
+      }
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
       const dragMax = Math.max(dragMode.startDayIdx, dragMode.currentDayIdx)

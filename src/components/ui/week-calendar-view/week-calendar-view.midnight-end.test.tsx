@@ -57,13 +57,13 @@ describe('WeekCalendarView midnight end (#360)', () => {
     expect(parseFloat(ghost.style.height)).toBeCloseTo((8 / 96) * 100)
   })
 
-  it('a press-release on the end handle commits an unchanged midnight end', () => {
+  it('a press-release on the end handle commits nothing for a midnight end', () => {
     const onEventResize = vi.fn()
     renderWeek({ onEventResize })
     const handle = document.querySelector('[data-resize="end"]') as Element
     fireEvent.pointerDown(handle, { clientY: 100, clientX: 100 })
     fireEvent.pointerUp(handle)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-05T00:00:00')
+    expect(onEventResize).not.toHaveBeenCalled()
   })
 
   it('a same-day 00:00 to 00:10 event does not end at the bottom', () => {

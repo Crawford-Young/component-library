@@ -2610,7 +2610,8 @@ describe('resize from start handle', () => {
       />,
     )
     const topHandle = container.querySelector('[data-resize="start"]') as HTMLElement
-    fireEvent.pointerDown(topHandle)
+    fireEvent.pointerDown(topHandle, { clientY: 300 })
+    fireEvent.pointerMove(topHandle, { clientY: 200 })
     // Fire pointerUp on the grid element (which carries the onPointerUp handler)
     const grid = container.querySelector('.grid.relative') as HTMLElement
     fireEvent.pointerUp(grid)
@@ -3472,6 +3473,7 @@ describe('recurrence day expansion', () => {
     const resizeHandles = container.querySelectorAll('[data-resize="end"]')
     expect(resizeHandles.length).toBe(2)
     fireEvent.pointerDown(resizeHandles[1], { pointerId: 1, clientY: 100 })
+    fireEvent.pointerMove(resizeHandles[1], { pointerId: 1, clientY: 300 })
     const grid = container.querySelector('.grid.relative') as HTMLElement
     fireEvent.pointerUp(grid)
     expect(onResize).toHaveBeenCalledOnce()
@@ -3501,7 +3503,8 @@ describe('recurrence day expansion', () => {
     )
     const startHandles = container.querySelectorAll('[data-resize="start"]')
     expect(startHandles.length).toBe(2)
-    fireEvent.pointerDown(startHandles[1], { pointerId: 1, clientY: 100 })
+    fireEvent.pointerDown(startHandles[1], { pointerId: 1, clientY: 300 })
+    fireEvent.pointerMove(startHandles[1], { pointerId: 1, clientY: 100 })
     const grid = container.querySelector('.grid.relative') as HTMLElement
     fireEvent.pointerUp(grid)
     expect(onResize).toHaveBeenCalledOnce()
