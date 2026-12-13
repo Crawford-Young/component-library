@@ -783,14 +783,14 @@ function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
 }
 
 // A resize never inverts the event (#365): the end edge stops one slot after the start, the start
-// edge one slot before the end. The end edge always sits in the start's column; the start edge is
+// edge one slot before the end, but never above the day's first slot. The end edge always sits in the start's column; the start edge is
 // clamped only when the end is on the same day — an end on a later day leaves no slot to cross.
 // The commit and the ghost both read this slot.
 function resizeSlot(drag: ResizeDrag, days: Date[]): number {
   const { event, currentSlot } = drag
   if (drag.type === 'resizing-end') return Math.max(currentSlot, timeToSlot(event.start))
   return formatDateISO(new Date(event.end)) === resizeDateStr(drag, days)
-    ? Math.min(currentSlot, timeToSlot(event.end) - 1)
+    ? Math.max(0, Math.min(currentSlot, timeToSlot(event.end) - 1))
     : currentSlot
 }
 

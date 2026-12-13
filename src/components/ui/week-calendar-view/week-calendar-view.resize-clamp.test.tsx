@@ -126,6 +126,17 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
     expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T09:45:00')
   })
+
+  it('resize-start of an event ending in the first slot stays on its day', () => {
+    const onEventResize = vi.fn()
+    renderWeek({
+      onEventResize,
+      events: [{ ...EVENT, start: '2026-05-04T00:00:00', end: '2026-05-04T00:10:00' }],
+    })
+    drag('start', 5000)
+    fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T00:00:00')
+  })
 })
 
 // A press and release on the end handle of an event ending on a later day changes nothing, and the
