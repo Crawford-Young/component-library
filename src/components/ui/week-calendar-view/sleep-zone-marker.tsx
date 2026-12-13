@@ -83,10 +83,11 @@ export function asleepSides(
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 // The words drop to sr-only where the day column is too narrow for them beside the count; the
-// accessible name never changes. Each width holds the icon, the count and the words at 10px.
+// accessible name never changes. Each width holds the icon, a two-digit count and the words at
+// 10px, measured in DejaVu Sans (a wide fallback): 100px "88 while asleep", 105px "88 outside hours".
 const WORDS_HIDE = {
   asleep: '[@container(max-width:6.5rem)]:sr-only',
-  outside: '[@container(max-width:7.5rem)]:sr-only',
+  outside: '[@container(max-width:6.75rem)]:sr-only',
 } as const
 
 // A listed chip is a plain row: no drag, so no resize strips, and a 24px (44px coarse) target.
