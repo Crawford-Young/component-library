@@ -136,11 +136,12 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     })
     drag('start', 5000)
     fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T00:00:00')
+    // clamped to the original start: no change (#392)
+    expect(onEventResize).not.toHaveBeenCalled()
   })
 })
 
-// A press and release on the end handle of an event ending on a later day changes nothing, and the
+// A press and release on the end handle of an event ending on a later day commits nothing, and the
 // start handle's ghost runs to the column bottom.
 describe('WeekCalendarView resize of an event ending on a later day (#365)', () => {
   const OVERNIGHT = { ...EVENT, start: '2026-05-04T22:00:00', end: '2026-05-05T02:00:00' }
@@ -149,13 +150,13 @@ describe('WeekCalendarView resize of an event ending on a later day (#365)', () 
   it.each([
     ['overnight', OVERNIGHT],
     ['multi-day', MULTI_DAY],
-  ])('a press-release on the %s end handle keeps the end', (_name, event) => {
+  ])('a press-release on the %s end handle commits nothing', (_name, event) => {
     const onEventResize = vi.fn()
     renderWeek({ onEventResize, events: [event] })
     const handle = document.querySelector('[data-resize="end"]') as Element
     fireEvent.pointerDown(handle, { clientY: 100, clientX: 100 })
     fireEvent.pointerUp(handle)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(event.end)
+    expect(onEventResize).not.toHaveBeenCalled()
   })
 
   it('the resize-start ghost of an overnight event runs to the column bottom', () => {

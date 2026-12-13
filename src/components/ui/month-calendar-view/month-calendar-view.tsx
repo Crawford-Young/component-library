@@ -2,6 +2,7 @@ import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
 import { FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
+import { shiftWallClock } from '@/lib/wall-clock'
 import {
   eventColorVariants,
   useEventSelection,
@@ -99,19 +100,6 @@ function formatTime(d: Date, use24h: boolean): string {
   const period = h < 12 ? 'am' : 'pm'
   const h12 = h % 12 || 12
   return mm === '00' ? `${h12}${period}` : `${h12}:${mm}${period}`
-}
-
-function shiftDays(iso: string, days: number): string {
-  const d = new Date(iso)
-  return new Date(
-    d.getFullYear(),
-    d.getMonth(),
-    d.getDate() + days,
-    d.getHours(),
-    d.getMinutes(),
-    d.getSeconds(),
-    d.getMilliseconds(),
-  ).toISOString()
 }
 
 /** Last local day an event touches; an end at exactly local midnight belongs to the day before. */
@@ -340,7 +328,11 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
       moveByDays: (days) => {
         updateSelected(
           'move',
-          (e) => ({ ...e, start: shiftDays(e.start, days), end: shiftDays(e.end, days) }),
+          (e) => ({
+            ...e,
+            start: shiftWallClock(e.start, days, 0, e.allDay === true),
+            end: shiftWallClock(e.end, days, 0, e.allDay === true),
+          }),
           onEventMove,
         )
       },
