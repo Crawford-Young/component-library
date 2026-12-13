@@ -189,6 +189,11 @@ const stories = [
     name: 'WeekCalendarView NarrowOverlapGroups',
     id: 'data-weekcalendarview--narrow-overlap-groups',
   },
+  // #389: a recurring Fri -> Mon series' continuation on the days before its next Friday (#382).
+  {
+    name: 'WeekCalendarView RecurringOvernightFromPreviousWeek',
+    id: 'data-weekcalendarview--recurring-overnight-from-previous-week',
+  },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -383,6 +388,11 @@ const lightToneStories = [
   { name: 'WeekCalendarView WeekAlignDate', id: 'data-weekcalendarview--week-align-date' },
   // #339: one widened day column, light theme.
   { name: 'WeekCalendarView ExpandedDate', id: 'data-weekcalendarview--expanded-date' },
+  // #389: a recurring Fri -> Mon series' continuation on the days before its next Friday (#382).
+  {
+    name: 'WeekCalendarView RecurringOvernightFromPreviousWeek',
+    id: 'data-weekcalendarview--recurring-overnight-from-previous-week',
+  },
   // #337: one-line chips give the title its room before the time, light theme.
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
 ]
