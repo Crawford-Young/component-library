@@ -68,9 +68,9 @@ function marker(name: string): HTMLElement {
   return screen.getByRole('button', { name })
 }
 
-const BEFORE_MON = '2 events while asleep before 9am on Monday 4'
-const AFTER_MON = '1 event while asleep after 5pm on Monday 4'
-const AFTER_TUE = '1 event while asleep after 5pm on Tuesday 5'
+const BEFORE_MON = '2 while asleep before 9am on Monday 4'
+const AFTER_MON = '1 while asleep after 5pm on Monday 4'
+const AFTER_TUE = '1 while asleep after 5pm on Tuesday 5'
 
 describe('WeekCalendarView sleep-zone markers (#371)', () => {
   it('marks each day with hidden events at the edge they fall past, singular and plural', () => {
@@ -86,7 +86,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
     const cells = document.querySelectorAll('[data-drag-cell]')
     const first = cells[0]!
     const last = cells[cells.length - 1]!
-    const before = marker('1 event while asleep before 9am on Monday 4')
+    const before = marker('1 while asleep before 9am on Monday 4')
     const after = marker(AFTER_MON)
     expect(before.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(after.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
@@ -94,8 +94,8 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
 
   it('names the edge in 24h time with use24h', () => {
     renderFixed([SWIM, SUPPER], { use24h: true })
-    marker('1 event while asleep before 09:00 on Monday 4')
-    marker('1 event while asleep after 17:00 on Monday 4')
+    marker('1 while asleep before 09:00 on Monday 4')
+    marker('1 while asleep after 17:00 on Monday 4')
   })
 
   it('shows no marker while every event is drawn', () => {
@@ -153,9 +153,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
       }),
     )
     expect(onEventDelete).toHaveBeenCalledWith(SWIM)
-    expect(visibleText(marker('1 event while asleep before 9am on Monday 4'))).toBe(
-      '1 while asleep',
-    )
+    expect(visibleText(marker('1 while asleep before 9am on Monday 4'))).toBe('1 while asleep')
   })
 
   it('deleting one of several listed events puts focus on the list, not the page', async () => {
@@ -183,7 +181,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
 
   it("deleting a day's last hidden event moves focus to that day's header", async () => {
     renderFixed([SWIM, SYNC], { onEventDelete: vi.fn() })
-    await userEvent.click(marker('1 event while asleep before 9am on Monday 4'))
+    await userEvent.click(marker('1 while asleep before 9am on Monday 4'))
     await userEvent.click(screen.getByRole('button', { name: /dawn swim/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(screen.queryByRole('button', { name: /while asleep/ })).toBeNull()
@@ -192,7 +190,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
 
   it('closing the list by Escape returns focus to the marker, not the day header', async () => {
     renderFixed([SWIM])
-    const button = marker('1 event while asleep before 9am on Monday 4')
+    const button = marker('1 while asleep before 9am on Monday 4')
     await userEvent.click(button)
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(button).toHaveFocus())
@@ -201,7 +199,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
   it('edits a hidden event through its popover; moved into the window, it is drawn', async () => {
     const onEventEdit = vi.fn()
     renderFixed([SWIM], { onEventEdit, use24h: true })
-    await userEvent.click(marker('1 event while asleep before 09:00 on Monday 4'))
+    await userEvent.click(marker('1 while asleep before 09:00 on Monday 4'))
     await userEvent.click(screen.getByRole('button', { name: /dawn swim/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
     await userEvent.clear(screen.getByLabelText('Title'))
@@ -227,7 +225,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
     const confirm = vi.fn(() => false)
     const locked: CalendarEvent = { ...SWIM, locked: true }
     renderFixed([locked], { onEventDelete, confirmLockedChange: confirm })
-    await userEvent.click(marker('1 event while asleep before 9am on Monday 4'))
+    await userEvent.click(marker('1 while asleep before 9am on Monday 4'))
     await userEvent.click(screen.getByRole('button', { name: /dawn swim/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(confirm).toHaveBeenCalledWith({ action: 'delete', events: [locked] })
@@ -238,7 +236,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
     const onEventDelete = vi.fn()
     const series: CalendarEvent = { ...SWIM, id: 'series', recurrenceDays: ['Mon', 'Tue'] }
     renderFixed([series], { onEventDelete })
-    await userEvent.click(marker('1 event while asleep before 9am on Tuesday 5'))
+    await userEvent.click(marker('1 while asleep before 9am on Tuesday 5'))
     await userEvent.click(screen.getByRole('button', { name: /dawn swim/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(onEventDelete).toHaveBeenCalledWith(series)
@@ -253,7 +251,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
     }
     renderFixed([red], { onEventDelete: vi.fn() })
     marker(AFTER_MON)
-    await userEvent.click(marker('1 event while asleep before 9am on Tuesday 5'))
+    await userEvent.click(marker('1 while asleep before 9am on Tuesday 5'))
     await userEvent.click(screen.getByRole('button', { name: /red-eye/i }))
     expect(screen.getByRole('dialog', { name: 'Red-eye' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
@@ -262,7 +260,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
   it('a listed chip toggles selection on Ctrl+click when selection is on', async () => {
     const onSelectedEventIdsChange = vi.fn()
     renderFixed([SWIM], { onSelectedEventIdsChange })
-    await userEvent.click(marker('1 event while asleep before 9am on Monday 4'))
+    await userEvent.click(marker('1 while asleep before 9am on Monday 4'))
     fireEvent.click(screen.getByRole('button', { name: /dawn swim/i }), { ctrlKey: true })
     expect(onSelectedEventIdsChange).toHaveBeenCalledWith(['swim'])
   })
@@ -286,11 +284,9 @@ describe('WeekCalendarView hidden-event marker wording (#371)', () => {
 
   it('reads "outside hours" for a plain hour window', async () => {
     renderPlain()
-    const before = marker('2 events outside hours before 9am on Monday 4')
+    const before = marker('2 outside hours before 9am on Monday 4')
     expect(visibleText(before)).toBe('2 outside hours')
-    expect(visibleText(marker('1 event outside hours after 5pm on Monday 4'))).toBe(
-      '1 outside hours',
-    )
+    expect(visibleText(marker('1 outside hours after 5pm on Monday 4'))).toBe('1 outside hours')
     expect(screen.queryByRole('button', { name: /while asleep/ })).toBeNull()
     await userEvent.click(before)
     const list = screen.getByRole('dialog', { name: 'Monday 4, before 9am' })
@@ -306,12 +302,12 @@ describe('WeekCalendarView hidden-event marker wording (#371)', () => {
   it('reads "while asleep" only on the side the sleep band reaches', () => {
     renderPlain({ sleepStart: 23, sleepEnd: 9 })
     marker(BEFORE_MON)
-    marker('1 event outside hours after 5pm on Monday 4')
+    marker('1 outside hours after 5pm on Monday 4')
   })
 
   it('reads "outside hours" before the window when sleep ends earlier', () => {
     renderPlain({ sleepStart: 17, sleepEnd: 6 })
-    marker('2 events outside hours before 9am on Monday 4')
+    marker('2 outside hours before 9am on Monday 4')
     marker(AFTER_MON)
   })
 })

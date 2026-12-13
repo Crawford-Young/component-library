@@ -138,17 +138,18 @@ function SleepZoneMarker({
           ref={triggerRef}
           type="button"
           className={cn(
-            'flex min-h-6 w-full items-center justify-center gap-1 rounded-sm bg-muted px-1 text-[10px] font-medium text-foreground hover:bg-item-hover [@media(pointer:coarse)]:min-h-11',
+            'flex min-h-6 w-full items-center justify-center gap-1 rounded-sm border border-transparent bg-muted px-1 text-[10px] font-medium text-foreground hover:bg-item-hover [@media(pointer:coarse)]:min-h-11',
             FOCUS_OUTLINE,
             'focus-visible:ring-2 focus-visible:ring-ring',
           )}
         >
           <Icon aria-hidden className="size-3 shrink-0" />
-          {/* No aria-label: the name is this text, so it always contains what is shown. No sr-only
-              part starts with punctuation: a browser joins it to the text before with a space. */}
+          {/* No aria-label: the name is this text, and the sr-only part only follows the shown words,
+              so the name starts with exactly what is shown (WCAG 2.5.3, "2 while asleep before …").
+              No sr-only part starts with punctuation: a browser joins it to the text before with a
+              space. */}
           <span className="whitespace-nowrap">
             {n}
-            <span className="sr-only">{n === 1 ? ' event' : ' events'}</span>
             <span className={asleep ? WORDS_HIDE.asleep : WORDS_HIDE.outside}>
               {asleep ? ' while asleep' : ' outside hours'}
             </span>

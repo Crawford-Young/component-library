@@ -8,7 +8,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
  */
 
 const STORY = 'data-weekcalendarview--fixed-window-sleep-events'
-const MONDAY_BEFORE = '2 events while asleep before 7am on Monday 4'
+const MONDAY_BEFORE = '2 while asleep before 7am on Monday 4'
 const LIST = 'Monday 4, before 7am'
 const PHONE = { width: 390, height: 844 } as const
 const MIN_TARGET_PX = 24
@@ -100,7 +100,7 @@ for (const { theme, hex, isDark } of THEMES) {
       const swim = await openChip(page, list, 'Dawn swim')
       await swim.getByRole('button', { name: 'Delete' }).click()
       await expect(
-        page.getByRole('button', { name: '1 event while asleep before 7am on Monday 4' }),
+        page.getByRole('button', { name: '1 while asleep before 7am on Monday 4' }),
       ).toBeVisible()
       await expect(list.getByRole('listitem')).toHaveCount(1)
       await expect(list).toBeFocused()
