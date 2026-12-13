@@ -145,3 +145,73 @@ describe('WeekCalendarView resize-end of a later-day end back to the column bott
     expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T10:00:00')
   })
 })
+
+// #388: a moved resize-start holds the start at least one slot duration (15 min) before the real
+// end, mirroring the end edge's `earliest`, so an end inside a slot is not rounded down to a whole
+// slot (10:00-10:10 used to commit 09:45). It never goes above the column day's 00:00.
+describe('WeekCalendarView moved resize-start keeps a minimum length (#388)', () => {
+  function dragStart(event: CalendarEvent, slots: readonly number[]): CalendarEvent {
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('start'), { clientY: slotY(slots[0]), clientX: 100 })
+    for (const slot of slots.slice(1)) {
+      fireEvent.pointerMove(handle('start'), { clientY: slotY(slot), clientX: 100 })
+    }
+    fireEvent.pointerUp(handle('start'))
+    expect(onEventResize).toHaveBeenCalledTimes(1)
+    return onEventResize.mock.calls[0][0] as CalendarEvent
+  }
+
+  it.each([
+    [
+      '10:00-10:10 moved and returned',
+      ev('2026-05-04T10:00:00', '2026-05-04T10:10:00'),
+      [40, 38, 40],
+      '2026-05-04T09:55:00',
+    ],
+    [
+      '10:00-10:10 dragged past its end',
+      ev('2026-05-04T10:00:00', '2026-05-04T10:10:00'),
+      [40, 45],
+      '2026-05-04T09:55:00',
+    ],
+    [
+      '10:10-10:25 dragged past its end',
+      ev('2026-05-04T10:10:00', '2026-05-04T10:25:00'),
+      [40, 41, 44],
+      '2026-05-04T10:10:00',
+    ],
+    [
+      '09:00-10:10 dragged past its end',
+      ev('2026-05-04T09:00:00', '2026-05-04T10:10:00'),
+      [36, 42],
+      '2026-05-04T09:55:00',
+    ],
+    [
+      '10:00-11:00 dragged past its end',
+      ev('2026-05-04T10:00:00', '2026-05-04T11:00:00'),
+      [40, 50],
+      '2026-05-04T10:45:00',
+    ],
+    [
+      '00:00-00:10 moved and returned',
+      ev('2026-05-04T00:00:00', '2026-05-04T00:10:00'),
+      [0, 2, 0],
+      '2026-05-04T00:00:00',
+    ],
+    [
+      '10:00-10:10 dragged up',
+      ev('2026-05-04T10:00:00', '2026-05-04T10:10:00'),
+      [40, 36],
+      '2026-05-04T09:00:00',
+    ],
+    [
+      'an overnight span dragged to the column bottom',
+      ev('2026-05-04T22:00:00', '2026-05-05T02:00:00'),
+      [88, 95],
+      '2026-05-04T23:45:00',
+    ],
+  ] as const)('%s commits its start at the clamp', (_name, event, slots, start) => {
+    const resized = dragStart(event, slots)
+    expect([resized.start, resized.end]).toEqual([start, event.end])
+  })
+})

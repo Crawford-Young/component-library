@@ -878,7 +878,7 @@ function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
 // A resize never inverts the event (#365): the end edge stops one slot after the start, the start
 // edge one slot before the end, but never above the day's first slot. The end edge always sits in the start's column; the start edge is
 // clamped only when the end is on the same day — an end on a later day leaves no slot to cross.
-// The commit and the ghost both read this slot.
+// The ghost and the resize-end commit read this slot; the resize-start commit uses resizedStart.
 function resizeSlot(drag: ResizeDrag, days: Date[]): number {
   const { event, currentSlot } = drag
   if (drag.type === 'resizing-end') return Math.max(currentSlot, timeToSlot(event.start))
@@ -903,6 +903,23 @@ function resizedEnd(drag: ResizeDrag, days: Date[]): string {
   const end = slotToTime(resizeSlot(drag, days) + 1, resizeDateStr(drag, days))
   const earliest = new Date(new Date(drag.event.start).getTime() + SLOT_MINS * MS_PER_MINUTE)
   return new Date(end) < earliest ? isoFromDate(earliest) : end
+}
+
+// The start a resize-start commits, mirroring resizedEnd. A press-release keeps the start (#375);
+// a drag commits the slot's start, at most one slot duration before the end (#388: clamping by
+// slot rounded an end inside a slot down, so 10:00-10:10 committed 09:45), but never above the
+// column day's 00:00.
+function resizedStart(drag: ResizeDrag, days: Date[]): string {
+  if (!drag.moved) return drag.event.start
+  const dateStr = resizeDateStr(drag, days)
+  const start = slotToTime(drag.currentSlot, dateStr)
+  const latest = new Date(
+    Math.max(
+      new Date(drag.event.end).getTime() - SLOT_MINS * MS_PER_MINUTE,
+      new Date(`${dateStr}T00:00:00`).getTime(),
+    ),
+  )
+  return new Date(start) > latest ? isoFromDate(latest) : start
 }
 
 // The end slot of a resize-start ghost: a later-day end runs to the column bottom.
@@ -1759,11 +1776,7 @@ export function WeekCalendarView({
       const resized = { ...dragMode.event, end: resizedEnd(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
-      // A press-release keeps the start: the clamp would pull a sub-slot event's start back (#375).
-      const start = dragMode.moved
-        ? slotToTime(resizeSlot(dragMode, days), resizeDateStr(dragMode, days))
-        : dragMode.event.start
-      const resized = { ...dragMode.event, start }
+      const resized = { ...dragMode.event, start: resizedStart(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)

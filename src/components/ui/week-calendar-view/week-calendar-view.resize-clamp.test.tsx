@@ -124,7 +124,8 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     })
     drag('start', 5000)
     fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T09:45:00')
+    // One slot duration before the real end (#388), not the end's slot rounded down (09:45).
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T09:55:00')
   })
 
   it('resize-start of an event ending in the first slot stays on its day', () => {
