@@ -859,22 +859,13 @@ type ResizeDrag = Extract<DragMode, { type: 'resizing-end' | 'resizing-start' }>
 // The last slot of a day column, where a press on the end handle of a later-day end is seeded.
 const LAST_SLOT = HOURS_PER_DAY * SLOTS_PER_HOUR - 1
 
-// Whether an event ends on a later local day than it starts.
-function endsOnLaterDay(event: CalendarEvent): boolean {
-  return localDayDiff(new Date(event.start), new Date(event.end)) > 0
-}
-
-// The slot a resize drag is seeded on: the one under the pointer at press (#375), so jitter inside
-// it stays a press even where a 6px handle straddles two slots. A later-day end seeds the column
-// bottom. A seed never crosses the other edge: the start stays at or above the slot holding the
-// event's last instant (`end` - 1ms), the end at or below the start's slot.
-function resizeSeed(event: CalendarEvent, edge: 'start' | 'end', pointerSlot: number): number {
-  const firstSlot = timeToSlot(event.start)
-  if (edge === 'end') return endsOnLaterDay(event) ? LAST_SLOT : Math.max(pointerSlot, firstSlot)
-  const lastSlot = endsOnLaterDay(event)
+// The slot a resize drag is seeded on: the press slot, except a later-day end, which seeds the
+// column bottom (#375). The press slot itself is kept on the drag, so jitter is measured from where
+// the pointer pressed; resizeSlot clamps the seed so an edge never crosses the other.
+function resizeSeed(event: CalendarEvent, edge: 'start' | 'end', pressSlot: number): number {
+  return edge === 'end' && localDayDiff(new Date(event.start), new Date(event.end)) > 0
     ? LAST_SLOT
-    : Math.max(timeToSlot(new Date(new Date(event.end).getTime() - 1).toISOString()), firstSlot)
-  return Math.min(pointerSlot, lastSlot)
+    : pressSlot
 }
 
 // The column date a resize commits against.
@@ -2052,11 +2043,24 @@ export function WeekCalendarView({
                               const baseEvent = isRecur
                                 ? localEvents.find((e) => e.id === originalId)!
                                 : ev
-                              const seed = resizeSeed(ev, edge, pointerToSlot(pressYRef.current))
+                              const pressSlot = pointerToSlot(pressYRef.current)
+                              const seed = resizeSeed(ev, edge, pressSlot)
                               if (edge === 'end') {
-                                dragActions.startResizeEnd(baseEvent, dayIdx, seed, isRecur)
+                                dragActions.startResizeEnd(
+                                  baseEvent,
+                                  dayIdx,
+                                  seed,
+                                  isRecur,
+                                  pressSlot,
+                                )
                               } else {
-                                dragActions.startResizeStart(baseEvent, dayIdx, seed, isRecur)
+                                dragActions.startResizeStart(
+                                  baseEvent,
+                                  dayIdx,
+                                  seed,
+                                  isRecur,
+                                  pressSlot,
+                                )
                               }
                             }
                       }

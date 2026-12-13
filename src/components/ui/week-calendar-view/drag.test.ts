@@ -131,11 +131,12 @@ describe('useDragState', () => {
     }
   })
 
-  // #375: `moved` tells a press-release from a drag that came back to the seeded slot.
+  // #375: `moved` tells a press-release from a drag that came back to where it pressed. It is
+  // measured against the press slot, never the seed (a later-day end seeds the column bottom).
   describe.each(['resizing-end', 'resizing-start'] as const)('%s moved flag', (type) => {
-    function start(actions: ReturnType<typeof useDragState>[1]): void {
-      if (type === 'resizing-end') actions.startResizeEnd(ev, 2, 36)
-      else actions.startResizeStart(ev, 2, 36)
+    function start(actions: ReturnType<typeof useDragState>[1], pressSlot?: number): void {
+      if (type === 'resizing-end') actions.startResizeEnd(ev, 2, 36, false, pressSlot)
+      else actions.startResizeStart(ev, 2, 36, false, pressSlot)
     }
 
     function moved(mode: ReturnType<typeof useDragState>[0]): boolean {
@@ -149,14 +150,28 @@ describe('useDragState', () => {
       expect(moved(result.current[0])).toBe(false)
     })
 
-    it('stays unmoved while the pointer stays on the seeded slot', () => {
+    it('stays unmoved while the pointer stays on the seeded slot without a press slot', () => {
       const { result } = renderHook(() => useDragState())
       act(() => start(result.current[1]))
       act(() => result.current[1].updateSlot(2, 36))
       expect(moved(result.current[0])).toBe(false)
     })
 
-    it('stays moved after leaving the seeded slot and coming back', () => {
+    it('stays unmoved while the pointer stays on a press slot other than the seed', () => {
+      const { result } = renderHook(() => useDragState())
+      act(() => start(result.current[1], 37))
+      act(() => result.current[1].updateSlot(2, 37))
+      expect(moved(result.current[0])).toBe(false)
+    })
+
+    it('is moved once the pointer leaves the press slot, even onto the seed', () => {
+      const { result } = renderHook(() => useDragState())
+      act(() => start(result.current[1], 37))
+      act(() => result.current[1].updateSlot(2, 36))
+      expect(moved(result.current[0])).toBe(true)
+    })
+
+    it('stays moved after leaving the press slot and coming back', () => {
       const { result } = renderHook(() => useDragState())
       act(() => start(result.current[1]))
       act(() => result.current[1].updateSlot(2, 40))

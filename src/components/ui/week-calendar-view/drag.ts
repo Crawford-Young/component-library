@@ -24,7 +24,9 @@ export type DragMode =
       dayIdx: number
       currentSlot: number
       isRecurDrag: boolean
-      /** The pointer has left the seeded slot at least once; a press-release never has (#375). */
+      /** The slot the pointer pressed on; the seed can differ (a later-day end seeds the bottom). */
+      pressSlot: number
+      /** The pointer has left the press slot at least once; a press-release never has (#375). */
       moved: boolean
     }
   | {
@@ -33,7 +35,9 @@ export type DragMode =
       dayIdx: number
       currentSlot: number
       isRecurDrag: boolean
-      /** The pointer has left the seeded slot at least once; a press-release never has (#375). */
+      /** The slot the pointer pressed on; the seed can differ (a later-day end seeds the bottom). */
+      pressSlot: number
+      /** The pointer has left the press slot at least once; a press-release never has (#375). */
       moved: boolean
     }
   | { type: 'recurrence-select'; event: CalendarEvent; startDayIdx: number; currentDayIdx: number }
@@ -48,17 +52,21 @@ export interface DragActions {
     isRecurDrag?: boolean,
   ) => void
   startRecurrenceSelect: (event: CalendarEvent, dayIdx: number) => void
+  /** `pressSlot` (default `currentSlot`) is where the pointer pressed; `moved` is measured from it. */
   startResizeEnd: (
     event: CalendarEvent,
     dayIdx: number,
     currentSlot: number,
     isRecurDrag?: boolean,
+    pressSlot?: number,
   ) => void
+  /** `pressSlot` (default `currentSlot`) is where the pointer pressed; `moved` is measured from it. */
   startResizeStart: (
     event: CalendarEvent,
     dayIdx: number,
     currentSlot: number,
     isRecurDrag?: boolean,
+    pressSlot?: number,
   ) => void
   /**
    * `multiDay` (Shift held) lets a `creating` drag follow the pointer across day
@@ -95,11 +103,27 @@ export function useDragState(): [DragMode, DragActions] {
       startRecurrenceSelect(event, dayIdx) {
         setMode({ type: 'recurrence-select', event, startDayIdx: dayIdx, currentDayIdx: dayIdx })
       },
-      startResizeEnd(event, dayIdx, currentSlot, isRecurDrag = false) {
-        setMode({ type: 'resizing-end', event, dayIdx, currentSlot, isRecurDrag, moved: false })
+      startResizeEnd(event, dayIdx, currentSlot, isRecurDrag = false, pressSlot = currentSlot) {
+        setMode({
+          type: 'resizing-end',
+          event,
+          dayIdx,
+          currentSlot,
+          isRecurDrag,
+          pressSlot,
+          moved: false,
+        })
       },
-      startResizeStart(event, dayIdx, currentSlot, isRecurDrag = false) {
-        setMode({ type: 'resizing-start', event, dayIdx, currentSlot, isRecurDrag, moved: false })
+      startResizeStart(event, dayIdx, currentSlot, isRecurDrag = false, pressSlot = currentSlot) {
+        setMode({
+          type: 'resizing-start',
+          event,
+          dayIdx,
+          currentSlot,
+          isRecurDrag,
+          pressSlot,
+          moved: false,
+        })
       },
       updateSlot(dayIdx, slot, multiDay = false) {
         setMode((prev) => {
@@ -109,7 +133,7 @@ export function useDragState(): [DragMode, DragActions] {
           }
           if (prev.type === 'moving') return { ...prev, dayIdx, currentSlot: slot }
           if (prev.type === 'resizing-end' || prev.type === 'resizing-start') {
-            return { ...prev, currentSlot: slot, moved: prev.moved || slot !== prev.currentSlot }
+            return { ...prev, currentSlot: slot, moved: prev.moved || slot !== prev.pressSlot }
           }
           if (prev.type === 'recurrence-select') return { ...prev, currentDayIdx: dayIdx }
           return prev

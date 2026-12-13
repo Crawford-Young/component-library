@@ -100,6 +100,26 @@ describe('WeekCalendarView resize press-release (#375)', () => {
     const resized = onEventResize.mock.calls[0][0] as CalendarEvent
     expect([resized.start, resized.end]).toEqual([event.start, event.end])
   })
+
+  // An event shorter than a slot is drawn a slot tall, so its strips can run into the slot below
+  // its end: 14:10-14:12's start strip spans y 793-799 (slots 56 and 57), its end strip y 801-807
+  // (slot 57); 10:09-10:14's start strip spans y 568-574 (slots 40 and 41). A press in the lower
+  // slot, then jitter inside it, is still a press: jitter is measured from the press slot.
+  it.each([
+    ['start', ev('2026-05-04T14:10:00', '2026-05-04T14:12:00'), 798.5],
+    ['start', ev('2026-05-04T10:09:00', '2026-05-04T10:14:00'), 574.2],
+    ['end', ev('2026-05-04T14:10:00', '2026-05-04T14:12:00'), 805],
+  ] as const)(
+    'a %s-handle press on a sub-slot event below its end slot is a press (case %#)',
+    (edge, event, y) => {
+      const onEventResize = renderWeek(event)
+      fireEvent.pointerDown(handle(edge), { clientY: y, clientX: 100 })
+      fireEvent.pointerMove(handle(edge), { clientY: y + 1, clientX: 100 })
+      fireEvent.pointerUp(handle(edge))
+      const resized = onEventResize.mock.calls[0][0] as CalendarEvent
+      expect([resized.start, resized.end]).toEqual([event.start, event.end])
+    },
+  )
 })
 
 describe('WeekCalendarView resize-end of a later-day end back to the column bottom (#375)', () => {
