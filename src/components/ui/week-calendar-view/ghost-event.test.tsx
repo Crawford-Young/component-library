@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { GhostEvent } from './ghost-event'
 
 describe('GhostEvent time label', () => {
+  it('rounds a fractional slot to the minute in the label (#387)', () => {
+    render(
+      <div style={{ position: 'relative', height: '800px' }}>
+        <GhostEvent startSlot={40 + 2 / 3} endSlot={44 + 1 / 3} hourStart={8} hourCount={14} />
+      </div>,
+    )
+    expect(screen.getByTestId('ghost-event').textContent).toBe('10:10 – 11:05')
+  })
+
   it('shows time label when endSlot - startSlot >= 2', () => {
     render(
       <div style={{ position: 'relative', height: '800px' }}>

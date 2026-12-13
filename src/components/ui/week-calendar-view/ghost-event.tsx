@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { eventColorVariants, type CalendarEventColor } from '@/components/ui/calendar-event-chip'
 
 export interface GhostEventProps {
+  /** Fractional slots are allowed; the label rounds to the minute. */
   readonly startSlot: number
   readonly endSlot: number
   readonly hourStart: number
@@ -21,7 +22,7 @@ export interface GhostEventProps {
 const LABEL_CLASS = 'pointer-events-none px-1 text-[9px] font-medium leading-tight'
 
 function formatSlotTime(slot: number): string {
-  const totalMins = slot * 15
+  const totalMins = Math.round(slot * 15)
   const h = Math.floor(totalMins / 60) % 12 || 12
   const m = String(totalMins % 60).padStart(2, '0')
   return `${h}:${m}`
