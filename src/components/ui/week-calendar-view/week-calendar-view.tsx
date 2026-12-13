@@ -734,10 +734,18 @@ function movedStartSlot(currentSlot: number, slotOffset: number): number {
   return Math.max(0, currentSlot - slotOffset)
 }
 
+// Slot 96 (the bottom of the day) rolls over to the next day's 00:00:00 via setHours, the same
+// form a move to that instant yields through isoFromDate — never the `T24:00:00` spelling (#360).
 function slotToTime(slot: number, datePart: string): string {
-  const h = Math.floor(slot / SLOTS_PER_HOUR)
-  const m = (slot % SLOTS_PER_HOUR) * SLOT_MINS
-  return `${datePart}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`
+  const d = new Date(`${datePart}T00:00:00`)
+  d.setHours(Math.floor(slot / SLOTS_PER_HOUR), (slot % SLOTS_PER_HOUR) * SLOT_MINS)
+  return isoFromDate(d)
+}
+
+// An end slot: an event ending at local midnight ends at the bottom of the grid (slot 96), not 0.
+function endToSlot(iso: string): number {
+  const slot = timeToSlot(iso)
+  return slot === 0 ? HOURS_PER_DAY * SLOTS_PER_HOUR : slot
 }
 
 interface PendingCreate {
@@ -1861,7 +1869,7 @@ export function WeekCalendarView({
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
                     startSlot={dragMode.currentSlot}
-                    endSlot={timeToSlot(dragMode.event.end)}
+                    endSlot={endToSlot(dragMode.event.end)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
@@ -1875,7 +1883,7 @@ export function WeekCalendarView({
                 dayIdx <= Math.max(dragMode.startDayIdx, dragMode.currentDayIdx) && (
                   <GhostEvent
                     startSlot={timeToSlot(dragMode.event.start)}
-                    endSlot={timeToSlot(dragMode.event.end)}
+                    endSlot={endToSlot(dragMode.event.end)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
