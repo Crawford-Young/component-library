@@ -175,10 +175,20 @@ const stories = [
   },
   // #338: a fixed hour window with clipped chips (light-theme entry below).
   { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
+  // #371: events hidden by a fixed window, reached through "N while asleep" markers (light below).
+  {
+    name: 'WeekCalendarView FixedWindowSleepEvents',
+    id: 'data-weekcalendarview--fixed-window-sleep-events',
+  },
   // #287: same-colour nested overlays (light-theme entry below).
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #362: a same-start pair cascaded in a phone-width column (light-theme entry below).
   { name: 'WeekCalendarView NarrowOverlap', id: 'data-weekcalendarview--narrow-overlap' },
+  // #367: three and four same-start events in a 640px grid.
+  {
+    name: 'WeekCalendarView NarrowOverlapGroups',
+    id: 'data-weekcalendarview--narrow-overlap-groups',
+  },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -353,10 +363,20 @@ const lightToneStories = [
   },
   // #338: a fixed hour window with clipped chips, light theme.
   { name: 'WeekCalendarView FixedWindow', id: 'data-weekcalendarview--fixed-window' },
+  // #371: "N while asleep" markers, light theme.
+  {
+    name: 'WeekCalendarView FixedWindowSleepEvents',
+    id: 'data-weekcalendarview--fixed-window-sleep-events',
+  },
   // #287: same-colour nested overlays, light theme.
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #362: a same-start pair cascaded in a phone-width column, light theme.
   { name: 'WeekCalendarView NarrowOverlap', id: 'data-weekcalendarview--narrow-overlap' },
+  // #367: three and four same-start events in a 640px grid, light theme.
+  {
+    name: 'WeekCalendarView NarrowOverlapGroups',
+    id: 'data-weekcalendarview--narrow-overlap-groups',
+  },
   // #297: titles, locks and colour blocks at narrow widths, light theme.
   { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
   // #335: a 7-day week starting on its anchor date, light theme.

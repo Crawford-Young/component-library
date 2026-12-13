@@ -21,12 +21,19 @@ import {
   type ConfirmLockedChange,
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
+import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
-import { useDragState } from './drag'
+import { useDragState, type DragMode } from './drag'
 import { GhostEvent } from './ghost-event'
 import { SleepBand, type DayWindow } from './sleep-band'
+import {
+  asleepSides,
+  hiddenOutsideWindow,
+  SleepZoneRow,
+  type ListedChipProps,
+} from './sleep-zone-marker'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   EventCreateForm,
@@ -122,6 +129,16 @@ export interface WeekCalendarViewProps {
    * (`'prev'` / `'next'`) — with the requested anchor date. Uncontrolled views also move.
    */
   readonly onDateChange?: (date: Date, source: CalendarNavSource) => void
+  /**
+   * Fires when the header-expanded day changes, with that column's local day (a `Date` at local
+   * midnight, like `date`) or `null` once none is expanded. Sources: a day-header click or clear,
+   * a nav select (once the column widens: in a controlled view, when `date` echoes it), and every
+   * reset of the expansion (prev / next / today / swipe, and `expandedDate`, `dayCount`,
+   * `weekAlign` or `date` moving the range). It never fires on the initial render or when the
+   * value did not change, and a parent-driven `expandedDate` alone does not fire it (that widening
+   * is not a header expansion). Fires from an effect, after the render that shows the change.
+   */
+  readonly onExpandedDayChange?: (date: Date | null) => void
   /** Hides the built-in nav bar (an app driving `date` from its own header). */
   readonly hideNav?: boolean
   /**
@@ -200,7 +217,10 @@ export interface WeekCalendarViewProps {
    * `dayWindows` union when set (#338). Timed events never grow it; an event crossing an edge is
    * drawn clipped to the window, square and without a resize strip on the cut edge, and stays
    * clickable and draggable; one wholly outside is not drawn on the grid. Overlap is laid out on
-   * the clipped spans. No effect while `sleepEnabled` (the window is the whole day). Default
+   * the clipped spans. A day with events wholly outside gets a marker at the edge they fall past
+   * (#371), "N while asleep" where that side is sleep (beyond the `dayWindows` union, or reached
+   * by the `sleepStart` / `sleepEnd` band), else "N outside hours"; it lists them as chips with
+   * their popover actions. No effect while `sleepEnabled` (the window is the whole day). Default
    * `false`: the window grows to fit every timed event.
    */
   readonly fixedWindow?: boolean
@@ -342,19 +362,47 @@ function shiftWallClock(iso: string, days: number, minutes: number): string {
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
 
+/** The title claim in em (`CalendarEventChip`'s `TITLE_FIT`): a letter and an ellipsis. */
+const TITLE_CLAIM_EM = 2.15
+/** The claim in em where the title's first glyph is an emoji. */
+const EMOJI_TITLE_CLAIM_EM = 2.4
+/** Side padding (8px) and the gap between chips (2px), less the 4px the trigger reaches. */
+const CLAIM_SURROUND_PX = 6
 /**
- * The narrowest overlap slot (px) whose chip still shows a title (#362): the chip's 10px text
- * claims 2.15em less its 4px reach (17.48px of content box, `CalendarEventChip`'s `TITLE_FIT`),
- * plus 8px of side padding and the 2px gap between chips. A column too narrow to split a group
- * at this cascades it instead.
+ * The narrowest overlap slot (px) whose chip still shows a title (#362) where its text size is
+ * unknown (SSR, a hidden calendar): the 10px chip text's 2.15em claim plus its surround.
  */
 const TITLE_FIT_PX = 28
 
-/** Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). */
-function titleFloors(columns: readonly (HTMLDivElement | null)[], count: number): number[] {
-  return Array.from({ length: count }, (_, i) => {
-    const width = columns[i]!.clientWidth
-    return width > 0 ? TITLE_FIT_PX / width : 0
+/**
+ * The narrowest overlap slot (px) whose chip still shows a title (#367): the claim in em of the
+ * chip's own font size, plus its surround. A column too narrow to split a group at this cascades
+ * it instead.
+ */
+function titleFitPx(fontPx: number, emojiFirst: boolean): number {
+  const claim = emojiFirst ? EMOJI_TITLE_CLAIM_EM : TITLE_CLAIM_EM
+  return Math.ceil(claim * fontPx + CLAIM_SURROUND_PX)
+}
+
+/**
+ * Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). The
+ * fit follows the column's first chip's computed font size, and takes the emoji claim where any
+ * of the day's titles starts with an emoji.
+ */
+function titleFloors(
+  columns: readonly (HTMLDivElement | null)[],
+  emojiDays: readonly boolean[],
+): number[] {
+  return emojiDays.map((emojiFirst, i) => {
+    const column = columns[i]!
+    const width = column.clientWidth
+    if (width <= 0) return 0
+    const chip = column.querySelector('[data-chip-layer]')?.firstElementChild
+    const fontPx = chip ? Number.parseFloat(getComputedStyle(chip).fontSize) : Number.NaN
+    return (
+      (Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX) /
+      width
+    )
   })
 }
 
@@ -537,6 +585,7 @@ function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
 }
 
 const MS_PER_DAY = 86_400_000
+const MS_PER_MINUTE = 60_000
 
 // Local-calendar midnight of `d`'s day, in the viewer's own timezone. Two instants compare
 // as "same day" / "N days apart" by diffing their `localMidnight`s — never by slicing the
@@ -769,6 +818,55 @@ function endToSlot(end: string, start: string): number {
     : slot
 }
 
+type ResizeDrag = Extract<DragMode, { type: 'resizing-end' | 'resizing-start' }>
+
+// The last slot of a day column, where a press on the end handle of a later-day end is seeded.
+const LAST_SLOT = HOURS_PER_DAY * SLOTS_PER_HOUR - 1
+
+// The column date a resize commits against.
+function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
+  return drag.isRecurDrag
+    ? formatDateISO(new Date(drag.event.start))
+    : formatDateISO(days[drag.dayIdx])
+}
+
+// A resize never inverts the event (#365): the end edge stops one slot after the start, the start
+// edge one slot before the end, but never above the day's first slot. The end edge always sits in the start's column; the start edge is
+// clamped only when the end is on the same day — an end on a later day leaves no slot to cross.
+// The commit and the ghost both read this slot.
+function resizeSlot(drag: ResizeDrag, days: Date[]): number {
+  const { event, currentSlot } = drag
+  if (drag.type === 'resizing-end') return Math.max(currentSlot, timeToSlot(event.start))
+  return formatDateISO(new Date(event.end)) === resizeDateStr(drag, days)
+    ? Math.max(0, Math.min(currentSlot, timeToSlot(event.end) - 1))
+    : currentSlot
+}
+
+// Whether an event's end is on a later local day than the column the resize commits against.
+function endsLater(drag: ResizeDrag, days: Date[]): boolean {
+  return (
+    localDayDiff(new Date(`${resizeDateStr(drag, days)}T00:00:00`), new Date(drag.event.end)) > 0
+  )
+}
+
+// The end a resize-end commits. A later-day end the pointer never left stays as it was; otherwise
+// the slot's end, at least one slot duration after the start (a start inside a slot, 10:10, would
+// otherwise leave 5 minutes).
+function resizedEnd(drag: ResizeDrag, days: Date[]): string {
+  const slot = resizeSlot(drag, days)
+  if (slot === LAST_SLOT && endsLater(drag, days)) return drag.event.end
+  const end = slotToTime(slot + 1, resizeDateStr(drag, days))
+  const earliest = new Date(new Date(drag.event.start).getTime() + SLOT_MINS * MS_PER_MINUTE)
+  return new Date(end) < earliest ? isoFromDate(earliest) : end
+}
+
+// The end slot of a resize-start ghost: a later-day end runs to the column bottom.
+function resizeStartGhostEnd(drag: ResizeDrag, days: Date[]): number {
+  return endsLater(drag, days)
+    ? HOURS_PER_DAY * SLOTS_PER_HOUR
+    : endToSlot(drag.event.end, drag.event.start)
+}
+
 interface PendingCreate {
   startDayIdx: number
   currentDayIdx: number
@@ -822,6 +920,16 @@ function formatDateISO(d: Date): string {
  * Time-grid calendar (1-7 day columns). Dragging across empty cells creates an event:
  * a plain mouse / pen / touch hold-drag stays in the start day (time range only),
  * Shift held during the drag creates across the days it crosses.
+ *
+ * Events starting together split their column, until a column is too narrow for each to show a
+ * title (a phone's 7-day week): the group then cascades, the first keeping the column and the
+ * rest drawn over it (#362). The width a title needs follows the chip's computed font size and
+ * its claim (#367). A chip a cascade covers has only a few px of its own to touch; on touch,
+ * tapping its day header expands that column (3fr, so the `expandedDate` prop's 2fr column is
+ * not the same path), which lays a pair out as columns again, and a letter-titled triple just
+ * barely. A group of 4 or more still cascades in the expanded column below a ~390px grid, and
+ * its covered chips stay hard to hit by touch. Pointer, keyboard and screen readers reach every chip
+ * as they are.
  */
 export function WeekCalendarView({
   defaultWeekStart,
@@ -830,6 +938,7 @@ export function WeekCalendarView({
   expandedDate,
   date,
   onDateChange,
+  onExpandedDayChange,
   hideNav = false,
   swipeNavigation = true,
   selectedEventIds,
@@ -955,6 +1064,21 @@ export function WeekCalendarView({
       setExpandedDayIndex(null)
     }
   }
+
+  // Report the header expansion (#363) from an effect, keyed on the expanded local day so a
+  // repeat or the initial render stays silent. The latest callback is read through a ref.
+  const expandedDay = expandedDayIndex === null ? null : days[expandedDayIndex]
+  const expandedKey = expandedDay ? formatDateISO(expandedDay) : null
+  const reportedKey = React.useRef<string | null>(null)
+  const onExpandedDayChangeRef = React.useRef(onExpandedDayChange)
+  onExpandedDayChangeRef.current = onExpandedDayChange
+  React.useEffect(() => {
+    if (expandedKey === reportedKey.current) return
+    reportedKey.current = expandedKey
+    onExpandedDayChangeRef.current?.(
+      expandedKey === null ? null : new Date(`${expandedKey}T00:00:00`),
+    )
+  }, [expandedKey])
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
   const widenedIdx = EXPANDED_DATE_DAY_COUNTS.includes(dayCount)
@@ -1212,6 +1336,113 @@ export function WeekCalendarView({
       )
   }
 
+  // The chip props a grid chip and a listed hidden chip (#371) share: selection, and the popover's
+  // actions, on a recurrence instance's base event and never on an overnight continuation.
+  function chipActions(evt: CalendarEvent): ListedChipProps {
+    const isOverflow = isOverflowEvent(evt.id)
+    const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
+    const originalId = getBaseId(evt.id)
+    return {
+      use24h,
+      selected: selection.isSelected(originalId),
+      onSelectToggle: selectionEnabled ? () => toggleSelection(originalId) : undefined,
+      onClick: onEventClick,
+      onEdit:
+        isOverflow || onEventEdit === undefined
+          ? undefined
+          : (editedEvent) =>
+              gateChip('edit', originalId, () => {
+                if (!isRecur) {
+                  handleEventEdit(editedEvent)
+                  return
+                }
+                // The chip's handleSave emits real toISOString() instants, so the
+                // edited instance's intended wall-clock time must be read via
+                // Date getters (never `.substring(10)`, which is the instant's
+                // UTC-written clock, not the viewer's local one) and anchored to
+                // the ORIGINAL event's local calendar day (via Date getters, not
+                // `.substring(0, 10)` on its own possibly offset-bearing ISO).
+                const original = localEvents.find((e) => e.id === originalId)!
+                const origAnchor = new Date(original.start)
+                const editedStart = new Date(editedEvent.start)
+                const editedEnd = new Date(editedEvent.end)
+                const endDayOffset = localDayDiff(editedStart, editedEnd)
+                handleEventEdit({
+                  ...editedEvent,
+                  id: originalId,
+                  start: new Date(
+                    origAnchor.getFullYear(),
+                    origAnchor.getMonth(),
+                    origAnchor.getDate(),
+                    editedStart.getHours(),
+                    editedStart.getMinutes(),
+                  ).toISOString(),
+                  end: new Date(
+                    origAnchor.getFullYear(),
+                    origAnchor.getMonth(),
+                    origAnchor.getDate() + endDayOffset,
+                    editedEnd.getHours(),
+                    editedEnd.getMinutes(),
+                  ).toISOString(),
+                })
+              }),
+      onDelete:
+        isOverflow || onEventDelete === undefined
+          ? undefined
+          : (deletedEvent) =>
+              gateChip('delete', originalId, () => {
+                if (!isRecur) {
+                  handleEventDelete(deletedEvent)
+                  return
+                }
+                handleEventDelete(localEvents.find((e) => e.id === originalId)!)
+              }),
+      onToggleComplete:
+        isOverflow || onEventToggleComplete === undefined
+          ? undefined
+          : (toggledEvent) => {
+              if (!isRecur) {
+                handleEventToggleComplete(toggledEvent)
+                return
+              }
+              handleEventToggleComplete(localEvents.find((e) => e.id === originalId)!)
+            },
+      lockLabel,
+      unlockLabel,
+      onToggleLock:
+        isOverflow || onEventToggleLock === undefined
+          ? undefined
+          : (toggledEvent) => {
+              if (!isRecur) {
+                handleEventToggleLock(toggledEvent)
+                return
+              }
+              handleEventToggleLock(localEvents.find((e) => e.id === originalId)!)
+            },
+      onEditActivity:
+        isOverflow || onEventEditActivity === undefined
+          ? undefined
+          : (editActivityEvent) => {
+              if (!isRecur) {
+                onEventEditActivity(editActivityEvent)
+                return
+              }
+              onEventEditActivity(localEvents.find((e) => e.id === originalId)!)
+            },
+      onDuplicate:
+        isOverflow || onEventDuplicate === undefined
+          ? undefined
+          : (duplicateEvent) => {
+              if (!isRecur) {
+                onEventDuplicate(duplicateEvent)
+                return
+              }
+              onEventDuplicate(localEvents.find((e) => e.id === originalId)!)
+            },
+      renderPopover: isRecur || isOverflow ? undefined : renderEventPopover,
+    }
+  }
+
   const selectionCtx: EventSelectionContext = {
     selectedEvents,
     clear: clearSelection,
@@ -1304,8 +1535,13 @@ export function WeekCalendarView({
   const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
   useIsomorphicLayoutEffect(() => {
     const columns = dayColRefs.current
+    const emojiDays = days.map((day) =>
+      timedEvents.some(
+        (e) => isSameDay(new Date(e.start), day) && EMOJI_FIRST.test(e.title.trimStart()),
+      ),
+    )
     const measure = (): void => {
-      const next = titleFloors(columns, dayCount)
+      const next = titleFloors(columns, emojiDays)
       // An unchanged measure keeps the state, so the layouts below aren't redone.
       setColumnFloors((prev) => (next.every((f, i) => f === (prev[i] ?? 0)) ? prev : next))
     }
@@ -1314,7 +1550,7 @@ export function WeekCalendarView({
     const observer = new ResizeObserver(measure)
     for (const column of columns.slice(0, dayCount)) observer.observe(column!)
     return () => observer.disconnect()
-  }, [dayCount])
+  }, [dayCount, days, timedEvents])
   // One overlap layout per day, redone only when the timed events, the days or the column widths
   // change: hover, drag and selection re-render the grid far more often (#268).
   const dayLayouts = React.useMemo(
@@ -1328,6 +1564,25 @@ export function WeekCalendarView({
       ),
     [days, timedEvents, layoutWindow, columnFloors],
   )
+  // Each day's events a fixed window leaves undrawn, reached through the edge markers (#371).
+  const dayHeaderRefs = React.useRef<(HTMLButtonElement | null)[]>([])
+  const focusDayHeader = (dayIndex: number): void => dayHeaderRefs.current[dayIndex]?.focus()
+  const hiddenByDay = React.useMemo(
+    () =>
+      layoutWindow &&
+      days.map((day) =>
+        hiddenOutsideWindow(
+          timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
+          layoutWindow,
+        ),
+      ),
+    [days, timedEvents, layoutWindow],
+  )
+  const hiddenSides = asleepSides(baseHourStart, baseHourStart + baseHourCount, {
+    dayWindows: resolvedDayWindows !== undefined,
+    sleepStart,
+    sleepEnd,
+  })
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
     () =>
@@ -1453,16 +1708,11 @@ export function WeekCalendarView({
         }
       })
     } else if (dragMode.type === 'resizing-end') {
-      const dateStr = dragMode.isRecurDrag
-        ? formatDateISO(new Date(dragMode.event.start))
-        : formatDateISO(days[dragMode.dayIdx])
-      const resized = { ...dragMode.event, end: slotToTime(dragMode.currentSlot + 1, dateStr) }
+      const resized = { ...dragMode.event, end: resizedEnd(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
-      const dateStr = dragMode.isRecurDrag
-        ? formatDateISO(new Date(dragMode.event.start))
-        : formatDateISO(days[dragMode.dayIdx])
-      const resized = { ...dragMode.event, start: slotToTime(dragMode.currentSlot, dateStr) }
+      const dateStr = resizeDateStr(dragMode, days)
+      const resized = { ...dragMode.event, start: slotToTime(resizeSlot(dragMode, days), dateStr) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
@@ -1534,6 +1784,9 @@ export function WeekCalendarView({
           return (
             <button
               key={i}
+              ref={(el) => {
+                dayHeaderRefs.current[i] = el
+              }}
               type="button"
               aria-pressed={isExpanded}
               className={cn(
@@ -1557,6 +1810,19 @@ export function WeekCalendarView({
       {/* All-day row */}
       {allDayEvents.length > 0 && (
         <AllDayRow days={days} events={allDayEvents} gridTemplateColumns={gridTemplateColumns} />
+      )}
+
+      {hiddenByDay && (
+        <SleepZoneRow
+          side="before"
+          days={days}
+          hidden={hiddenByDay}
+          edge={formatHour(effectiveHourStart, use24h)}
+          asleep={hiddenSides.before}
+          gridTemplateColumns={gridTemplateColumns}
+          chipActions={chipActions}
+          focusDay={focusDayHeader}
+        />
       )}
 
       {/* Hour grid */}
@@ -1622,7 +1888,7 @@ export function WeekCalendarView({
                   among themselves but never paint over the ghosts, sleep band or time line
                   after this layer. It takes no pointer events, so a press between chips still
                   reaches the hour cells under it; each chip opts back in. */}
-              <div className="pointer-events-none absolute inset-0 isolate">
+              <div data-chip-layer="" className="pointer-events-none absolute inset-0 isolate">
                 {positioned.map((slot) => {
                   const evt = slot.event
                   // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.
@@ -1679,113 +1945,7 @@ export function WeekCalendarView({
                           : undefined
                       }
                       expanded={dayIdx === expandedDayIndex}
-                      use24h={use24h}
-                      selected={selection.isSelected(originalId)}
-                      onSelectToggle={
-                        selectionEnabled ? () => toggleSelection(originalId) : undefined
-                      }
-                      onClick={onEventClick}
-                      onEdit={
-                        isOverflow || onEventEdit === undefined
-                          ? undefined
-                          : (editedEvent) =>
-                              gateChip('edit', originalId, () => {
-                                if (!isRecur) {
-                                  handleEventEdit(editedEvent)
-                                  return
-                                }
-                                // The chip's handleSave emits real toISOString() instants, so the
-                                // edited instance's intended wall-clock time must be read via
-                                // Date getters (never `.substring(10)`, which is the instant's
-                                // UTC-written clock, not the viewer's local one) and anchored to
-                                // the ORIGINAL event's local calendar day (via Date getters, not
-                                // `.substring(0, 10)` on its own possibly offset-bearing ISO).
-                                const original = localEvents.find((e) => e.id === originalId)!
-                                const origAnchor = new Date(original.start)
-                                const editedStart = new Date(editedEvent.start)
-                                const editedEnd = new Date(editedEvent.end)
-                                const endDayOffset = localDayDiff(editedStart, editedEnd)
-                                handleEventEdit({
-                                  ...editedEvent,
-                                  id: originalId,
-                                  start: new Date(
-                                    origAnchor.getFullYear(),
-                                    origAnchor.getMonth(),
-                                    origAnchor.getDate(),
-                                    editedStart.getHours(),
-                                    editedStart.getMinutes(),
-                                  ).toISOString(),
-                                  end: new Date(
-                                    origAnchor.getFullYear(),
-                                    origAnchor.getMonth(),
-                                    origAnchor.getDate() + endDayOffset,
-                                    editedEnd.getHours(),
-                                    editedEnd.getMinutes(),
-                                  ).toISOString(),
-                                })
-                              })
-                      }
-                      onDelete={
-                        isOverflow || onEventDelete === undefined
-                          ? undefined
-                          : (deletedEvent) =>
-                              gateChip('delete', originalId, () => {
-                                if (!isRecur) {
-                                  handleEventDelete(deletedEvent)
-                                  return
-                                }
-                                handleEventDelete(localEvents.find((e) => e.id === originalId)!)
-                              })
-                      }
-                      onToggleComplete={
-                        isOverflow || onEventToggleComplete === undefined
-                          ? undefined
-                          : (toggledEvent) => {
-                              if (!isRecur) {
-                                handleEventToggleComplete(toggledEvent)
-                                return
-                              }
-                              handleEventToggleComplete(
-                                localEvents.find((e) => e.id === originalId)!,
-                              )
-                            }
-                      }
-                      lockLabel={lockLabel}
-                      unlockLabel={unlockLabel}
-                      onToggleLock={
-                        isOverflow || onEventToggleLock === undefined
-                          ? undefined
-                          : (toggledEvent) => {
-                              if (!isRecur) {
-                                handleEventToggleLock(toggledEvent)
-                                return
-                              }
-                              handleEventToggleLock(localEvents.find((e) => e.id === originalId)!)
-                            }
-                      }
-                      onEditActivity={
-                        isOverflow || onEventEditActivity === undefined
-                          ? undefined
-                          : (editActivityEvent) => {
-                              if (!isRecur) {
-                                onEventEditActivity(editActivityEvent)
-                                return
-                              }
-                              onEventEditActivity(localEvents.find((e) => e.id === originalId)!)
-                            }
-                      }
-                      onDuplicate={
-                        isOverflow || onEventDuplicate === undefined
-                          ? undefined
-                          : (duplicateEvent) => {
-                              if (!isRecur) {
-                                onEventDuplicate(duplicateEvent)
-                                return
-                              }
-                              onEventDuplicate(localEvents.find((e) => e.id === originalId)!)
-                            }
-                      }
-                      renderPopover={isRecur || isOverflow ? undefined : renderEventPopover}
+                      {...chipActions(evt)}
                       allowLockedDrag={confirmLockedChange !== undefined}
                       onMoveStart={
                         isOverflow
@@ -1833,7 +1993,10 @@ export function WeekCalendarView({
                                 dragActions.startResizeEnd(
                                   baseEvent,
                                   dayIdx,
-                                  endToSlot(ev.end, ev.start) - 1,
+                                  // A later-day end is not on this column: seed the column bottom.
+                                  localDayDiff(new Date(ev.start), new Date(ev.end)) > 0
+                                    ? LAST_SLOT
+                                    : endToSlot(ev.end, ev.start) - 1,
                                   isRecur,
                                 )
                               } else {
@@ -1893,7 +2056,7 @@ export function WeekCalendarView({
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
                     startSlot={timeToSlot(dragMode.event.start)}
-                    endSlot={dragMode.currentSlot + 1}
+                    endSlot={resizeSlot(dragMode, days) + 1}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
@@ -1906,8 +2069,8 @@ export function WeekCalendarView({
                 (dragMode.dayIdx === dayIdx ||
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
-                    startSlot={dragMode.currentSlot}
-                    endSlot={endToSlot(dragMode.event.end, dragMode.event.start)}
+                    startSlot={resizeSlot(dragMode, days)}
+                    endSlot={resizeStartGhostEnd(dragMode, days)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
@@ -2028,6 +2191,20 @@ export function WeekCalendarView({
           )
         })}
       </div>
+
+      {hiddenByDay && (
+        <SleepZoneRow
+          side="after"
+          days={days}
+          hidden={hiddenByDay}
+          // Never 24: no event starts at or after midnight, so a window to 24 hides none after it.
+          edge={formatHour(effectiveHourStart + effectiveHourCount, use24h)}
+          asleep={hiddenSides.after}
+          gridTemplateColumns={gridTemplateColumns}
+          chipActions={chipActions}
+          focusDay={focusDayHeader}
+        />
+      )}
     </div>
   )
 }

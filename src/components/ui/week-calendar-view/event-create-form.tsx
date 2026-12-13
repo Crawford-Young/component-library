@@ -72,9 +72,9 @@ function slotToTimeString(slot: number): string {
   return `${h}:${m}`
 }
 
-function nextDayISO(dateStr: string): string {
+function addDaysISO(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T00:00:00`)
-  d.setDate(d.getDate() + 1)
+  d.setDate(d.getDate() + days)
   return [
     d.getFullYear(),
     String(d.getMonth() + 1).padStart(2, '0'),
@@ -218,14 +218,25 @@ export function EventCreateForm({
   const selectedActivity = createActivityOptions?.find((o) => o.id === activitySelection)
   const snapMinutes = selectedActivity?.defaultDurationMin
 
-  // `endsAtBottom` holds while the end is still the untouched 00:00 of the next day, all-day or not.
-  const endsNextDay = draft.endsAtBottom || (!draft.allDay && draft.endTime < draft.startTime)
+  // The drawn slot's timed bounds. `endsAtBottom` holds while the end is still the untouched
+  // 00:00 of the next day.
+  const endsNextDay = draft.endsAtBottom || draft.endTime < draft.startTime
 
   function computeSlotIso(): { start: string; end: string } {
-    const endDate = endsNextDay ? nextDayISO(date) : date
+    const endDate = endsNextDay ? addDaysISO(date, 1) : date
     return {
       start: `${date}T${draft.startTime}:00`,
       end: `${endDate}T${draft.endTime}:00`,
+    }
+  }
+
+  // All-day: [start, end) is local midnight of the first day to the local midnight after the last
+  // day (the month view's exclusive-end convention). A range wrapping past midnight covers two days.
+  function computeAllDayIso(): { start: string; end: string } {
+    const lastDayOffset = !draft.endsAtBottom && draft.endTime < draft.startTime ? 1 : 0
+    return {
+      start: `${date}T00:00:00`,
+      end: `${addDaysISO(date, lastDayOffset + 1)}T00:00:00`,
     }
   }
 
@@ -255,7 +266,7 @@ export function EventCreateForm({
 
   function handleSubmit(e: React.FormEvent): void {
     e.preventDefault()
-    const { start, end } = computeSlotIso()
+    const { start, end } = draft.allDay ? computeAllDayIso() : computeSlotIso()
     const payload: EventCreateSubmitPayload = {
       title: draft.title,
       start,

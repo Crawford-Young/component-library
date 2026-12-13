@@ -29,6 +29,13 @@ beforeEach(() => {
   disconnect.mockClear()
   // happy-dom has no layout: every element reports this width, and only the view reads it.
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => columnPx)
+  // happy-dom reads no Tailwind class, so the chips' 10px text is stated here (#367).
+  const real = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+    el.classList.contains('pointer-events-auto')
+      ? ({ fontSize: '10px' } as CSSStyleDeclaration)
+      : real(el, pseudo),
+  )
   vi.stubGlobal(
     'ResizeObserver',
     class {

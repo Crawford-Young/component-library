@@ -1388,7 +1388,7 @@ export const FixedWindow: Story = {
     docs: {
       description: {
         story:
-          'An 8am–8pm window held fixed (`fixedWindow`, #338): events outside it never grow the grid. The 6:30 run and the 7pm class cross its edges, so each is drawn clipped, its cut edge square and without a resize strip; the dawn swim and the late film lie wholly outside and are not drawn. The red-eye flight from Wednesday night shows only its Thursday morning part, cut at 8am. On Friday the 6am shift, clipped to start at 8am, shares its column with the 8:15 sync, since overlap is laid out on the clipped spans. On Saturday the closing shift runs to 11pm but only its first 15 minutes (7:45–8:00) show, so it is drawn as one line like any short event (#350). Compare `OutsideHourWindow`, where the window grows instead.',
+          'An 8am–8pm window held fixed (`fixedWindow`, #338): events outside it never grow the grid. The 6:30 run and the 7pm class cross its edges, so each is drawn clipped, its cut edge square and without a resize strip; the dawn swim and the late film lie wholly outside, so they are not drawn but counted in an "N outside hours" marker at the edge they fall past (#371; no sleep settings here, so not "while asleep"), which lists them with their popover actions. The red-eye flight from Wednesday night is counted after 8pm on Wednesday and shows only its Thursday morning part, cut at 8am. On Friday the 6am shift, clipped to start at 8am, shares its column with the 8:15 sync, since overlap is laid out on the clipped spans. On Saturday the closing shift runs to 11pm but only its first 15 minutes (7:45–8:00) show, so it is drawn as one line like any short event (#350). Compare `OutsideHourWindow`, where the window grows instead.',
       },
     },
   },
@@ -1466,6 +1466,80 @@ export const FixedWindow: Story = {
   },
 }
 
+// #371: awake 7am-10pm on weekdays and 9am-11pm at the weekend, so a fixed window is the 7am-11pm
+// union and every event wholly outside it falls in sleep.
+const SLEEP_ZONE_WINDOWS: readonly DayWindow[] = [
+  { wake: 9, sleep: 23 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 7, sleep: 22 },
+  { wake: 9, sleep: 23 },
+]
+
+export const FixedWindowSleepEvents: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A `fixedWindow` held to the `dayWindows` union, 7am–11pm (#371). Events wholly outside it are not drawn on the grid: each day with any gets a "N while asleep" marker at the edge they fall past, above the grid for those before wake and below it for those after sleep. A marker is a button named by the count, the edge and the day; it opens a list of those events as chips, each with its own popover (edit, delete, lock, complete), so a hidden event stays reachable by mouse, keyboard and touch. Monday has two early events before 7am; Tuesday a late film after 11pm; the red-eye from Wednesday night is counted after 11pm on Wednesday and before 7am on Thursday, where its continuation is read-only as on the grid. In a column too narrow for the words, the marker shows the moon and the count (its name is unchanged). With no sleep settings the marker reads "N outside hours" instead (see `FixedWindow`).',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    dayWindows: SLEEP_ZONE_WINDOWS,
+    fixedWindow: true,
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    onEventToggleLock: () => {},
+    events: [
+      {
+        id: 'sz-swim',
+        title: 'Dawn swim',
+        start: '2026-05-04T05:30:00',
+        end: '2026-05-04T06:15:00',
+        color: 'blue',
+      },
+      {
+        id: 'sz-stretch',
+        title: 'Stretch',
+        start: '2026-05-04T06:15:00',
+        end: '2026-05-04T06:45:00',
+        color: 'teal',
+      },
+      {
+        id: 'sz-sync',
+        title: 'Crew sync',
+        start: '2026-05-04T10:00:00',
+        end: '2026-05-04T11:00:00',
+      },
+      {
+        id: 'sz-film',
+        title: 'Late film',
+        start: '2026-05-05T23:15:00',
+        end: '2026-05-05T23:59:00',
+        color: 'rose',
+      },
+      {
+        id: 'sz-flight',
+        title: 'Red-eye flight',
+        start: '2026-05-06T23:30:00',
+        end: '2026-05-07T05:00:00',
+        color: 'indigo',
+      },
+      {
+        id: 'sz-lunch',
+        title: 'Lunch',
+        start: '2026-05-07T12:00:00',
+        end: '2026-05-07T13:00:00',
+        color: 'green',
+      },
+    ],
+  },
+}
+
 // #287: events nested inside a longer one of the same colour, with and without `colorHex`.
 const NESTED_EVENTS: readonly CalendarEvent[] = [
   { id: 'n-host', title: 'Studio block', start: '2026-05-04T08:30:00', end: '2026-05-04T17:00:00' },
@@ -1529,7 +1603,7 @@ export const NarrowOverlap: Story = {
     docs: {
       description: {
         story:
-          "Two events starting at the same time in a 310px frame, a 390px phone's 7-day grid (#362). Halves of a ~37px column would be too narrow for either title, so the pair cascades: the first by tie order keeps the full column, and the other is drawn over it, at least as wide as a title needs and clear of the first one's title start. In a column wide enough for two titles (a 640px grid or wider) the pair still splits in halves.",
+          "Two events starting at the same time in a 310px frame, a 390px phone's 7-day grid (#362). Halves of a ~37px column would be too narrow for either title, so the pair cascades: the first by tie order keeps the full column, and the other is drawn over it, at least as wide as a title needs and clear of the first one's title start. In a column wide enough for two titles (a 640px grid or wider) the pair still splits in halves. The title floor follows the chip's font size and an emoji-first title's larger claim. Touch: an event covered in a cascade is reached by tapping its day header (the column widens to 3fr and the pair lays out as halves again; a group of 4 or more still cascades there at phone width); pointer and keyboard reach every chip as they are.",
       },
     },
   },
@@ -1548,6 +1622,44 @@ export const NarrowOverlap: Story = {
     events: [
       { id: 'run', title: 'Run', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
       { id: 'gym', title: 'Gym', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+    ],
+  },
+}
+
+/** The frame `NarrowOverlapGroups` sits in: a 640px grid, ~83px columns (#367). */
+const GROUPS_FRAME_PX = 640
+
+export const NarrowOverlapGroups: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Groups of three and four events starting together (and a pair, one emoji-first, on the third day) in a 640px grid, ~83px columns (#367). Quarters of a column that narrow are too narrow for any title, and thirds only just miss the title floor, so each group cascades: the first keeps the column and the others are drawn over it, wide enough for a title and clear of the earlier title starts.',
+      },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div data-testid="groups-frame" style={{ width: GROUPS_FRAME_PX }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    defaultWeekStart: WEEK,
+    dayCount: 7,
+    hourStart: 8,
+    hourCount: 4,
+    events: [
+      { id: 't1', title: 'Gym', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 't2', title: 'Run', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 't3', title: 'Yoga', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 'f1', title: 'Swim', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'f2', title: 'Bike', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'f3', title: 'Read', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'f4', title: 'Cook', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'e1', title: 'Rest', start: '2026-05-06T09:00:00', end: '2026-05-06T10:00:00' },
+      { id: 'e2', title: '🏃 Lap', start: '2026-05-06T09:00:00', end: '2026-05-06T10:00:00' },
     ],
   },
 }
