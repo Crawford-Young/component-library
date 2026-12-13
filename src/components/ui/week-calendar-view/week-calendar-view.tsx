@@ -123,6 +123,16 @@ export interface WeekCalendarViewProps {
    * (`'prev'` / `'next'`) — with the requested anchor date. Uncontrolled views also move.
    */
   readonly onDateChange?: (date: Date, source: CalendarNavSource) => void
+  /**
+   * Fires when the header-expanded day changes, with that column's local day (a `Date` at local
+   * midnight, like `date`) or `null` once none is expanded. Sources: a day-header click or clear,
+   * a nav select (once the column widens: in a controlled view, when `date` echoes it), and every
+   * reset of the expansion (prev / next / today / swipe, and `expandedDate`, `dayCount`,
+   * `weekAlign` or `date` moving the range). It never fires on the initial render or when the
+   * value did not change, and a parent-driven `expandedDate` alone does not fire it (that widening
+   * is not a header expansion). Fires from an effect, after the render that shows the change.
+   */
+  readonly onExpandedDayChange?: (date: Date | null) => void
   /** Hides the built-in nav bar (an app driving `date` from its own header). */
   readonly hideNav?: boolean
   /**
@@ -919,6 +929,7 @@ export function WeekCalendarView({
   expandedDate,
   date,
   onDateChange,
+  onExpandedDayChange,
   hideNav = false,
   swipeNavigation = true,
   selectedEventIds,
@@ -1044,6 +1055,21 @@ export function WeekCalendarView({
       setExpandedDayIndex(null)
     }
   }
+
+  // Report the header expansion (#363) from an effect, keyed on the expanded local day so a
+  // repeat or the initial render stays silent. The latest callback is read through a ref.
+  const expandedDay = expandedDayIndex === null ? null : days[expandedDayIndex]
+  const expandedKey = expandedDay ? formatDateISO(expandedDay) : null
+  const reportedKey = React.useRef<string | null>(null)
+  const onExpandedDayChangeRef = React.useRef(onExpandedDayChange)
+  onExpandedDayChangeRef.current = onExpandedDayChange
+  React.useEffect(() => {
+    if (expandedKey === reportedKey.current) return
+    reportedKey.current = expandedKey
+    onExpandedDayChangeRef.current?.(
+      expandedKey === null ? null : new Date(`${expandedKey}T00:00:00`),
+    )
+  }, [expandedKey])
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
   const widenedIdx = EXPANDED_DATE_DAY_COUNTS.includes(dayCount)
