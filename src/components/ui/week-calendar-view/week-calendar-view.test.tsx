@@ -3953,6 +3953,48 @@ describe('recurring series never draws before its original start day (#343)', ()
     render(<WeekCalendarView defaultWeekStart="2026-04-26" events={[series]} />)
     expect(chipCount()).toBe(0)
   })
+
+  // The day column (0 = Sun 3 May) holding each drag ghost.
+  function ghostColumns(): number[] {
+    const cols = [
+      ...new Set(
+        Array.from(document.querySelectorAll('[data-drag-cell]'), (cell) => cell.parentElement!),
+      ),
+    ]
+    return screen
+      .queryAllByTestId('ghost-event')
+      .map((ghost) => cols.findIndex((col) => col.contains(ghost)))
+      .sort()
+  }
+
+  const renderDraggable = (): HTMLElement => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart="2026-05-03"
+        events={[series]}
+        onEventMove={vi.fn()}
+        onEventResize={vi.fn()}
+      />,
+    )
+    return screen.getAllByRole('button', { name: /series/i })[0]!
+  }
+
+  // Wed 6 (column 3) and Fri 8 (column 5) hold instances; Mon 4 (column 1) has none to drag.
+  it('draws move ghosts only where an instance is drawn, never before the start', () => {
+    const chip = renderDraggable()
+    fireEvent.pointerDown(chip, { clientY: 100, clientX: 100 })
+    fireEvent.pointerMove(chip, { clientY: 200, clientX: 100 })
+    // Plus the pointer's own column (Sun 3 here: happy-dom rects are all zero).
+    expect(ghostColumns()).toEqual([0, 3, 5])
+  })
+
+  it.each(['end', 'start'])('draws %s-resize ghosts only where an instance is drawn', (edge) => {
+    const chip = renderDraggable()
+    fireEvent.pointerDown(chip.parentElement!.querySelector(`[data-resize="${edge}"]`)!, {
+      pointerId: 1,
+    })
+    expect(ghostColumns()).toEqual([3, 5])
+  })
 })
 
 // Timezone correctness: `expandRecurringEvents`/`splitOvernightEvents` must derive day

@@ -2,7 +2,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
-import { WeekCalendarView, type WeekCalendarViewProps } from './week-calendar-view'
+import {
+  splitOvernightEvents,
+  WeekCalendarView,
+  type WeekCalendarViewProps,
+} from './week-calendar-view'
 
 // #378: a timed event spanning more than two local days is drawn on every day it covers — a
 // full-day continuation on each middle day, the 00:00-end part on its last day. The week of
@@ -183,5 +187,50 @@ describe('WeekCalendarView multi-day timed events across a DST change (#378)', (
       expect(chipsIn(col, /vigil/i)[0]).toHaveAccessibleName(/00:00.00:00/)
     }
     expect(chipsIn(2, /vigil/i)[0]).toHaveAccessibleName(/00:00.08:00/)
+  })
+})
+
+describe('splitOvernightEvents does work only for the shown days (#378)', () => {
+  // The week of Sun 3 May 2026, as the view builds it: one contiguous run of local days.
+  const WEEK_DAYS = Array.from({ length: 7 }, (_, i) => new Date(2026, 4, 3 + i))
+  // Local-date reads allowed per shown day: a loop over every day of a 2,000-year span makes
+  // hundreds of thousands of them.
+  const READS_PER_SHOWN_DAY = 20
+
+  const MILLENNIA: CalendarEvent = {
+    id: 'long',
+    title: 'Long',
+    start: '1000-01-01T20:00:00',
+    end: '2999-01-01T08:00:00',
+  }
+
+  it('yields exactly one full-day piece per shown day of a far-reaching span', () => {
+    const pieces = splitOvernightEvents([MILLENNIA], WEEK_DAYS)
+    expect(pieces.map((p) => p.id)).toEqual([
+      'long',
+      ...WEEK_DAYS.map((d) => `long:overflow:2026-05-0${d.getDate()}`),
+    ])
+    for (const [i, piece] of pieces.slice(1).entries()) {
+      expect(new Date(piece.start)).toEqual(WEEK_DAYS[i])
+      expect(new Date(piece.end)).toEqual(new Date(2026, 4, 4 + i))
+    }
+  })
+
+  it('steps only through the shown days, however far the span reaches either side', () => {
+    const getDate = vi.spyOn(Date.prototype, 'getDate')
+    try {
+      splitOvernightEvents([MILLENNIA], WEEK_DAYS)
+      expect(getDate.mock.calls.length).toBeLessThanOrEqual(READS_PER_SHOWN_DAY * WEEK_DAYS.length)
+    } finally {
+      getDate.mockRestore()
+    }
+  })
+
+  it('draws a far-future end as one chip per shown day', () => {
+    renderWeek([{ ...MILLENNIA, start: '2026-05-04T20:00:00', title: 'Sabbatical' }])
+    // Mon holds the start; Tue to Sat a full-day continuation each.
+    expect([0, 1, 2, 3, 4, 5, 6].map((col) => chipsIn(col, /sabbatical/i).length)).toEqual([
+      0, 1, 1, 1, 1, 1, 1,
+    ])
   })
 })

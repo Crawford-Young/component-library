@@ -576,10 +576,14 @@ function getBaseId(id: string): string {
   return withoutOverflow.includes(':recur:') ? withoutOverflow.split(':recur:')[0] : withoutOverflow
 }
 
+// The shown columns a series draws an instance in: its weekdays, never before its start day
+// (#343, as `expandRecurringEvents`), so a drag ghost only lands where an instance is drawn.
 function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
   if (!event.recurrenceDays || event.recurrenceDays.length === 0) return []
+  const start = new Date(event.start)
   return days.reduce<number[]>((acc, day, idx) => {
-    if (event.recurrenceDays!.includes(DAY_ABBR[day.getDay()])) acc.push(idx)
+    if (event.recurrenceDays!.includes(DAY_ABBR[day.getDay()]) && localDayDiff(start, day) >= 0)
+      acc.push(idx)
     return acc
   }, [])
 }
@@ -652,9 +656,13 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
 
 // A continuation on every later local day an event covers that is shown (#378): each middle day
 // runs midnight to midnight, the end day midnight to the event's end. Days are stepped on the
-// local calendar (`new Date(y, m, d + i)`), so a DST day is still one day.
-function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEvent[] {
-  const daySet = new Set(days.map(formatDateISO))
+// local calendar (`new Date(y, m, d + i)`), so a DST day is still one day. `days` is one
+// contiguous run of local days, so only the part of the span inside it is stepped: an event
+// running for years costs no more than the shown days.
+export function splitOvernightEvents(
+  events: readonly CalendarEvent[],
+  days: readonly Date[],
+): CalendarEvent[] {
   const result: CalendarEvent[] = []
   for (const event of events) {
     result.push(event)
@@ -663,15 +671,15 @@ function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEv
     const span = localDayDiff(start, end)
     const midnightAfter = (i: number): Date =>
       new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
-    for (let i = 1; i <= span; i++) {
+    const firstShown = Math.max(1, localDayDiff(start, days[0]!))
+    const lastShown = Math.min(span, localDayDiff(start, days[days.length - 1]!))
+    for (let i = firstShown; i <= lastShown; i++) {
       const pieceStart = midnightAfter(i)
       // Ending exactly at midnight leaves nothing on the end day.
       if (pieceStart.getTime() === end.getTime()) continue
-      const dateStr = formatDateISO(pieceStart)
-      if (!daySet.has(dateStr)) continue
       result.push({
         ...event,
-        id: `${event.id}:overflow:${dateStr}`,
+        id: `${event.id}:overflow:${formatDateISO(pieceStart)}`,
         start: pieceStart.toISOString(),
         end: i < span ? midnightAfter(i + 1).toISOString() : event.end,
       })
