@@ -11,6 +11,7 @@ import { chipText } from './chip-text'
  */
 
 const STORY = 'data-weekcalendarview--narrow-overlap'
+const GROUPS_STORY = 'data-weekcalendarview--narrow-overlap-groups'
 const FRAME = '[data-testid="narrow-frame"]'
 const WIDE_FRAMES_PX = [640, 1280] as const
 /** Sub-pixel slack when comparing layout boxes. */
@@ -24,8 +25,13 @@ const THEMES = [
 // The story's fixtures are local wall-clock times; pin the zone as playwright.config.ts does.
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
+async function openStory(
+  page: Page,
+  hex: string,
+  isDark: boolean,
+  story: string = STORY,
+): Promise<void> {
+  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
   await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
@@ -124,6 +130,56 @@ for (const { theme, hex, isDark } of THEMES) {
           }
         })
       }
+    })
+
+    // #367: groups of 3 and 4 at a 640px grid (~83px columns, 28px a title).
+    test.describe('same-start groups in a 640px grid', () => {
+      test.use({ viewport: { width: 1400, height: 900 } })
+
+      test('cascades three, every title showing', async ({ page }) => {
+        await openStory(page, hex, isDark, GROUPS_STORY)
+        // ~83px columns: three at 28px a title need 84, so the group cascades rather than
+        // splitting into strips (the first keeps the column, the rest are drawn over it).
+        const titles = ['Gym', 'Run', 'Yoga']
+        const boxes = await Promise.all(titles.map((t) => chipBox(page, t)))
+        expect(boxes[0]!.width).toBeGreaterThan(boxes[2]!.width + SLACK_PX)
+        for (const box of boxes.slice(1)) expect(box.left).toBeGreaterThan(boxes[0]!.left)
+        for (const title of titles) {
+          const shown = await chipText(trigger(page, title))
+          expect(shown.textless, `${title} text-less`).toBe(false)
+          expect(shown.ellipsisFits, `${title} ellipsis`).toBe(true)
+        }
+      })
+
+      test('cascades four, the top one showing its title and every one reachable', async ({
+        page,
+      }) => {
+        await openStory(page, hex, isDark, GROUPS_STORY)
+        const titles = ['Swim', 'Bike', 'Read', 'Cook']
+        const boxes = await Promise.all(titles.map((t) => chipBox(page, t)))
+        // Not quarters: the first keeps the column and the rest are drawn over it.
+        expect(boxes[0]!.width).toBeGreaterThan(boxes[3]!.width + SLACK_PX)
+        for (const box of boxes.slice(1)) expect(box.left).toBeGreaterThan(boxes[0]!.left)
+        const top = await chipText(trigger(page, 'Cook'))
+        expect(top.textless, 'Cook text-less').toBe(false)
+        expect(top.ellipsisFits, 'Cook ellipsis').toBe(true)
+        // Each chip's own trigger opens its popover and takes focus.
+        for (const title of titles) {
+          const button = trigger(page, title)
+          await button.focus()
+          await expect(button).toBeFocused()
+          await page.keyboard.press('Enter')
+          await expect(page.getByRole('dialog', { name: title })).toBeVisible()
+          await page.keyboard.press('Escape')
+          await expect(page.getByRole('dialog', { name: title })).toBeHidden()
+        }
+      })
+
+      test('has no axe violations', async ({ page }) => {
+        await openStory(page, hex, isDark, GROUPS_STORY)
+        const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+        expect(results.violations).toEqual([])
+      })
     })
   })
 }

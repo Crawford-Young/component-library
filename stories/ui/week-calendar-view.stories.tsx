@@ -1529,7 +1529,7 @@ export const NarrowOverlap: Story = {
     docs: {
       description: {
         story:
-          "Two events starting at the same time in a 310px frame, a 390px phone's 7-day grid (#362). Halves of a ~37px column would be too narrow for either title, so the pair cascades: the first by tie order keeps the full column, and the other is drawn over it, at least as wide as a title needs and clear of the first one's title start. In a column wide enough for two titles (a 640px grid or wider) the pair still splits in halves.",
+          "Two events starting at the same time in a 310px frame, a 390px phone's 7-day grid (#362). Halves of a ~37px column would be too narrow for either title, so the pair cascades: the first by tie order keeps the full column, and the other is drawn over it, at least as wide as a title needs and clear of the first one's title start. In a column wide enough for two titles (a 640px grid or wider) the pair still splits in halves. The title floor follows the chip's font size and an emoji-first title's larger claim. Touch: an event covered in a cascade is reached by expanding the day header (the column widens and the pair lays out as halves again); pointer and keyboard reach every chip as they are.",
       },
     },
   },
@@ -1548,6 +1548,42 @@ export const NarrowOverlap: Story = {
     events: [
       { id: 'run', title: 'Run', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
       { id: 'gym', title: 'Gym', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+    ],
+  },
+}
+
+/** The frame `NarrowOverlapGroups` sits in: a 640px grid, ~83px columns (#367). */
+const GROUPS_FRAME_PX = 640
+
+export const NarrowOverlapGroups: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Groups of three and four events starting together in a 640px grid, ~83px columns (#367). Strips of a column that narrow, three or four, would be too narrow for any title, so each group cascades: the first keeps the column and the others are drawn over it, wide enough for a title and clear of the earlier title starts.',
+      },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div data-testid="groups-frame" style={{ width: GROUPS_FRAME_PX }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    defaultWeekStart: WEEK,
+    dayCount: 7,
+    hourStart: 8,
+    hourCount: 4,
+    events: [
+      { id: 't1', title: 'Gym', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 't2', title: 'Run', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 't3', title: 'Yoga', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 'f1', title: 'Swim', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'f2', title: 'Bike', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'f3', title: 'Read', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
+      { id: 'f4', title: 'Cook', start: '2026-05-05T09:00:00', end: '2026-05-05T10:00:00' },
     ],
   },
 }

@@ -465,7 +465,8 @@ const TITLE_FIT = {
   },
 } as const satisfies Record<'letter' | 'emoji', TitleFit>
 /** A title whose first glyph draws as an emoji: a pictograph, a flag or a keycap. */
-const EMOJI_FIRST = /^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}]|[#*0-9]\uFE0F?\u20E3)/u
+export const EMOJI_FIRST =
+  /^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}]|[#*0-9]\uFE0F?\u20E3)/u
 // The resting lock's 12px icon sits 2px in from the chip's right edge, so a chip under 14px
 // (6px inside its padding) would cut it. Important: the indicator's other display variants
 // (`flex` inside narrow containers and on coarse pointers) must not bring it back.

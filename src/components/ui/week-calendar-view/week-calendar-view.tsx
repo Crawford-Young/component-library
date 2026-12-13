@@ -21,6 +21,7 @@ import {
   type ConfirmLockedChange,
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
+import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
@@ -342,19 +343,47 @@ function shiftWallClock(iso: string, days: number, minutes: number): string {
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
 
+/** The title claim in em (`CalendarEventChip`'s `TITLE_FIT`): a letter and an ellipsis. */
+const TITLE_CLAIM_EM = 2.15
+/** The claim in em where the title's first glyph is an emoji. */
+const EMOJI_TITLE_CLAIM_EM = 2.4
+/** Side padding (8px) and the gap between chips (2px), less the 4px the trigger reaches. */
+const CLAIM_SURROUND_PX = 6
 /**
- * The narrowest overlap slot (px) whose chip still shows a title (#362): the chip's 10px text
- * claims 2.15em less its 4px reach (17.48px of content box, `CalendarEventChip`'s `TITLE_FIT`),
- * plus 8px of side padding and the 2px gap between chips. A column too narrow to split a group
- * at this cascades it instead.
+ * The narrowest overlap slot (px) whose chip still shows a title (#362) where its text size is
+ * unknown (SSR, a hidden calendar): the 10px chip text's 2.15em claim plus its surround.
  */
 const TITLE_FIT_PX = 28
 
-/** Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). */
-function titleFloors(columns: readonly (HTMLDivElement | null)[], count: number): number[] {
-  return Array.from({ length: count }, (_, i) => {
-    const width = columns[i]!.clientWidth
-    return width > 0 ? TITLE_FIT_PX / width : 0
+/**
+ * The narrowest overlap slot (px) whose chip still shows a title (#367): the claim in em of the
+ * chip's own font size, plus its surround. A column too narrow to split a group at this cascades
+ * it instead.
+ */
+function titleFitPx(fontPx: number, emojiFirst: boolean): number {
+  const claim = emojiFirst ? EMOJI_TITLE_CLAIM_EM : TITLE_CLAIM_EM
+  return Math.ceil(claim * fontPx + CLAIM_SURROUND_PX)
+}
+
+/**
+ * Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). The
+ * fit follows the column's first chip's computed font size, and takes the emoji claim where any
+ * of the day's titles starts with an emoji.
+ */
+function titleFloors(
+  columns: readonly (HTMLDivElement | null)[],
+  emojiDays: readonly boolean[],
+): number[] {
+  return emojiDays.map((emojiFirst, i) => {
+    const column = columns[i]!
+    const width = column.clientWidth
+    if (width <= 0) return 0
+    const chip = column.querySelector('.isolate')?.firstElementChild
+    const fontPx = chip ? Number.parseFloat(getComputedStyle(chip).fontSize) : Number.NaN
+    return (
+      (Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX) /
+      width
+    )
   })
 }
 
@@ -872,6 +901,13 @@ function formatDateISO(d: Date): string {
  * Time-grid calendar (1-7 day columns). Dragging across empty cells creates an event:
  * a plain mouse / pen / touch hold-drag stays in the start day (time range only),
  * Shift held during the drag creates across the days it crosses.
+ *
+ * Events starting together split their column, until a column is too narrow for each to show a
+ * title (a phone's 7-day week): the group then cascades, the first keeping the column and the
+ * rest drawn over it (#362). The width a title needs follows the chip's computed font size and
+ * its claim (#367). A chip a cascade covers has only a few px of its own to touch; on touch,
+ * expand the day header (`expandedDate`'s column), where the group lays out as columns again.
+ * Pointer, keyboard and screen readers reach every chip as they are.
  */
 export function WeekCalendarView({
   defaultWeekStart,
@@ -1354,8 +1390,13 @@ export function WeekCalendarView({
   const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
   useIsomorphicLayoutEffect(() => {
     const columns = dayColRefs.current
+    const emojiDays = days.map((day) =>
+      timedEvents.some(
+        (e) => isSameDay(new Date(e.start), day) && EMOJI_FIRST.test(e.title.trimStart()),
+      ),
+    )
     const measure = (): void => {
-      const next = titleFloors(columns, dayCount)
+      const next = titleFloors(columns, emojiDays)
       // An unchanged measure keeps the state, so the layouts below aren't redone.
       setColumnFloors((prev) => (next.every((f, i) => f === (prev[i] ?? 0)) ? prev : next))
     }
@@ -1364,7 +1405,7 @@ export function WeekCalendarView({
     const observer = new ResizeObserver(measure)
     for (const column of columns.slice(0, dayCount)) observer.observe(column!)
     return () => observer.disconnect()
-  }, [dayCount])
+  }, [dayCount, days, timedEvents])
   // One overlap layout per day, redone only when the timed events, the days or the column widths
   // change: hover, drag and selection re-render the grid far more often (#268).
   const dayLayouts = React.useMemo(
