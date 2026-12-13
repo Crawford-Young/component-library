@@ -1,5 +1,13 @@
 # @cy/ui
 
+## 0.50.3
+
+### Patch Changes
+
+- 26bbf98: `CalendarNavBar`: the Month select no longer shrinks below its full width on 382-414px phones. The selects' flex basis is now their natural width (16rem), so they wrap onto their own row where they do not fit beside Previous / Today, instead of clipping "September".
+- 26bbf98: `WeekCalendarView`: a resize-start drag that moves holds the start at most 15 minutes before the event's real end, mirroring the end edge, instead of the start of the slot before the end's slot. A 10:00-10:10 event dragged and brought back now commits 09:55-10:10 (was 09:45-10:10), and a start dragged past a 10:25 end stops at 10:10 (was 10:00). Slot-aligned ends are unchanged (an 11:00 end still stops the start at 10:45), and the start never goes above the column day's 00:00.
+- 26bbf98: `WeekCalendarView` selection moves (`moveByDays` and the events following a group drag) keep an offsetless local-text event's written wall-clock time: an event at a skipped local midnight (`2026-09-06T00:00:00` in America/Santiago, which parses to 01:00) now lands at 00:00 on its new day instead of 01:00. An all-day event stored as an instant at the first instant of its local day keeps the start of the target day. Other `Z` / offset times keep the local time they are drawn at, and every moved time is still emitted as a `toISOString()` instant (#390).
+
 ## 0.50.2
 
 ### Patch Changes
