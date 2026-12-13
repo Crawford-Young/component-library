@@ -73,7 +73,7 @@ describe('onExpandedDayChange (#363)', () => {
   })
 
   it.each([
-    ['dayCount', { dayCount: 4 }],
+    ['dayCount', { dayCount: 4 as const }],
     ['weekAlign', { weekAlign: 'date' as const }],
   ])('fires null when %s changes and clears it', async (_name, extra) => {
     const spy = vi.fn()
