@@ -1,5 +1,13 @@
 # @cy/ui
 
+## 0.50.1
+
+### Patch Changes
+
+- 0b460ee: `WeekCalendarView`: the hour label for hour 24 (end of day) read "12pm" in 12-hour mode; it now reads "12am", and "24:00" in 24-hour mode. Hours 0-23 are unchanged.
+- 0b460ee: `WeekCalendarView`: a timed event spanning more than two days now draws a full-day continuation chip on each middle day (midnight to midnight, read-only like the end-day continuation), so a Mon 20:00 to Wed 08:00 event shows on Tuesday. Under `fixedWindow` that middle-day part is drawn through the window with both edges cut. Days are stepped on the local calendar, so a DST day is still one continuation.
+- 0b460ee: `WeekCalendarView` no longer draws a recurring series on displayed days before the event's original start date (visible with `weekAlign="date"`).
+
 ## 0.50.0
 
 ### Minor Changes
