@@ -82,6 +82,36 @@ function addDaysISO(dateStr: string, days: number): string {
   ].join('-')
 }
 
+/**
+ * A Shift+drag create's one copy per covered day (#372), from the form's own payload for the first
+ * day. The form writes `start` / `end` as offsetless local wall-clock text (`YYYY-MM-DDTHH:MM:SS`),
+ * so each copy steps that text's date with `addDaysISO` and keeps its time. Stepping a parsed
+ * `Date` instead loses the drawn time wherever it does not exist on the first day: Santiago skips
+ * 00:00 on 6 Sep 2026, so a 00:00 there parses to 01:00 and every later copy started at 01:00.
+ *
+ * An all-day copy is exactly its own day, [its midnight, the next midnight). A drawn range that
+ * wraps past midnight makes a single all-day create cover two days, but here every copy covering
+ * two days would overlap the next one while the form says "Creates N events"; one day each gives
+ * the N non-overlapping days the form lists.
+ */
+export function fanOutCreate(
+  payload: EventCreateSubmitPayload,
+  dayCount: number,
+): EventCreateSubmitPayload[] {
+  if (dayCount === 1) return [payload]
+  const [startDate, startTime] = payload.start.split('T')
+  const [endDate, endTime] = payload.end.split('T')
+  const endOffset = payload.allDay || endDate !== startDate ? 1 : 0
+  return Array.from({ length: dayCount }, (_, i) => {
+    const day = addDaysISO(startDate, i)
+    return {
+      ...payload,
+      start: `${day}T${startTime}`,
+      end: `${addDaysISO(day, endOffset)}T${endTime}`,
+    }
+  })
+}
+
 interface CreateDraft {
   title: string
   color: CalendarEventColor

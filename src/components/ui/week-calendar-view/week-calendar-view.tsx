@@ -37,6 +37,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   EventCreateForm,
+  fanOutCreate,
   type EventCreateSubmitPayload,
   type CreateActivityOption,
   type EventCreateDraftSeed,
@@ -2201,23 +2202,12 @@ export function WeekCalendarView({
                         // The form already emits fully-correct local-wall-clock ISO bounds
                         // (`date` prop === this slot's local day; overnight end carries the
                         // next local day). Use them directly — a single-day recompose would
-                        // clobber an overnight end back onto the start day.
-                        const minIdx = pendingCreate.startDayIdx
-                        const maxIdx = pendingCreate.currentDayIdx
-                        if (minIdx === maxIdx) {
-                          handleEventCreate(event)
-                        } else {
-                          // Shift+drag across days: one separate one-off event per dragged
-                          // day, same wall-clock range, local-day instants (no series fields;
-                          // a weekly repeat is the app's choice, not the drag's).
-                          for (let i = 0; i <= maxIdx - minIdx; i++) {
-                            handleEventCreate({
-                              ...event,
-                              start: shiftWallClock(event.start, i, 0),
-                              end: shiftWallClock(event.end, i, 0),
-                            })
-                          }
-                        }
+                        // clobber an overnight end back onto the start day. A Shift+drag across
+                        // days creates one separate one-off event per dragged day, the same
+                        // wall-clock range on each local day (no series fields; a weekly repeat
+                        // is the app's choice, not the drag's).
+                        const dayCount = pendingCreate.currentDayIdx - pendingCreate.startDayIdx + 1
+                        for (const copy of fanOutCreate(event, dayCount)) handleEventCreate(copy)
                         closePendingCreate(false)
                       }}
                       onCancel={() => closePendingCreate(true)}
