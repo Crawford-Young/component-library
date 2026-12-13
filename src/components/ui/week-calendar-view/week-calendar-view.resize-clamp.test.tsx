@@ -1,7 +1,22 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { GhostEventProps } from './ghost-event'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView, type WeekCalendarViewProps } from '@/components/ui/week-calendar-view'
+
+// Records every GhostEvent's props: a one-slot floor on its height hides an inverted span, so the
+// ghost's slots are read from the props, not the DOM.
+const ghostProps: GhostEventProps[] = []
+vi.mock('./ghost-event', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ghost-event')>()
+  return {
+    ...actual,
+    GhostEvent: (props: GhostEventProps) => {
+      ghostProps.push(props)
+      return actual.GhostEvent(props)
+    },
+  }
+})
 
 // #365: a resize never emits an inverted event. Each edge stops one slot (15 min) from the other;
 // the ghost follows. Full-day window, so the column top is 00:00; happy-dom has no rects, so a
@@ -75,5 +90,67 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     drag('start', 5000)
     fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
     expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T23:45:00')
+  })
+
+  it('the resize-end ghost follows the clamp', () => {
+    ghostProps.length = 0
+    renderWeek({ onEventResize: vi.fn() })
+    drag('end', 0)
+    const last = ghostProps[ghostProps.length - 1]
+    expect([last.startSlot, last.endSlot]).toEqual([40, 41])
+  })
+
+  it('the resize-start ghost follows the clamp', () => {
+    ghostProps.length = 0
+    renderWeek({ onEventResize: vi.fn() })
+    drag('start', 5000)
+    const last = ghostProps[ghostProps.length - 1]
+    expect([last.startSlot, last.endSlot]).toEqual([43, 44])
+  })
+
+  it('resize-end above a sub-slot start emits a full slot after it', () => {
+    const onEventResize = vi.fn()
+    renderWeek({ onEventResize, events: [{ ...EVENT, start: '2026-05-04T10:10:00' }] })
+    drag('end', 0)
+    fireEvent.pointerUp(document.querySelector('[data-resize="end"]') as Element)
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-04T10:25:00')
+  })
+
+  it('resize-start below a sub-slot end leaves at least a slot before it', () => {
+    const onEventResize = vi.fn()
+    renderWeek({
+      onEventResize,
+      events: [{ ...EVENT, start: '2026-05-04T09:00:00', end: '2026-05-04T10:10:00' }],
+    })
+    drag('start', 5000)
+    fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T09:45:00')
+  })
+})
+
+// A press and release on the end handle of an event ending on a later day changes nothing, and the
+// start handle's ghost runs to the column bottom.
+describe('WeekCalendarView resize of an event ending on a later day (#365)', () => {
+  const OVERNIGHT = { ...EVENT, start: '2026-05-04T22:00:00', end: '2026-05-05T02:00:00' }
+  const MULTI_DAY = { ...EVENT, start: '2026-05-04T10:00:00', end: '2026-05-06T11:00:00' }
+
+  it.each([
+    ['overnight', OVERNIGHT],
+    ['multi-day', MULTI_DAY],
+  ])('a press-release on the %s end handle keeps the end', (_name, event) => {
+    const onEventResize = vi.fn()
+    renderWeek({ onEventResize, events: [event] })
+    const handle = document.querySelector('[data-resize="end"]') as Element
+    fireEvent.pointerDown(handle, { clientY: 100, clientX: 100 })
+    fireEvent.pointerUp(handle)
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(event.end)
+  })
+
+  it('the resize-start ghost of an overnight event runs to the column bottom', () => {
+    ghostProps.length = 0
+    renderWeek({ onEventResize: vi.fn(), events: [OVERNIGHT] })
+    drag('start', 0)
+    const last = ghostProps[ghostProps.length - 1]
+    expect([last.startSlot, last.endSlot]).toEqual([0, 96])
   })
 })

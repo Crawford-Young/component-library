@@ -24,7 +24,7 @@ import {
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
-import { useDragState } from './drag'
+import { useDragState, type DragMode } from './drag'
 import { GhostEvent } from './ghost-event'
 import { SleepBand, type DayWindow } from './sleep-band'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -537,6 +537,7 @@ function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
 }
 
 const MS_PER_DAY = 86_400_000
+const MS_PER_MINUTE = 60_000
 
 // Local-calendar midnight of `d`'s day, in the viewer's own timezone. Two instants compare
 // as "same day" / "N days apart" by diffing their `localMidnight`s — never by slicing the
@@ -769,13 +770,10 @@ function endToSlot(end: string, start: string): number {
     : slot
 }
 
-interface ResizeDrag {
-  type: 'resizing-end' | 'resizing-start'
-  event: CalendarEvent
-  dayIdx: number
-  currentSlot: number
-  isRecurDrag: boolean
-}
+type ResizeDrag = Extract<DragMode, { type: 'resizing-end' | 'resizing-start' }>
+
+// The last slot of a day column, where a press on the end handle of a later-day end is seeded.
+const LAST_SLOT = HOURS_PER_DAY * SLOTS_PER_HOUR - 1
 
 // The column date a resize commits against.
 function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
@@ -794,6 +792,31 @@ function resizeSlot(drag: ResizeDrag, days: Date[]): number {
   return formatDateISO(new Date(event.end)) === resizeDateStr(drag, days)
     ? Math.min(currentSlot, timeToSlot(event.end) - 1)
     : currentSlot
+}
+
+// Whether an event's end is on a later local day than the column the resize commits against.
+function endsLater(drag: ResizeDrag, days: Date[]): boolean {
+  return (
+    localDayDiff(new Date(`${resizeDateStr(drag, days)}T00:00:00`), new Date(drag.event.end)) > 0
+  )
+}
+
+// The end a resize-end commits. A later-day end the pointer never left stays as it was; otherwise
+// the slot's end, at least one slot duration after the start (a start inside a slot, 10:10, would
+// otherwise leave 5 minutes).
+function resizedEnd(drag: ResizeDrag, days: Date[]): string {
+  const slot = resizeSlot(drag, days)
+  if (slot === LAST_SLOT && endsLater(drag, days)) return drag.event.end
+  const end = slotToTime(slot + 1, resizeDateStr(drag, days))
+  const earliest = new Date(new Date(drag.event.start).getTime() + SLOT_MINS * MS_PER_MINUTE)
+  return new Date(end) < earliest ? isoFromDate(earliest) : end
+}
+
+// The end slot of a resize-start ghost: a later-day end runs to the column bottom.
+function resizeStartGhostEnd(drag: ResizeDrag, days: Date[]): number {
+  return endsLater(drag, days)
+    ? HOURS_PER_DAY * SLOTS_PER_HOUR
+    : endToSlot(drag.event.end, drag.event.start)
 }
 
 interface PendingCreate {
@@ -1480,11 +1503,7 @@ export function WeekCalendarView({
         }
       })
     } else if (dragMode.type === 'resizing-end') {
-      const dateStr = resizeDateStr(dragMode, days)
-      const resized = {
-        ...dragMode.event,
-        end: slotToTime(resizeSlot(dragMode, days) + 1, dateStr),
-      }
+      const resized = { ...dragMode.event, end: resizedEnd(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
       const dateStr = resizeDateStr(dragMode, days)
@@ -1859,7 +1878,10 @@ export function WeekCalendarView({
                                 dragActions.startResizeEnd(
                                   baseEvent,
                                   dayIdx,
-                                  endToSlot(ev.end, ev.start) - 1,
+                                  // A later-day end is not on this column: seed the column bottom.
+                                  localDayDiff(new Date(ev.start), new Date(ev.end)) > 0
+                                    ? LAST_SLOT
+                                    : endToSlot(ev.end, ev.start) - 1,
                                   isRecur,
                                 )
                               } else {
@@ -1933,7 +1955,7 @@ export function WeekCalendarView({
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
                     startSlot={resizeSlot(dragMode, days)}
-                    endSlot={endToSlot(dragMode.event.end, dragMode.event.start)}
+                    endSlot={resizeStartGhostEnd(dragMode, days)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
