@@ -4,8 +4,7 @@ import { expect, test } from '@playwright/test'
 /*
  * #356: the toolbar row (CalendarNavBar) overflowed a 390px viewport (the ExpandedDate story by
  * 9px) and clipped the next button. At 390px it must fit its own box, and every nav button must
- * be fully on screen and at least 24px square (axe `target-size`). The Month select gives up
- * width but stays readable.
+ * be fully on screen and at least 24px square (axe `target-size`).
  *
  * #361: at 360 and 320px the shrinking Month select clipped to "Se" / nothing (and failed axe
  * `target-size` at 320). Below the width where the selects fit beside the nav buttons they wrap
@@ -21,13 +20,13 @@ const MIN_TARGET_PX = 24
  * what matters is that Month is never clipped). 360 and 320 must wrap (#361).
  */
 const WIDTHS = [
-  { width: 414, minMonthPx: 0, fullMonth: true, oneRow: null },
-  { width: 400, minMonthPx: 0, fullMonth: true, oneRow: null },
-  { width: 382, minMonthPx: 0, fullMonth: true, oneRow: null },
-  { width: 412, minMonthPx: 0, fullMonth: true, oneRow: null },
-  { width: 390, minMonthPx: 0, fullMonth: true, oneRow: null },
-  { width: 360, minMonthPx: 0, fullMonth: true, oneRow: false },
-  { width: 320, minMonthPx: 0, fullMonth: true, oneRow: false },
+  { width: 414, fullMonth: true, oneRow: null },
+  { width: 400, fullMonth: true, oneRow: null },
+  { width: 382, fullMonth: true, oneRow: null },
+  { width: 412, fullMonth: true, oneRow: null },
+  { width: 390, fullMonth: true, oneRow: null },
+  { width: 360, fullMonth: true, oneRow: false },
+  { width: 320, fullMonth: true, oneRow: false },
 ]
 const TOOLBAR = '[role="region"] > div:first-child'
 const STORIES = [
@@ -45,7 +44,7 @@ const THEMES = [
   { name: 'light', value: '!hex(ffffff)' },
 ]
 
-for (const { width, minMonthPx, fullMonth, oneRow } of WIDTHS) {
+for (const { width, fullMonth, oneRow } of WIDTHS) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 844 } })
     for (const theme of THEMES) {
@@ -89,7 +88,6 @@ for (const { width, minMonthPx, fullMonth, oneRow } of WIDTHS) {
             }
           })
           expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth)
-          expect(m.monthWidth, 'Month select width').toBeGreaterThanOrEqual(minMonthPx)
           if (fullMonth) {
             expect(m.naturalMonthWidth, 'probe measured').toBeGreaterThan(60)
             expect(m.monthWidth, 'Month select shows "September" in full').toBeGreaterThanOrEqual(
