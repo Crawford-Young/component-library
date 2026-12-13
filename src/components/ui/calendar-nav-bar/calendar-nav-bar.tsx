@@ -115,75 +115,78 @@ export function CalendarNavBar({
   }
 
   return (
-    <div className={cn('flex items-center justify-between gap-1 border-b px-2 py-1.5', className)}>
-      <div className="flex shrink-0 items-center gap-1">
+    <div className={cn('border-b px-2 py-1.5 [container-type:inline-size]', className)}>
+      <div className="flex flex-wrap items-center justify-between gap-1 [@container(min-width:330px)]:flex-nowrap">
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`Previous ${noun}`}
+            onClick={handlePrev}
+          >
+            ←
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isCurrentRange}
+            onClick={handleToday}
+          >
+            Today
+          </Button>
+        </div>
+        {/* Below the width where the selects fit beside the buttons they take their own row (#361). */}
+        <div className="order-last flex basis-full items-center justify-center gap-1 [@container(min-width:330px)]:order-none [@container(min-width:330px)]:min-w-0 [@container(min-width:330px)]:basis-auto">
+          <select
+            aria-label="Day"
+            value={day}
+            onChange={handleDayChange}
+            className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
+          >
+            {Array.from({ length: 31 }, (_, i) => (
+              <option key={i + 1} value={i + 1}>
+                {i + 1}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Month"
+            value={month}
+            onChange={handleMonthChange}
+            className="min-w-0 rounded border bg-background px-1 py-0.5 text-xs"
+          >
+            {MONTHS.map((m, i) => (
+              <option key={i} value={i}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Year"
+            value={year}
+            onChange={handleYearChange}
+            className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          aria-label={`Previous ${noun}`}
-          onClick={handlePrev}
+          className="shrink-0"
+          aria-label={`Next ${noun}`}
+          onClick={handleNext}
         >
-          ←
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isCurrentRange}
-          onClick={handleToday}
-        >
-          Today
+          →
         </Button>
       </div>
-      <div className="flex min-w-0 items-center gap-1">
-        <select
-          aria-label="Day"
-          value={day}
-          onChange={handleDayChange}
-          className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
-        >
-          {Array.from({ length: 31 }, (_, i) => (
-            <option key={i + 1} value={i + 1}>
-              {i + 1}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Month"
-          value={month}
-          onChange={handleMonthChange}
-          className="min-w-0 rounded border bg-background px-1 py-0.5 text-xs"
-        >
-          {MONTHS.map((m, i) => (
-            <option key={i} value={i}>
-              {m}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Year"
-          value={year}
-          onChange={handleYearChange}
-          className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
-        >
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="shrink-0"
-        aria-label={`Next ${noun}`}
-        onClick={handleNext}
-      >
-        →
-      </Button>
     </div>
   )
 }
