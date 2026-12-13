@@ -72,9 +72,9 @@ function slotToTimeString(slot: number): string {
   return `${h}:${m}`
 }
 
-function nextDayISO(dateStr: string): string {
+function addDaysISO(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T00:00:00`)
-  d.setDate(d.getDate() + 1)
+  d.setDate(d.getDate() + days)
   return [
     d.getFullYear(),
     String(d.getMonth() + 1).padStart(2, '0'),
@@ -222,7 +222,16 @@ export function EventCreateForm({
   const endsNextDay = draft.endsAtBottom || (!draft.allDay && draft.endTime < draft.startTime)
 
   function computeSlotIso(): { start: string; end: string } {
-    const endDate = endsNextDay ? nextDayISO(date) : date
+    if (draft.allDay) {
+      // All-day events end exclusively at the local midnight after their last day (the month
+      // view's convention). A timed range that wrapped past midnight covers a second day.
+      const lastDayOffset = !draft.endsAtBottom && draft.endTime < draft.startTime ? 1 : 0
+      return {
+        start: `${date}T${draft.startTime}:00`,
+        end: `${addDaysISO(date, lastDayOffset + 1)}T00:00:00`,
+      }
+    }
+    const endDate = endsNextDay ? addDaysISO(date, 1) : date
     return {
       start: `${date}T${draft.startTime}:00`,
       end: `${endDate}T${draft.endTime}:00`,

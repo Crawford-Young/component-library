@@ -244,6 +244,60 @@ describe('EventCreateForm', () => {
     expect(arg.end).toBe('2026-05-05T01:00:00')
   })
 
+  it('all-day whole-day range emits an exclusive end at the next local midnight', async () => {
+    const onSubmit = vi.fn()
+    // Same start and end slot (09:00-09:00) would be an empty range if the times were used as-is.
+    render(<EventCreateForm {...baseProps} startSlot={36} endSlot={36} onSubmit={onSubmit} />)
+    await userEvent.type(screen.getByLabelText('Event title'), 'Holiday')
+    await userEvent.click(screen.getByRole('checkbox', { name: /all day/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const arg = onSubmit.mock.calls[0][0]
+    expect(arg.allDay).toBe(true)
+    expect(arg.start).toBe('2026-05-04T09:00:00')
+    expect(arg.end).toBe('2026-05-05T00:00:00')
+  })
+
+  it('all-day full-column drag stays a single day', async () => {
+    const onSubmit = vi.fn()
+    render(<EventCreateForm {...baseProps} startSlot={0} endSlot={96} onSubmit={onSubmit} />)
+    await userEvent.type(screen.getByLabelText('Event title'), 'Holiday')
+    await userEvent.click(screen.getByRole('checkbox', { name: /all day/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const arg = onSubmit.mock.calls[0][0]
+    expect(arg.start).toBe('2026-05-04T00:00:00')
+    expect(arg.end).toBe('2026-05-05T00:00:00')
+  })
+
+  it('all-day overnight range covers both days: end is the midnight after the last day', async () => {
+    const onSubmit = vi.fn()
+    // 23:00 -> 01:00 reaches into the next day.
+    render(<EventCreateForm {...baseProps} startSlot={92} endSlot={4} onSubmit={onSubmit} />)
+    await userEvent.type(screen.getByLabelText('Event title'), 'Trip')
+    await userEvent.click(screen.getByRole('checkbox', { name: /all day/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const arg = onSubmit.mock.calls[0][0]
+    expect(arg.start).toBe('2026-05-04T23:00:00')
+    expect(arg.end).toBe('2026-05-06T00:00:00')
+    expect(new Date(arg.end).getTime()).toBeGreaterThan(new Date(arg.start).getTime())
+  })
+
+  it('all-day end rolls over a month boundary', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <EventCreateForm
+        {...baseProps}
+        date="2026-05-31"
+        startSlot={92}
+        endSlot={4}
+        onSubmit={onSubmit}
+      />,
+    )
+    await userEvent.type(screen.getByLabelText('Event title'), 'Trip')
+    await userEvent.click(screen.getByRole('checkbox', { name: /all day/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(onSubmit.mock.calls[0][0].end).toBe('2026-06-02T00:00:00')
+  })
+
   it('overnight: shows +1 day label when end < start', () => {
     // startSlot=92 (23:00), endSlot=4 (01:00) — end < start
     render(<EventCreateForm {...baseProps} startSlot={92} endSlot={4} />)
