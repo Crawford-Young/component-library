@@ -649,6 +649,9 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
   return result
 }
 
+// A continuation on every later local day an event covers that is shown (#378): each middle day
+// runs midnight to midnight, the end day midnight to the event's end. Days are stepped on the
+// local calendar (`new Date(y, m, d + i)`), so a DST day is still one day.
 function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEvent[] {
   const daySet = new Set(days.map(formatDateISO))
   const result: CalendarEvent[] = []
@@ -656,17 +659,22 @@ function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEv
     result.push(event)
     const start = new Date(event.start)
     const end = new Date(event.end)
-    if (localDayDiff(start, end) <= 0) continue
-    const endDateStr = formatDateISO(end)
-    if (!daySet.has(endDateStr)) continue
-    const overflowStart = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 0, 0)
-    // Ending exactly at midnight leaves nothing on the next day.
-    if (overflowStart.getTime() === end.getTime()) continue
-    result.push({
-      ...event,
-      id: `${event.id}:overflow:${endDateStr}`,
-      start: overflowStart.toISOString(),
-    })
+    const span = localDayDiff(start, end)
+    const midnightAfter = (i: number): Date =>
+      new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+    for (let i = 1; i <= span; i++) {
+      const pieceStart = midnightAfter(i)
+      // Ending exactly at midnight leaves nothing on the end day.
+      if (pieceStart.getTime() === end.getTime()) continue
+      const dateStr = formatDateISO(pieceStart)
+      if (!daySet.has(dateStr)) continue
+      result.push({
+        ...event,
+        id: `${event.id}:overflow:${dateStr}`,
+        start: pieceStart.toISOString(),
+        end: i < span ? midnightAfter(i + 1).toISOString() : event.end,
+      })
+    }
   }
   return result
 }
