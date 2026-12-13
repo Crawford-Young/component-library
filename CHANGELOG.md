@@ -1,5 +1,14 @@
 # @cy/ui
 
+## 0.49.1
+
+### Patch Changes
+
+- 75d6759: `CalendarEventChip` drawn clipped by `WeekCalendarView` `fixedWindow` now picks its one-line or tall layout from the span drawn, not the event's full duration, so a long event clipped to a sliver no longer loses its second line to `overflow-hidden`. Unclipped chips are unchanged.
+- 75d6759: `WeekCalendarView`: the default and header-click column templates use `minmax(0, 1fr)` / `minmax(0, 3fr)` tracks, so a long `truncate` all-day title no longer widens its column in the all-day row and misaligns it with the header and hour grid at narrow widths.
+- 75d6759: `WeekCalendarView`: a day-header expansion now clears when `expandedDate`, `dayCount` or `weekAlign` change, or `date` moves the visible range, so the app's `expandedDate` is never contradicted by a stale header click.
+- 75d6759: `WeekCalendarView`: moving a chip so its start would land above 00:00 no longer emits an invalid `NaN` event. The start clamps at 00:00 of the target day, the duration is kept, and the move ghost shows the clamped position.
+
 ## 0.49.0
 
 ### Minor Changes
