@@ -892,6 +892,11 @@ function resizedEnd(drag: ResizeDrag, days: Date[]): string {
   return new Date(end) < earliest ? isoFromDate(earliest) : end
 }
 
+/** Two ISO strings name the same instant, whatever format each is written in. */
+function sameInstant(a: string, b: string): boolean {
+  return new Date(a).getTime() === new Date(b).getTime()
+}
+
 // The start a resize-start commits, mirroring resizedEnd. A press-release keeps the start (#375);
 // a drag commits the slot's start, at most one slot duration before the end (#388: clamping by
 // slot rounded an end inside a slot down, so 10:00-10:10 committed 09:45), but never above the
@@ -1762,12 +1767,13 @@ export function WeekCalendarView({
     } else if (dragMode.type === 'resizing-end') {
       const end = resizedEnd(dragMode, days)
       // A resize that ends where it began is not a change: no callback, no locked prompt (#392).
-      if (end !== dragMode.event.end) {
+      // Compared as instants: the commit is local text, the stored edge may be a Z instant.
+      if (!sameInstant(end, dragMode.event.end)) {
         gateOne('edit', dragMode.event, () => handleEventResize({ ...dragMode.event, end }))
       }
     } else if (dragMode.type === 'resizing-start') {
       const start = resizedStart(dragMode, days)
-      if (start !== dragMode.event.start) {
+      if (!sameInstant(start, dragMode.event.start)) {
         gateOne('edit', dragMode.event, () => handleEventResize({ ...dragMode.event, start }))
       }
     } else if (dragMode.type === 'recurrence-select') {

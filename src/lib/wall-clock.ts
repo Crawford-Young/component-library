@@ -5,7 +5,7 @@
 const LOCAL_TEXT = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/
 
 /** Year, month index, day, hours, minutes, seconds, milliseconds: `new Date(...)`'s local fields. */
-export type WallClockFields = readonly [number, number, number, number, number, number, number]
+type WallClockFields = readonly [number, number, number, number, number, number, number]
 
 /**
  * The local wall clock an event time stands for (#390), as `Date` constructor fields.
@@ -21,7 +21,7 @@ export type WallClockFields = readonly [number, number, number, number, number, 
  * (00:00 and a real 01:00 are the same instant there), so it keeps the time it is drawn at; only
  * an all-day event at the first instant of its local day is known to mean that day's 00:00.
  */
-export function intendedWallClock(iso: string, allDay: boolean): WallClockFields {
+function intendedWallClock(iso: string, allDay: boolean): WallClockFields {
   if (LOCAL_TEXT.test(iso)) {
     const w = new Date(`${iso}Z`)
     return [

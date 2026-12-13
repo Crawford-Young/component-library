@@ -267,6 +267,36 @@ describe('WeekCalendarView unmoved resize commits nothing (#392)', () => {
     expect(onEventResize).toHaveBeenCalledTimes(1)
   })
 
+  // A drag that leaves and returns to the edge commits the same instant, whatever string format
+  // the event was stored in (`toISOString()` Z instants, seconds-less local text).
+  const SAME_INSTANT: readonly [string, CalendarEvent][] = [
+    [
+      'a Z instant',
+      ev(new Date(2026, 4, 4, 10).toISOString(), new Date(2026, 4, 4, 11).toISOString()),
+    ],
+    ['seconds-less local text', ev('2026-05-04T10:00', '2026-05-04T11:00')],
+  ]
+
+  it.each(SAME_INSTANT)('a drag back to the end edge of %s commits nothing', (_, event) => {
+    const confirmLockedChange = vi.fn(() => true)
+    const { onEventResize } = renderLocked(event, confirmLockedChange)
+    fireEvent.pointerDown(handle('end'), { clientY: slotY(43), clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(46), clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(43), clientX: 100 })
+    fireEvent.pointerUp(handle('end'))
+    expect(confirmLockedChange).not.toHaveBeenCalled()
+    expect(onEventResize).not.toHaveBeenCalled()
+  })
+
+  it.each(SAME_INSTANT)('a drag back to the start edge of %s commits nothing', (_, event) => {
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('start'), { clientY: slotY(40), clientX: 100 })
+    fireEvent.pointerMove(handle('start'), { clientY: slotY(36), clientX: 100 })
+    fireEvent.pointerMove(handle('start'), { clientY: slotY(40), clientX: 100 })
+    fireEvent.pointerUp(handle('start'))
+    expect(onEventResize).not.toHaveBeenCalled()
+  })
+
   it('a genuine unlocked resize still fires onEventResize once', () => {
     const onEventResize = renderWeek(EVENT)
     fireEvent.pointerDown(handle('end'), { clientY: slotY(43), clientX: 100 })
