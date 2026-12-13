@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
@@ -156,6 +156,46 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
     expect(visibleText(marker('1 event while asleep before 9am on Monday 4'))).toBe(
       '1 while asleep',
     )
+  })
+
+  it('deleting one of several listed events puts focus on the list, not the page', async () => {
+    renderFixed([SWIM, STRETCH], { onEventDelete: vi.fn() })
+    await userEvent.click(marker(BEFORE_MON))
+    const list = screen.getByRole('dialog', { name: 'Monday 4, before 9am' })
+    await userEvent.click(within(list).getByRole('button', { name: /dawn swim/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(list).toHaveFocus())
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('a listed deletion that leaves focus on another chip keeps it there', async () => {
+    renderFixed([SWIM, STRETCH], { onEventDelete: vi.fn() })
+    await userEvent.click(marker(BEFORE_MON))
+    const list = screen.getByRole('dialog', { name: 'Monday 4, before 9am' })
+    const [swim, stretch] = within(list).getAllByRole('listitem')
+    const stretchChip = within(stretch!).getByRole('button', { name: /stretch/i })
+    stretchChip.focus()
+    // fireEvent: a click that, unlike a user's, leaves focus where it was.
+    fireEvent.click(within(swim!).getByRole('button', { name: 'Quick delete' }))
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(stretchChip).toHaveFocus()
+  })
+
+  it("deleting a day's last hidden event moves focus to that day's header", async () => {
+    renderFixed([SWIM, SYNC], { onEventDelete: vi.fn() })
+    await userEvent.click(marker('1 event while asleep before 9am on Monday 4'))
+    await userEvent.click(screen.getByRole('button', { name: /dawn swim/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.queryByRole('button', { name: /while asleep/ })).toBeNull()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mon 4' })).toHaveFocus())
+  })
+
+  it('closing the list by Escape returns focus to the marker, not the day header', async () => {
+    renderFixed([SWIM])
+    const button = marker('1 event while asleep before 9am on Monday 4')
+    await userEvent.click(button)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(button).toHaveFocus())
   })
 
   it('edits a hidden event through its popover; moved into the window, it is drawn', async () => {

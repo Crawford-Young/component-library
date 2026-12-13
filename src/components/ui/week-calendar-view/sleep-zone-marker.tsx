@@ -101,6 +101,13 @@ interface MarkerProps {
   readonly asleep: boolean
   readonly events: readonly CalendarEvent[]
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
+  /** Focuses this marker's day header, where focus goes when the marker leaves with its list open. */
+  readonly focusDay: () => void
+}
+
+/** Focus fell to the page: its element was removed (a deleted chip, an unmounted list). */
+function focusLost(): boolean {
+  return document.activeElement === document.body
 }
 
 function SleepZoneMarker({
@@ -110,15 +117,24 @@ function SleepZoneMarker({
   asleep,
   events,
   chipActions,
+  focusDay,
 }: MarkerProps): React.JSX.Element {
   const headingId = React.useId()
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const contentRef = React.useRef<HTMLDivElement>(null)
   const n = events.length
+  // A listed event deleted or moved into the window takes its chip, and the focus on it, away:
+  // the list (still open, a focusable dialog) takes the focus back.
+  React.useEffect(() => {
+    if (focusLost()) contentRef.current?.focus()
+  }, [n])
   const dayName = `${DAY_NAMES[day.getDay()]} ${day.getDate()}`
   const Icon = asleep ? Moon : Clock
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           className={cn(
             'flex min-h-6 w-full items-center justify-center gap-1 rounded-sm bg-muted px-1 text-[10px] font-medium text-foreground hover:bg-item-hover [@media(pointer:coarse)]:min-h-11',
@@ -140,7 +156,16 @@ function SleepZoneMarker({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
         aria-labelledby={headingId}
+        onCloseAutoFocus={(e) => {
+          // The marker left with its list open (its day's last hidden event deleted or moved into
+          // the window): there is no trigger to return to, so the day's header takes the focus.
+          if (triggerRef.current === null && focusLost()) {
+            e.preventDefault()
+            focusDay()
+          }
+        }}
         side={side === 'before' ? 'bottom' : 'top'}
         align="start"
         collisionPadding={8}
@@ -177,6 +202,8 @@ export interface SleepZoneRowProps {
   readonly asleep: boolean
   readonly gridTemplateColumns: string
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
+  /** Focuses the header of the day at this column index. */
+  readonly focusDay: (dayIndex: number) => void
 }
 
 /**
@@ -192,6 +219,7 @@ export function SleepZoneRow({
   asleep,
   gridTemplateColumns,
   chipActions,
+  focusDay,
 }: SleepZoneRowProps): React.JSX.Element | null {
   if (hidden.every((h) => h[side].length === 0)) return null
   return (
@@ -213,6 +241,7 @@ export function SleepZoneRow({
                 asleep={asleep}
                 events={events}
                 chipActions={chipActions}
+                focusDay={() => focusDay(i)}
               />
             )}
           </div>

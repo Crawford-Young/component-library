@@ -1565,6 +1565,8 @@ export function WeekCalendarView({
     [days, timedEvents, layoutWindow, columnFloors],
   )
   // Each day's events a fixed window leaves undrawn, reached through the edge markers (#371).
+  const dayHeaderRefs = React.useRef<(HTMLButtonElement | null)[]>([])
+  const focusDayHeader = (dayIndex: number): void => dayHeaderRefs.current[dayIndex]?.focus()
   const hiddenByDay = React.useMemo(
     () =>
       layoutWindow &&
@@ -1782,6 +1784,9 @@ export function WeekCalendarView({
           return (
             <button
               key={i}
+              ref={(el) => {
+                dayHeaderRefs.current[i] = el
+              }}
               type="button"
               aria-pressed={isExpanded}
               className={cn(
@@ -1816,6 +1821,7 @@ export function WeekCalendarView({
           asleep={hiddenSides.before}
           gridTemplateColumns={gridTemplateColumns}
           chipActions={chipActions}
+          focusDay={focusDayHeader}
         />
       )}
 
@@ -2196,6 +2202,7 @@ export function WeekCalendarView({
           asleep={hiddenSides.after}
           gridTemplateColumns={gridTemplateColumns}
           chipActions={chipActions}
+          focusDay={focusDayHeader}
         />
       )}
     </div>
