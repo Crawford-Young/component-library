@@ -742,10 +742,14 @@ function slotToTime(slot: number, datePart: string): string {
   return isoFromDate(d)
 }
 
-// An end slot: an event ending at local midnight ends at the bottom of the grid (slot 96), not 0.
-function endToSlot(iso: string): number {
-  const slot = timeToSlot(iso)
-  return slot === 0 ? HOURS_PER_DAY * SLOTS_PER_HOUR : slot
+// An end slot: an event ending at exact local midnight of a later local day than its start ends at
+// the bottom of the grid (slot 96), not slot 0. A same-day 00:00 end stays slot 0.
+function endToSlot(end: string, start: string): number {
+  const endDate = new Date(end)
+  const slot = timeToSlot(end)
+  return slot === 0 && endDate.getMinutes() === 0 && localDayDiff(new Date(start), endDate) > 0
+    ? HOURS_PER_DAY * SLOTS_PER_HOUR
+    : slot
 }
 
 interface PendingCreate {
@@ -1795,7 +1799,7 @@ export function WeekCalendarView({
                                 dragActions.startResizeEnd(
                                   baseEvent,
                                   dayIdx,
-                                  timeToSlot(ev.end) - 1,
+                                  endToSlot(ev.end, ev.start) - 1,
                                   isRecur,
                                 )
                               } else {
@@ -1869,7 +1873,7 @@ export function WeekCalendarView({
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
                     startSlot={dragMode.currentSlot}
-                    endSlot={endToSlot(dragMode.event.end)}
+                    endSlot={endToSlot(dragMode.event.end, dragMode.event.start)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
@@ -1883,7 +1887,7 @@ export function WeekCalendarView({
                 dayIdx <= Math.max(dragMode.startDayIdx, dragMode.currentDayIdx) && (
                   <GhostEvent
                     startSlot={timeToSlot(dragMode.event.start)}
-                    endSlot={endToSlot(dragMode.event.end)}
+                    endSlot={endToSlot(dragMode.event.end, dragMode.event.start)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
