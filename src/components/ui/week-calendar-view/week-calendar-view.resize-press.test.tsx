@@ -1,0 +1,147 @@
+import { fireEvent, render } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import { WeekCalendarView } from '@/components/ui/week-calendar-view'
+
+// #375: a resize that never left its press slot commits the event unchanged, whatever the edge
+// and the event length; one that moved commits the slot it was released on, so a later-day end
+// dragged back to the column bottom ends at that day's midnight. Full-day window and the default
+// 56px hour, so with happy-dom's zero rects a pointer at clientY = slot * 14 + 1 is on that slot.
+const SLOT_PX = 14
+
+function slotY(slot: number): number {
+  return slot * SLOT_PX + 1
+}
+
+function renderWeek(event: CalendarEvent, onEventResize = vi.fn()) {
+  render(
+    <WeekCalendarView
+      defaultWeekStart="2026-05-04"
+      events={[event]}
+      hourStart={0}
+      hourCount={24}
+      onEventResize={onEventResize}
+    />,
+  )
+  return onEventResize
+}
+
+function handle(edge: 'start' | 'end'): Element {
+  return document.querySelector(`[data-resize="${edge}"]`) as Element
+}
+
+function ev(start: string, end: string): CalendarEvent {
+  return { id: 'r', title: 'Review', start, end }
+}
+
+const EVENTS: readonly [string, CalendarEvent][] = [
+  ['an hour', ev('2026-05-04T10:00:00', '2026-05-04T11:00:00')],
+  ['10 minutes', ev('2026-05-04T10:00:00', '2026-05-04T10:10:00')],
+  ['a sub-slot start', ev('2026-05-04T10:10:00', '2026-05-04T10:25:00')],
+  ['a sub-slot end', ev('2026-05-04T09:00:00', '2026-05-04T10:10:00')],
+  ['00:00 to 00:10', ev('2026-05-04T00:00:00', '2026-05-04T00:10:00')],
+  ['a midnight end', ev('2026-05-04T22:00:00', '2026-05-05T00:00:00')],
+  ['an overnight span', ev('2026-05-04T22:00:00', '2026-05-05T02:00:00')],
+  ['a multi-day span', ev('2026-05-04T10:00:00', '2026-05-06T11:00:00')],
+]
+
+describe('WeekCalendarView resize press-release (#375)', () => {
+  describe.each(['start', 'end'] as const)('on the %s handle', (edge) => {
+    it.each(EVENTS)('leaves %s unchanged', (_name, event) => {
+      const onEventResize = renderWeek(event)
+      fireEvent.pointerDown(handle(edge), { clientY: 100, clientX: 100 })
+      fireEvent.pointerUp(handle(edge))
+      expect(onEventResize).toHaveBeenCalledTimes(1)
+      const resized = onEventResize.mock.calls[0][0] as CalendarEvent
+      expect([resized.start, resized.end]).toEqual([event.start, event.end])
+    })
+  })
+
+  it('a pointer that stays in the press slot is still a press', () => {
+    const event = ev('2026-05-04T10:00:00', '2026-05-04T10:10:00')
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('start'), { clientY: slotY(40), clientX: 100 })
+    fireEvent.pointerMove(handle('start'), { clientY: slotY(40) + 2, clientX: 100 })
+    fireEvent.pointerUp(handle('start'))
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe(event.start)
+  })
+
+  // The end handle sits at the chip's bottom edge, in the slot holding the event's last instant
+  // (the column bottom for a later-day end): jitter inside that slot is still a press.
+  it.each([
+    ['09:00-10:10', ev('2026-05-04T09:00:00', '2026-05-04T10:10:00'), 40],
+    ['10:00-10:25', ev('2026-05-04T10:00:00', '2026-05-04T10:25:00'), 41],
+    ['10:00-10:10', ev('2026-05-04T10:00:00', '2026-05-04T10:10:00'), 40],
+    ['10:00-11:00', ev('2026-05-04T10:00:00', '2026-05-04T11:00:00'), 43],
+    ['an overnight span', ev('2026-05-04T22:00:00', '2026-05-05T02:00:00'), 95],
+    ['a multi-day span', ev('2026-05-04T10:00:00', '2026-05-06T11:00:00'), 95],
+  ])('end-handle jitter inside its slot leaves %s unchanged', (_name, event, slot) => {
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('end'), { clientY: slotY(slot), clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(slot) + 1, clientX: 100 })
+    fireEvent.pointerUp(handle('end'))
+    const resized = onEventResize.mock.calls[0][0] as CalendarEvent
+    expect([resized.start, resized.end]).toEqual([event.start, event.end])
+  })
+
+  // A 6px handle strip on an edge off a slot boundary straddles two slots: a press in either,
+  // then jitter inside it, is a press. 09:00-10:02's end strip spans y 556-562 (slots 39 and 40);
+  // 10:10-11:00's start strip spans y 569-575 (slots 40 and 41).
+  it.each([
+    ['end', ev('2026-05-04T09:00:00', '2026-05-04T10:02:00'), 557],
+    ['end', ev('2026-05-04T09:00:00', '2026-05-04T10:02:00'), 561],
+    ['start', ev('2026-05-04T10:10:00', '2026-05-04T11:00:00'), 570],
+    ['start', ev('2026-05-04T10:10:00', '2026-05-04T11:00:00'), 575],
+  ] as const)('a %s-handle press straddling two slots is a press (case %#)', (edge, event, y) => {
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle(edge), { clientY: y, clientX: 100 })
+    fireEvent.pointerMove(handle(edge), { clientY: y + 1, clientX: 100 })
+    fireEvent.pointerUp(handle(edge))
+    const resized = onEventResize.mock.calls[0][0] as CalendarEvent
+    expect([resized.start, resized.end]).toEqual([event.start, event.end])
+  })
+
+  // An event shorter than a slot is drawn a slot tall, so its strips can run into the slot below
+  // its end: 14:10-14:12's start strip spans y 793-799 (slots 56 and 57), its end strip y 801-807
+  // (slot 57); 10:09-10:14's start strip spans y 568-574 (slots 40 and 41). A press in the lower
+  // slot, then jitter inside it, is still a press: jitter is measured from the press slot.
+  it.each([
+    ['start', ev('2026-05-04T14:10:00', '2026-05-04T14:12:00'), 798.5],
+    ['start', ev('2026-05-04T10:09:00', '2026-05-04T10:14:00'), 574.2],
+    ['end', ev('2026-05-04T14:10:00', '2026-05-04T14:12:00'), 805],
+  ] as const)(
+    'a %s-handle press on a sub-slot event below its end slot is a press (case %#)',
+    (edge, event, y) => {
+      const onEventResize = renderWeek(event)
+      fireEvent.pointerDown(handle(edge), { clientY: y, clientX: 100 })
+      fireEvent.pointerMove(handle(edge), { clientY: y + 1, clientX: 100 })
+      fireEvent.pointerUp(handle(edge))
+      const resized = onEventResize.mock.calls[0][0] as CalendarEvent
+      expect([resized.start, resized.end]).toEqual([event.start, event.end])
+    },
+  )
+})
+
+describe('WeekCalendarView resize-end of a later-day end back to the column bottom (#375)', () => {
+  it.each([
+    ['overnight', ev('2026-05-04T22:00:00', '2026-05-05T02:00:00')],
+    ['multi-day', ev('2026-05-04T10:00:00', '2026-05-06T11:00:00')],
+  ])('a moved %s end released on the bottom slot ends at midnight', (_name, event) => {
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('end'), { clientY: 100, clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(92), clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(95), clientX: 100 })
+    fireEvent.pointerUp(handle('end'))
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-05T00:00:00')
+  })
+
+  it('a moved start released back on its seeded slot commits that slot', () => {
+    const event = ev('2026-05-04T10:10:00', '2026-05-04T11:00:00')
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('start'), { clientY: slotY(40), clientX: 100 })
+    fireEvent.pointerMove(handle('start'), { clientY: slotY(38), clientX: 100 })
+    fireEvent.pointerMove(handle('start'), { clientY: slotY(40), clientX: 100 })
+    fireEvent.pointerUp(handle('start'))
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T10:00:00')
+  })
+})

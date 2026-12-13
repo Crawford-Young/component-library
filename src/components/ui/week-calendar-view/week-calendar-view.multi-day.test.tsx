@@ -234,3 +234,112 @@ describe('splitOvernightEvents does work only for the shown days (#378)', () => 
     ])
   })
 })
+
+// #382: a recurring instance that starts before the shown range still draws its continuation on
+// the shown days it covers. A weekly Fri 20:00 -> Mon 08:00 series, first instance Fri 1 May
+// 2026; the week of Sun 10 May: Fri 8's instance runs through Sun 10 and Mon 11.
+describe('WeekCalendarView recurring multi-day instances that start before the range (#382)', () => {
+  const WEEKEND: CalendarEvent = {
+    id: 'wk',
+    title: 'Weekend shift',
+    start: '2026-05-01T20:00:00',
+    end: '2026-05-04T08:00:00',
+    recurrenceDays: ['Fri'],
+  }
+  const counts = (cols: number): number[] =>
+    Array.from({ length: cols }, (_, col) => chipsIn(col, /weekend shift/i).length)
+
+  it('draws the Fri -> Mon instance from the previous Friday on Sun and Mon', () => {
+    renderWeek([WEEKEND], { defaultWeekStart: '2026-05-10' })
+    // Sun 10 full day, Mon 11 until 08:00; Fri 15's own instance and its Saturday continuation.
+    expect(counts(7)).toEqual([1, 1, 0, 0, 0, 1, 1])
+    expect(chipsIn(0, /weekend shift/i)[0]).toHaveAccessibleName(/00:00.00:00/)
+    expect(chipsIn(1, /weekend shift/i)[0]).toHaveAccessibleName(/00:00.08:00/)
+  })
+
+  it('draws nothing from an earlier instance that falls before the series start (#343)', () => {
+    renderWeek([{ ...WEEKEND, start: '2026-05-15T20:00:00', end: '2026-05-18T08:00:00' }], {
+      defaultWeekStart: '2026-05-10',
+    })
+    // Fri 8 would be an instance, but the series starts Fri 15: Sun and Mon stay empty.
+    expect(counts(7)).toEqual([0, 0, 0, 0, 0, 1, 1])
+  })
+
+  it('draws the original start once when it is the instance before the range', () => {
+    renderWeek([{ ...WEEKEND, start: '2026-05-08T20:00:00', end: '2026-05-11T08:00:00' }], {
+      defaultWeekStart: '2026-05-10',
+    })
+    expect(counts(7)).toEqual([1, 1, 0, 0, 0, 1, 1])
+  })
+
+  it('draws only on the instance weekdays: a Thursday-only series reaches no further', () => {
+    renderWeek([{ ...WEEKEND, recurrenceDays: ['Thu'] }], { defaultWeekStart: '2026-05-10' })
+    // Thu 7 20:00 -> Sun 10 08:00 reaches into the week; the Fri 1 start day is not a Thursday.
+    expect(counts(7)).toEqual([1, 0, 0, 0, 1, 1, 1])
+    expect(chipsIn(0, /weekend shift/i)[0]).toHaveAccessibleName(/00:00.08:00/)
+  })
+
+  it('draws the continuation in a 3-day range', () => {
+    renderWeek([WEEKEND], { defaultWeekStart: '2026-05-10', dayCount: 3 })
+    // Sun 10, Mon 11, Tue 12.
+    expect(counts(3)).toEqual([1, 1, 0])
+  })
+
+  it('draws the continuation in a date-aligned week starting Monday', () => {
+    renderWeek([WEEKEND], { defaultWeekStart: '2026-05-11', weekAlign: 'date' })
+    // Mon 11 (end of Fri 8's instance) .. Sun 17 (middle of Fri 15's).
+    expect(counts(7)).toEqual([1, 0, 0, 0, 1, 1, 1])
+    expect(chipsIn(0, /weekend shift/i)[0]).toHaveAccessibleName(/00:00.08:00/)
+  })
+
+  it('keeps a continuation read-only and selects the base event from it', async () => {
+    const onSelectedEventIdsChange = vi.fn()
+    const onEventMove = vi.fn()
+    renderWeek([WEEKEND], {
+      defaultWeekStart: '2026-05-10',
+      onSelectedEventIdsChange,
+      onEventMove,
+      onEventEdit: vi.fn(),
+      onEventDelete: vi.fn(),
+    })
+    const [sun] = chipsIn(0, /weekend shift/i)
+    fireEvent.pointerDown(sun!, { clientY: 100, clientX: 100 })
+    fireEvent.pointerMove(sun!, { clientY: 160, clientX: 100 })
+    fireEvent.pointerUp(sun!)
+    expect(onEventMove).not.toHaveBeenCalled()
+    fireEvent.click(sun!, { ctrlKey: true })
+    expect(onSelectedEventIdsChange).toHaveBeenLastCalledWith(['wk'])
+    await userEvent.click(sun!)
+    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('WeekCalendarView recurring continuation across a DST change (#382)', () => {
+  const ORIGINAL_TZ = process.env['TZ']
+
+  afterEach(() => {
+    if (ORIGINAL_TZ === undefined) delete process.env['TZ']
+    else process.env['TZ'] = ORIGINAL_TZ
+  })
+
+  it('looks back by local days, so the spring-forward Sunday is drawn', () => {
+    process.env['TZ'] = 'America/New_York'
+    // Weekly Sat 20:00 -> Mon 08:00 from Sat 28 Feb; Sat 7 Mar's instance covers Sun 8 (23h).
+    renderWeek(
+      [
+        {
+          id: 'dst',
+          title: 'Night watch',
+          start: '2026-02-28T20:00:00',
+          end: '2026-03-02T08:00:00',
+          recurrenceDays: ['Sat'],
+        },
+      ],
+      { defaultWeekStart: '2026-03-08' },
+    )
+    const cols = [0, 1, 2].map((col) => chipsIn(col, /night watch/i))
+    expect(cols.map((c) => c.length)).toEqual([1, 1, 0])
+    expect(cols[0]![0]).toHaveAccessibleName(/00:00.00:00/)
+    expect(cols[1]![0]).toHaveAccessibleName(/00:00.08:00/)
+  })
+})

@@ -37,6 +37,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   EventCreateForm,
+  fanOutCreate,
   type EventCreateSubmitPayload,
   type CreateActivityOption,
   type EventCreateDraftSeed,
@@ -604,6 +605,18 @@ function localDayDiff(from: Date, to: Date): number {
   return Math.round((localMidnight(to).getTime() - localMidnight(from).getTime()) / MS_PER_DAY)
 }
 
+// An instance on `days`, or on one of the `lookback` local days before them whose run reaches
+// into them (#382): `splitOvernightEvents` then draws its continuation on the shown days. The
+// look-back is the instance's own day span, so the work stays bounded by the shown days plus it.
+function instanceDays(days: readonly Date[], lookback: number): Date[] {
+  const first = days[0]!
+  const before = Array.from(
+    { length: lookback },
+    (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() - lookback + i),
+  )
+  return [...before, ...days]
+}
+
 function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): CalendarEvent[] {
   const result: CalendarEvent[] = []
   for (const event of events) {
@@ -623,7 +636,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
     const startMinute = start.getMinutes()
     const endHour = end.getHours()
     const endMinute = end.getMinutes()
-    for (const day of days) {
+    for (const day of instanceDays(days, endDayOffset)) {
       const dayAbbr = DAY_ABBR[day.getDay()]
       if (!event.recurrenceDays.includes(dayAbbr)) continue
       const dateStr = formatDateISO(day)
@@ -846,6 +859,15 @@ type ResizeDrag = Extract<DragMode, { type: 'resizing-end' | 'resizing-start' }>
 // The last slot of a day column, where a press on the end handle of a later-day end is seeded.
 const LAST_SLOT = HOURS_PER_DAY * SLOTS_PER_HOUR - 1
 
+// The slot a resize drag is seeded on: the press slot, except a later-day end, which seeds the
+// column bottom (#375). The press slot itself is kept on the drag, so jitter is measured from where
+// the pointer pressed; resizeSlot clamps the seed so an edge never crosses the other.
+function resizeSeed(event: CalendarEvent, edge: 'start' | 'end', pressSlot: number): number {
+  return edge === 'end' && localDayDiff(new Date(event.start), new Date(event.end)) > 0
+    ? LAST_SLOT
+    : pressSlot
+}
+
 // The column date a resize commits against.
 function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
   return drag.isRecurDrag
@@ -872,13 +894,13 @@ function endsLater(drag: ResizeDrag, days: Date[]): boolean {
   )
 }
 
-// The end a resize-end commits. A later-day end the pointer never left stays as it was; otherwise
-// the slot's end, at least one slot duration after the start (a start inside a slot, 10:10, would
-// otherwise leave 5 minutes).
+// The end a resize-end commits. A press-release that never left its press slot keeps the end
+// (#375); a drag commits the slot's end, so a later-day end dragged back to the column bottom ends
+// at that day's midnight. At least one slot duration after the start (a start inside a slot, 10:10,
+// would otherwise leave 5 minutes).
 function resizedEnd(drag: ResizeDrag, days: Date[]): string {
-  const slot = resizeSlot(drag, days)
-  if (slot === LAST_SLOT && endsLater(drag, days)) return drag.event.end
-  const end = slotToTime(slot + 1, resizeDateStr(drag, days))
+  if (!drag.moved) return drag.event.end
+  const end = slotToTime(resizeSlot(drag, days) + 1, resizeDateStr(drag, days))
   const earliest = new Date(new Date(drag.event.start).getTime() + SLOT_MINS * MS_PER_MINUTE)
   return new Date(end) < earliest ? isoFromDate(earliest) : end
 }
@@ -1152,6 +1174,9 @@ export function WeekCalendarView({
   }, [dragMode.type, resyncPending, events])
 
   const gridRef = React.useRef<HTMLDivElement>(null)
+  // The clientY of the last press in the grid, recorded in the capture phase so it is set before a
+  // chip's resize handle reports the press (#375): a resize is seeded on the slot under it.
+  const pressYRef = React.useRef(0)
   const dayColRefs = React.useRef<Array<HTMLDivElement | null>>([])
   const pendingDragRef = React.useRef<PendingDrag | null>(null)
   const swipeActive = swipeNavigation && dayCount < DAYS_PER_WEEK
@@ -1734,8 +1759,11 @@ export function WeekCalendarView({
       const resized = { ...dragMode.event, end: resizedEnd(dragMode, days) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
-      const dateStr = resizeDateStr(dragMode, days)
-      const resized = { ...dragMode.event, start: slotToTime(resizeSlot(dragMode, days), dateStr) }
+      // A press-release keeps the start: the clamp would pull a sub-slot event's start back (#375).
+      const start = dragMode.moved
+        ? slotToTime(resizeSlot(dragMode, days), resizeDateStr(dragMode, days))
+        : dragMode.event.start
+      const resized = { ...dragMode.event, start }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
@@ -1853,6 +1881,9 @@ export function WeekCalendarView({
         ref={gridRef}
         className={cn('relative grid', dragMode.type !== 'idle' && 'select-none cursor-grabbing')}
         style={{ gridTemplateColumns }}
+        onPointerDownCapture={(e) => {
+          pressYRef.current = e.clientY
+        }}
         onPointerMove={handleGridPointerMove}
         onPointerUp={handleGridPointerUp}
         onPointerLeave={edgeHoverEnabled ? () => setShrunk(null) : undefined}
@@ -2012,22 +2043,23 @@ export function WeekCalendarView({
                               const baseEvent = isRecur
                                 ? localEvents.find((e) => e.id === originalId)!
                                 : ev
+                              const pressSlot = pointerToSlot(pressYRef.current)
+                              const seed = resizeSeed(ev, edge, pressSlot)
                               if (edge === 'end') {
                                 dragActions.startResizeEnd(
                                   baseEvent,
                                   dayIdx,
-                                  // A later-day end is not on this column: seed the column bottom.
-                                  localDayDiff(new Date(ev.start), new Date(ev.end)) > 0
-                                    ? LAST_SLOT
-                                    : endToSlot(ev.end, ev.start) - 1,
+                                  seed,
                                   isRecur,
+                                  pressSlot,
                                 )
                               } else {
                                 dragActions.startResizeStart(
                                   baseEvent,
                                   dayIdx,
-                                  timeToSlot(ev.start),
+                                  seed,
                                   isRecur,
+                                  pressSlot,
                                 )
                               }
                             }
@@ -2186,23 +2218,12 @@ export function WeekCalendarView({
                         // The form already emits fully-correct local-wall-clock ISO bounds
                         // (`date` prop === this slot's local day; overnight end carries the
                         // next local day). Use them directly — a single-day recompose would
-                        // clobber an overnight end back onto the start day.
-                        const minIdx = pendingCreate.startDayIdx
-                        const maxIdx = pendingCreate.currentDayIdx
-                        if (minIdx === maxIdx) {
-                          handleEventCreate(event)
-                        } else {
-                          // Shift+drag across days: one separate one-off event per dragged
-                          // day, same wall-clock range, local-day instants (no series fields;
-                          // a weekly repeat is the app's choice, not the drag's).
-                          for (let i = 0; i <= maxIdx - minIdx; i++) {
-                            handleEventCreate({
-                              ...event,
-                              start: shiftWallClock(event.start, i, 0),
-                              end: shiftWallClock(event.end, i, 0),
-                            })
-                          }
-                        }
+                        // clobber an overnight end back onto the start day. A Shift+drag across
+                        // days creates one separate one-off event per dragged day, the same
+                        // wall-clock range on each local day (no series fields; a weekly repeat
+                        // is the app's choice, not the drag's).
+                        const dayCount = pendingCreate.currentDayIdx - pendingCreate.startDayIdx + 1
+                        for (const copy of fanOutCreate(event, dayCount)) handleEventCreate(copy)
                         closePendingCreate(false)
                       }}
                       onCancel={() => closePendingCreate(true)}
