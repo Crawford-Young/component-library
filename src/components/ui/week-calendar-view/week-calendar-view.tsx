@@ -576,10 +576,14 @@ function getBaseId(id: string): string {
   return withoutOverflow.includes(':recur:') ? withoutOverflow.split(':recur:')[0] : withoutOverflow
 }
 
+// The shown columns a series draws an instance in: its weekdays, never before its start day
+// (#343, as `expandRecurringEvents`), so a drag ghost only lands where an instance is drawn.
 function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
   if (!event.recurrenceDays || event.recurrenceDays.length === 0) return []
+  const start = new Date(event.start)
   return days.reduce<number[]>((acc, day, idx) => {
-    if (event.recurrenceDays!.includes(DAY_ABBR[day.getDay()])) acc.push(idx)
+    if (event.recurrenceDays!.includes(DAY_ABBR[day.getDay()]) && localDayDiff(start, day) >= 0)
+      acc.push(idx)
     return acc
   }, [])
 }
@@ -624,6 +628,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
       if (!event.recurrenceDays.includes(dayAbbr)) continue
       const dateStr = formatDateISO(day)
       if (dateStr === originalStartDate) continue
+      if (localDayDiff(start, day) < 0) continue
       const instanceStart = new Date(
         day.getFullYear(),
         day.getMonth(),
@@ -649,24 +654,36 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
   return result
 }
 
-function splitOvernightEvents(events: CalendarEvent[], days: Date[]): CalendarEvent[] {
-  const daySet = new Set(days.map(formatDateISO))
+// A continuation on every later local day an event covers that is shown (#378): each middle day
+// runs midnight to midnight, the end day midnight to the event's end. Days are stepped on the
+// local calendar (`new Date(y, m, d + i)`), so a DST day is still one day. `days` is one
+// contiguous run of local days, so only the part of the span inside it is stepped: an event
+// running for years costs no more than the shown days.
+export function splitOvernightEvents(
+  events: readonly CalendarEvent[],
+  days: readonly Date[],
+): CalendarEvent[] {
   const result: CalendarEvent[] = []
   for (const event of events) {
     result.push(event)
     const start = new Date(event.start)
     const end = new Date(event.end)
-    if (localDayDiff(start, end) <= 0) continue
-    const endDateStr = formatDateISO(end)
-    if (!daySet.has(endDateStr)) continue
-    const overflowStart = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 0, 0)
-    // Ending exactly at midnight leaves nothing on the next day.
-    if (overflowStart.getTime() === end.getTime()) continue
-    result.push({
-      ...event,
-      id: `${event.id}:overflow:${endDateStr}`,
-      start: overflowStart.toISOString(),
-    })
+    const span = localDayDiff(start, end)
+    const midnightAfter = (i: number): Date =>
+      new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+    const firstShown = Math.max(1, localDayDiff(start, days[0]!))
+    const lastShown = Math.min(span, localDayDiff(start, days[days.length - 1]!))
+    for (let i = firstShown; i <= lastShown; i++) {
+      const pieceStart = midnightAfter(i)
+      // Ending exactly at midnight leaves nothing on the end day.
+      if (pieceStart.getTime() === end.getTime()) continue
+      result.push({
+        ...event,
+        id: `${event.id}:overflow:${formatDateISO(pieceStart)}`,
+        start: pieceStart.toISOString(),
+        end: i < span ? midnightAfter(i + 1).toISOString() : event.end,
+      })
+    }
   }
   return result
 }
@@ -734,10 +751,16 @@ function isSameDay(a: Date, b: Date): boolean {
   )
 }
 
-function formatHour(hour: number, use24h: boolean): string {
-  if (use24h) return `${String(hour % 24).padStart(2, '0')}:00`
+/**
+ * An hour boundary as the gutter and sleep-zone markers write it. Hour 24 is the midnight that
+ * ends the day: "12am" in 12-hour mode, and "24:00" in 24-hour mode (the end-of-day convention,
+ * so a window edge reads as the close of the day rather than as 00:00, its start). Hours 0-23
+ * are unchanged. Exported for tests only; not part of the public barrel.
+ */
+export function formatHour(hour: number, use24h: boolean): string {
+  if (use24h) return `${String(hour === 24 ? 24 : hour % 24).padStart(2, '0')}:00`
   const h = hour % 12 || 12
-  return `${h}${hour < 12 ? 'am' : 'pm'}`
+  return `${h}${hour % 24 < 12 ? 'am' : 'pm'}`
 }
 
 const SLOTS_PER_HOUR = 4
