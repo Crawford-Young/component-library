@@ -743,10 +743,16 @@ function isSameDay(a: Date, b: Date): boolean {
   )
 }
 
-function formatHour(hour: number, use24h: boolean): string {
-  if (use24h) return `${String(hour % 24).padStart(2, '0')}:00`
+/**
+ * An hour boundary as the gutter and sleep-zone markers write it. Hour 24 is the midnight that
+ * ends the day: "12am" in 12-hour mode, and "24:00" in 24-hour mode (the end-of-day convention,
+ * so a window edge reads as the close of the day rather than as 00:00, its start). Hours 0-23
+ * are unchanged. Exported for tests only; not part of the public barrel.
+ */
+export function formatHour(hour: number, use24h: boolean): string {
+  if (use24h) return `${String(hour === 24 ? 24 : hour % 24).padStart(2, '0')}:00`
   const h = hour % 12 || 12
-  return `${h}${hour < 12 ? 'am' : 'pm'}`
+  return `${h}${hour % 24 < 12 ? 'am' : 'pm'}`
 }
 
 const SLOTS_PER_HOUR = 4
