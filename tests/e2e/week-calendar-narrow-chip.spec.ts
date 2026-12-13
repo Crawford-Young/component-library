@@ -13,6 +13,9 @@ import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './
  * way to its title, so the 41px locked Work shows "Work" and no lock; ~12px slivers stay blank.
  * #337: a one-line chip's start time shows only where the whole title fits beside it (whole or
  * gone, never cut), so at 1280px the 12:30 Water overlay shows "Water" alone, not "Wat… 12:30".
+ * #362: a group whose columns would split under the title fit cascades instead, so at 390px the
+ * Team A / Team B pair and Design review show "T…" / "D…" and no chip is a sliver; the 21.9px
+ * nested Water reminder and Code review stay text-less.
  */
 
 const DENSE_WEEK = 'data-weekcalendarview--dense-week'
@@ -127,7 +130,7 @@ for (const { theme, hex, isDark } of THEMES) {
     })
   }
 
-  test(`DenseWeek at 390px (${theme}): reminders show "W…", locked Work its title without its lock, slivers and 17-20px chips no text`, async ({
+  test(`DenseWeek at 390px (${theme}): reminders show "W…", locked Work its title without its lock, no slivers, chips under the claim no text`, async ({
     page,
   }) => {
     await page.setViewportSize(PHONE)
@@ -167,8 +170,9 @@ for (const { theme, hex, isDark } of THEMES) {
     }
     expect(reminders).toBeGreaterThan(0)
     expect(work).toBeGreaterThan(0)
-    expect(slivers).toBeGreaterThan(0)
-    // Includes the 17.11px Water reminder and the 19.5px Team A / Team B pair (#306).
+    // #362: every overlay is held to the title fit or the slot clear of every title start.
+    expect(slivers).toBe(0)
+    // The 21.9px Water reminder nested in Lunch and Code review over Design review (#306, #362).
     expect(narrowBlanks).toBeGreaterThan(0)
   })
 
@@ -222,7 +226,8 @@ for (const { theme, hex, isDark } of THEMES) {
       await page.setViewportSize(PHONE)
       await openStory(page, DENSE_WEEK, hex, isDark)
       const chips = await textlessChips(page)
-      const tall = chips.find((c) => c.title === 'Design review')
+      // Code review, drawn over Design review: the tall chip still under the claim (#362).
+      const tall = chips.find((c) => c.title === 'Code review')
       // The narrowest 5-minute reminder: a one-line chip at the 15-minute minimum height.
       const short = chips
         .filter((c) => c.title === 'Water')

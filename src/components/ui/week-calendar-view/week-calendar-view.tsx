@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
+import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import {
   buildOverlapLayout,
@@ -109,6 +110,11 @@ export interface WeekCalendarViewProps {
   /**
    * Controlled anchor date (local day). When set, the range always follows it (later changes
    * included) and navigation only reports through `onDateChange`; `defaultWeekStart` is ignored.
+   * A Day/Month/Year select widens its column only once `date` echoes it: `date` arriving as the
+   * selected local day, or as the first day of the range that holds it (in a Sunday-first 7-day
+   * week, its Sunday: the `onWeekChange` value), widens. Any other date, including a UTC-midnight
+   * round trip in a negative-offset zone, does not, and neither does a select that leaves `date`
+   * unchanged.
    */
   readonly date?: Date
   /**
@@ -178,14 +184,15 @@ export interface WeekCalendarViewProps {
   /**
    * First hour of the grid's minimum window (default 8). The window grows to fit every timed
    * event on the shown days: down to the earliest event's start hour, so no event is pinned to
-   * the top (unless `fixedWindow`). Ignored while `sleepEnabled` (the whole day shows) or
-   * `dayWindows` is set (their union is the minimum).
+   * the top (unless `fixedWindow`). Capped at 23 so the window never passes midnight. Ignored
+   * while `sleepEnabled` (the whole day shows) or `dayWindows` is set (their union is the minimum).
    */
   readonly hourStart?: number
   /**
    * Hours in the grid's minimum window (default 14). The window grows to fit every timed event on
    * the shown days: up to the latest event's end hour (24 for one running past midnight), so no
-   * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it.
+   * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it. Capped at
+   * 24 minus the capped `hourStart`: the window never passes midnight.
    */
   readonly hourCount?: number
   /**
@@ -300,6 +307,8 @@ export interface WeekCalendarViewProps {
    * `wake`/`sleep` accept fractional hours (e.g. `6.5` = 6:30am) — the grid's
    * row range rounds outward (`floor`/`ceil`) to whole hours, while zone shading
    * uses the exact fractional value.
+   * The union is cut at midnight like `hourStart` / `hourCount`: a `sleep` past 24 shows no rows
+   * after 11pm.
    * A length other than 7 is ignored (dev warning); absent ⇒ unchanged behavior.
    */
   readonly dayWindows?: readonly DayWindow[]
@@ -332,6 +341,22 @@ function shiftWallClock(iso: string, days: number, minutes: number): string {
 
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
+
+/**
+ * The narrowest overlap slot (px) whose chip still shows a title (#362): the chip's 10px text
+ * claims 2.15em less its 4px reach (17.48px of content box, `CalendarEventChip`'s `TITLE_FIT`),
+ * plus 8px of side padding and the 2px gap between chips. A column too narrow to split a group
+ * at this cascades it instead.
+ */
+const TITLE_FIT_PX = 28
+
+/** Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). */
+function titleFloors(columns: readonly (HTMLDivElement | null)[], count: number): number[] {
+  return Array.from({ length: count }, (_, i) => {
+    const width = columns[i]!.clientWidth
+    return width > 0 ? TITLE_FIT_PX / width : 0
+  })
+}
 
 /** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
 interface ShrunkChip {
@@ -678,9 +703,14 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
-/** A library date-select's target range and column, until the controlled `date` echoes it. */
+/**
+ * A library date-select's target day, that day's range start and its column, held until the
+ * controlled `date` echoes the day or the range start (a parent normalising to `onWeekChange`'s
+ * value).
+ */
 interface PendingEcho {
-  readonly range: string
+  readonly day: string
+  readonly rangeStart: string
   readonly index: number
 }
 
@@ -721,10 +751,22 @@ function movedStartSlot(currentSlot: number, slotOffset: number): number {
   return Math.max(0, currentSlot - slotOffset)
 }
 
+// Slot 96 (the bottom of the day) rolls over to the next day's 00:00:00 via setHours, the same
+// form a move to that instant yields through isoFromDate — never the `T24:00:00` spelling (#360).
 function slotToTime(slot: number, datePart: string): string {
-  const h = Math.floor(slot / SLOTS_PER_HOUR)
-  const m = (slot % SLOTS_PER_HOUR) * SLOT_MINS
-  return `${datePart}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`
+  const d = new Date(`${datePart}T00:00:00`)
+  d.setHours(Math.floor(slot / SLOTS_PER_HOUR), (slot % SLOTS_PER_HOUR) * SLOT_MINS)
+  return isoFromDate(d)
+}
+
+// An end slot: an event ending at exact local midnight of a later local day than its start ends at
+// the bottom of the grid (slot 96), not slot 0. A same-day 00:00 end stays slot 0.
+function endToSlot(end: string, start: string): number {
+  const endDate = new Date(end)
+  const slot = timeToSlot(end)
+  return slot === 0 && endDate.getMinutes() === 0 && localDayDiff(new Date(start), endDate) > 0
+    ? HOURS_PER_DAY * SLOTS_PER_HOUR
+    : slot
 }
 
 interface PendingCreate {
@@ -848,12 +890,15 @@ export function WeekCalendarView({
     if (nextWeek !== currentWeek) onWeekChange?.(nextWeek)
     if (source === 'select') {
       // The chosen day's column: its weekday in a Sunday-first week, the range start otherwise.
-      setExpandedDayIndex(sundayWeek ? next.getDay() : 0)
-      // A controlled parent echoes this move back through `date`, maybe in a later render: that
-      // one prop change is the library's own, so the reset below skips it, as long as the column it
-      // expanded is still the open one.
       const index = sundayWeek ? next.getDay() : 0
-      setPendingEcho(date ? { range: rangeStartOf(next), index } : null)
+      if (date) {
+        // Controlled: the parent may ignore the move, so the column widens only once `date`
+        // arrives at the chosen day, maybe in a later render (#358).
+        setPendingEcho({ day: formatDateISO(next), rangeStart: rangeStartOf(next), index })
+      } else {
+        setExpandedDayIndex(index)
+        setPendingEcho(null)
+      }
     } else {
       setExpandedDayIndex(null)
       setPendingEcho(null)
@@ -893,17 +938,22 @@ export function WeekCalendarView({
   // `weekAlign` change, or `date` moves the visible range (#355). Keyed on prop values only, so
   // library navigation of an uncontrolled view never triggers it.
   const propRange = date ? rangeStartOf(date) : ''
+  const propDay = date ? formatDateISO(date) : ''
   const propRest = `${dayCount}|${weekAlign}|${expandedDate ?? ''}`
-  const [seen, setSeen] = React.useState({ range: propRange, rest: propRest })
+  const [seen, setSeen] = React.useState({ range: propRange, day: propDay, rest: propRest })
   const [pendingEcho, setPendingEcho] = React.useState<PendingEcho | null>(null)
-  if (seen.range !== propRange || seen.rest !== propRest) {
-    setSeen({ range: propRange, rest: propRest })
+  if (seen.range !== propRange || seen.day !== propDay || seen.rest !== propRest) {
+    setSeen({ range: propRange, day: propDay, rest: propRest })
     setPendingEcho(null)
-    const isEcho =
+    if (
       seen.rest === propRest &&
-      propRange === pendingEcho?.range &&
-      expandedDayIndex === pendingEcho.index
-    if (!isEcho) setExpandedDayIndex(null)
+      pendingEcho !== null &&
+      (propDay === pendingEcho.day || propDay === pendingEcho.rangeStart)
+    ) {
+      setExpandedDayIndex(pendingEcho.index)
+    } else if (seen.range !== propRange || seen.rest !== propRest) {
+      setExpandedDayIndex(null)
+    }
   }
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
@@ -1070,7 +1120,7 @@ export function WeekCalendarView({
       currentDayIdx: dayIdx,
       date: formatDateISO(startDate),
       startSlot: timeToSlot(createRequest.slot.start),
-      endSlot: timeToSlot(createRequest.slot.end),
+      endSlot: endToSlot(createRequest.slot.end, createRequest.slot.start),
       controlled: true,
       activityId: createRequest.activityId ?? null,
       draft: createRequest.draft,
@@ -1224,16 +1274,20 @@ export function WeekCalendarView({
     }
   }, [resolvedDayWindows])
 
-  const baseHourStart = sleepEnabled
+  const windowStart = sleepEnabled
     ? DAY_START_HOUR
     : unionWindow !== undefined
       ? Math.floor(unionWindow.wake)
       : hourStart
-  const baseHourCount = sleepEnabled
+  const windowCount = sleepEnabled
     ? HOURS_PER_DAY
     : unionWindow !== undefined
       ? Math.ceil(unionWindow.sleep) - Math.floor(unionWindow.wake)
       : hourCount
+  // Whatever its source, the window never runs past midnight (#354): past slot 95 a move or
+  // resize has no valid time.
+  const baseHourStart = Math.min(windowStart, HOURS_PER_DAY - 1)
+  const baseHourCount = Math.min(windowCount, HOURS_PER_DAY - baseHourStart)
   // A fixed window clips what the grid draws (#338); otherwise the whole day can be drawn.
   const layoutWindow = React.useMemo<MinuteWindow | undefined>(
     () =>
@@ -1245,17 +1299,34 @@ export function WeekCalendarView({
         : undefined,
     [fixedWindow, baseHourStart, baseHourCount],
   )
-  // One overlap layout per day, redone only when the timed events or the days change: hover,
-  // drag and selection re-render the grid far more often (#268).
+  // Each column's title-fit share (#362), measured before paint and again on every resize. Until
+  // a column has a width (SSR, a hidden calendar) its share is 0: the layout as before.
+  const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
+  useIsomorphicLayoutEffect(() => {
+    const columns = dayColRefs.current
+    const measure = (): void => {
+      const next = titleFloors(columns, dayCount)
+      // An unchanged measure keeps the state, so the layouts below aren't redone.
+      setColumnFloors((prev) => (next.every((f, i) => f === (prev[i] ?? 0)) ? prev : next))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    for (const column of columns.slice(0, dayCount)) observer.observe(column!)
+    return () => observer.disconnect()
+  }, [dayCount])
+  // One overlap layout per day, redone only when the timed events, the days or the column widths
+  // change: hover, drag and selection re-render the grid far more often (#268).
   const dayLayouts = React.useMemo(
     () =>
-      days.map((day) =>
+      days.map((day, i) =>
         buildOverlapLayout(
           timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
           layoutWindow,
+          columnFloors[i],
         ),
       ),
-    [days, timedEvents, layoutWindow],
+    [days, timedEvents, layoutWindow, columnFloors],
   )
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
@@ -1762,7 +1833,7 @@ export function WeekCalendarView({
                                 dragActions.startResizeEnd(
                                   baseEvent,
                                   dayIdx,
-                                  timeToSlot(ev.end) - 1,
+                                  endToSlot(ev.end, ev.start) - 1,
                                   isRecur,
                                 )
                               } else {
@@ -1836,7 +1907,7 @@ export function WeekCalendarView({
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
                     startSlot={dragMode.currentSlot}
-                    endSlot={timeToSlot(dragMode.event.end)}
+                    endSlot={endToSlot(dragMode.event.end, dragMode.event.start)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
@@ -1850,7 +1921,7 @@ export function WeekCalendarView({
                 dayIdx <= Math.max(dragMode.startDayIdx, dragMode.currentDayIdx) && (
                   <GhostEvent
                     startSlot={timeToSlot(dragMode.event.start)}
-                    endSlot={timeToSlot(dragMode.event.end)}
+                    endSlot={endToSlot(dragMode.event.end, dragMode.event.start)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}

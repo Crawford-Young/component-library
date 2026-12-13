@@ -1520,3 +1520,34 @@ export const NestedOverlay: Story = {
     onEventDelete: () => {},
   },
 }
+
+/** The frame `NarrowOverlap` sits in: a 390px phone's 7-day Week grid (#362). */
+const NARROW_FRAME_PX = 310
+
+export const NarrowOverlap: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Two events starting at the same time in a 310px frame, a 390px phone's 7-day grid (#362). Halves of a ~37px column would be too narrow for either title, so the pair cascades: the first by tie order keeps the full column, and the other is drawn over it, at least as wide as a title needs and clear of the first one's title start. In a column wide enough for two titles (a 640px grid or wider) the pair still splits in halves.",
+      },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div data-testid="narrow-frame" style={{ width: NARROW_FRAME_PX }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    defaultWeekStart: WEEK,
+    dayCount: 7,
+    hourStart: 8,
+    hourCount: 4,
+    events: [
+      { id: 'run', title: 'Run', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+      { id: 'gym', title: 'Gym', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' },
+    ],
+  },
+}

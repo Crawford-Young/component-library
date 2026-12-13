@@ -62,8 +62,11 @@ const inputCls = `w-full rounded border border-input bg-background px-2 py-1 tex
 
 const labelCls = 'mb-0.5 block text-[11px] font-medium text-muted-foreground'
 
+const SLOTS_PER_DAY = 96
+
+// Slot 96 (the bottom of the day) reads as 00:00; `endsAtBottom` marks it as the next day's.
 function slotToTimeString(slot: number): string {
-  const totalMins = slot * 15
+  const totalMins = (slot % SLOTS_PER_DAY) * 15
   const h = String(Math.floor(totalMins / 60)).padStart(2, '0')
   const m = String(totalMins % 60).padStart(2, '0')
   return `${h}:${m}`
@@ -86,6 +89,8 @@ interface CreateDraft {
   description: string
   startTime: string
   endTime: string
+  /** The end is the bottom of the day (next 00:00), even when it equals the start. */
+  endsAtBottom: boolean
   allDay: boolean
 }
 
@@ -202,6 +207,7 @@ export function EventCreateForm({
       description: initialDraft?.description ?? '',
       startTime: slotToTimeString(startSlot),
       endTime: slotToTimeString(endSlot),
+      endsAtBottom: endSlot >= SLOTS_PER_DAY,
       allDay: false,
     }
   })
@@ -212,9 +218,11 @@ export function EventCreateForm({
   const selectedActivity = createActivityOptions?.find((o) => o.id === activitySelection)
   const snapMinutes = selectedActivity?.defaultDurationMin
 
+  // `endsAtBottom` holds while the end is still the untouched 00:00 of the next day, all-day or not.
+  const endsNextDay = draft.endsAtBottom || (!draft.allDay && draft.endTime < draft.startTime)
+
   function computeSlotIso(): { start: string; end: string } {
-    const isOvernight = !draft.allDay && draft.endTime < draft.startTime
-    const endDate = isOvernight ? nextDayISO(date) : date
+    const endDate = endsNextDay ? nextDayISO(date) : date
     return {
       start: `${date}T${draft.startTime}:00`,
       end: `${endDate}T${draft.endTime}:00`,
@@ -238,7 +246,11 @@ export function EventCreateForm({
   }
 
   function handleSnapDuration(minutes: number): void {
-    setDraft((d) => ({ ...d, endTime: addMinutesToTimeString(d.startTime, minutes) }))
+    setDraft((d) => ({
+      ...d,
+      endTime: addMinutesToTimeString(d.startTime, minutes),
+      endsAtBottom: false,
+    }))
   }
 
   function handleSubmit(e: React.FormEvent): void {
@@ -368,15 +380,16 @@ export function EventCreateForm({
               <label htmlFor="create-event-end" className={labelCls}>
                 End
               </label>
-              {draft.endTime < draft.startTime && (
-                <span className="text-[10px] text-muted-foreground">+1 day</span>
-              )}
+              {endsNextDay && <span className="text-[10px] text-muted-foreground">+1 day</span>}
             </div>
             <TimeInput
               id="create-event-end"
               label="End"
               value={draft.endTime}
-              onChange={(v) => setDraft((d) => ({ ...d, endTime: v }))}
+              onChange={(v) =>
+                // TimeInput also reports a no-op blur; only a real change drops the flag.
+                setDraft((d) => (v === d.endTime ? d : { ...d, endTime: v, endsAtBottom: false }))
+              }
               use24h={use24h}
             />
           </div>

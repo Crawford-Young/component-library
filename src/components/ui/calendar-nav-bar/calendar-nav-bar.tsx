@@ -115,8 +115,8 @@ export function CalendarNavBar({
   }
 
   return (
-    <div className={cn('flex items-center justify-between border-b px-2 py-1.5', className)}>
-      <div className="flex items-center gap-1">
+    <div className={cn('flex items-center justify-between gap-1 border-b px-2 py-1.5', className)}>
+      <div className="flex shrink-0 items-center gap-1">
         <Button
           type="button"
           variant="ghost"
@@ -136,12 +136,12 @@ export function CalendarNavBar({
           Today
         </Button>
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         <select
           aria-label="Day"
           value={day}
           onChange={handleDayChange}
-          className="rounded border bg-background px-1 py-0.5 text-xs"
+          className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
         >
           {Array.from({ length: 31 }, (_, i) => (
             <option key={i + 1} value={i + 1}>
@@ -153,7 +153,7 @@ export function CalendarNavBar({
           aria-label="Month"
           value={month}
           onChange={handleMonthChange}
-          className="rounded border bg-background px-1 py-0.5 text-xs"
+          className="min-w-0 rounded border bg-background px-1 py-0.5 text-xs"
         >
           {MONTHS.map((m, i) => (
             <option key={i} value={i}>
@@ -165,7 +165,7 @@ export function CalendarNavBar({
           aria-label="Year"
           value={year}
           onChange={handleYearChange}
-          className="rounded border bg-background px-1 py-0.5 text-xs"
+          className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
         >
           {years.map((y) => (
             <option key={y} value={y}>
@@ -178,6 +178,7 @@ export function CalendarNavBar({
         type="button"
         variant="ghost"
         size="sm"
+        className="shrink-0"
         aria-label={`Next ${noun}`}
         onClick={handleNext}
       >

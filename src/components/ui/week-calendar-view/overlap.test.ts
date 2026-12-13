@@ -776,6 +776,59 @@ describe('drawnSpan', () => {
   })
 })
 
+describe('buildOverlapLayout with a title-fit minimum width (#362)', () => {
+  // A 390px phone: the 7-day grid is 310px, a 3rem gutter, so a column is about 37px.
+  const PHONE_MIN_WIDTH = 28 / 37
+  // A 640px grid: (640 - 48) / 7 is about 84.6px a column.
+  const WIDE_MIN_WIDTH = 28 / 84.6
+  const pair = [at('run', '09:00', '10:00'), at('gym', '09:00', '10:00')]
+
+  it('cascades a same-start pair whose halves would be under the minimum', () => {
+    const result = buildOverlapLayout(pair, undefined, PHONE_MIN_WIDTH)
+    // Equal spans break the tie on id: "gym" first, full width; "run" overlays it, as wide as
+    // the minimum, at the right of the column and clear of gym's title start.
+    expectBox(result, 'gym', 0, 1)
+    expectBox(result, 'run', 1 - PHONE_MIN_WIDTH, PHONE_MIN_WIDTH)
+    expect(box(result, 'gym').overlays).toBe(false)
+    expect(box(result, 'run').overlays).toBe(true)
+    expect(box(result, 'run').zIndex).toBeGreaterThan(box(result, 'gym').zIndex)
+  })
+
+  it('indents the overlay past the left third where the minimum leaves room for that', () => {
+    // Halves (0.5) are under 0.6, so the pair cascades; 2/3 clear of the third still fits 0.6.
+    const result = buildOverlapLayout(pair, undefined, 0.6)
+    expectBox(result, 'gym', 0, 1)
+    expectBox(result, 'run', 1 / 3, 2 / 3)
+  })
+
+  it('keeps the halves split where the column is wide enough', () => {
+    const result = buildOverlapLayout(pair, undefined, WIDE_MIN_WIDTH)
+    expectBox(result, 'gym', 0, 1 / 2)
+    expectBox(result, 'run', 1 / 2, 1 / 2)
+  })
+
+  it('lays out as without a minimum when the minimum is under the quarter floor', () => {
+    const events = [
+      at('work', '08:30', '17:00'),
+      at('a', '09:00', '10:00'),
+      at('b', '09:05', '10:00'),
+      at('c', '09:45', '11:00'),
+    ]
+    expect(buildOverlapLayout(events, undefined, 0.1)).toEqual(buildOverlapLayout(events))
+  })
+
+  it('never covers the title start, even when the minimum is wider than the room beside it', () => {
+    const result = buildOverlapLayout(pair, undefined, 0.9)
+    expectBox(result, 'gym', 0, 1)
+    expectBox(result, 'run', 1 / 6, 5 / 6)
+  })
+
+  it('caps a minimum over the whole column at the whole column', () => {
+    const result = buildOverlapLayout([at('solo', '09:00', '10:00')], undefined, 2)
+    expectBox(result, 'solo', 0, 1)
+  })
+})
+
 describe('buildOverlapLayout in a fixed window (#338)', () => {
   const WINDOW = { start: 9 * 60, end: 17 * 60 }
 
