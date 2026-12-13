@@ -118,6 +118,8 @@ for (const { width, minMonthPx, fullMonth, oneRow } of WIDTHS) {
 const NAV_STORY = '/iframe.html?id=data-calendarnavbar--default&viewMode=story'
 const FIT_PARENTS = ['inline-block', 'w-fit', 'inline-flex', 'float-left']
 
+const SHRINK_TO_FIT_FLOOR_PX = 300
+
 test.describe('shrink-to-fit parents (#361)', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
@@ -168,7 +170,8 @@ test.describe('shrink-to-fit parents (#361)', () => {
       host.appendChild(region)
       return region.getBoundingClientRect().width
     })
-    // main renders this 383px wide in an inline-block parent; a contained nav shrank it to 75px.
-    expect(width).toBeGreaterThanOrEqual(380)
+    // main renders this ~380px wide (383 with DejaVu, 380 on CI fonts); a contained nav shrank it
+    // to 75px. The floor sits between the two so it catches the regression, not font metrics.
+    expect(width).toBeGreaterThanOrEqual(SHRINK_TO_FIT_FLOOR_PX)
   })
 })
