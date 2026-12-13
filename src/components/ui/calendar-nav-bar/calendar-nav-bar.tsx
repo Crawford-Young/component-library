@@ -115,30 +115,41 @@ export function CalendarNavBar({
   }
 
   return (
-    <div className={cn('border-b px-2 py-1.5 [container-type:inline-size]', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-1 [@container(min-width:330px)]:flex-nowrap">
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Previous ${noun}`}
-            onClick={handlePrev}
-          >
-            ←
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isCurrentRange}
-            onClick={handleToday}
-          >
-            Today
-          </Button>
-        </div>
-        {/* Below the width where the selects fit beside the buttons they take their own row (#361). */}
-        <div className="order-last flex basis-full items-center justify-center gap-1 [@container(min-width:330px)]:order-none [@container(min-width:330px)]:min-w-0 [@container(min-width:330px)]:basis-auto">
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-1 border-b px-2 py-1.5',
+        className,
+      )}
+    >
+      <div className="flex shrink-0 items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={`Previous ${noun}`}
+          onClick={handlePrev}
+        >
+          ←
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isCurrentRange}
+          onClick={handleToday}
+        >
+          Today
+        </Button>
+      </div>
+      {/*
+        #361: no container query, so the bar keeps its content width in a shrink-to-fit parent.
+        The selects and Next share one flex item whose 220px basis is under their natural
+        width: where it fits beside the Previous / Today group the selects shrink on one row (#356),
+        where it does not the whole item wraps onto its own row, in DOM order, and Month keeps its
+        full width.
+      */}
+      <div className="flex min-w-0 flex-1 basis-[220px] items-center gap-1">
+        <div className="mx-auto flex min-w-0 items-center gap-1">
           <select
             aria-label="Day"
             value={day}

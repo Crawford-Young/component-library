@@ -10,14 +10,16 @@ import { expect, test } from '@playwright/test'
  * #361: at 360 and 320px the shrinking Month select clipped to "Se" / nothing (and failed axe
  * `target-size` at 320). Below the width where the selects fit beside the nav buttons they wrap
  * onto their own row, so the Month select keeps room for "September" at every width tested.
+ * No container query: the wrap is plain flex-wrap, so the nav keeps its content width in a
+ * shrink-to-fit parent (an inline-size container collapsed it to 16px there).
  */
 
 const MIN_TARGET_PX = 24
 /** Month select floor per viewport: 390 shrinks it (#356); 360 and 320 wrap it to full width. */
 const WIDTHS = [
-  { width: 390, minMonthPx: 48 },
-  { width: 360, minMonthPx: 80 },
-  { width: 320, minMonthPx: 80 },
+  { width: 390, minMonthPx: 48, fullMonth: false },
+  { width: 360, minMonthPx: 0, fullMonth: true },
+  { width: 320, minMonthPx: 0, fullMonth: true },
 ]
 const TOOLBAR = '[role="region"] > div:first-child'
 const STORIES = [
@@ -35,7 +37,7 @@ const THEMES = [
   { name: 'light', value: '!hex(ffffff)' },
 ]
 
-for (const { width, minMonthPx } of WIDTHS) {
+for (const { width, minMonthPx, fullMonth } of WIDTHS) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 844 } })
     for (const theme of THEMES) {
@@ -46,6 +48,7 @@ for (const { width, minMonthPx } of WIDTHS) {
           )
           await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
           const toolbar = page.locator(TOOLBAR)
+          await toolbar.getByRole('combobox', { name: 'Month' }).selectOption('8')
           await expect(toolbar.getByRole('button', { name: /^Next / })).toBeVisible()
           const m = await toolbar.evaluate((el) => {
             const buttons = [...el.querySelectorAll('button')].map((b) => {
@@ -53,7 +56,16 @@ for (const { width, minMonthPx } of WIDTHS) {
               return { name: b.textContent, left: r.left, right: r.right, w: r.width, h: r.height }
             })
             const month = el.querySelector('select[aria-label="Month"]')
+            // The width the select takes unconstrained: its widest label ("September") in full.
+            const probe = month === null ? null : month.cloneNode(true)
+            if (probe instanceof HTMLElement && month !== null) {
+              probe.style.cssText = 'position:absolute;visibility:hidden;width:auto;min-width:auto'
+              el.appendChild(probe)
+            }
+            const natural = probe instanceof HTMLElement ? probe.getBoundingClientRect().width : 0
+            if (probe instanceof HTMLElement) probe.remove()
             return {
+              naturalMonthWidth: natural,
               monthWidth: month === null ? 0 : month.getBoundingClientRect().width,
               scrollWidth: el.scrollWidth,
               clientWidth: el.clientWidth,
@@ -63,6 +75,12 @@ for (const { width, minMonthPx } of WIDTHS) {
           })
           expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth)
           expect(m.monthWidth, 'Month select width').toBeGreaterThanOrEqual(minMonthPx)
+          if (fullMonth) {
+            expect(m.naturalMonthWidth, 'probe measured').toBeGreaterThan(60)
+            expect(m.monthWidth, 'Month select shows "September" in full').toBeGreaterThanOrEqual(
+              m.naturalMonthWidth - 1,
+            )
+          }
           expect(m.buttons.length).toBeGreaterThanOrEqual(3)
           for (const b of m.buttons) {
             expect(b.left, `${b.name} left`).toBeGreaterThanOrEqual(0)
@@ -86,3 +104,58 @@ for (const { width, minMonthPx } of WIDTHS) {
     }
   })
 }
+
+const NAV_STORY = '/iframe.html?id=data-calendarnavbar--default&viewMode=story'
+const FIT_PARENTS = ['inline-block', 'w-fit', 'inline-flex', 'float-left']
+
+test.describe('shrink-to-fit parents (#361)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  for (const parent of FIT_PARENTS) {
+    test(`standalone CalendarNavBar keeps its content width in a ${parent} parent`, async ({
+      page,
+    }) => {
+      await page.goto(NAV_STORY)
+      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      const m = await page.evaluate((cls) => {
+        const nav = document.querySelector('#storybook-root > *')
+        if (!(nav instanceof HTMLElement)) throw new Error('nav not found')
+        const host = document.createElement('div')
+        host.className = cls === 'float-left' ? 'float-left' : cls
+        if (cls === 'w-fit') host.style.width = 'fit-content'
+        if (cls === 'inline-block') host.style.display = 'inline-block'
+        if (cls === 'inline-flex') host.style.display = 'inline-flex'
+        nav.replaceWith(host)
+        host.appendChild(nav)
+        const buttons = [...nav.querySelectorAll('button')].map((b) => b.getBoundingClientRect())
+        const row = nav.firstElementChild
+        return {
+          navWidth: nav.getBoundingClientRect().width,
+          rowScroll: row instanceof HTMLElement ? row.scrollWidth : 0,
+          buttonWidths: buttons.map((b) => b.width),
+        }
+      }, parent)
+      expect(m.navWidth).toBeGreaterThan(250)
+      expect(m.rowScroll).toBeLessThanOrEqual(m.navWidth)
+      for (const w of m.buttonWidths) expect(w).toBeGreaterThanOrEqual(MIN_TARGET_PX)
+    })
+  }
+
+  test('WeekCalendarView in an inline-block parent is no narrower than on main', async ({
+    page,
+  }) => {
+    await page.goto('/iframe.html?id=data-weekcalendarview--day-view&viewMode=story')
+    await page.waitForSelector('#storybook-root:not([hidden]) [role="region"]', { timeout: 15_000 })
+    const width = await page.evaluate(() => {
+      const region = document.querySelector('[role="region"]')
+      if (!(region instanceof HTMLElement)) throw new Error('region not found')
+      const host = document.createElement('div')
+      host.style.display = 'inline-block'
+      region.replaceWith(host)
+      host.appendChild(region)
+      return region.getBoundingClientRect().width
+    })
+    // main renders this 383px wide in an inline-block parent; a contained nav shrank it to 75px.
+    expect(width).toBeGreaterThanOrEqual(380)
+  })
+})
