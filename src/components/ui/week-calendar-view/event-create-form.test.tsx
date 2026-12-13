@@ -253,7 +253,7 @@ describe('EventCreateForm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     const arg = onSubmit.mock.calls[0][0]
     expect(arg.allDay).toBe(true)
-    expect(arg.start).toBe('2026-05-04T09:00:00')
+    expect(arg.start).toBe('2026-05-04T00:00:00')
     expect(arg.end).toBe('2026-05-05T00:00:00')
   })
 
@@ -276,7 +276,7 @@ describe('EventCreateForm', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /all day/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     const arg = onSubmit.mock.calls[0][0]
-    expect(arg.start).toBe('2026-05-04T23:00:00')
+    expect(arg.start).toBe('2026-05-04T00:00:00')
     expect(arg.end).toBe('2026-05-06T00:00:00')
     expect(new Date(arg.end).getTime()).toBeGreaterThan(new Date(arg.start).getTime())
   })
@@ -472,6 +472,26 @@ describe('EventCreateForm activity picker', () => {
     expect(onCreateActivityRequest).toHaveBeenCalledWith({
       start: '2026-05-04T09:00:00',
       end: '2026-05-04T10:00:00',
+    })
+  })
+
+  it('"New activity…" with All day ticked still passes the drawn slot timed bounds', async () => {
+    const user = userEvent.setup()
+    const onCreateActivityRequest = vi.fn()
+    render(
+      <EventCreateForm
+        {...baseProps}
+        startSlot={92}
+        endSlot={4}
+        createActivityOptions={ACTIVITY_OPTIONS}
+        onCreateActivityRequest={onCreateActivityRequest}
+      />,
+    )
+    await user.click(screen.getByRole('checkbox', { name: /all day/i }))
+    await selectActivityOption(user, 'New activity…')
+    expect(onCreateActivityRequest).toHaveBeenCalledWith({
+      start: '2026-05-04T23:00:00',
+      end: '2026-05-05T01:00:00',
     })
   })
 

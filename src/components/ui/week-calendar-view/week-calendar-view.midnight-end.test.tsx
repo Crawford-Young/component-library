@@ -163,7 +163,7 @@ describe('EventCreateForm bottom slot (#360)', () => {
     fireEvent.click(screen.getByLabelText(/all.day/i))
     submitForm()
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
-      start: '2026-05-04T22:00:00',
+      start: '2026-05-04T00:00:00',
       end: '2026-05-05T00:00:00',
     })
   })

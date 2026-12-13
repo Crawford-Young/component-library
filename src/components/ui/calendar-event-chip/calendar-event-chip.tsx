@@ -36,6 +36,10 @@ export interface CalendarEvent {
   readonly title: string
   readonly start: string
   readonly end: string
+  /**
+   * All-day events span `[start, end)`: `start` is the local midnight of the first day and `end`
+   * the exclusive local midnight after the last day (a one-day event ends at the next midnight).
+   */
   readonly allDay?: boolean
   readonly color?: CalendarEventColor
   /**
