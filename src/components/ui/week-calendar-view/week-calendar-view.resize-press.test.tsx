@@ -65,6 +65,24 @@ describe('WeekCalendarView resize press-release (#375)', () => {
     fireEvent.pointerUp(handle('start'))
     expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe(event.start)
   })
+
+  // The end handle sits at the chip's bottom edge, in the slot holding the event's last instant
+  // (the column bottom for a later-day end): jitter inside that slot is still a press.
+  it.each([
+    ['09:00-10:10', ev('2026-05-04T09:00:00', '2026-05-04T10:10:00'), 40],
+    ['10:00-10:25', ev('2026-05-04T10:00:00', '2026-05-04T10:25:00'), 41],
+    ['10:00-10:10', ev('2026-05-04T10:00:00', '2026-05-04T10:10:00'), 40],
+    ['10:00-11:00', ev('2026-05-04T10:00:00', '2026-05-04T11:00:00'), 43],
+    ['an overnight span', ev('2026-05-04T22:00:00', '2026-05-05T02:00:00'), 95],
+    ['a multi-day span', ev('2026-05-04T10:00:00', '2026-05-06T11:00:00'), 95],
+  ])('end-handle jitter inside its slot leaves %s unchanged', (_name, event, slot) => {
+    const onEventResize = renderWeek(event)
+    fireEvent.pointerDown(handle('end'), { clientY: slotY(slot), clientX: 100 })
+    fireEvent.pointerMove(handle('end'), { clientY: slotY(slot) + 1, clientX: 100 })
+    fireEvent.pointerUp(handle('end'))
+    const resized = onEventResize.mock.calls[0][0] as CalendarEvent
+    expect([resized.start, resized.end]).toEqual([event.start, event.end])
+  })
 })
 
 describe('WeekCalendarView resize-end of a later-day end back to the column bottom (#375)', () => {

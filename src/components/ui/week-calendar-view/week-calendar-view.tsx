@@ -859,6 +859,17 @@ type ResizeDrag = Extract<DragMode, { type: 'resizing-end' | 'resizing-start' }>
 // The last slot of a day column, where a press on the end handle of a later-day end is seeded.
 const LAST_SLOT = HOURS_PER_DAY * SLOTS_PER_HOUR - 1
 
+// The slot a resize-end drag is seeded on: the one under the drawn end handle (#375), so pointer
+// jitter inside it stays a press. That is the slot holding the event's last instant (`end` - 1ms;
+// 10:10 is in 10:00-10:15), never above the start's slot; a later-day end seeds the column bottom.
+function resizeEndSeed(event: CalendarEvent): number {
+  const start = new Date(event.start)
+  const end = new Date(event.end)
+  if (localDayDiff(start, end) > 0) return LAST_SLOT
+  const last = new Date(end.getTime() - 1).toISOString()
+  return Math.max(timeToSlot(last), timeToSlot(event.start))
+}
+
 // The column date a resize commits against.
 function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
   return drag.isRecurDrag
@@ -2032,10 +2043,7 @@ export function WeekCalendarView({
                                 dragActions.startResizeEnd(
                                   baseEvent,
                                   dayIdx,
-                                  // A later-day end is not on this column: seed the column bottom.
-                                  localDayDiff(new Date(ev.start), new Date(ev.end)) > 0
-                                    ? LAST_SLOT
-                                    : endToSlot(ev.end, ev.start) - 1,
+                                  resizeEndSeed(ev),
                                   isRecur,
                                 )
                               } else {
