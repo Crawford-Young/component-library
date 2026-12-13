@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView } from '@/components/ui/week-calendar-view'
 
-// #375: a resize that never left its seeded slot commits the event unchanged, whatever the edge
+// #375: a resize that never left its press slot commits the event unchanged, whatever the edge
 // and the event length; one that moved commits the slot it was released on, so a later-day end
 // dragged back to the column bottom ends at that day's midnight. Full-day window and the default
 // 56px hour, so with happy-dom's zero rects a pointer at clientY = slot * 14 + 1 is on that slot.
@@ -57,7 +57,7 @@ describe('WeekCalendarView resize press-release (#375)', () => {
     })
   })
 
-  it('a pointer that stays in the seeded slot is still a press', () => {
+  it('a pointer that stays in the press slot is still a press', () => {
     const event = ev('2026-05-04T10:00:00', '2026-05-04T10:10:00')
     const onEventResize = renderWeek(event)
     fireEvent.pointerDown(handle('start'), { clientY: slotY(40), clientX: 100 })

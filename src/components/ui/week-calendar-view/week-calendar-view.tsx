@@ -894,7 +894,7 @@ function endsLater(drag: ResizeDrag, days: Date[]): boolean {
   )
 }
 
-// The end a resize-end commits. A press-release that never left its seeded slot keeps the end
+// The end a resize-end commits. A press-release that never left its press slot keeps the end
 // (#375); a drag commits the slot's end, so a later-day end dragged back to the column bottom ends
 // at that day's midnight. At least one slot duration after the start (a start inside a slot, 10:10,
 // would otherwise leave 5 minutes).
