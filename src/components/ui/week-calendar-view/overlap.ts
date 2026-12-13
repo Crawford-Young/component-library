@@ -270,10 +270,17 @@ function layoutPass<T>(
  * - the width floor (a quarter while at most four drawn spans overlap at one instant within the
  *   event, else 1/n for n such spans) holds wherever a slot clear of every title start has room
  *   for it; on a plausible workday it always does (the fuzz in the tests pins it).
+ *
+ * `minWidth` (a fraction of the column, capped at all of it) raises every event's floor to the
+ * narrowest box that still shows a title (#362): the view passes it from the column's measured
+ * pixel width. A group whose columns would split under it stacks instead, the first event full
+ * width and each later one an overlay held to the same floor. An event whose own floor is already
+ * at least `minWidth` lays out as without it; 0 (the default) changes nothing.
  */
 export function buildOverlapLayout<T extends TimedEvent>(
   events: readonly T[],
   window?: MinuteWindow,
+  minWidth = 0,
 ): PositionedEvent<T>[] {
   const timed: Timed<T>[] = events.flatMap((event) => {
     // Local wall-clock minutes, as `getEventStyle` draws the chip: an end on a later day reads as
@@ -293,7 +300,8 @@ export function buildOverlapLayout<T extends TimedEvent>(
       b.rawEnd - a.rawEnd ||
       a.event.id.localeCompare(b.event.id),
   )
-  const floors = timed.map((item) => widthFloor(timed, item))
+  const titleFloor = Math.min(1, minWidth)
+  const floors = timed.map((item) => Math.max(widthFloor(timed, item), titleFloor))
 
   // Only an event that had to stack as an overlay of its own can end up under its floor. Then its
   // group's first event joins the newest group it overlaps next pass, and later events within 30

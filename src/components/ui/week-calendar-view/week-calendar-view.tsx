@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
+import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import {
   buildOverlapLayout,
@@ -340,6 +341,22 @@ function shiftWallClock(iso: string, days: number, minutes: number): string {
 
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
+
+/**
+ * The narrowest overlap slot (px) whose chip still shows a title (#362): the chip's 10px text
+ * claims 2.15em less its 4px reach (17.48px of content box, `CalendarEventChip`'s `TITLE_FIT`),
+ * plus 8px of side padding and the 2px gap between chips. A column too narrow to split a group
+ * at this cascades it instead.
+ */
+const TITLE_FIT_PX = 28
+
+/** Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). */
+function titleFloors(columns: readonly (HTMLDivElement | null)[], count: number): number[] {
+  return Array.from({ length: count }, (_, i) => {
+    const width = columns[i]!.clientWidth
+    return width > 0 ? TITLE_FIT_PX / width : 0
+  })
+}
 
 /** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
 interface ShrunkChip {
@@ -1282,17 +1299,34 @@ export function WeekCalendarView({
         : undefined,
     [fixedWindow, baseHourStart, baseHourCount],
   )
-  // One overlap layout per day, redone only when the timed events or the days change: hover,
-  // drag and selection re-render the grid far more often (#268).
+  // Each column's title-fit share (#362), measured before paint and again on every resize. Until
+  // a column has a width (SSR, a hidden calendar) its share is 0: the layout as before.
+  const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
+  useIsomorphicLayoutEffect(() => {
+    const columns = dayColRefs.current
+    const measure = (): void => {
+      const next = titleFloors(columns, dayCount)
+      // An unchanged measure keeps the state, so the layouts below aren't redone.
+      setColumnFloors((prev) => (next.every((f, i) => f === (prev[i] ?? 0)) ? prev : next))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    for (const column of columns.slice(0, dayCount)) observer.observe(column!)
+    return () => observer.disconnect()
+  }, [dayCount])
+  // One overlap layout per day, redone only when the timed events, the days or the column widths
+  // change: hover, drag and selection re-render the grid far more often (#268).
   const dayLayouts = React.useMemo(
     () =>
-      days.map((day) =>
+      days.map((day, i) =>
         buildOverlapLayout(
           timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
           layoutWindow,
+          columnFloors[i],
         ),
       ),
-    [days, timedEvents, layoutWindow],
+    [days, timedEvents, layoutWindow, columnFloors],
   )
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
