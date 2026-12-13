@@ -1,5 +1,12 @@
 # @cy/ui
 
+## 0.50.4
+
+### Patch Changes
+
+- 8a47107: `MonthCalendarView` selection moves by whole days keep each event's intended local wall clock across a skipped midnight, as `WeekCalendarView` does: offset-less text keeps its written time, `Z`/offset instants keep the time they are drawn at, and an all-day instant at its local day start moves to the target day's start.
+- 8a47107: `WeekCalendarView`: a resize that ends where it began (a press-release on a handle, or a drag clamped back to the original edge) commits nothing. `onEventResize` is not called and `confirmLockedChange` no longer prompts for a no-op on a locked event. A resize that changes the event fires both as before.
+
 ## 0.50.3
 
 ### Patch Changes
