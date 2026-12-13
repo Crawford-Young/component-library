@@ -1103,7 +1103,7 @@ export function WeekCalendarView({
       currentDayIdx: dayIdx,
       date: formatDateISO(startDate),
       startSlot: timeToSlot(createRequest.slot.start),
-      endSlot: timeToSlot(createRequest.slot.end),
+      endSlot: endToSlot(createRequest.slot.end, createRequest.slot.start),
       controlled: true,
       activityId: createRequest.activityId ?? null,
       draft: createRequest.draft,

@@ -138,4 +138,62 @@ describe('EventCreateForm bottom slot (#360)', () => {
       end: '2026-05-05T00:00:00',
     })
   })
+
+  const submitForm = (): void => {
+    fireEvent.submit(screen.getByLabelText('Event title').closest('form') as HTMLFormElement)
+  }
+
+  it('focusing and blurring End without a change keeps a whole-day drag next-day', () => {
+    const onSubmit = vi.fn()
+    renderForm(0, onSubmit)
+    const endHour = screen.getByRole('spinbutton', { name: 'End hour' })
+    fireEvent.focus(endHour)
+    fireEvent.blur(endHour)
+    expect(screen.getByText('+1 day')).toBeInTheDocument()
+    submitForm()
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      start: '2026-05-04T00:00:00',
+      end: '2026-05-05T00:00:00',
+    })
+  })
+
+  it('all-day on with a 22:00 to bottom drag keeps the end after the start', () => {
+    const onSubmit = vi.fn()
+    renderForm(88, onSubmit)
+    fireEvent.click(screen.getByLabelText(/all.day/i))
+    submitForm()
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      start: '2026-05-04T22:00:00',
+      end: '2026-05-05T00:00:00',
+    })
+  })
+})
+
+describe('WeekCalendarView createRequest ending at the next midnight (#360)', () => {
+  function submitRequest(start: string, end: string): CalendarEvent {
+    const onEventCreate = vi.fn()
+    const build = (createRequest: WeekCalendarViewProps['createRequest']) => (
+      <WeekCalendarView
+        defaultWeekStart="2026-05-03"
+        events={[]}
+        {...FULL_DAY}
+        onEventCreate={onEventCreate}
+        createRequest={createRequest}
+      />
+    )
+    const { rerender } = render(build(null))
+    rerender(build({ slot: { start, end } }))
+    fireEvent.submit(screen.getByLabelText('Event title').closest('form') as HTMLFormElement)
+    return onEventCreate.mock.calls[0][0] as CalendarEvent
+  }
+
+  it('a whole-day request keeps its 24 hours', () => {
+    const created = submitRequest('2026-05-04T00:00:00', '2026-05-05T00:00:00')
+    expect([created.start, created.end]).toEqual(['2026-05-04T00:00:00', '2026-05-05T00:00:00'])
+  })
+
+  it('a 22:00 to next midnight request keeps its end', () => {
+    const created = submitRequest('2026-05-04T22:00:00', '2026-05-05T00:00:00')
+    expect([created.start, created.end]).toEqual(['2026-05-04T22:00:00', '2026-05-05T00:00:00'])
+  })
 })

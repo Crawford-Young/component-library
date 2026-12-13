@@ -218,9 +218,8 @@ export function EventCreateForm({
   const selectedActivity = createActivityOptions?.find((o) => o.id === activitySelection)
   const snapMinutes = selectedActivity?.defaultDurationMin
 
-  const endsNextDay =
-    !draft.allDay &&
-    (draft.endTime < draft.startTime || (draft.endsAtBottom && draft.endTime === draft.startTime))
+  // `endsAtBottom` holds while the end is still the untouched 00:00 of the next day, all-day or not.
+  const endsNextDay = draft.endsAtBottom || (!draft.allDay && draft.endTime < draft.startTime)
 
   function computeSlotIso(): { start: string; end: string } {
     const endDate = endsNextDay ? nextDayISO(date) : date
@@ -387,7 +386,10 @@ export function EventCreateForm({
               id="create-event-end"
               label="End"
               value={draft.endTime}
-              onChange={(v) => setDraft((d) => ({ ...d, endTime: v, endsAtBottom: false }))}
+              onChange={(v) =>
+                // TimeInput also reports a no-op blur; only a real change drops the flag.
+                setDraft((d) => (v === d.endTime ? d : { ...d, endTime: v, endsAtBottom: false }))
+              }
               use24h={use24h}
             />
           </div>
