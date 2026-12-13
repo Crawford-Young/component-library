@@ -769,6 +769,33 @@ function endToSlot(end: string, start: string): number {
     : slot
 }
 
+interface ResizeDrag {
+  type: 'resizing-end' | 'resizing-start'
+  event: CalendarEvent
+  dayIdx: number
+  currentSlot: number
+  isRecurDrag: boolean
+}
+
+// The column date a resize commits against.
+function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
+  return drag.isRecurDrag
+    ? formatDateISO(new Date(drag.event.start))
+    : formatDateISO(days[drag.dayIdx])
+}
+
+// A resize never inverts the event (#365): the end edge stops one slot after the start, the start
+// edge one slot before the end. The end edge always sits in the start's column; the start edge is
+// clamped only when the end is on the same day — an end on a later day leaves no slot to cross.
+// The commit and the ghost both read this slot.
+function resizeSlot(drag: ResizeDrag, days: Date[]): number {
+  const { event, currentSlot } = drag
+  if (drag.type === 'resizing-end') return Math.max(currentSlot, timeToSlot(event.start))
+  return formatDateISO(new Date(event.end)) === resizeDateStr(drag, days)
+    ? Math.min(currentSlot, timeToSlot(event.end) - 1)
+    : currentSlot
+}
+
 interface PendingCreate {
   startDayIdx: number
   currentDayIdx: number
@@ -1453,16 +1480,15 @@ export function WeekCalendarView({
         }
       })
     } else if (dragMode.type === 'resizing-end') {
-      const dateStr = dragMode.isRecurDrag
-        ? formatDateISO(new Date(dragMode.event.start))
-        : formatDateISO(days[dragMode.dayIdx])
-      const resized = { ...dragMode.event, end: slotToTime(dragMode.currentSlot + 1, dateStr) }
+      const dateStr = resizeDateStr(dragMode, days)
+      const resized = {
+        ...dragMode.event,
+        end: slotToTime(resizeSlot(dragMode, days) + 1, dateStr),
+      }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'resizing-start') {
-      const dateStr = dragMode.isRecurDrag
-        ? formatDateISO(new Date(dragMode.event.start))
-        : formatDateISO(days[dragMode.dayIdx])
-      const resized = { ...dragMode.event, start: slotToTime(dragMode.currentSlot, dateStr) }
+      const dateStr = resizeDateStr(dragMode, days)
+      const resized = { ...dragMode.event, start: slotToTime(resizeSlot(dragMode, days), dateStr) }
       gateOne('edit', dragMode.event, () => handleEventResize(resized))
     } else if (dragMode.type === 'recurrence-select') {
       const dragMin = Math.min(dragMode.startDayIdx, dragMode.currentDayIdx)
@@ -1893,7 +1919,7 @@ export function WeekCalendarView({
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
                     startSlot={timeToSlot(dragMode.event.start)}
-                    endSlot={dragMode.currentSlot + 1}
+                    endSlot={resizeSlot(dragMode, days) + 1}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
@@ -1906,7 +1932,7 @@ export function WeekCalendarView({
                 (dragMode.dayIdx === dayIdx ||
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
-                    startSlot={dragMode.currentSlot}
+                    startSlot={resizeSlot(dragMode, days)}
                     endSlot={endToSlot(dragMode.event.end, dragMode.event.start)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
