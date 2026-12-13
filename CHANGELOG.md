@@ -1,5 +1,15 @@
 # @cy/ui
 
+## 0.49.2
+
+### Patch Changes
+
+- 99a79c8: `CalendarNavBar` (the `WeekCalendarView` toolbar) fits a 390px viewport: the Month select shrinks instead of pushing the next button past the right edge.
+- 99a79c8: `WeekCalendarView`: in controlled mode (a `date` prop) the Day/Month/Year select widens its column only once `date` arrives at the chosen day, so a parent that ignores or rejects `onDateChange` leaves the grid plain. The echo contract: `date` arriving as the selected local day, or as the first day of the range that holds it (in a Sunday-first 7-day week, its Sunday: the `onWeekChange` value), widens; any other date, including a UTC-midnight round trip in negative-offset zones, does not, and neither does a select that leaves `date` unchanged.
+- 99a79c8: `WeekCalendarView`: a resize to the end of the day, or a create drag to the bottom slot, emits the next day at `T00:00:00` instead of `T24:00:00`, matching a move to the same instant. An event ending at midnight of a later day now reaches the bottom of the grid in the resize and recurrence ghosts, and its end-handle drag starts there, instead of reading its end as slot 0. A controlled `createRequest` from midnight to the next midnight now opens as a 24-hour event instead of a zero-length one.
+- 99a79c8: `WeekCalendarView` keeps a title on overlapping events in a narrow day column: where splitting a group into side-by-side columns would leave a chip too narrow for its title (about 28px, e.g. a 7-day week on a 390px phone), the group cascades instead. The first event keeps the column and each later one is drawn over it, at least as wide as a title needs and clear of the first one's title start. The view measures each day column (before paint, and again on resize); in a column wide enough for the split (a 640px grid or wider for a same-start pair) layout is unchanged.
+- 99a79c8: `WeekCalendarView`: the hour window is capped at midnight whatever its source (`hourStart` / `hourCount`, the `dayWindows` union, or the sleep window): its start at 23 and its count at `24 - start`. A move dragged to the bottom of a `hourStart={20} hourCount={8}` grid, or of a `dayWindows` union whose `sleep` passes 24, no longer emits a `NaN` ISO string.
+
 ## 0.49.1
 
 ### Patch Changes
