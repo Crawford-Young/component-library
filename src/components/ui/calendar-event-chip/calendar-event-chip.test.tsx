@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CalendarEventChip } from './calendar-event-chip'
+import { ChipDrawnMinutesContext } from './drawn-minutes'
 import type { CalendarEvent, CalendarEventColor } from './calendar-event-chip'
 import type {
   CalendarEvent as BarrelCalendarEvent,
@@ -1992,6 +1993,53 @@ describe('dense calendar chips (#268)', () => {
     it('strikes through a completed one-line title', () => {
       render(<CalendarEventChip event={{ ...quarter, completed: true }} style={gridStyle} />)
       expect(screen.getByText('Stretch')).toHaveClass('line-through')
+    })
+
+    // #350: a long event clipped by a fixed window is drawn short; its layout follows the drawn span.
+    it('a long event drawn clipped under 30 minutes is one line too', () => {
+      render(
+        <ChipDrawnMinutesContext.Provider value={20}>
+          <CalendarEventChip
+            event={{ ...quarter, title: 'Hill run', end: '2026-05-04T09:00:00' }}
+            style={gridStyle}
+          />
+        </ChipDrawnMinutesContext.Provider>,
+      )
+      expect(screen.getByText('Hill run').parentElement).toBe(
+        screen.getByText('7:00').parentElement,
+      )
+    })
+
+    it('a long event drawn clipped to 30 minutes or more keeps the tall layout', () => {
+      render(
+        <ChipDrawnMinutesContext.Provider value={30}>
+          <CalendarEventChip
+            event={{ ...quarter, title: 'Hill run', end: '2026-05-04T09:00:00' }}
+            style={gridStyle}
+          />
+        </ChipDrawnMinutesContext.Provider>,
+      )
+      expect(screen.getByText('Hill run').parentElement).toBe(trigger(/^hill run/i))
+    })
+
+    it.each([NaN, Infinity])(
+      'ignores a non-finite drawn span (%s) and uses the duration',
+      (value) => {
+        render(
+          <ChipDrawnMinutesContext.Provider value={value}>
+            <CalendarEventChip
+              event={{ ...quarter, title: 'Hill run', end: '2026-05-04T09:00:00' }}
+              style={gridStyle}
+            />
+          </ChipDrawnMinutesContext.Provider>,
+        )
+        expect(screen.getByText('Hill run').parentElement).toBe(trigger(/^hill run/i))
+      },
+    )
+
+    it('a chip outside a clipped span adds nothing to its style', () => {
+      const { container } = render(<CalendarEventChip event={quarter} style={gridStyle} />)
+      expect((container.firstChild as HTMLElement).getAttribute('style')).not.toMatch(/drawn/)
     })
 
     it('a 5-minute event is one line too', () => {

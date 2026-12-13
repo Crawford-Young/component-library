@@ -194,6 +194,20 @@ describe('WeekCalendarView fixedWindow (#338)', () => {
   })
 })
 
+describe('WeekCalendarView fixedWindow chip layout (#350)', () => {
+  it('a long event clipped to a sliver is drawn one line, its start time beside the title', () => {
+    renderFixed([
+      { id: 'c', title: 'Closing shift', start: '2026-05-04T16:45:00', end: '2026-05-04T19:00:00' },
+      { id: 'u', title: 'Stand-up', start: '2026-05-04T10:00:00', end: '2026-05-04T11:00:00' },
+    ])
+    const title = screen.getByText('Closing shift')
+    expect(title.parentElement).toBe(screen.getByText('4:45').parentElement)
+    expect(title.parentElement).not.toBe(screen.getByRole('button', { name: /closing shift/i }))
+    // The drawn span never reaches the DOM.
+    expect(chipRoot(/closing shift/i).getAttribute('style')).not.toMatch(/drawn/)
+  })
+})
+
 describe('WeekCalendarView fixedWindow default (#338)', () => {
   const OUTSIDE: CalendarEvent[] = [
     { id: 'e', title: 'Early run', start: '2026-05-04T06:30:00', end: '2026-05-04T07:30:00' },

@@ -20,6 +20,7 @@ import {
   type ConfirmLockedChange,
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
+import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState } from './drag'
@@ -101,7 +102,8 @@ export interface WeekCalendarViewProps {
    * where the grid is too narrow for 2x, the other columns hold at 40px and the widened one takes
    * what is left; a grid too narrow for every column at 40px scrolls sideways. The day headers,
    * all-day row and hour grid share the widths. A clicked day header's own expansion wins while
-   * it is open.
+   * it is open, and clears when `expandedDate`, `dayCount` or `weekAlign` change, or `date` moves the
+   * visible range.
    */
   readonly expandedDate?: string
   /**
@@ -676,6 +678,12 @@ const HOURS_PER_DAY = 24
  * guard test relies on, while still rejecting sub-pixel pointer jitter.
  */
 const DRAG_SLOP_PX = 3
+/** A library date-select's target range and column, until the controlled `date` echoes it. */
+interface PendingEcho {
+  readonly range: string
+  readonly index: number
+}
+
 /** Day counts where `expandedDate` widens a column (#339). */
 const EXPANDED_DATE_DAY_COUNTS: readonly number[] = [3, DAYS_PER_WEEK]
 /** No column shrinks below this (px) while `expandedDate` widens one. */
@@ -705,6 +713,12 @@ function generateId(): string {
 function timeToSlot(iso: string): number {
   const d = new Date(iso)
   return d.getHours() * SLOTS_PER_HOUR + Math.floor(d.getMinutes() / SLOT_MINS)
+}
+
+// A move's start slot, floored at 00:00 of the target day (#351): a press offset taller than the
+// pointer's distance from the grid top would otherwise go negative and build an invalid ISO.
+function movedStartSlot(currentSlot: number, slotOffset: number): number {
+  return Math.max(0, currentSlot - slotOffset)
 }
 
 function slotToTime(slot: number, datePart: string): string {
@@ -825,6 +839,8 @@ export function WeekCalendarView({
   const currentWeek = getSundayISO(navDate)
   const rangeStart = sundayWeek ? currentWeek : formatDateISO(navDate)
 
+  const rangeStartOf = (d: Date): string => (sundayWeek ? getSundayISO(d) : formatDateISO(d))
+
   function handleDateChange(next: Date, source: CalendarNavSource): void {
     setInternalDate(next)
     onDateChange?.(next, source)
@@ -833,8 +849,14 @@ export function WeekCalendarView({
     if (source === 'select') {
       // The chosen day's column: its weekday in a Sunday-first week, the range start otherwise.
       setExpandedDayIndex(sundayWeek ? next.getDay() : 0)
+      // A controlled parent echoes this move back through `date`, maybe in a later render: that
+      // one prop change is the library's own, so the reset below skips it, as long as the column it
+      // expanded is still the open one.
+      const index = sundayWeek ? next.getDay() : 0
+      setPendingEcho(date ? { range: rangeStartOf(next), index } : null)
     } else {
       setExpandedDayIndex(null)
+      setPendingEcho(null)
     }
   }
 
@@ -867,6 +889,22 @@ export function WeekCalendarView({
   )
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
+  // A header expansion yields to the app: it clears when `expandedDate`, `dayCount` or
+  // `weekAlign` change, or `date` moves the visible range (#355). Keyed on prop values only, so
+  // library navigation of an uncontrolled view never triggers it.
+  const propRange = date ? rangeStartOf(date) : ''
+  const propRest = `${dayCount}|${weekAlign}|${expandedDate ?? ''}`
+  const [seen, setSeen] = React.useState({ range: propRange, rest: propRest })
+  const [pendingEcho, setPendingEcho] = React.useState<PendingEcho | null>(null)
+  if (seen.range !== propRange || seen.rest !== propRest) {
+    setSeen({ range: propRange, rest: propRest })
+    setPendingEcho(null)
+    const isEcho =
+      seen.rest === propRest &&
+      propRange === pendingEcho?.range &&
+      expandedDayIndex === pendingEcho.index
+    if (!isEcho) setExpandedDayIndex(null)
+  }
 
   // `expandedDate`'s column, matched on each column's local day; -1 when it doesn't apply.
   const widenedIdx = EXPANDED_DATE_DAY_COUNTS.includes(dayCount)
@@ -879,8 +917,10 @@ export function WeekCalendarView({
       const track = (fr: number): string => `minmax(${EXPANDED_MIN_COLUMN_PX}px, ${fr}fr)`
       return `3rem ${days.map((_, i) => track(i === widenedIdx ? EXPANDED_COLUMN_FR : 1)).join(' ')}`
     }
+    // `minmax(0, …)`: a bare `1fr` keeps a content minimum, so a `truncate` all-day title
+    // widened its column in the all-day row's own grid and misaligned it (#348).
     const cols = Array.from({ length: dayCount }, (_, i) =>
-      i === expandedDayIndex ? '3fr' : '1fr',
+      i === expandedDayIndex ? 'minmax(0, 3fr)' : 'minmax(0, 1fr)',
     ).join(' ')
     return `3rem ${cols}`
   }, [expandedDayIndex, dayCount, widenedIdx, days])
@@ -1307,7 +1347,7 @@ export function WeekCalendarView({
         endSlot,
       })
     } else if (dragMode.type === 'moving') {
-      const slotStart = dragMode.currentSlot - dragMode.slotOffset
+      const slotStart = movedStartSlot(dragMode.currentSlot, dragMode.slotOffset)
       const durationMs =
         new Date(dragMode.event.end).getTime() - new Date(dragMode.event.start).getTime()
       // dragMode.event is the ORIGINAL event (arbitrary consumer-supplied ISO) for a
@@ -1431,7 +1471,10 @@ export function WeekCalendarView({
                 isExpanded && 'bg-primary/10 ring-1 ring-inset ring-primary/20',
                 isRecurrenceTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
               )}
-              onClick={() => setExpandedDayIndex((prev) => (prev === i ? null : i))}
+              onClick={() => {
+                setExpandedDayIndex((prev) => (prev === i ? null : i))
+                setPendingEcho(null)
+              }}
             >
               <div>{DAY_LABELS[day.getDay()]}</div>{' '}
               <div className="text-muted-foreground">{day.getDate()}</div>
@@ -1523,7 +1566,7 @@ export function WeekCalendarView({
                   const isOverflow = isOverflowEvent(evt.id)
                   const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
                   const originalId = getBaseId(evt.id)
-                  return (
+                  const chip = (
                     <CalendarEventChip
                       key={evt.id}
                       event={evt}
@@ -1734,6 +1777,14 @@ export function WeekCalendarView({
                       }
                     />
                   )
+                  // A chip clipped by a fixed window lays out by the span drawn (#350).
+                  return drawn.cutStart || drawn.cutEnd ? (
+                    <ChipDrawnMinutesContext.Provider key={evt.id} value={drawn.end - drawn.start}>
+                      {chip}
+                    </ChipDrawnMinutesContext.Provider>
+                  ) : (
+                    chip
+                  )
                 })}
               </div>
               {/* Ghost: create (spans multiple columns) */}
@@ -1753,10 +1804,9 @@ export function WeekCalendarView({
                 (dragMode.dayIdx === dayIdx ||
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
-                    startSlot={dragMode.currentSlot - dragMode.slotOffset}
+                    startSlot={movedStartSlot(dragMode.currentSlot, dragMode.slotOffset)}
                     endSlot={
-                      dragMode.currentSlot -
-                      dragMode.slotOffset +
+                      movedStartSlot(dragMode.currentSlot, dragMode.slotOffset) +
                       eventDurationSlots(dragMode.event)
                     }
                     hourStart={effectiveHourStart}
