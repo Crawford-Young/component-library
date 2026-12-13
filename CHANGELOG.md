@@ -1,5 +1,13 @@
 # @cy/ui
 
+## 0.50.2
+
+### Patch Changes
+
+- caf9463: `WeekCalendarView` Shift+drag create fans out by local calendar day: each copy keeps the drawn wall-clock time on its own day, so in a zone whose DST change skips midnight (America/Santiago, 6 Sep 2026) an all-day copy still starts at its day's local midnight and a timed copy keeps its drawn time instead of inheriting the first day's shifted hour. Copies are emitted as the same offsetless local text a single-day create emits. An all-day range that wraps past midnight now creates one non-overlapping day per counted event, matching the form's "Creates N events".
+- caf9463: `WeekCalendarView`: a recurring multi-day instance that starts before the shown range now draws its continuation on the shown days it covers (a weekly Fri 20:00 to Mon 08:00 series shows Sunday and Monday morning in the following week). The look-back is the instance's own day span, an instance before the series start still draws nothing, and the continuation stays read-only and selects the base event.
+- caf9463: `WeekCalendarView`: a press and release on a resize handle that never leaves the slot under the pointer (jitter included, even where the 6px handle straddles two slots) now commits the event unchanged, for either edge and any length (a 10:00-10:10 event no longer becomes 09:45-10:10 from a start-handle press, or 10:00-10:15 from an end-handle press). A resize-end drag on an event ending on a later day that moves and comes back to the column bottom now ends the event at that day's midnight instead of keeping the later-day end.
+
 ## 0.50.1
 
 ### Patch Changes
