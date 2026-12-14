@@ -219,8 +219,9 @@ export interface WeekCalendarViewProps {
   /**
    * Hours in the grid's minimum window (default 14). The window grows to fit every timed event on
    * the shown days: up to the latest event's end hour (24 for one running past midnight), so no
-   * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it. Capped at
-   * 24 minus the capped `hourStart`: the window never passes midnight.
+   * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it, nor does a
+   * multi-day event's middle day, which is drawn cut to the window (#424). Capped at 24 minus the
+   * capped `hourStart`: the window never passes midnight.
    */
   readonly hourCount?: number
   /**
@@ -390,6 +391,11 @@ const CLAIM_SURROUND_PX = 6
  * unknown (SSR, a hidden calendar): the 10px chip text's 2.15em claim plus its surround.
  */
 const TITLE_FIT_PX = 28
+/**
+ * The width (px) each middle-day continuation strip is held to while the strip lane is under its
+ * cap (#423): a 10px chip whose trigger takes 6px, inside the 2px it keeps from each side.
+ */
+const STRIP_FLOOR_PX = 12
 
 /**
  * The narrowest overlap slot (px) whose chip still shows a title (#367): the claim in em of the
@@ -401,26 +407,38 @@ function titleFitPx(fontPx: number, emojiFirst: boolean): number {
   return Math.ceil(claim * fontPx + CLAIM_SURROUND_PX)
 }
 
+/** A day column's floors, as shares of its width; 0 where unmeasured (SSR, hidden). */
+interface ColumnFloors {
+  /** An overlap slot's title fit (#362). */
+  readonly title: number
+  /** A middle-day continuation strip's width (#423). */
+  readonly strip: number
+}
+
+const UNMEASURED: ColumnFloors = { title: 0, strip: 0 }
+
 /**
- * Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). The
- * fit follows the column's first chip's computed font size, and takes the emoji claim where any
- * of the day's titles starts with an emoji.
+ * Each day column's floors. The title fit follows the column's first chip's computed font size,
+ * and takes the emoji claim where any of the day's titles starts with an emoji.
  */
-function titleFloors(
+function columnFloorShares(
   columns: readonly (HTMLDivElement | null)[],
   emojiDays: readonly boolean[],
-): number[] {
+): ColumnFloors[] {
   return emojiDays.map((emojiFirst, i) => {
     const column = columns[i]!
     const width = column.clientWidth
-    if (width <= 0) return 0
+    if (width <= 0) return UNMEASURED
     const chip = column.querySelector('[data-chip-layer]')?.firstElementChild
     const fontPx = chip ? Number.parseFloat(getComputedStyle(chip).fontSize) : Number.NaN
-    return (
-      (Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX) /
-      width
-    )
+    const fitPx =
+      Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX
+    return { title: fitPx / width, strip: STRIP_FLOOR_PX / width }
   })
+}
+
+function sameFloors(a: ColumnFloors, b: ColumnFloors): boolean {
+  return a.title === b.title && a.strip === b.strip
 }
 
 /** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
@@ -1631,12 +1649,12 @@ export function WeekCalendarView({
         : undefined,
     [fixedWindow, baseHourStart, baseHourCount],
   )
-  // Each column's title-fit share (#362), measured before paint and again on every resize. Until
-  // a column has a width (SSR, a hidden calendar) its share is 0: the layout as before.
-  const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
+  // Each column's title-fit (#362) and strip-floor (#423) shares, measured before paint and again
+  // on every resize. Until a column has a width (SSR, a hidden calendar) both are 0.
+  const [columnFloors, setColumnFloors] = React.useState<readonly ColumnFloors[]>([])
   // The floors last set, compared before setting: a state updater from a layout effect still costs
   // a render to bail out, and the re-measure below runs on every event change.
-  const columnFloorsRef = React.useRef<readonly number[]>([])
+  const columnFloorsRef = React.useRef<readonly ColumnFloors[]>([])
   // The emoji claim applies on days with an emoji-first title. A ref lets the observer below stay
   // connected across edits instead of being rebuilt with them (#374); it is written in a layout
   // effect declared before the observer's, so every measure in a commit reads that commit's key.
@@ -1658,10 +1676,10 @@ export function WeekCalendarView({
     const columns = dayColRefs.current
     const measure = (): void => {
       const emojiDays = Array.from(emojiKeyRef.current, (c) => c === '1')
-      const next = titleFloors(columns, emojiDays)
+      const next = columnFloorShares(columns, emojiDays)
       // An unchanged measure sets nothing, so the layouts below aren't redone.
       const prev = columnFloorsRef.current
-      if (next.every((f, i) => f === (prev[i] ?? 0))) return
+      if (next.every((f, i) => sameFloors(f, prev[i] ?? UNMEASURED))) return
       columnFloorsRef.current = next
       setColumnFloors(next)
     }
@@ -1686,7 +1704,8 @@ export function WeekCalendarView({
           timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
           isMiddleContinuation,
           layoutWindow,
-          columnFloors[i],
+          columnFloors[i]?.title,
+          columnFloors[i]?.strip,
         ),
       ),
     [days, timedEvents, layoutWindow, columnFloors],
@@ -1711,15 +1730,27 @@ export function WeekCalendarView({
     sleepEnd,
   })
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
+  // A middle-day continuation covers its whole day, so it never grows the window (#424): it is
+  // drawn cut to the window instead, below.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
     () =>
       fixedWindow
         ? { hourStart: baseHourStart, hourCount: baseHourCount }
         : extendHourWindow(
             { hourStart: baseHourStart, hourCount: baseHourCount },
-            dayLayouts.flatMap((slots) => slots.map((slot) => slot.event)),
+            dayLayouts.flatMap((slots) =>
+              slots.map((slot) => slot.event).filter((e) => !isMiddleContinuation(e)),
+            ),
           ),
     [fixedWindow, baseHourStart, baseHourCount, dayLayouts],
+  )
+  // The window a middle-day continuation is cut to: the grid's, fixed or grown (#424).
+  const continuationWindow = React.useMemo<MinuteWindow>(
+    () => ({
+      start: effectiveHourStart * MINUTES_PER_HOUR,
+      end: (effectiveHourStart + effectiveHourCount) * MINUTES_PER_HOUR,
+    }),
+    [effectiveHourStart, effectiveHourCount],
   )
 
   function pointerToSlot(clientY: number): number {
@@ -2040,7 +2071,12 @@ export function WeekCalendarView({
                 {positioned.map((slot) => {
                   const evt = slot.event
                   // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.
-                  const drawn = drawnSpan(new Date(evt.start), new Date(evt.end), layoutWindow)!
+                  // A middle-day continuation is cut to the grid's window (#424), as a fixed one cuts.
+                  const drawn = drawnSpan(
+                    new Date(evt.start),
+                    new Date(evt.end),
+                    isMiddleContinuation(evt) ? continuationWindow : layoutWindow,
+                  )!
                   const evtStyle = getEventStyle(
                     slot,
                     effectiveHourStart,
@@ -2063,11 +2099,15 @@ export function WeekCalendarView({
                         // A chip drawn over another event gets a 1px edge in the page
                         // background (#287), so it stays its own event on a same-colour host.
                         // An outline: no box change, and the selected ring (a box-shadow) and
-                        // the trigger's focus ring still draw.
-                        slot.overlays && 'outline outline-1 outline-background',
+                        // the trigger's focus ring still draw. Not in forced colours, where the
+                        // chip draws its own 1px edge (#426): beside it, this one made the rest
+                        // edge as heavy as the 2px focus outline.
+                        slot.overlays &&
+                          'outline outline-1 outline-background forced-colors:outline-0',
                         edgeHoverEnabled &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
-                        // An edge cut by a fixed window (#338) is square, with no resize strip.
+                        // An edge cut by a fixed window (#338) or, on a middle-day continuation, by
+                        // the grid's window (#424) is square, with no resize strip.
                         drawn.cutStart && 'rounded-t-none [&_[data-resize=start]]:hidden',
                         drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
                       )}

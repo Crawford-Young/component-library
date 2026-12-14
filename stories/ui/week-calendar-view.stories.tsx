@@ -1765,7 +1765,7 @@ export const MultiDayContinuation: Story = {
     docs: {
       description: {
         story:
-          'A Mon 20:00 to Thu 08:00 Conference in the day view, on its middle day Tue 5 May (#381). The middle day is a strip down the left quarter of the column, named "Conference, continues all day" in its chip and popover; the day\'s own events lay out beside it, and the rest of the column stays free for a drag-create, a touch hold-create, a press that clears the selection and a swipe. Step to Thu for the end part, which keeps the whole column, as the Monday start does. The grid shows the whole day although `hourStart` / `hourCount` ask for 8am to 6pm: the middle part spans midnight to midnight and grows the hour window (#269; a known follow-up).',
+          'A Mon 20:00 to Thu 08:00 Conference in the day view, on its middle day Tue 5 May (#381). The middle day is a strip down the left quarter of the column, named "Conference, continues all day" in its chip and popover; the day\'s own events lay out beside it, and the rest of the column stays free for a drag-create, a touch hold-create, a press that clears the selection and a swipe. Step to Thu for the end part, which keeps the whole column, as the Monday start does. The grid keeps the 8am to 6pm `hourStart` / `hourCount` ask for: a middle day never grows the hour window (#424), so its strip is cut square at both edges of the window, as `fixedWindow` cuts.',
       },
     },
   },
@@ -1793,6 +1793,54 @@ export const MultiDayContinuation: Story = {
       },
       {
         id: 'mdc3',
+        title: 'Lunch',
+        start: '2026-05-05T12:00:00',
+        end: '2026-05-05T13:00:00',
+        color: 'green',
+      },
+    ],
+  },
+}
+
+export const MultiDayContinuationNarrow: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Three multi-day events whose middle days meet on Tue 5 May, in the week view (#423). At phone width a day column is about 43px, so the three strips can't each have their 12px floor inside the strip lane's half-column cap: they split the half evenly, each keeping a slice of its own that a press reaches. In a wider column each strip takes its floor (the lane grows past the left quarter up to half the column), and two strips in a normal column keep the quarter.",
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    onEventCreate: () => {},
+    onEventEdit: () => {},
+    events: [
+      {
+        id: 'mdn1',
+        title: 'Conference',
+        start: '2026-05-04T20:00:00',
+        end: '2026-05-07T08:00:00',
+        color: 'violet',
+      },
+      {
+        id: 'mdn2',
+        title: 'Retreat',
+        start: '2026-05-04T18:00:00',
+        end: '2026-05-08T09:00:00',
+        color: 'blue',
+      },
+      {
+        id: 'mdn3',
+        title: 'Road trip',
+        start: '2026-05-03T22:00:00',
+        end: '2026-05-06T07:00:00',
+        color: 'amber',
+      },
+      {
+        id: 'mdn4',
         title: 'Lunch',
         start: '2026-05-05T12:00:00',
         end: '2026-05-05T13:00:00',

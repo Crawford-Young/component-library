@@ -405,3 +405,88 @@ describe('WeekCalendarView recurring continuation across a DST change (#382)', (
     expect(cols[1]![0]).toHaveAccessibleName(/00:00.08:00/)
   })
 })
+
+describe('WeekCalendarView middle-day continuation and the hour window (#424)', () => {
+  // Mon 4 May 20:00 to Thu 7 May 08:00: Tue and Wed are middle days.
+  const CONFERENCE: CalendarEvent = {
+    id: 'conf',
+    title: 'Conference',
+    start: '2026-05-04T20:00:00',
+    end: '2026-05-07T08:00:00',
+  }
+  const WINDOW = { hourStart: 8, hourCount: 10 } as const
+
+  /** The hour gutter's labels, top to bottom. */
+  function gutterLabels(): string[] {
+    const grid = document.querySelector('[data-drag-cell]')!.parentElement!.parentElement!
+    return Array.from(grid.firstElementChild!.querySelectorAll('[aria-hidden]')).map(
+      (el) => el.textContent ?? '',
+    )
+  }
+
+  function hours(from: number, to: number): string[] {
+    return Array.from({ length: to - from }, (_, i) => `${String(from + i).padStart(2, '0')}:00`)
+  }
+
+  it('keeps hourStart / hourCount in a day view of a middle day, the strip cut at both edges', () => {
+    renderWeek([CONFERENCE], { ...WINDOW, dayCount: 1, defaultWeekStart: '2026-05-05' })
+    expect(gutterLabels()).toEqual(hours(8, 18))
+    const [strip] = chipsIn(0, /conference/i)
+    expect(strip).toHaveAccessibleName(/, continues all day$/)
+    expect(box(strip!)).toEqual({ top: 0, height: 100 })
+    expect(across(strip!)).toEqual(STRIP)
+    expect(strip!.parentElement).toHaveClass('rounded-t-none', 'rounded-b-none')
+  })
+
+  it('keeps the window across a view of only middle days', () => {
+    renderWeek([{ ...CONFERENCE, end: '2026-05-09T08:00:00' }], {
+      ...WINDOW,
+      dayCount: 4,
+      defaultWeekStart: '2026-05-05',
+    })
+    expect(gutterLabels()).toEqual(hours(8, 18))
+    for (const col of [0, 1, 2, 3]) {
+      const [strip] = chipsIn(col, /conference/i)
+      expect(box(strip!)).toEqual({ top: 0, height: 100 })
+      expect(strip!.parentElement).toHaveClass('rounded-t-none', 'rounded-b-none')
+    }
+  })
+
+  it("still grows for the day's own events, and the strip spans the grown window", () => {
+    renderWeek(
+      [
+        CONFERENCE,
+        { id: 'run', title: 'Run', start: '2026-05-05T06:30:00', end: '2026-05-05T07:00:00' },
+      ],
+      { ...WINDOW, dayCount: 1, defaultWeekStart: '2026-05-05' },
+    )
+    expect(gutterLabels()).toEqual(hours(6, 18))
+    const [strip] = chipsIn(0, /conference/i)
+    expect(box(strip!)).toEqual({ top: 0, height: 100 })
+    expect(strip!.parentElement).toHaveClass('rounded-t-none', 'rounded-b-none')
+  })
+
+  it('lets the first and last pieces grow the window, as before, so the strip there is uncut', () => {
+    renderWeek([CONFERENCE], { ...WINDOW, dayCount: 4, defaultWeekStart: '2026-05-04' })
+    // Mon's first piece runs 20:00-24:00, Thu's last piece 00:00-08:00: the window is the whole day.
+    expect(gutterLabels()).toEqual(hours(0, 24))
+    const [tue] = chipsIn(1, /conference/i)
+    expect(box(tue!)).toEqual({ top: 0, height: 100 })
+    expect(tue!.parentElement).not.toHaveClass('rounded-t-none')
+    expect(tue!.parentElement).not.toHaveClass('rounded-b-none')
+  })
+
+  it('cuts only the edge the window leaves out when the first piece grows the end', () => {
+    renderWeek([{ ...CONFERENCE, end: '2026-05-07T10:00:00' }], {
+      ...WINDOW,
+      dayCount: 2,
+      defaultWeekStart: '2026-05-04',
+    })
+    // Mon 20:00-24:00 grows the end to midnight; nothing grows the start past 8.
+    expect(gutterLabels()).toEqual(hours(8, 24))
+    const [tue] = chipsIn(1, /conference/i)
+    expect(box(tue!)).toEqual({ top: 0, height: 100 })
+    expect(tue!.parentElement).toHaveClass('rounded-t-none')
+    expect(tue!.parentElement).not.toHaveClass('rounded-b-none')
+  })
+})

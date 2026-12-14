@@ -783,6 +783,11 @@ export function CalendarEventChip({
       ref={rootRef}
       className={cn(
         'group relative',
+        // Forced colours repaint the fill as Canvas; the edge keeps a clipped chip findable (#426).
+        // A border over the root's box on a pseudo-element, so it takes no layout space: a real
+        // border cut 2px from every line box (#345 two-line chips, 15-minute clips). The focus
+        // outline there is CanvasText too, so which paints on top never shows.
+        "forced-colors:after:pointer-events-none forced-colors:after:absolute forced-colors:after:inset-0 forced-colors:after:rounded-[inherit] forced-colors:after:border forced-colors:after:border-[color:CanvasText] forced-colors:after:content-['']",
         eventColorVariants({ color: event.color }),
         chipRootFocusCls,
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',

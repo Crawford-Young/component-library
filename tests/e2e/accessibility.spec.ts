@@ -203,6 +203,11 @@ const stories = [
     name: 'WeekCalendarView MultiDayContinuation',
     id: 'data-weekcalendarview--multi-day-continuation',
   },
+  // #423: three middle-day strips sharing a day column (390px entries below).
+  {
+    name: 'WeekCalendarView MultiDayContinuationNarrow',
+    id: 'data-weekcalendarview--multi-day-continuation-narrow',
+  },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -453,6 +458,11 @@ const narrowChipStories = [
   {
     name: 'WeekCalendarView MultiDayContinuation',
     id: 'data-weekcalendarview--multi-day-continuation',
+  },
+  // #423: three middle-day strips in a ~43px day column, each with its own slice.
+  {
+    name: 'WeekCalendarView MultiDayContinuationNarrow',
+    id: 'data-weekcalendarview--multi-day-continuation-narrow',
   },
 ]
 test.describe('390px', () => {
