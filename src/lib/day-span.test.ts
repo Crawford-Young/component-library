@@ -27,6 +27,9 @@ describe('lastLocalDay', () => {
   it('reads local days across a DST change, not 24-hour blocks', () => {
     // Spring-forward day ends at the next local midnight, 23 hours after its start.
     expect(lastLocalDay(day(2026, 3, 8), day(2026, 3, 9))).toEqual(day(2026, 3, 8))
+    // A 71-hour span across the change still ends on the day before its local-midnight end.
+    expect(lastLocalDay(day(2026, 3, 7), day(2026, 3, 10))).toEqual(day(2026, 3, 9))
+    expect(coversLocalDay(day(2026, 3, 8), day(2026, 3, 9), day(2026, 3, 9))).toBe(false)
   })
 
   it('reads the local day of an instant written in UTC', () => {
