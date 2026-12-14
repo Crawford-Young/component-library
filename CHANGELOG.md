@@ -1,5 +1,11 @@
 # @cy/ui
 
+## 0.50.8
+
+### Patch Changes
+
+- 41c9261: `MiniMonth` selected, in-range and marked days keep a cue in forced colours: a solid `CanvasText` border on the selected day, a dashed one on in-range days, and a `CanvasText` marked-day dot (forced colours repainted the fills and the `bg-current` dot as Canvas). Normal mode is unchanged.
+
 ## 0.50.7
 
 ### Patch Changes
