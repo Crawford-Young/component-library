@@ -34,7 +34,13 @@ export type RecurrenceFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 export interface CalendarEvent {
   readonly id: string
   readonly title: string
+  /**
+   * Input: any string `new Date()` parses (a `Z` instant, an offset, or offset-less text read as
+   * browser-local), always read as an instant. Callbacks emit either `toISOString()` instants or
+   * offset-less local wall-clock text (`YYYY-MM-DDTHH:MM:SS`); see each `onEvent*` prop.
+   */
   readonly start: string
+  /** Same formats as `start`. */
   readonly end: string
   /**
    * All-day events span `[start, end)`: `start` is the local midnight of the first day and `end`

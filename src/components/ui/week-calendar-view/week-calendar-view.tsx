@@ -64,7 +64,10 @@ export type {
  * `onEventCreate` path; a dismiss without submit fires `onCreateRequestDismiss`.
  */
 export interface CreateRequest {
-  /** ISO instants for the slot bounds — same shape `onCreateActivityRequest` emits. */
+  /**
+   * Slot bounds, parsed with `new Date(...)` — pass any parseable form. Same shape
+   * `onCreateActivityRequest` emits (offset-less local wall-clock text).
+   */
   readonly slot: { readonly start: string; readonly end: string }
   /** Preselects this activity in the create form's picker. */
   readonly activityId?: string | null
@@ -233,6 +236,10 @@ export interface WeekCalendarViewProps {
   readonly hourHeight?: number
   readonly use24h?: boolean
   readonly onEventClick?: (event: CalendarEvent) => void
+  /**
+   * Fires with the edited event. A popover save emits `start` / `end` as `toISOString()`
+   * instants (`...Z`); a recurrence-select drag emits the input strings unchanged.
+   */
   readonly onEventEdit?: (event: CalendarEvent) => void
   readonly onEventDelete?: (event: CalendarEvent) => void
   readonly onEventToggleComplete?: (event: CalendarEvent) => void
@@ -260,6 +267,12 @@ export interface WeekCalendarViewProps {
    * create popover seeded from the event via `createRequest`).
    */
   readonly onEventDuplicate?: (event: CalendarEvent) => void
+  /**
+   * Fires on create-form submit. `start` / `end` are offset-less LOCAL wall-clock text
+   * (`YYYY-MM-DDTHH:MM:SS`, e.g. `2026-03-07T09:30:00`; an all-day event runs local midnight to
+   * the exclusive next local midnight), not `toISOString()` instants. `new Date(text)` parses it
+   * as the browser-local time it was typed in; a server must be told the viewer's zone first.
+   */
   readonly onEventCreate?: (event: EventCreateSubmitPayload) => void
   /**
    * Hovering the right edge of an event chip with a mouse or pen shrinks it to 70% of its
@@ -292,13 +305,26 @@ export interface WeekCalendarViewProps {
   readonly createActivityOptions?: readonly CreateActivityOption[]
   /**
    * Fires when "New activity…" is selected in the create popover's activity
-   * picker, with the drawn slot's ISO bounds. The create popover closes.
+   * picker, with the drawn slot's bounds as offset-less LOCAL wall-clock text
+   * (`YYYY-MM-DDTHH:MM:SS`). The create popover closes.
    */
   readonly onCreateActivityRequest?: (slot: {
     readonly start: string
     readonly end: string
   }) => void
+  /**
+   * Fires with the moved event. A lone drag-move emits `start` / `end` as offset-less LOCAL
+   * wall-clock text (`YYYY-MM-DDTHH:MM:SS`, parse with `new Date(text)` for browser-local time).
+   * A group move (several selected events) and the selection toolbar's move emit `toISOString()`
+   * instants (`...Z`) instead. Both name the same instant once parsed, so compare with
+   * `new Date(x).getTime()`, never as strings.
+   */
   readonly onEventMove?: (event: CalendarEvent) => void
+  /**
+   * Fires with the resized event. The edge that moved is offset-less LOCAL wall-clock text
+   * (`YYYY-MM-DDTHH:MM:SS`, parse with `new Date(text)` for browser-local time); the other edge
+   * is the event's input string, unchanged. A resize that ends where it began fires nothing.
+   */
   readonly onEventResize?: (event: CalendarEvent) => void
   readonly onEventRestore?: (event: CalendarEvent) => void
   /**
