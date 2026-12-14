@@ -384,6 +384,23 @@ function getSundayISO(date: Date): string {
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
 
+/** Float slack when asking whether a slot's right edge is the column's (fractions of 1). */
+const COLUMN_EDGE_EPSILON = 1e-9
+
+/*
+ * A selected chip's ring sits 1-3px outside it, and a chip ends 1px short of its column. In the
+ * last column the view's scroll frame clips there, so a chip reaching it lost its ring's right
+ * side (#436), in normal and forced colours alike. Such a chip redraws that side inside its edge,
+ * as the focus bands moved inside for a clipping box (#288): a 2px `--ring` bar on its `::before`
+ * along the right edge, inside the page-colour offset the ring's box-shadow still draws in the 1px
+ * gap. The root clips the bar to its rounded corners. With the trigger focused the bar steps
+ * inside the 3px focus bands. Forced colours: a Highlight bar inside the chip's 1px (2px focused)
+ * `::after` edge, as #431's outline is Highlight. Positioned, so it paints over the fill and the
+ * focus bands, and under the cluster and the `::after` edge.
+ */
+const SELECTED_RIGHT_EDGE_CLS =
+  "before:pointer-events-none before:absolute before:inset-y-0 before:right-0 before:w-0.5 before:bg-ring before:content-[''] has-[>button:focus-visible]:before:right-[3px] forced-colors:before:right-0.5 forced-colors:before:bg-[color:Highlight]"
+
 /** Side padding (8px) and the gap between chips (2px), less the 4px the trigger reaches. */
 const CLAIM_SURROUND_PX = 6
 /**
@@ -2077,16 +2094,22 @@ export function WeekCalendarView({
                     new Date(evt.end),
                     isMiddleContinuation(evt) ? continuationWindow : layoutWindow,
                   )!
+                  const widthRatio =
+                    edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1
                   const evtStyle = getEventStyle(
                     slot,
                     effectiveHourStart,
                     effectiveHourCount,
                     drawn,
-                    edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1,
+                    widthRatio,
                   )
                   const isOverflow = isOverflowEvent(evt.id)
                   const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
                   const originalId = getBaseId(evt.id)
+                  const ringCutRight =
+                    dayIdx === days.length - 1 &&
+                    slot.left + slot.width * widthRatio >= 1 - COLUMN_EDGE_EPSILON &&
+                    selection.isSelected(originalId)
                   const chip = (
                     <CalendarEventChip
                       key={evt.id}
@@ -2110,6 +2133,7 @@ export function WeekCalendarView({
                         // the grid's window (#424) is square, with no resize strip.
                         drawn.cutStart && 'rounded-t-none [&_[data-resize=start]]:hidden',
                         drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
+                        ringCutRight && SELECTED_RIGHT_EDGE_CLS,
                       )}
                       onEdgeHover={
                         // A strip already leaves three quarters of the column free (#381).

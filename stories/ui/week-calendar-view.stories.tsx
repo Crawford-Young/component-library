@@ -1226,6 +1226,18 @@ export const DenseDay: Story = {
   args: { ...DenseWeek.args, dayCount: 1 },
 }
 
+export const DenseDaySelected: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'DenseDay with Team sync selected: an overlay chip drawn over Work, reaching the right edge of the view. Its selection ring shows on all four sides (#436); in forced colours it is a Highlight outline, apart from the focus edge (#435).',
+      },
+    },
+  },
+  args: { ...DenseDay.args, defaultSelectedEventIds: ['mon-sync'] },
+}
+
 // #277: arbitrary per-event colours (`colorHex`), light and dark, timed, all-day and short.
 const CUSTOM_COLOR_EVENTS: readonly CalendarEvent[] = [
   {
