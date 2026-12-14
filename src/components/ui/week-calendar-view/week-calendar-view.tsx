@@ -1,13 +1,13 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
 import { localDayStart } from '@/lib/day-span'
+import { MINUTES_PER_HOUR } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import {
   buildOverlapLayout,
   drawnSpan,
   MIN_VISUAL_MINUTES,
-  MINUTES_PER_HOUR,
   minutesOfDay,
   wallClockSpan,
   type MinuteWindow,

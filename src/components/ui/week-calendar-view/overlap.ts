@@ -1,4 +1,5 @@
 import { localDayStart } from '@/lib/day-span'
+import { MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/minutes'
 
 interface TimedEvent {
   /** Breaks the last sort tie, so the layout never depends on input order. */
@@ -20,8 +21,6 @@ export interface PositionedEvent<T extends TimedEvent> {
   readonly overlays: boolean
 }
 
-export const MINUTES_PER_HOUR = 60
-export const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
 /** The grid draws no chip shorter than this, so layout measures overlap on it too. */
 export const MIN_VISUAL_MINUTES = 15
 /** Events starting less than this far after a group's first event share its columns. */

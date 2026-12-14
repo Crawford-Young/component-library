@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { MINUTES_PER_DAY } from '@/lib/minutes'
 import {
   buildOverlapLayout,
   drawnSpan,
   MIN_VISUAL_MINUTES,
-  MINUTES_PER_DAY,
   minutesOfDay,
   wallClockSpan,
   type PositionedEvent,
