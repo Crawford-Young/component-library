@@ -1879,3 +1879,66 @@ export const MultiDayContinuationNarrow: Story = {
     ],
   },
 }
+
+export const MultiDayContinuationMany: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Five multi-day events whose middle days meet on Tue 5 May, in the week view (#430). Past three, split strips would leave each a few px, so the day column draws one "5 events continue" strip in the strip lane, at the quarter a lone strip gets, grown to a 24px target where the column allows, up to half of it (20px drawn in a 390px phone column). It opens a list of the events as chips; each opens its usual popover. Wednesday has two middle days, drawn as strips.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    fixedWindow: true,
+    onEventCreate: () => {},
+    onEventEdit: () => {},
+    events: [
+      {
+        id: 'mdm1',
+        title: 'Conference',
+        start: '2026-05-04T20:00:00',
+        end: '2026-05-07T08:00:00',
+        color: 'violet',
+      },
+      {
+        id: 'mdm2',
+        title: 'Retreat',
+        start: '2026-05-04T18:00:00',
+        end: '2026-05-08T09:00:00',
+        color: 'blue',
+      },
+      {
+        id: 'mdm3',
+        title: 'Road trip',
+        start: '2026-05-03T22:00:00',
+        end: '2026-05-06T07:00:00',
+        color: 'amber',
+      },
+      {
+        id: 'mdm4',
+        title: 'Festival',
+        start: '2026-05-04T21:00:00',
+        end: '2026-05-06T10:00:00',
+        color: 'pink',
+      },
+      {
+        id: 'mdm5',
+        title: 'Hackathon',
+        start: '2026-05-04T09:00:00',
+        end: '2026-05-06T18:00:00',
+        color: 'cyan',
+      },
+      {
+        id: 'mdm6',
+        title: 'Lunch',
+        start: '2026-05-05T12:00:00',
+        end: '2026-05-05T13:00:00',
+        color: 'green',
+      },
+    ],
+  },
+}

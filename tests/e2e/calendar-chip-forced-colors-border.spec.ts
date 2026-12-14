@@ -22,6 +22,7 @@ import { tabOnto } from './chip-focus-ring'
 const FOCUS_RING = 'data-calendareventchip--focus-ring'
 const NARROW_TITLES = 'data-calendareventchip--narrow-titles'
 const CONTINUATION = 'data-weekcalendarview--multi-day-continuation'
+const CONTINUATION_MANY = 'data-weekcalendarview--multi-day-continuation-many'
 const NARROW_OVERLAP = 'data-weekcalendarview--narrow-overlap'
 const LARGE_HOUR_HEIGHT = 'data-weekcalendarview--large-hour-height'
 const DENSE_DAY = 'data-weekcalendarview--dense-day'
@@ -111,6 +112,12 @@ const CHIPS: readonly {
     name: 'a continuation strip',
     story: CONTINUATION,
     root: (page) => page.getByRole('button', { name: /^Conference/ }).locator('xpath=..'),
+  },
+  {
+    // #430: the summary strip a day of four or more middle days draws, styled as a chip.
+    name: 'a continuation summary strip',
+    story: CONTINUATION_MANY,
+    root: (page) => page.getByRole('button', { name: /^5 events continue/ }).locator('xpath=..'),
   },
 ]
 
@@ -222,6 +229,12 @@ const FOCUS_CHIPS: readonly {
     name: 'an overlay chip',
     story: NARROW_OVERLAP,
     root: (page) => page.getByRole('button', { name: /^Run/ }).locator('xpath=..'),
+  },
+  {
+    // #430: the summary strip a day of four or more middle days draws, styled as a chip.
+    name: 'a continuation summary strip',
+    story: CONTINUATION_MANY,
+    root: (page) => page.getByRole('button', { name: /^5 events continue/ }).locator('xpath=..'),
   },
 ]
 

@@ -1,38 +1,18 @@
 import * as React from 'react'
 import { Clock, Moon } from 'lucide-react'
-import {
-  CalendarEventChip,
-  type CalendarEvent,
-  type CalendarEventChipProps,
-} from '@/components/ui/calendar-event-chip'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
+import { ChipListPopover, type ListedChipProps } from './chip-list-popover'
 import { drawnSpan, wallClockSpan, type MinuteWindow } from './overlap'
+
+export type { ListedChipProps } from './chip-list-popover'
 
 /** Which edge of a fixed window a day's hidden events fall past (#371). */
 export type HiddenSide = 'before' | 'after'
 
 /** A day's events a fixed window leaves undrawn, by the edge they fall past, in start order. */
 export type HiddenEvents = Readonly<Record<HiddenSide, readonly CalendarEvent[]>>
-
-/** The chip props a grid chip and a listed hidden chip share: selection and popover actions. */
-export type ListedChipProps = Pick<
-  CalendarEventChipProps,
-  | 'use24h'
-  | 'selected'
-  | 'onSelectToggle'
-  | 'onClick'
-  | 'onEdit'
-  | 'onDelete'
-  | 'onToggleComplete'
-  | 'lockLabel'
-  | 'unlockLabel'
-  | 'onToggleLock'
-  | 'onEditActivity'
-  | 'onDuplicate'
-  | 'renderPopover'
->
 
 /**
  * The events of one day that `drawnSpan` leaves out of `window`: those starting at or after its
@@ -80,7 +60,15 @@ export function asleepSides(
   return { before: sleepEnd >= firstHour, after: sleepStart <= endHour }
 }
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+export const DAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+]
 
 // The words drop to sr-only where the day column is too narrow for them beside the count; the
 // accessible name never changes. Each width holds the icon, a two-digit count and the words at
@@ -89,11 +77,6 @@ const WORDS_HIDE = {
   asleep: '[@container(max-width:6.5rem)]:sr-only',
   outside: '[@container(max-width:6.75rem)]:sr-only',
 } as const
-
-// A listed chip is a plain row: no drag, so no resize strips, and a 24px (44px coarse) target.
-const LISTED_CHIP_CLS =
-  '[&>button]:min-h-6 [@media(pointer:coarse)]:[&>button]:min-h-11 [&_[data-resize]]:hidden'
-const LISTED_CHIP_STYLE: React.CSSProperties = {}
 
 interface MarkerProps {
   readonly side: HiddenSide
@@ -106,11 +89,6 @@ interface MarkerProps {
   readonly focusDay: () => void
 }
 
-/** Focus fell to the page: its element was removed (a deleted chip, an unmounted list). */
-function focusLost(): boolean {
-  return document.activeElement === document.body
-}
-
 function SleepZoneMarker({
   side,
   day,
@@ -120,22 +98,13 @@ function SleepZoneMarker({
   chipActions,
   focusDay,
 }: MarkerProps): React.JSX.Element {
-  const headingId = React.useId()
-  const triggerRef = React.useRef<HTMLButtonElement>(null)
-  const contentRef = React.useRef<HTMLDivElement>(null)
   const n = events.length
-  // A listed event deleted or moved into the window takes its chip, and the focus on it, away:
-  // the list (still open, a focusable dialog) takes the focus back.
-  React.useEffect(() => {
-    if (focusLost()) contentRef.current?.focus()
-  }, [n])
   const dayName = `${DAY_NAMES[day.getDay()]} ${day.getDate()}`
   const Icon = asleep ? Moon : Clock
   return (
-    <Popover>
-      <PopoverTrigger asChild>
+    <ChipListPopover
+      trigger={
         <button
-          ref={triggerRef}
           type="button"
           className={cn(
             'flex min-h-6 w-full items-center justify-center gap-1 rounded-sm border border-transparent bg-muted px-1 text-[10px] font-medium text-foreground hover:bg-item-hover [@media(pointer:coarse)]:min-h-11',
@@ -156,41 +125,13 @@ function SleepZoneMarker({
             <span className="sr-only">{` ${side} ${edge} on ${dayName}`}</span>
           </span>
         </button>
-      </PopoverTrigger>
-      <PopoverContent
-        ref={contentRef}
-        aria-labelledby={headingId}
-        onCloseAutoFocus={(e) => {
-          // The marker left with its list open (its day's last hidden event deleted or moved into
-          // the window): there is no trigger to return to, so the day's header takes the focus.
-          if (triggerRef.current === null && focusLost()) {
-            e.preventDefault()
-            focusDay()
-          }
-        }}
-        side={side === 'before' ? 'bottom' : 'top'}
-        align="start"
-        collisionPadding={8}
-        className="w-64 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-2"
-      >
-        <p id={headingId} className="mb-1.5 px-1 text-xs font-semibold text-foreground">
-          {`${dayName}, ${side} ${edge}`}
-        </p>
-        <ul className="space-y-1">
-          {events.map((event) => (
-            <li key={event.id}>
-              <CalendarEventChip
-                event={event}
-                style={LISTED_CHIP_STYLE}
-                expanded
-                className={LISTED_CHIP_CLS}
-                {...chipActions(event)}
-              />
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
+      }
+      heading={`${dayName}, ${side} ${edge}`}
+      side={side === 'before' ? 'bottom' : 'top'}
+      events={events}
+      chipActions={chipActions}
+      focusDay={focusDay}
+    />
   )
 }
 

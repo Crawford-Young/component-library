@@ -4,7 +4,8 @@ import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
-import { layoutDayColumn } from './day-column-layout'
+import { CONTINUATION_SUMMARY_AT, layoutDayColumn } from './day-column-layout'
+import { ContinuationSummary } from './continuation-summary'
 import {
   drawnSpan,
   MIN_VISUAL_MINUTES,
@@ -448,6 +449,11 @@ const TITLE_FIT_PX = 28
  * cap (#423): a 10px chip whose trigger takes 6px, inside the 2px it keeps from each side.
  */
 const STRIP_FLOOR_PX = 12
+/**
+ * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
+ * target (WCAG 2.5.8) inside the 1px it keeps from each side.
+ */
+const SUMMARY_FLOOR_PX = 26
 
 /**
  * The narrowest overlap slot (px) whose chip still shows a title (#367): the claim in em of the
@@ -465,9 +471,11 @@ interface ColumnFloors {
   readonly title: number
   /** A middle-day continuation strip's width (#423). */
   readonly strip: number
+  /** The continuation summary's width (#430). */
+  readonly summary: number
 }
 
-const UNMEASURED: ColumnFloors = { title: 0, strip: 0 }
+const UNMEASURED: ColumnFloors = { title: 0, strip: 0, summary: 0 }
 
 /**
  * Each day column's floors. The title fit follows the column's first chip's computed font size,
@@ -485,12 +493,16 @@ function columnFloorShares(
     const fontPx = chip ? Number.parseFloat(getComputedStyle(chip).fontSize) : Number.NaN
     const fitPx =
       Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX
-    return { title: fitPx / width, strip: STRIP_FLOOR_PX / width }
+    return {
+      title: fitPx / width,
+      strip: STRIP_FLOOR_PX / width,
+      summary: SUMMARY_FLOOR_PX / width,
+    }
   })
 }
 
 function sameFloors(a: ColumnFloors, b: ColumnFloors): boolean {
-  return a.title === b.title && a.strip === b.strip
+  return a.title === b.title && a.strip === b.strip && a.summary === b.summary
 }
 
 /** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
@@ -1758,6 +1770,7 @@ export function WeekCalendarView({
           layoutWindow,
           columnFloors[i]?.title,
           columnFloors[i]?.strip,
+          columnFloors[i]?.summary,
         ),
       ),
     [days, timedEvents, layoutWindow, columnFloors],
@@ -2089,7 +2102,20 @@ export function WeekCalendarView({
 
         {days.map((day, dayIdx) => {
           const dayIsToday = isSameDay(day, today)
-          const positioned = dayLayouts[dayIdx]!
+          // From four middle days on, one summary strip lists them (#430); the rest draw as chips.
+          const strips = dayLayouts[dayIdx]!.filter((slot) => isMiddleContinuation(slot.event))
+          const summarized = strips.length >= CONTINUATION_SUMMARY_AT
+          const positioned = summarized
+            ? dayLayouts[dayIdx]!.filter((slot) => !isMiddleContinuation(slot.event))
+            : dayLayouts[dayIdx]!
+          // Every middle day runs midnight to midnight, so the first's span is each one's.
+          const summarySpan =
+            summarized &&
+            drawnSpan(
+              new Date(strips[0]!.event.start),
+              new Date(strips[0]!.event.end),
+              continuationWindow,
+            )!
           return (
             <div
               key={dayIdx}
@@ -2122,6 +2148,22 @@ export function WeekCalendarView({
                   after this layer. It takes no pointer events, so a press between chips still
                   reaches the hour cells under it; each chip opts back in. */}
               <div data-chip-layer="" className="pointer-events-none absolute inset-0 isolate">
+                {summarySpan && (
+                  <ContinuationSummary
+                    day={day}
+                    events={strips.map((slot) => slot.event)}
+                    style={getEventStyle(
+                      strips[0]!,
+                      effectiveHourStart,
+                      effectiveHourCount,
+                      summarySpan,
+                    )}
+                    cutStart={summarySpan.cutStart}
+                    cutEnd={summarySpan.cutEnd}
+                    chipActions={chipActions}
+                    focusDay={() => focusDayHeader(dayIdx)}
+                  />
+                )}
                 {positioned.map((slot) => {
                   const evt = slot.event
                   // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.

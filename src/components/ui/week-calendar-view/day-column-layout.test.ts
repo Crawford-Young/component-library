@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { CONTINUATION_CAP, CONTINUATION_SHARE, layoutDayColumn } from './day-column-layout'
+import {
+  CONTINUATION_CAP,
+  CONTINUATION_SHARE,
+  CONTINUATION_SUMMARY_AT,
+  layoutDayColumn,
+} from './day-column-layout'
 import { buildOverlapLayout } from './overlap'
 
 // #381: a multi-day event's middle-day continuation is a strip on the column's left; the day's
@@ -205,6 +210,60 @@ describe('layoutDayColumn (#381)', () => {
         expect(q.left).toBeCloseTo(CONTINUATION_CAP + p.left * rest, 9)
         expect(q.width).toBeCloseTo(p.width * rest, 9)
       }
+    })
+  })
+
+  describe('one summary lane past three strips (#430)', () => {
+    const many = (n: number): TestEvent[] =>
+      Array.from({ length: n }, (_, i) => strip(`strip-${String.fromCharCode(106 - i)}`))
+    const strips = (layout: ReturnType<typeof layoutDayColumn<TestEvent>>) =>
+      layout.filter((p) => isStrip(p.event))
+
+    it('summarizes from four strips on', () => {
+      expect(CONTINUATION_SUMMARY_AT).toBe(4)
+    })
+
+    it('draws every strip of four or more in one lane a lone strip gets: the quarter', () => {
+      for (const n of [4, 5, 10]) {
+        // A strip floor that would grow a split lane to the half: the summary ignores it.
+        const layout = layoutDayColumn(
+          [...many(n), at('x', '10:00', '11:00')],
+          isStrip,
+          undefined,
+          0,
+          0.2,
+        )
+        const placed = strips(layout)
+        expect(placed).toHaveLength(n)
+        expect(placed.map((p) => p.event.id)).toEqual(placed.map((p) => p.event.id).sort())
+        for (const p of placed) {
+          expect(p.left).toBe(0)
+          expect(p.width).toBeCloseTo(CONTINUATION_SHARE, 9)
+          expect(p.zIndex).toBe(1)
+          expect(p.overlays).toBe(false)
+        }
+        const x = layout.find((p) => p.event.id === 'x')!
+        expect(x.left).toBeCloseTo(CONTINUATION_SHARE, 9)
+        expect(x.width).toBeCloseTo(1 - CONTINUATION_SHARE, 9)
+        expect(x.zIndex).toBe(2)
+      }
+    })
+
+    it('grows the summary lane to its target floor, up to half the column', () => {
+      // A 26px floor in a 90px column: past the quarter (22.5px), inside the half.
+      const grown = strips(layoutDayColumn(many(5), isStrip, undefined, 0, 0, 26 / 90))
+      for (const p of grown) expect(p.width).toBeCloseTo(26 / 90, 9)
+      // A 44px phone column: the floor passes the half, so the half.
+      const capped = strips(layoutDayColumn(many(5), isStrip, undefined, 0, 0, 26 / 44))
+      for (const p of capped) expect(p.width).toBeCloseTo(CONTINUATION_CAP, 9)
+    })
+
+    it('leaves three strips to the split lane, the summary floor unused', () => {
+      const placed = strips(layoutDayColumn(many(3), isStrip, undefined, 0, 0, 0.4))
+      placed.forEach((p, i) => {
+        expect(p.left).toBeCloseTo((i * CONTINUATION_SHARE) / 3, 9)
+        expect(p.width).toBeCloseTo(CONTINUATION_SHARE / 3, 9)
+      })
     })
   })
 
