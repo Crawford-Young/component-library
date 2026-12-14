@@ -1663,3 +1663,29 @@ export const NarrowOverlapGroups: Story = {
     ],
   },
 }
+
+export const RecurringOvernightFromPreviousWeek: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A weekly Friday 20:00 to Monday 08:00 series (first instance Fri 1 May) viewed in the week of Sun 10 May (#382). Fri 8 May's instance began before this week, so its continuation still draws: all of Sunday 10 and Monday 11 until 08:00. Friday 15 May's own instance starts at the end of the week and runs into Saturday.",
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: '2026-05-10',
+    hourStart: 0,
+    hourCount: 24,
+    events: [
+      {
+        id: 'weekend-shift',
+        title: 'Weekend shift',
+        start: '2026-05-01T20:00:00',
+        end: '2026-05-04T08:00:00',
+        recurrenceDays: ['Fri'],
+        color: 'violet',
+      },
+    ],
+  },
+}
