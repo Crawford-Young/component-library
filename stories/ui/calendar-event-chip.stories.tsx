@@ -707,6 +707,19 @@ export const ShortStreak: Story = {
           />
         </div>
       ))}
+      {/* No definite width: the chip sizes to its title, as before #345. */}
+      <div className="inline-block" data-testid="shrink-to-fit">
+        <CalendarEventChip
+          event={{
+            id: 's-fit',
+            title: 'Water the garden',
+            start: '2026-05-04T09:30:00',
+            end: '2026-05-04T09:45:00',
+            color: 'green',
+          }}
+          style={{}}
+        />
+      </div>
     </div>
   ),
 }

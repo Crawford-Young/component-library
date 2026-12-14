@@ -1695,7 +1695,7 @@ export const LargeHourHeight: Story = {
     docs: {
       description: {
         story:
-          'A consumer `hourHeight` of 96 (#345): a 15-minute chip is 24px tall, room for the title line and the start-time line under it. Chips under 30 minutes still put the time beside a title that fits whole with it; where it does not, the time takes the second line instead of wrapping away, whole or not at all. At the default `hourHeight` (56) a 15-minute chip is 14px, one line, as before.',
+          'A consumer `hourHeight` of 100 (#345): a 15-minute chip is 25px tall, two whole 12.5px lines, room for the title line and the start-time line under it. Chips under 30 minutes still put the time beside a title that fits whole with it; where it does not, the time takes the second line instead of wrapping away, whole or not at all: the narrow Standup / Sync overlays on Saturday hide a time wider than the chip rather than cut it. At the default `hourHeight` (56) a 15-minute chip is 14px, one line, as before.',
       },
     },
   },
@@ -1703,7 +1703,7 @@ export const LargeHourHeight: Story = {
     defaultWeekStart: WEEK,
     hourStart: 8,
     hourCount: 5,
-    hourHeight: 96,
+    hourHeight: 100,
     events: [
       {
         id: 'lh1',
@@ -1741,6 +1741,20 @@ export const LargeHourHeight: Story = {
         start: '2026-05-08T12:00:00',
         end: '2026-05-08T13:00:00',
         color: 'amber',
+      },
+      {
+        id: 'lh6',
+        title: 'Standup',
+        start: '2026-05-09T10:30:00',
+        end: '2026-05-09T10:58:00',
+        color: 'cyan',
+      },
+      {
+        id: 'lh7',
+        title: 'Sync',
+        start: '2026-05-09T10:35:00',
+        end: '2026-05-09T11:03:00',
+        color: 'pink',
       },
     ],
   },

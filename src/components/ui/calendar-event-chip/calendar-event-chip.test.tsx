@@ -1933,7 +1933,8 @@ describe('dense calendar chips (#268)', () => {
       const title = screen.getByText('Stretch')
       const time = screen.getByText('7:00')
       const row = title.parentElement!
-      expect(time.parentElement).toBe(row)
+      // The time sits in its whole-or-gone box (#345), a row item.
+      expect(time.parentElement!.parentElement).toBe(row)
       expect(row).not.toBe(trigger())
       expect(row).toHaveClass('flex', 'items-baseline')
       expect(row).not.toHaveClass('flex-col')
@@ -1955,8 +1956,10 @@ describe('dense calendar chips (#268)', () => {
       expect(title).toHaveClass('min-w-0', 'truncate')
       expect(title).not.toHaveClass('grow', 'max-w-max', 'shrink-0')
       expect(title.className).not.toMatch(/(^|\s)basis-/)
-      // The time never shrinks or ellipsizes: it fits whole beside the title or wraps away.
-      expect(time).toHaveClass('shrink-0', 'whitespace-nowrap', 'text-[9px]')
+      // The time never shrinks or ellipsizes: it fits whole beside the title or wraps away, also
+      // inside its one-line box once the row has a second line (#345).
+      expect(time).toHaveClass('inline-block', 'whitespace-nowrap')
+      expect(time.parentElement).toHaveClass('h-[1lh]', 'overflow-hidden', 'text-[9px]')
       expect(time).not.toHaveClass('truncate')
     })
 
@@ -2006,7 +2009,7 @@ describe('dense calendar chips (#268)', () => {
         </ChipDrawnMinutesContext.Provider>,
       )
       expect(screen.getByText('Hill run').parentElement).toBe(
-        screen.getByText('7:00').parentElement,
+        screen.getByText('7:00').parentElement!.parentElement,
       )
     })
 
@@ -2049,13 +2052,17 @@ describe('dense calendar chips (#268)', () => {
           style={gridStyle}
         />,
       )
-      expect(screen.getByText('Water').parentElement).toBe(screen.getByText('7:00').parentElement)
+      expect(screen.getByText('Water').parentElement).toBe(
+        screen.getByText('7:00').parentElement!.parentElement,
+      )
     })
 
     it('an expanded short chip shows the time range on the same line', () => {
       render(<CalendarEventChip event={quarter} style={gridStyle} expanded />)
       const title = screen.getByText('Stretch')
-      expect(screen.getByText('7:00–7:15 AM').parentElement).toBe(title.parentElement)
+      expect(screen.getByText('7:00–7:15 AM').parentElement!.parentElement).toBe(
+        title.parentElement,
+      )
       expect(title.parentElement).not.toBe(trigger())
       expect(screen.queryByText('7:00')).not.toBeInTheDocument()
     })
@@ -2081,9 +2088,7 @@ describe('dense calendar chips (#268)', () => {
       expect(screen.queryByRole('button', { name: 'Quick delete' })).toBeNull()
       expect(screen.queryByRole('checkbox', { name: 'Mark complete' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Lock event' })).toBeNull()
-      expect(screen.getByText('Stretch').parentElement!.parentElement!.className).not.toContain(
-        'pr-',
-      )
+      expect(screen.getByText('Stretch').parentElement!.className).not.toContain('pr-')
       await userEvent.click(trigger())
       const dialog = screen.getByRole('dialog', { name: 'Stretch' })
       for (const name of ['Mark complete', 'Lock event', 'Edit', 'Delete']) {
@@ -2109,10 +2114,9 @@ describe('dense calendar chips (#268)', () => {
         '[@container(max-width:5.98px)]:!hidden',
         '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
       ])
-      // The reserve sits on the row's box (#345), which holds the title row.
-      const box = screen.getByText('Stretch').parentElement!.parentElement!
-      expect(box).toHaveClass('pr-4')
-      expect(box.className).not.toContain('pr-6')
+      const row = screen.getByText('Stretch').parentElement!
+      expect(row).toHaveClass('pr-4')
+      expect(row.className).not.toContain('pr-6')
     })
 
     it('a one-line chip is not in a grid: no start time, title only', () => {
@@ -2342,10 +2346,9 @@ describe('text-less narrow chips (#289)', () => {
 
   it('clips the one-line row of a short chip as a whole', () => {
     render(<CalendarEventChip event={short} style={gridStyle} />)
-    // The band sits on the row's box (#345), so it reads the chip's container, not the box.
-    const box = screen.getByText('Team standup').parentElement!.parentElement!
-    expect(box).toContainElement(screen.getByText('9:00'))
-    expect(box).toHaveClass(TEXTLESS)
+    const row = screen.getByText('Team standup').parentElement!
+    expect(row).toContainElement(screen.getByText('9:00'))
+    expect(row).toHaveClass(TEXTLESS)
   })
 
   it('clips an expanded chip description too', () => {

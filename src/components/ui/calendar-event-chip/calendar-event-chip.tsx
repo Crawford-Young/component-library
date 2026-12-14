@@ -388,11 +388,12 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
 const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
 
 /**
- * A one-line chip's row grows to its natural two lines (#345) where its box holds the title line
- * (the chip's text at `leading-tight`, 1.25em) plus the 9px time line at the same leading. Read
- * on the row's own size container, so the em is the chip's text size.
+ * A one-line chip's row height (#345): one line, or as many whole lines (`1lh`, the title's line)
+ * as the chip holds, so a wrapped time shows on line two once two fit (25px at 10px text). Where
+ * the chip's height is not definite the percentage computes to auto: the row's natural height.
+ * Browsers without `round()` keep one line.
  */
-const SHORT_TWO_LINES_CLS = '[@container(min-height:calc(1.25em_+_11.25px))]:h-auto'
+const SHORT_LINES_CLS = 'supports-[height:round(down,1px,1px)]:h-[max(1lh,round(down,100%,1lh))]'
 
 // Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe
 // target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
@@ -841,36 +842,35 @@ export function CalendarEventChip({
               // one-line box clips (it stays in the accessible name and the popover), and the
               // title, alone on its line, shrinks and ellipsizes. Flex line breaking reads the
               // same laid-out widths, so there is no threshold to drift from the text.
-              // Where the chip is tall enough for that second line (#345: a larger `hourHeight`,
-              // or a 26-29 minute chip), the row shows it: the box around the row is a size
-              // container filling the chip, and the row drops its one-line height once the box
-              // holds the title line plus the time line (`SHORT_TWO_LINES_CLS`). The box carries
-              // the width bands, so they still read the chip's own container.
+              // Where the chip is tall enough for a second line (#345: a larger `hourHeight`, a
+              // 25-29 minute chip, a listed chip), the row's height is the most whole lines its
+              // box holds (`SHORT_LINES_CLS`), so the wrapped time shows on line two. No size
+              // container: one zeroes an auto-width chip's intrinsic width. On that line the
+              // time is whole or not at all (#287): it sits in a one-line box after a
+              // zero-width break opportunity, so a time wider than the row wraps onto the box's
+              // clipped second line instead of being cut sideways.
               <div
                 className={cn(
-                  'flex min-h-[1lh] flex-1 flex-col leading-tight [container-type:size]',
+                  'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
+                  SHORT_LINES_CLS,
                   titleReserve,
                   textless,
                 )}
               >
-                <div
+                <span
                   className={cn(
-                    'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
-                    SHORT_TWO_LINES_CLS,
+                    'min-w-0 truncate font-semibold',
+                    event.completed && 'line-through',
                   )}
                 >
-                  <span
-                    className={cn(
-                      'min-w-0 truncate font-semibold',
-                      event.completed && 'line-through',
-                    )}
-                  >
-                    {titleContent}
+                  {titleContent}
+                </span>
+                {timeText !== null && (
+                  <span className="h-[1lh] min-w-0 overflow-hidden text-[9px]">
+                    <span aria-hidden="true">{'\u200b'}</span>
+                    <span className="inline-block whitespace-nowrap">{timeContent}</span>
                   </span>
-                  {timeText !== null && (
-                    <span className="shrink-0 whitespace-nowrap text-[9px]">{timeContent}</span>
-                  )}
-                </div>
+                )}
               </div>
             ) : (
               <>

@@ -6,9 +6,8 @@ import { CalendarEventChip } from './calendar-event-chip'
 import type { CalendarEvent } from './calendar-event-chip'
 
 /*
- * Short (under 30 minutes) chips. Layout is class-level here (happy-dom has no layout or container
- * queries); `tests/e2e/calendar-chip-short-streak.spec.ts` and
- * `tests/e2e/week-calendar-short-two-line.spec.ts` read it in a browser.
+ * Short (under 30 minutes) chips. Layout is class-level here (happy-dom has no layout);
+ * `tests/e2e/calendar-chip-short.spec.ts` reads it in a browser.
  */
 
 const quarter: CalendarEvent = {
@@ -27,55 +26,46 @@ const gridStyle: React.CSSProperties = {
 }
 const trigger = (): HTMLElement => screen.getByRole('button', { name: /^stretch/i })
 
-/** The title line (10px at `leading-tight`) plus the 9px time line at the same leading. */
-const TWO_LINES = '[@container(min-height:calc(1.25em_+_11.25px))]'
+/** As many whole title lines as the chip holds, at least one; one where `round()` is missing. */
+const LINES = 'supports-[height:round(down,1px,1px)]:h-[max(1lh,round(down,100%,1lh))]'
 
 describe('#345: a short chip with room for two lines shows its time on the second', () => {
-  it('the title row is one line tall unless its box has room for the time line under it', () => {
+  it('the title row is as many whole lines tall as the chip holds', () => {
     render(<CalendarEventChip event={quarter} style={gridStyle} />)
     const row = screen.getByText('Stretch').parentElement!
-    expect(row).toHaveClass('flex-wrap', 'h-[1lh]', 'overflow-hidden', `${TWO_LINES}:h-auto`)
-    expect(screen.getByText('7:00').parentElement).toBe(row)
+    expect(row).toHaveClass('flex-wrap', 'h-[1lh]', 'overflow-hidden', LINES)
+    expect(row.parentElement).toBe(trigger())
   })
 
-  it("the row's box is a size container that fills the chip, never under one line", () => {
+  // #287: a time wider than the row on line two wrapped there whole but was cut sideways.
+  it('the time is whole or gone: a one-line box after a zero-width break opportunity', () => {
     render(<CalendarEventChip event={quarter} style={gridStyle} />)
-    const box = screen.getByText('Stretch').parentElement!.parentElement!
-    expect(box.parentElement).toBe(trigger())
-    expect(box).toHaveClass('[container-type:size]', 'flex-1', 'min-h-[1lh]', 'leading-tight')
+    const time = screen.getByText('7:00')
+    const box = time.parentElement!
+    expect(box.parentElement).toBe(screen.getByText('Stretch').parentElement)
+    expect(time).toHaveClass('inline-block', 'whitespace-nowrap')
+    expect(box).toHaveClass('h-[1lh]', 'min-w-0', 'overflow-hidden', 'text-[9px]')
+    const opportunity = box.firstElementChild!
+    expect(opportunity.textContent).toBe('\u200b')
+    expect(opportunity).toHaveAttribute('aria-hidden', 'true')
+    expect(trigger()).toHaveAccessibleName(/^Stretch\s*7:00\s*,\s*7:00–7:15 AM$/)
   })
 
-  it("the box carries the title's reserve and text-less band, read on the chip's container", () => {
-    render(<CalendarEventChip event={{ ...quarter, locked: true }} style={gridStyle} />)
-    const row = screen.getByText('Stretch').parentElement!
-    const box = row.parentElement!
-    expect(box).toHaveClass('pr-4', '[@container(max-width:calc(2.15em_-_4.02px))]:sr-only')
-    // A query on the row would read the box, not the chip: the row holds no width band.
-    expect(row.className).not.toMatch(/@container\(max-width|(^|\s)pr-/)
+  // No size containment: it zeroed an auto-width chip's intrinsic width (8px of padding).
+  it('no element of a short chip is a size container', () => {
+    const { container } = render(<CalendarEventChip event={quarter} style={{}} expanded />)
+    expect(container.innerHTML).not.toMatch(/container-type:size/)
   })
 
-  it('a tall chip has no size container', () => {
-    const { container } = render(
-      <CalendarEventChip
-        event={{ ...quarter, end: '2026-05-04T08:00:00' }}
-        style={{ ...gridStyle, height: '7%' }}
-      />,
-    )
-    expect(container.querySelector('[class*="[container-type:size]"]')).toBeNull()
-  })
-
-  it('at a large hourHeight a WeekCalendarView short chip gets the same two-line row', () => {
+  it('at a large hourHeight a WeekCalendarView short chip gets the same row', () => {
     render(
       <WeekCalendarView
         defaultWeekStart="2026-05-03"
-        hourHeight={96}
+        hourHeight={100}
         events={[{ ...quarter, end: '2026-05-04T07:20:00' }]}
       />,
     )
-    const row = screen.getByText('Stretch').parentElement!
-    expect(row).toHaveClass('h-[1lh]', `${TWO_LINES}:h-auto`)
-    expect(row.parentElement).toHaveClass('[container-type:size]')
-    // The chip itself stays the view's inline-size container, so its width bands are unchanged.
+    expect(screen.getByText('Stretch').parentElement).toHaveClass('h-[1lh]', LINES)
     expect(trigger().parentElement).toHaveClass('[container-type:inline-size]')
   })
 })

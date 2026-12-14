@@ -98,13 +98,13 @@ describe('text-less floor (#297)', () => {
     const title = screen.getByText('☕ Coffee')
     expect(title.className).not.toMatch(/(^|\s)basis-/)
     expect(title).not.toHaveClass('grow')
-    expect(title.parentElement!.parentElement).toHaveClass(EMOJI_TEXTLESS)
+    expect(title.parentElement).toHaveClass(EMOJI_TEXTLESS)
   })
 
   it('a one-line letter-first title claims its whole text; its row keeps the 2.15em floor', () => {
     render(<CalendarEventChip event={short} style={gridStyle} />)
     expect(screen.getByText('Water').className).not.toMatch(/(^|\s)basis-/)
-    expect(screen.getByText('Water').parentElement!.parentElement).toHaveClass(TEXTLESS)
+    expect(screen.getByText('Water').parentElement).toHaveClass(TEXTLESS)
   })
 })
 
@@ -138,7 +138,7 @@ describe('the resting lock gives way to the title (#297)', () => {
       <CalendarEventChip event={{ ...short, locked: true }} style={gridStyle} />,
     )
     expect(restingLock(container)).toHaveClass(`${LOCK_BAND}:!hidden`)
-    expect(screen.getByText('Water').parentElement!.parentElement).toHaveClass(`${LOCK_BAND}:!pr-0`)
+    expect(screen.getByText('Water').parentElement).toHaveClass(`${LOCK_BAND}:!pr-0`)
   })
 
   it('an emoji-first locked title uses its 2.4em claim', () => {
