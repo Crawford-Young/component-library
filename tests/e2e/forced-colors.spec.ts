@@ -256,3 +256,46 @@ test('open hover-card content draws no outline (#318)', async ({ page }) => {
   expect(await outlineStyle(content)).toBe('solid')
   expect(await outlinedCount(content)).toBe(1)
 })
+
+/*
+ * #342: forced colours repaint `bg-primary` / `bg-accent-subtle` as Canvas and the `bg-current`
+ * marked dot too, so MiniMonth's selected, in-range and marked days looked like plain days.
+ * Each keeps a cue in system colours; borders only appear here, so normal mode never shifts.
+ */
+test('MiniMonth selected, in-range and marked days keep a distinct cue (#342)', async ({
+  page,
+}) => {
+  await openStory(page, 'inputs-minimonth--default')
+  const cues = await page.evaluate(() => {
+    const read = (sel: string) => {
+      const el = document.querySelector<HTMLElement>(sel)!
+      const cs = getComputedStyle(el)
+      const dot = el.querySelector('span')
+      return {
+        border: `${cs.borderTopWidth} ${cs.borderTopStyle}`,
+        borderColor: cs.borderTopColor,
+        background: cs.backgroundColor,
+        size: `${el.offsetWidth}x${el.offsetHeight}`,
+        dot: dot ? getComputedStyle(dot).backgroundColor : null,
+      }
+    }
+    return {
+      plain: read('[data-date]:not([aria-pressed="true"]):not([data-in-range]):not([data-marked])'),
+      selected: read('[aria-pressed="true"]'),
+      range: read('[data-in-range]:not([aria-pressed="true"])'),
+      marked: read('[data-marked]:not([data-in-range])'),
+    }
+  })
+  expect(cues.plain.border).toBe('0px solid')
+  expect(cues.selected.border).toBe('2px solid')
+  expect(cues.range.border).toBe('1px dashed')
+  expect(cues.selected.border).not.toBe(cues.range.border)
+  expect(cues.range.borderColor).not.toBe('rgba(0, 0, 0, 0)')
+  // The dot is not repainted to the Canvas the button sits on.
+  expect(cues.marked.dot).not.toBeNull()
+  expect(cues.marked.dot).not.toBe(cues.marked.background)
+  expect(cues.marked.dot).not.toBe('rgba(0, 0, 0, 0)')
+  // Same box as a plain day: the cue draws inside it.
+  expect(cues.selected.size).toBe(cues.plain.size)
+  expect(cues.range.size).toBe(cues.plain.size)
+})

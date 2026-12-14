@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/minutes'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { eventColorVariants, type CalendarEventColor } from '@/components/ui/calendar-event-chip'
@@ -40,9 +41,6 @@ const NO_ACTIVITY_VALUE = '__none__'
 /** Sentinel `Select` item value for the "New activity…" escape hatch. */
 const NEW_ACTIVITY_VALUE = '__new__'
 
-const MINUTES_PER_HOUR = 60
-const HOURS_PER_DAY = 24
-
 /**
  * Adds `minutes` to a local `HH:MM` wall-clock time string, wrapping past midnight.
  * Pure string/number arithmetic — no `Date`/ISO parsing, so there is no UTC-offset
@@ -50,9 +48,8 @@ const HOURS_PER_DAY = 24
  */
 function addMinutesToTimeString(time: string, minutes: number): string {
   const [h, m] = time.split(':').map(Number)
-  const minutesPerDay = HOURS_PER_DAY * MINUTES_PER_HOUR
-  const total = ((h * MINUTES_PER_HOUR + m + minutes) % minutesPerDay) + minutesPerDay
-  const wrapped = total % minutesPerDay
+  const total = ((h * MINUTES_PER_HOUR + m + minutes) % MINUTES_PER_DAY) + MINUTES_PER_DAY
+  const wrapped = total % MINUTES_PER_DAY
   const hh = String(Math.floor(wrapped / MINUTES_PER_HOUR)).padStart(2, '0')
   const mm = String(wrapped % MINUTES_PER_HOUR).padStart(2, '0')
   return `${hh}:${mm}`
@@ -67,8 +64,8 @@ const SLOTS_PER_DAY = 96
 // Slot 96 (the bottom of the day) reads as 00:00; `endsAtBottom` marks it as the next day's.
 function slotToTimeString(slot: number): string {
   const totalMins = (slot % SLOTS_PER_DAY) * 15
-  const h = String(Math.floor(totalMins / 60)).padStart(2, '0')
-  const m = String(totalMins % 60).padStart(2, '0')
+  const h = String(Math.floor(totalMins / MINUTES_PER_HOUR)).padStart(2, '0')
+  const m = String(totalMins % MINUTES_PER_HOUR).padStart(2, '0')
   return `${h}:${m}`
 }
 

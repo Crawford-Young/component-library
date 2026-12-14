@@ -2,7 +2,7 @@ import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
 import { FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
-import { lastLocalDay } from '@/lib/day-span'
+import { lastLocalDay, localDayStart } from '@/lib/day-span'
 import { shiftWallClock } from '@/lib/wall-clock'
 import {
   eventColorVariants,
@@ -80,10 +80,6 @@ export interface MonthCalendarViewProps {
   /** Root `aria-label`. Default "Month calendar". */
   readonly 'aria-label'?: string
   readonly className?: string
-}
-
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
 }
 
 function dayKey(d: Date): string {
@@ -287,7 +283,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
       const end = new Date(event.end)
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue
       const last = lastLocalDay(start, end)
-      const first = startOfDay(start)
+      const first = localDayStart(start)
       const from = first < gridStart ? gridStart : first
       const to = last > gridEnd ? gridEnd : last
       for (
@@ -410,7 +406,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                     )}
                     onClick={() => {
                       if (hasSelection) clear()
-                      else onDayClick?.(startOfDay(day))
+                      else onDayClick?.(localDayStart(day))
                     }}
                   >
                     <button
@@ -429,7 +425,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       )}
                       onClick={(e) => {
                         e.stopPropagation()
-                        onDayClick?.(startOfDay(day))
+                        onDayClick?.(localDayStart(day))
                       }}
                     >
                       {day.getDate()}
@@ -456,7 +452,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                           className="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-1 p-2"
                         >
                           {renderMorePopover ? (
-                            renderMorePopover({ date: startOfDay(day), events: dayEvents })
+                            renderMorePopover({ date: localDayStart(day), events: dayEvents })
                           ) : (
                             <>
                               <p className="px-1 text-sm font-medium text-foreground">{label}</p>

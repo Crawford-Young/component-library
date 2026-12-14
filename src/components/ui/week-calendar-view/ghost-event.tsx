@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
+import { MINUTES_PER_HOUR } from '@/lib/minutes'
 import { cn } from '@/lib/utils'
 import { eventColorVariants, type CalendarEventColor } from '@/components/ui/calendar-event-chip'
 
@@ -23,8 +24,8 @@ const LABEL_CLASS = 'pointer-events-none px-1 text-[9px] font-medium leading-tig
 
 function formatSlotTime(slot: number): string {
   const totalMins = Math.round(slot * 15)
-  const h = Math.floor(totalMins / 60) % 12 || 12
-  const m = String(totalMins % 60).padStart(2, '0')
+  const h = Math.floor(totalMins / MINUTES_PER_HOUR) % 12 || 12
+  const m = String(totalMins % MINUTES_PER_HOUR).padStart(2, '0')
   return `${h}:${m}`
 }
 

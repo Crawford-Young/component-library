@@ -1,3 +1,6 @@
+import { localDayStart } from '@/lib/day-span'
+import { MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/minutes'
+
 interface TimedEvent {
   /** Breaks the last sort tie, so the layout never depends on input order. */
   readonly id: string
@@ -18,8 +21,6 @@ export interface PositionedEvent<T extends TimedEvent> {
   readonly overlays: boolean
 }
 
-export const MINUTES_PER_HOUR = 60
-export const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
 /** The grid draws no chip shorter than this, so layout measures overlap on it too. */
 export const MIN_VISUAL_MINUTES = 15
 /** Events starting less than this far after a group's first event share its columns. */
@@ -64,7 +65,7 @@ export interface WallClockSpan {
  * end on a later local day reading as 24:00. Layout and drawing share this, so they cannot drift.
  */
 export function wallClockSpan(from: Date, to: Date): WallClockSpan {
-  const day = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const day = (d: Date): number => localDayStart(d).getTime()
   return {
     start: minutesOfDay(from),
     end: day(to) > day(from) ? MINUTES_PER_DAY : minutesOfDay(to),
