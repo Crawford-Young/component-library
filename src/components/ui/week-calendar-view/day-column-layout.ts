@@ -13,8 +13,9 @@ export const CONTINUATION_SHARE = 1 / 4
  * strip down the column's left quarter, side by side in it when there are several (by id). The
  * day's other events lay out among themselves by `buildOverlapLayout` in the remaining three
  * quarters, the title-fit floor `minWidth` (a fraction of the whole column) scaled to that space.
- * So nothing ever covers a strip, its title start included, and a strip covers nothing: the rest
- * of the column stays free to press and create in. Without continuations it is exactly
+ * So no other event covers a strip and a strip covers nothing: the rest of the column stays free
+ * to press and create in. Strips have no width floor, so three or more in a very narrow column
+ * overlap one another (a known follow-up). Without continuations it is exactly
  * `buildOverlapLayout`. A continuation runs midnight to midnight, so every `window` holds it.
  */
 export function layoutDayColumn<T extends TimedEvent>(

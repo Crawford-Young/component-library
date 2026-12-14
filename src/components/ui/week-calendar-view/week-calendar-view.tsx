@@ -2072,7 +2072,8 @@ export function WeekCalendarView({
                         drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
                       )}
                       onEdgeHover={
-                        edgeHoverEnabled
+                        // A strip already leaves three quarters of the column free (#381).
+                        edgeHoverEnabled && !isMiddleContinuation(evt)
                           ? (rect) => {
                               // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
                               if (
