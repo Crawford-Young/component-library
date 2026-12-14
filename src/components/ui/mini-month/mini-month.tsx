@@ -201,14 +201,19 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
                           inRange && 'bg-accent-subtle text-accent-subtle-foreground',
                           !inRange && 'hover:bg-muted',
                           key === todayKey && 'font-bold underline',
-                          isSelected && 'bg-primary text-primary-foreground hover:bg-primary',
+                          isSelected &&
+                            'bg-primary text-primary-foreground hover:bg-primary forced-colors:border-2 forced-colors:border-[color:CanvasText] forced-colors:focus-visible:outline-offset-0',
+                          // Forced colours repaint both fills as Canvas: selected is a solid border, range a dashed one.
+                          inRange &&
+                            !isSelected &&
+                            'forced-colors:border forced-colors:border-dashed forced-colors:border-[color:CanvasText]',
                         )}
                       >
                         {day.getDate()}
                         {marked.has(key) && (
                           <span
                             aria-hidden="true"
-                            className="absolute bottom-1 size-1 rounded-full bg-current"
+                            className="absolute bottom-1 size-1 rounded-full bg-current forced-colors:bg-[color:CanvasText]"
                           />
                         )}
                       </button>
