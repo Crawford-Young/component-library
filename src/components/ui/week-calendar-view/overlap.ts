@@ -1,7 +1,7 @@
 import { localDayStart } from '@/lib/day-span'
 import { MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/minutes'
 
-interface TimedEvent {
+export interface TimedEvent {
   /** Breaks the last sort tie, so the layout never depends on input order. */
   readonly id: string
   readonly start: string

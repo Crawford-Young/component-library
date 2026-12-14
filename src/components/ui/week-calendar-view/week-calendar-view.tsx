@@ -4,8 +4,8 @@ import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
+import { layoutDayColumn } from './day-column-layout'
 import {
-  buildOverlapLayout,
   drawnSpan,
   MIN_VISUAL_MINUTES,
   minutesOfDay,
@@ -23,6 +23,7 @@ import {
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
 import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
+import { ChipContinuesAllDayContext } from '@/components/ui/calendar-event-chip/continues-all-day'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import {
   EMOJI_TITLE_CLAIM_EM,
@@ -591,6 +592,12 @@ function isRecurrenceInstance(id: string): boolean {
 
 function isOverflowEvent(id: string): boolean {
   return id.includes(':overflow:')
+}
+
+// A multi-day event's middle-day piece (#381): a continuation (which starts at local midnight)
+// that runs on to a later local day, so it covers its whole day.
+function isMiddleContinuation(event: CalendarEvent): boolean {
+  return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
 }
 
 // Strip all synthetic suffixes to get the original event id
@@ -1670,12 +1677,14 @@ export function WeekCalendarView({
   // and the floor reads its font (#374 review). An unchanged measure costs one DOM read.
   useIsomorphicLayoutEffect(() => measureRef.current!(), [timedEvents, layoutWindow])
   // One overlap layout per day, redone only when the timed events, the days or the column widths
-  // change: hover, drag and selection re-render the grid far more often (#268).
+  // change: hover, drag and selection re-render the grid far more often (#268). A middle-day
+  // continuation is a strip on the column's left beside the day's other events (#381).
   const dayLayouts = React.useMemo(
     () =>
       days.map((day, i) =>
-        buildOverlapLayout(
+        layoutDayColumn(
           timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
+          isMiddleContinuation,
           layoutWindow,
           columnFloors[i],
         ),
@@ -2063,7 +2072,8 @@ export function WeekCalendarView({
                         drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
                       )}
                       onEdgeHover={
-                        edgeHoverEnabled
+                        // A strip already leaves three quarters of the column free (#381).
+                        edgeHoverEnabled && !isMiddleContinuation(evt)
                           ? (rect) => {
                               // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
                               if (
@@ -2152,12 +2162,24 @@ export function WeekCalendarView({
                     />
                   )
                   // A chip clipped by a fixed window lays out by the span drawn (#350).
-                  return drawn.cutStart || drawn.cutEnd ? (
-                    <ChipDrawnMinutesContext.Provider key={evt.id} value={drawn.end - drawn.start}>
-                      {chip}
-                    </ChipDrawnMinutesContext.Provider>
+                  const clipped =
+                    drawn.cutStart || drawn.cutEnd ? (
+                      <ChipDrawnMinutesContext.Provider
+                        key={evt.id}
+                        value={drawn.end - drawn.start}
+                      >
+                        {chip}
+                      </ChipDrawnMinutesContext.Provider>
+                    ) : (
+                      chip
+                    )
+                  // A middle-day continuation says it continues all day (#381).
+                  return isMiddleContinuation(evt) ? (
+                    <ChipContinuesAllDayContext.Provider key={evt.id} value>
+                      {clipped}
+                    </ChipContinuesAllDayContext.Provider>
                   ) : (
-                    chip
+                    clipped
                   )
                 })}
               </div>

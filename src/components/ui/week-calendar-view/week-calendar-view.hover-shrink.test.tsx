@@ -99,6 +99,23 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
     expect(strips()).toHaveLength(2)
   })
 
+  it("a middle-day continuation strip (#381) gets no hover edge; the day's own chip does", () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        dayCount={1}
+        events={[
+          solo,
+          { id: 'm', title: 'Trip', start: '2026-05-05T20:00:00', end: '2026-05-07T08:00:00' },
+        ]}
+        onEventCreate={vi.fn()}
+        hoverShrinkCreate
+      />,
+    )
+    expect(screen.getByRole('button', { name: /^Trip.*, continues all day$/ })).toBeInTheDocument()
+    expect(strips()).toHaveLength(1)
+  })
+
   it('renders no strip without onEventCreate', () => {
     render(<WeekCalendarView defaultWeekStart={WED} events={[solo]} hoverShrinkCreate />)
     expect(strips()).toHaveLength(0)

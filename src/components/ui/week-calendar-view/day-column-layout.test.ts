@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest'
+import { CONTINUATION_SHARE, layoutDayColumn } from './day-column-layout'
+import { buildOverlapLayout } from './overlap'
+
+// #381: a multi-day event's middle-day continuation is a strip on the column's left; the day's
+// other timed events lay out beside it, so the rest of the column stays free.
+
+interface TestEvent {
+  readonly id: string
+  readonly start: string
+  readonly end: string
+}
+
+const DAY = '2026-05-05'
+const at = (id: string, from: string, to: string): TestEvent => ({
+  id,
+  start: `${DAY}T${from}:00`,
+  end: `${DAY}T${to}:00`,
+})
+/** A middle-day piece: local midnight to the next local midnight. */
+const strip = (id: string): TestEvent => ({
+  id,
+  start: `${DAY}T00:00:00`,
+  end: '2026-05-06T00:00:00',
+})
+const isStrip = (event: TestEvent): boolean => event.id.startsWith('strip')
+const EPS = 1e-9
+
+describe('layoutDayColumn (#381)', () => {
+  it('lays out a day without continuations exactly as buildOverlapLayout', () => {
+    const events = [at('a', '09:00', '10:00'), at('b', '09:10', '09:40'), at('c', '13:00', '14:00')]
+    expect(layoutDayColumn(events, isStrip)).toEqual(buildOverlapLayout(events))
+    const window = { start: 9 * 60, end: 17 * 60 }
+    expect(layoutDayColumn(events, isStrip, window, 0.3)).toEqual(
+      buildOverlapLayout(events, window, 0.3),
+    )
+  })
+
+  it('holds a lone continuation to the left quarter, under nothing', () => {
+    const [only] = layoutDayColumn([strip('strip-1')], isStrip)
+    expect(CONTINUATION_SHARE).toBe(1 / 4)
+    expect(only).toEqual({
+      event: strip('strip-1'),
+      left: 0,
+      width: CONTINUATION_SHARE,
+      zIndex: 1,
+      overlays: false,
+    })
+  })
+
+  it("draws the day's timed events beside the strip, in the rest of the column", () => {
+    const layout = layoutDayColumn([at('lunch', '12:00', '13:00'), strip('strip-1')], isStrip)
+    const lunch = layout.find((p) => p.event.id === 'lunch')!
+    expect(lunch.left).toBeCloseTo(CONTINUATION_SHARE, 9)
+    expect(lunch.width).toBeCloseTo(1 - CONTINUATION_SHARE, 9)
+    expect(lunch.overlays).toBe(false)
+    expect(lunch.zIndex).toBe(2)
+  })
+
+  it("keeps the day's own overlap layout, scaled into the rest of the column", () => {
+    const others = [
+      at('long', '09:00', '12:00'),
+      at('inside', '10:00', '11:00'),
+      at('pairA', '14:00', '15:00'),
+      at('pairB', '14:00', '15:00'),
+    ]
+    const rest = 1 - CONTINUATION_SHARE
+    const layout = layoutDayColumn([strip('strip-1'), ...others], isStrip)
+    const alone = buildOverlapLayout(others)
+    for (const p of alone) {
+      const q = layout.find((x) => x.event.id === p.event.id)!
+      expect(q.left).toBeCloseTo(CONTINUATION_SHARE + p.left * rest, 9)
+      expect(q.width).toBeCloseTo(p.width * rest, 9)
+      expect(q.zIndex).toBe(p.zIndex + 1)
+      expect(q.overlays).toBe(p.overlays)
+    }
+  })
+
+  it('never lets another event cover any of the strip, its title start included', () => {
+    const layout = layoutDayColumn(
+      [
+        strip('strip-1'),
+        at('a', '00:00', '23:59'),
+        at('b', '00:00', '01:00'),
+        at('c', '00:05', '00:20'),
+        at('d', '08:00', '09:00'),
+        at('e', '08:00', '09:00'),
+        at('f', '08:00', '09:00'),
+        at('g', '08:00', '09:00'),
+        at('h', '08:00', '09:00'),
+      ],
+      isStrip,
+    )
+    for (const p of layout) {
+      if (isStrip(p.event)) continue
+      expect(p.left).toBeGreaterThanOrEqual(CONTINUATION_SHARE - EPS)
+      expect(p.left + p.width).toBeLessThanOrEqual(1 + EPS)
+    }
+  })
+
+  it('splits the strip lane among several continuations, the rest still free', () => {
+    const layout = layoutDayColumn(
+      [strip('strip-b'), at('x', '10:00', '11:00'), strip('strip-a')],
+      isStrip,
+    )
+    const half = CONTINUATION_SHARE / 2
+    expect(
+      layout.filter((p) => isStrip(p.event)).map((p) => [p.event.id, p.left, p.width]),
+    ).toEqual([
+      ['strip-a', 0, half],
+      ['strip-b', half, half],
+    ])
+    const x = layout.find((p) => p.event.id === 'x')!
+    expect(x.left).toBeCloseTo(CONTINUATION_SHARE, 9)
+    expect(x.zIndex).toBe(3)
+  })
+
+  it('scales the title-fit floor to the narrower rest of the column', () => {
+    // A 0.45 floor (of the column) splits two same-start events side by side in a whole column,
+    // but is 0.6 of the remaining three quarters: there they cascade.
+    const pair = [at('p', '09:00', '10:00'), at('q', '09:00', '10:00')]
+    const layout = layoutDayColumn([strip('strip-1'), ...pair], isStrip, undefined, 0.45)
+    const rest = 1 - CONTINUATION_SHARE
+    const alone = buildOverlapLayout(pair, undefined, 0.45 / rest)
+    expect(alone.map((p) => p.width)).toEqual([1, expect.any(Number)])
+    for (const p of alone) {
+      const q = layout.find((x) => x.event.id === p.event.id)!
+      expect(q.left).toBeCloseTo(CONTINUATION_SHARE + p.left * rest, 9)
+      expect(q.width).toBeCloseTo(p.width * rest, 9)
+    }
+  })
+
+  it('draws a continuation through a fixed window, which it always reaches', () => {
+    const window = { start: 9 * 60, end: 17 * 60 }
+    const layout = layoutDayColumn(
+      [strip('strip-1'), at('early', '06:00', '07:00')],
+      isStrip,
+      window,
+    )
+    expect(layout.map((p) => p.event.id)).toEqual(['strip-1'])
+  })
+})

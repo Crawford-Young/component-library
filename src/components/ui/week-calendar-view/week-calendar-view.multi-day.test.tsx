@@ -52,6 +52,16 @@ function box(chip: HTMLElement): { top: number; height: number } {
   return { top: parseFloat(root.style.top), height: parseFloat(root.style.height) }
 }
 
+/** The chip root's inline left / width, as `getEventStyle` writes them. */
+function across(chip: HTMLElement): { left: string; width: string } {
+  const root = chip.parentElement!
+  return { left: root.style.left, width: root.style.width }
+}
+
+/** A middle-day continuation's strip (#381): the left quarter of its column. */
+const STRIP = { left: 'calc(0% + 1px)', width: 'calc(25% - 2px)' }
+const FULL_WIDTH = { left: 'calc(0% + 1px)', width: 'calc(100% - 2px)' }
+
 describe('WeekCalendarView multi-day timed events (#378)', () => {
   it('draws a 3-day event on its middle day as a full-day continuation', () => {
     renderWeek([
@@ -60,12 +70,16 @@ describe('WeekCalendarView multi-day timed events (#378)', () => {
     expect(screen.getAllByRole('button', { name: /conference/i })).toHaveLength(3)
     expect(chipsIn(MON, /conference/i)).toHaveLength(1)
     const [tue] = chipsIn(TUE, /conference/i)
-    expect(tue).toHaveAccessibleName(/00:00.00:00/)
+    expect(tue).toHaveAccessibleName(/, continues all day$/)
     expect(box(tue!)).toEqual({ top: 0, height: 100 })
+    expect(across(tue!)).toEqual(STRIP)
     const [wed] = chipsIn(WED, /conference/i)
     expect(wed).toHaveAccessibleName(/00:00.08:00/)
     expect(box(wed!).top).toBe(0)
     expect(box(wed!).height).toBeCloseTo((8 / 24) * 100, 5)
+    // The first and last pieces keep the whole column (#381).
+    expect(across(chipsIn(MON, /conference/i)[0]!)).toEqual(FULL_WIDTH)
+    expect(across(wed!)).toEqual(FULL_WIDTH)
   })
 
   it('draws a 4-day event on both middle days, each a full day', () => {
@@ -76,8 +90,9 @@ describe('WeekCalendarView multi-day timed events (#378)', () => {
     for (const col of [TUE, WED]) {
       const chips = chipsIn(col, /offsite/i)
       expect(chips).toHaveLength(1)
-      expect(chips[0]).toHaveAccessibleName(/00:00.00:00/)
+      expect(chips[0]).toHaveAccessibleName(/, continues all day$/)
       expect(box(chips[0]!)).toEqual({ top: 0, height: 100 })
+      expect(across(chips[0]!)).toEqual(STRIP)
     }
     expect(chipsIn(THU, /offsite/i)[0]).toHaveAccessibleName(/00:00.08:00/)
   })
@@ -99,8 +114,8 @@ describe('WeekCalendarView multi-day timed events (#378)', () => {
     // Sun and Mon are middle days; Tue holds the end part. The start day (Fri) is off the grid.
     const cols = [0, MON, TUE].map((col) => chipsIn(col, /expedition/i))
     expect(cols.map((c) => c.length)).toEqual([1, 1, 1])
-    expect(cols[0]![0]).toHaveAccessibleName(/00:00.00:00/)
-    expect(cols[1]![0]).toHaveAccessibleName(/00:00.00:00/)
+    expect(cols[0]![0]).toHaveAccessibleName(/, continues all day$/)
+    expect(cols[1]![0]).toHaveAccessibleName(/, continues all day$/)
     expect(cols[2]![0]).toHaveAccessibleName(/00:00.08:00/)
   })
 
@@ -153,7 +168,54 @@ describe('WeekCalendarView multi-day timed events under fixedWindow (#378)', () 
     expect(screen.getAllByRole('button', { name: /hackathon/i })).toHaveLength(1)
     const [tue] = chipsIn(TUE, /hackathon/i)
     expect(box(tue!)).toEqual({ top: 0, height: 100 })
+    expect(across(tue!)).toEqual(STRIP)
+    expect(tue).toHaveAccessibleName(/, continues all day$/)
     expect(tue!.parentElement).toHaveClass('rounded-t-none', 'rounded-b-none')
+  })
+})
+
+describe('WeekCalendarView middle-day continuation strip (#381)', () => {
+  const CONFERENCE: CalendarEvent = {
+    id: 'conf',
+    title: 'Conference',
+    start: '2026-05-04T20:00:00',
+    end: '2026-05-07T08:00:00',
+  }
+
+  function renderDay(evts: CalendarEvent[], day = '2026-05-05'): ReturnType<typeof render> {
+    return renderWeek(evts, { dayCount: 1, defaultWeekStart: day, onEventCreate: vi.fn() })
+  }
+
+  it('draws the middle day of a day view as a left strip, the rest of the column free', () => {
+    renderDay([CONFERENCE])
+    const [strip] = chipsIn(0, /conference/i)
+    expect(strip).toHaveAccessibleName(/^Conference ?, continues all day$/)
+    expect(across(strip!)).toEqual(STRIP)
+    expect(box(strip!)).toEqual({ top: 0, height: 100 })
+  })
+
+  it("lays the day's timed events out beside the strip, never over it", () => {
+    renderDay([
+      CONFERENCE,
+      { id: 'lunch', title: 'Lunch', start: '2026-05-05T12:00:00', end: '2026-05-05T13:00:00' },
+    ])
+    const [lunch] = chipsIn(0, /lunch/i)
+    expect(across(lunch!)).toEqual({ left: 'calc(25% + 1px)', width: 'calc(75% - 2px)' })
+    expect(across(chipsIn(0, /conference/i)[0]!)).toEqual(STRIP)
+  })
+
+  it('says it continues all day in the popover', async () => {
+    renderDay([CONFERENCE])
+    await userEvent.click(chipsIn(0, /conference/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Conference' })
+    expect(within(dialog).getByText('continues all day')).toBeInTheDocument()
+  })
+
+  it('keeps a first day that starts at midnight whole, as before', () => {
+    renderDay([{ ...CONFERENCE, start: '2026-05-04T00:00:00', title: 'Hike' }], '2026-05-04')
+    const [first] = chipsIn(0, /hike/i)
+    expect(across(first!)).toEqual(FULL_WIDTH)
+    expect(first).not.toHaveAccessibleName(/continues all day/)
   })
 })
 
@@ -184,7 +246,7 @@ describe('WeekCalendarView multi-day timed events across a DST change (#378)', (
     const counts = [0, 1, 2, 3].map((col) => chipsIn(col, /vigil/i).length)
     expect(counts).toEqual([1, 1, 1, 0])
     for (const col of [0, 1]) {
-      expect(chipsIn(col, /vigil/i)[0]).toHaveAccessibleName(/00:00.00:00/)
+      expect(chipsIn(col, /vigil/i)[0]).toHaveAccessibleName(/, continues all day$/)
     }
     expect(chipsIn(2, /vigil/i)[0]).toHaveAccessibleName(/00:00.08:00/)
   })
@@ -253,7 +315,7 @@ describe('WeekCalendarView recurring multi-day instances that start before the r
     renderWeek([WEEKEND], { defaultWeekStart: '2026-05-10' })
     // Sun 10 full day, Mon 11 until 08:00; Fri 15's own instance and its Saturday continuation.
     expect(counts(7)).toEqual([1, 1, 0, 0, 0, 1, 1])
-    expect(chipsIn(0, /weekend shift/i)[0]).toHaveAccessibleName(/00:00.00:00/)
+    expect(chipsIn(0, /weekend shift/i)[0]).toHaveAccessibleName(/, continues all day$/)
     expect(chipsIn(1, /weekend shift/i)[0]).toHaveAccessibleName(/00:00.08:00/)
   })
 
@@ -339,7 +401,7 @@ describe('WeekCalendarView recurring continuation across a DST change (#382)', (
     )
     const cols = [0, 1, 2].map((col) => chipsIn(col, /night watch/i))
     expect(cols.map((c) => c.length)).toEqual([1, 1, 0])
-    expect(cols[0]![0]).toHaveAccessibleName(/00:00.00:00/)
+    expect(cols[0]![0]).toHaveAccessibleName(/, continues all day$/)
     expect(cols[1]![0]).toHaveAccessibleName(/00:00.08:00/)
   })
 })
