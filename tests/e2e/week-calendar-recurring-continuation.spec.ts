@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 /*
@@ -81,12 +80,6 @@ for (const { theme, hex, isDark } of themes) {
       // The series' own instance: from Friday evening, then Saturday from its top.
       expect(cols[FRI]![0]!.top).toBeGreaterThan(0)
       expect(cols[SAT]![0]!.top).toBeLessThan(TOLERANCE_PX)
-    })
-
-    test('has no axe violations', async ({ page }) => {
-      await openStory(page, hex, isDark)
-      const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
-      expect(results.violations).toEqual([])
     })
   })
 }

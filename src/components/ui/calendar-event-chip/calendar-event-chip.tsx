@@ -34,7 +34,15 @@ export type RecurrenceFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 export interface CalendarEvent {
   readonly id: string
   readonly title: string
+  /**
+   * Input: any string `new Date()` parses (a `Z` instant, an offset, or offset-less text read as
+   * browser-local), always read as an instant. A callback that changes a time emits it as a
+   * `toISOString()` instant or offset-less local wall-clock text (`YYYY-MM-DDTHH:MM:SS`), see each
+   * `onEvent*` prop. Toggle, delete, duplicate and a resize's other edge return the input string
+   * unchanged; a popover save re-emits both times as `toISOString()` instants even when unedited.
+   */
   readonly start: string
+  /** Same formats as `start`. */
   readonly end: string
   /**
    * All-day events span `[start, end)`: `start` is the local midnight of the first day and `end`
@@ -443,8 +451,11 @@ interface TitleFit {
   /** Drops the title's lock reserve over the same widths. */
   readonly reserveDrop: string
 }
-/** By whether the title starts with an emoji. Whole class strings, so Tailwind sees each one. */
-const TITLE_FIT = {
+/**
+ * By whether the title starts with an emoji. Whole class strings, so Tailwind sees each one; the
+ * em values are pinned to `title-claim.ts` by a unit test (#374).
+ */
+export const TITLE_FIT = {
   letter: {
     reach:
       '[@container(max-width:2.148em)]:-mx-0.5 [@container(max-width:2.148em)]:w-[calc(100%+4px)]',

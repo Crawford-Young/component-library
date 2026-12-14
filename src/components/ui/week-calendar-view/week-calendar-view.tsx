@@ -23,6 +23,10 @@ import {
 } from '@/components/ui/calendar-event-chip'
 import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
+import {
+  EMOJI_TITLE_CLAIM_EM,
+  TITLE_CLAIM_EM,
+} from '@/components/ui/calendar-event-chip/title-claim'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState, type DragMode } from './drag'
@@ -60,7 +64,10 @@ export type {
  * `onEventCreate` path; a dismiss without submit fires `onCreateRequestDismiss`.
  */
 export interface CreateRequest {
-  /** ISO instants for the slot bounds — same shape `onCreateActivityRequest` emits. */
+  /**
+   * Slot bounds, parsed with `new Date(...)` — pass any parseable form. Same shape
+   * `onCreateActivityRequest` emits (offset-less local wall-clock text).
+   */
   readonly slot: { readonly start: string; readonly end: string }
   /** Preselects this activity in the create form's picker. */
   readonly activityId?: string | null
@@ -229,6 +236,11 @@ export interface WeekCalendarViewProps {
   readonly hourHeight?: number
   readonly use24h?: boolean
   readonly onEventClick?: (event: CalendarEvent) => void
+  /**
+   * Fires with the edited event. A popover save emits `start` / `end` as `toISOString()`
+   * instants (`...Z`); a recurrence-select drag and a selection-toolbar edit emit the input strings
+   * unchanged.
+   */
   readonly onEventEdit?: (event: CalendarEvent) => void
   readonly onEventDelete?: (event: CalendarEvent) => void
   readonly onEventToggleComplete?: (event: CalendarEvent) => void
@@ -256,6 +268,12 @@ export interface WeekCalendarViewProps {
    * create popover seeded from the event via `createRequest`).
    */
   readonly onEventDuplicate?: (event: CalendarEvent) => void
+  /**
+   * Fires on create-form submit. `start` / `end` are offset-less LOCAL wall-clock text
+   * (`YYYY-MM-DDTHH:MM:SS`, e.g. `2026-03-07T09:30:00`; an all-day event runs local midnight to
+   * the exclusive next local midnight), not `toISOString()` instants. `new Date(text)` parses it
+   * as the browser-local time it was typed in; a server must be told the viewer's zone first.
+   */
   readonly onEventCreate?: (event: EventCreateSubmitPayload) => void
   /**
    * Hovering the right edge of an event chip with a mouse or pen shrinks it to 70% of its
@@ -288,13 +306,26 @@ export interface WeekCalendarViewProps {
   readonly createActivityOptions?: readonly CreateActivityOption[]
   /**
    * Fires when "New activity…" is selected in the create popover's activity
-   * picker, with the drawn slot's ISO bounds. The create popover closes.
+   * picker, with the drawn slot's bounds as offset-less LOCAL wall-clock text
+   * (`YYYY-MM-DDTHH:MM:SS`). The create popover closes.
    */
   readonly onCreateActivityRequest?: (slot: {
     readonly start: string
     readonly end: string
   }) => void
+  /**
+   * Fires with the moved event. A lone drag-move emits `start` / `end` as offset-less LOCAL
+   * wall-clock text (`YYYY-MM-DDTHH:MM:SS`, parse with `new Date(text)` for browser-local time).
+   * A group move (several selected events) and the selection toolbar's move emit `toISOString()`
+   * instants (`...Z`) instead. Both name the same instant once parsed, so compare with
+   * `new Date(x).getTime()`, never as strings.
+   */
   readonly onEventMove?: (event: CalendarEvent) => void
+  /**
+   * Fires with the resized event. The edge that moved is offset-less LOCAL wall-clock text
+   * (`YYYY-MM-DDTHH:MM:SS`, parse with `new Date(text)` for browser-local time); the other edge
+   * is the event's input string, unchanged. A resize that ends where it began fires nothing.
+   */
   readonly onEventResize?: (event: CalendarEvent) => void
   readonly onEventRestore?: (event: CalendarEvent) => void
   /**
@@ -350,10 +381,6 @@ function getSundayISO(date: Date): string {
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
 
-/** The title claim in em (`CalendarEventChip`'s `TITLE_FIT`): a letter and an ellipsis. */
-const TITLE_CLAIM_EM = 2.15
-/** The claim in em where the title's first glyph is an emoji. */
-const EMOJI_TITLE_CLAIM_EM = 2.4
 /** Side padding (8px) and the gap between chips (2px), less the 4px the trigger reaches. */
 const CLAIM_SURROUND_PX = 6
 /**
@@ -524,7 +551,7 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
     <div className="grid border-b" style={{ gridTemplateColumns }}>
       <div className="border-r px-1 py-1 text-[10px] text-muted-foreground">All day</div>
       {days.map((day, i) => {
-        const dayEvents = events.filter((e) => isSameDay(new Date(e.start), day))
+        const dayEvents = events.filter((e) => coversDay(e, day))
         return (
           <div key={i} className="border-r px-0.5 py-0.5 last:border-r-0">
             {dayEvents.map((evt) => {
@@ -741,6 +768,21 @@ function getRangeDays(start: string, count: number): Date[] {
 function regionLabel(dayCount: number): string {
   if (dayCount === DAYS_PER_WEEK) return 'Week calendar'
   return dayCount === 1 ? 'Day calendar' : `${dayCount}-day calendar`
+}
+
+/**
+ * Whether an event touches the local day `day`. The last day an event touches is the one holding
+ * its end minus 1ms, so an exclusive local-midnight end belongs to the day before and a legacy
+ * inclusive 23:59:59 end stays on its own day (same rule as `MonthCalendarView`).
+ */
+function coversDay(event: CalendarEvent, day: Date): boolean {
+  const start = new Date(event.start)
+  const end = new Date(event.end)
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate())
+  const first = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  const lastInstant = end.getTime() <= start.getTime() ? start : new Date(end.getTime() - 1)
+  const last = new Date(lastInstant.getFullYear(), lastInstant.getMonth(), lastInstant.getDate())
+  return dayStart >= first && dayStart <= last
 }
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -1594,24 +1636,48 @@ export function WeekCalendarView({
   // Each column's title-fit share (#362), measured before paint and again on every resize. Until
   // a column has a width (SSR, a hidden calendar) its share is 0: the layout as before.
   const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
-  useIsomorphicLayoutEffect(() => {
-    const columns = dayColRefs.current
-    const emojiDays = days.map((day) =>
+  // The floors last set, compared before setting: a state updater from a layout effect still costs
+  // a render to bail out, and the re-measure below runs on every event change.
+  const columnFloorsRef = React.useRef<readonly number[]>([])
+  // The emoji claim applies on days with an emoji-first title. A ref lets the observer below stay
+  // connected across edits instead of being rebuilt with them (#374); it is written in a layout
+  // effect declared before the observer's, so every measure in a commit reads that commit's key.
+  const emojiKey = days
+    .map((day) =>
       timedEvents.some(
         (e) => isSameDay(new Date(e.start), day) && EMOJI_FIRST.test(e.title.trimStart()),
-      ),
+      )
+        ? '1'
+        : '0',
     )
+    .join('')
+  const emojiKeyRef = React.useRef(emojiKey)
+  useIsomorphicLayoutEffect(() => {
+    emojiKeyRef.current = emojiKey
+  }, [emojiKey])
+  const measureRef = React.useRef<(() => void) | null>(null)
+  useIsomorphicLayoutEffect(() => {
+    const columns = dayColRefs.current
     const measure = (): void => {
+      const emojiDays = Array.from(emojiKeyRef.current, (c) => c === '1')
       const next = titleFloors(columns, emojiDays)
-      // An unchanged measure keeps the state, so the layouts below aren't redone.
-      setColumnFloors((prev) => (next.every((f, i) => f === (prev[i] ?? 0)) ? prev : next))
+      // An unchanged measure sets nothing, so the layouts below aren't redone.
+      const prev = columnFloorsRef.current
+      if (next.every((f, i) => f === (prev[i] ?? 0))) return
+      columnFloorsRef.current = next
+      setColumnFloors(next)
     }
+    measureRef.current = measure
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     for (const column of columns.slice(0, dayCount)) observer.observe(column!)
     return () => observer.disconnect()
-  }, [dayCount, days, timedEvents])
+  }, [dayCount, days])
+  // Any event or drawn-window change re-measures through the same observer: an edit can add or
+  // drop an emoji title, and a day's first chip can arrive after mount or come into a fixed window,
+  // and the floor reads its font (#374 review). An unchanged measure costs one DOM read.
+  useIsomorphicLayoutEffect(() => measureRef.current!(), [timedEvents, layoutWindow])
   // One overlap layout per day, redone only when the timed events, the days or the column widths
   // change: hover, drag and selection re-render the grid far more often (#268).
   const dayLayouts = React.useMemo(
