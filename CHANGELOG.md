@@ -1,5 +1,12 @@
 # @cy/ui
 
+## 0.50.13
+
+### Patch Changes
+
+- 4fcb1b7: `CalendarEventChip` cluster buttons (quick edit, delete, complete, lock) keep their full 2px focus ring in forced colours where they meet the chip's edge: a focused button fills with `Canvas`, the chip's fill there, so the edge no longer shows through the ring and halves it. Normal colours are unchanged.
+- 4fcb1b7: A selected `CalendarEventChip` now shows in forced colours: a 2px `Highlight` outline 1px outside its edge, where the selection ring sits in normal colours (forced colours drop the ring, a box-shadow). Keyboard focus on a selected chip thickens its inside edge to 2px, so rest, focus, selection and selection with focus all read apart. Normal colours are unchanged.
+
 ## 0.50.12
 
 ### Patch Changes
