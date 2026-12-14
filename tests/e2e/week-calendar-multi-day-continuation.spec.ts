@@ -6,6 +6,8 @@ import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './
  * named "<title>, continues all day". The rest of the column stays free, so a mouse drag-create
  * and a touch hold-create both work beside it. MultiDayContinuation is the day view of Tue 5 May,
  * the middle day of a Mon 20:00 -> Thu 08:00 Conference, with Keynote and Lunch on the day.
+ * #424: the middle day never grows the hour window, so the grid keeps the story's 8am-6pm
+ * (`hourStart` 8, `hourCount` 10) and the strip is cut square to it.
  */
 
 const STORY = 'data-weekcalendarview--multi-day-continuation'
@@ -21,6 +23,8 @@ const DRAG_PX = 20
 /** Longer than the view's 250ms touch hold. */
 const TOUCH_HOLD_WAIT_MS = 400
 const TOUCH_POINTER_ID = 11
+/** Slack between the strip's ends and the column's: sub-pixel rounding. */
+const EDGE_SLACK_PX = 1.5
 
 const THEMES = [
   { theme: 'dark', hex: '09090b', isDark: true },
@@ -98,6 +102,20 @@ for (const width of WIDTHS) {
       )
     })
 
+    test('the grid keeps the 8am-6pm window and the strip spans it', async ({ page }) => {
+      await openStory(page)
+      const region = page.getByRole('region', { name: 'Day calendar' })
+      await expect(region.getByText('8am', { exact: true })).toBeVisible()
+      await expect(region.getByText('5pm', { exact: true })).toBeVisible()
+      for (const outside of ['12am', '7am', '6pm', '11pm']) {
+        await expect(region.getByText(outside, { exact: true })).toHaveCount(0)
+      }
+      const col = await columnBox(page)
+      const box = (await strip(page).chip.boundingBox())!
+      expect(Math.abs(box.y - col.top)).toBeLessThan(EDGE_SLACK_PX)
+      expect(Math.abs(box.y + box.height - (col.top + col.height))).toBeLessThan(EDGE_SLACK_PX)
+    })
+
     test('a mouse drag in the free area opens the create popover', async ({ page }) => {
       await openStory(page)
       const { x, y } = await freePoint(page)
@@ -138,7 +156,7 @@ for (const width of WIDTHS) {
   })
 }
 
-/** Tall enough to show the whole midnight-to-midnight strip, so all four sides are on screen. */
+/** Tall enough to show the whole strip, so all four sides are on screen. */
 const FULL_DAY_VIEWPORT = { width: 1280, height: 1600 }
 
 test.describe('focus ring', () => {

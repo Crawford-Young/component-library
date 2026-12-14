@@ -219,8 +219,9 @@ export interface WeekCalendarViewProps {
   /**
    * Hours in the grid's minimum window (default 14). The window grows to fit every timed event on
    * the shown days: up to the latest event's end hour (24 for one running past midnight), so no
-   * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it. Capped at
-   * 24 minus the capped `hourStart`: the window never passes midnight.
+   * event is drawn off the grid (unless `fixedWindow`). All-day events never grow it, nor does a
+   * multi-day event's middle day, which is drawn cut to the window (#424). Capped at 24 minus the
+   * capped `hourStart`: the window never passes midnight.
    */
   readonly hourCount?: number
   /**
@@ -1711,15 +1712,27 @@ export function WeekCalendarView({
     sleepEnd,
   })
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
+  // A middle-day continuation covers its whole day, so it never grows the window (#424): it is
+  // drawn cut to the window instead, below.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
     () =>
       fixedWindow
         ? { hourStart: baseHourStart, hourCount: baseHourCount }
         : extendHourWindow(
             { hourStart: baseHourStart, hourCount: baseHourCount },
-            dayLayouts.flatMap((slots) => slots.map((slot) => slot.event)),
+            dayLayouts.flatMap((slots) =>
+              slots.map((slot) => slot.event).filter((e) => !isMiddleContinuation(e)),
+            ),
           ),
     [fixedWindow, baseHourStart, baseHourCount, dayLayouts],
+  )
+  // The window a middle-day continuation is cut to: the grid's, fixed or grown (#424).
+  const continuationWindow = React.useMemo<MinuteWindow>(
+    () => ({
+      start: effectiveHourStart * MINUTES_PER_HOUR,
+      end: (effectiveHourStart + effectiveHourCount) * MINUTES_PER_HOUR,
+    }),
+    [effectiveHourStart, effectiveHourCount],
   )
 
   function pointerToSlot(clientY: number): number {
@@ -2040,7 +2053,12 @@ export function WeekCalendarView({
                 {positioned.map((slot) => {
                   const evt = slot.event
                   // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.
-                  const drawn = drawnSpan(new Date(evt.start), new Date(evt.end), layoutWindow)!
+                  // A middle-day continuation is cut to the grid's window (#424), as a fixed one cuts.
+                  const drawn = drawnSpan(
+                    new Date(evt.start),
+                    new Date(evt.end),
+                    isMiddleContinuation(evt) ? continuationWindow : layoutWindow,
+                  )!
                   const evtStyle = getEventStyle(
                     slot,
                     effectiveHourStart,
@@ -2067,7 +2085,8 @@ export function WeekCalendarView({
                         slot.overlays && 'outline outline-1 outline-background',
                         edgeHoverEnabled &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
-                        // An edge cut by a fixed window (#338) is square, with no resize strip.
+                        // An edge cut by a fixed window (#338) or, on a middle-day continuation, by
+                        // the grid's window (#424) is square, with no resize strip.
                         drawn.cutStart && 'rounded-t-none [&_[data-resize=start]]:hidden',
                         drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
                       )}
