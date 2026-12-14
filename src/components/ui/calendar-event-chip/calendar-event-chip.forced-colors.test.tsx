@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CalendarEventChip, type CalendarEvent } from './calendar-event-chip'
 
 const event: CalendarEvent = {
@@ -76,6 +76,27 @@ describe('CalendarEventChip forced colours (#426)', () => {
       expect(root()).toHaveClass(...SELECTED, 'outline-1', 'outline-background')
       expect(root()).not.toHaveClass('forced-colors:outline-0')
     })
+  })
+
+  it('fills a focused cluster button with Canvas there, so its ring covers the edge (#432)', () => {
+    const handlers = {
+      onEdit: vi.fn(),
+      onDelete: vi.fn(),
+      onToggleComplete: vi.fn(),
+      onToggleLock: vi.fn(),
+    }
+    render(<CalendarEventChip event={{ ...event, completable: true }} style={{}} {...handlers} />)
+    const buttons = [
+      screen.getByRole('button', { name: 'Quick edit' }),
+      screen.getByRole('button', { name: 'Quick delete' }),
+      screen.getByRole('checkbox', { name: 'Mark complete' }),
+      screen.getByRole('button', { name: 'Lock event' }),
+    ]
+    for (const button of buttons) {
+      expect(button).toHaveClass('forced-colors:focus-visible:bg-[color:Canvas]')
+      // Only on focus, so the edge still shows behind a resting lock; never in normal colours.
+      expect(button.className).not.toMatch(/(^|\s)(forced-colors:)?bg-/)
+    }
   })
 
   it('leaves the resting lock where it is in normal colours', () => {

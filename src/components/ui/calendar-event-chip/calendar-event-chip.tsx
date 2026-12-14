@@ -404,7 +404,10 @@ const SHORT_LINES_CLS = 'supports-[height:round(down,1px,1px)]:h-[max(1lh,round(
 // rounded-full: browsers hit-test the border radius, so a circle would take clicks on a 24px disc,
 // not the 24x24 box axe measures. The last one sits in the root's top-right corner and takes its
 // radius from the cluster, so its bands follow the corner instead of being cut by it (#294).
-const clusterButtonCls = `pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center last:rounded-tr-[inherit] ${FOCUS_BANDS}`
+// In forced colours a focused button fills with Canvas, the chip's own fill there, so its ring
+// covers the chip's 1px `::after` edge where the two meet: a translucent Highlight ring over it
+// read 1px wide on those sides (#432). Only on focus, so the edge shows behind a resting lock.
+const clusterButtonCls = `pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center last:rounded-tr-[inherit] ${FOCUS_BANDS} forced-colors:focus-visible:bg-[color:Canvas]`
 
 // At rest: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
