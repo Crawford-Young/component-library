@@ -1,5 +1,13 @@
 # @cy/ui
 
+## 0.50.12
+
+### Patch Changes
+
+- 2f7624e: `CalendarEventChip` keeps a 1px `CanvasText` edge in forced colours, so a narrow chip or a multi-day continuation strip whose text is clipped stays visible against the Canvas fill. The edge is drawn on a pseudo-element, so every chip lays out as in normal colours, and `WeekCalendarView` overlay chips drop their extra outline there, so keyboard focus stays heavier than rest. Normal colours are unchanged.
+- 2f7624e: `WeekCalendarView`: middle-day continuation strips are held to a 12px floor each, the strip lane growing past the left quarter up to half the day column; past that the strips split the half evenly, so three or more strips in a phone-width week column each keep an area of their own that a press reaches (#423).
+- 2f7624e: `WeekCalendarView`: a multi-day timed event's middle day no longer grows the hour window to the whole day (#424). A view showing only middle days keeps `hourStart` / `hourCount`, and the continuation strip is drawn cut square to the grid's window, as `fixedWindow` cuts. First and last pieces still grow the window.
+
 ## 0.50.11
 
 ### Patch Changes
