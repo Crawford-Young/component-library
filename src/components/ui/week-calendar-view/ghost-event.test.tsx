@@ -6,10 +6,10 @@ describe('GhostEvent time label', () => {
   it('rounds a fractional slot to the minute in the label (#387)', () => {
     render(
       <div style={{ position: 'relative', height: '800px' }}>
-        <GhostEvent startSlot={40 + 2 / 3} endSlot={44 + 1 / 3} hourStart={8} hourCount={14} />
+        <GhostEvent startSlot={481 / 15} endSlot={511 / 15} hourStart={8} hourCount={14} />
       </div>,
     )
-    expect(screen.getByTestId('ghost-event').textContent).toBe('10:10 – 11:05')
+    expect(screen.getByTestId('ghost-event').textContent).toBe('8:01 – 8:31')
   })
 
   it('shows time label when endSlot - startSlot >= 2', () => {

@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GhostEventProps } from './ghost-event'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView } from '@/components/ui/week-calendar-view'
@@ -39,12 +39,13 @@ function resize(
   edge: 'start' | 'end',
   pressSlot: number,
   moveSlot?: number,
+  weekStart = '2026-05-04',
 ): { ghost: [number, number]; committed: CalendarEvent | undefined } {
   ghostProps.length = 0
   const onEventResize = vi.fn()
   render(
     <WeekCalendarView
-      defaultWeekStart="2026-05-04"
+      defaultWeekStart={weekStart}
       events={[event]}
       hourStart={0}
       hourCount={24}
@@ -143,5 +144,59 @@ describe('WeekCalendarView resize ghost matches the commit (#387)', () => {
   it('an unmoved end press on a later-day end draws to the column bottom', () => {
     const { ghost } = resize(ev('2026-05-04T22:00:00', '2026-05-05T02:00:00'), 'end', 95)
     expect(ghost).toEqual([88, 96])
+  })
+})
+
+// The commit sets local wall-clock times, so on a DST day the ghost must read slots off the wall
+// clock too, not elapsed time since midnight (an hour off after the 02:00 change).
+describe('WeekCalendarView resize ghost on DST days (#387)', () => {
+  const ORIGINAL_TZ = process.env['TZ']
+
+  beforeEach(() => {
+    process.env['TZ'] = 'America/New_York'
+  })
+
+  afterEach(() => {
+    if (ORIGINAL_TZ === undefined) {
+      delete process.env['TZ']
+    } else {
+      process.env['TZ'] = ORIGINAL_TZ
+    }
+  })
+
+  it('an unmoved end press on the spring-forward day draws the event', () => {
+    const { ghost, committed } = resize(
+      ev('2026-03-08T10:00:00', '2026-03-08T11:00:00'),
+      'end',
+      43,
+      undefined,
+      '2026-03-08',
+    )
+    expect(ghost).toEqual([40, 44])
+    expect(committed).toBeUndefined()
+  })
+
+  it('a start dragged up on the spring-forward day draws the committed start', () => {
+    const { ghost, committed } = resize(
+      ev('2026-03-08T10:00:00', '2026-03-08T11:00:00'),
+      'start',
+      40,
+      38,
+      '2026-03-08',
+    )
+    expect(ghost).toEqual([38, 44])
+    expect(committed?.start).toBe('2026-03-08T09:30:00')
+  })
+
+  it('an end dragged down on the fall-back day draws the committed end', () => {
+    const { ghost, committed } = resize(
+      ev('2026-11-01T10:00:00', '2026-11-01T11:00:00'),
+      'end',
+      43,
+      47,
+      '2026-11-01',
+    )
+    expect(ghost).toEqual([40, 48])
+    expect(committed?.end).toBe('2026-11-01T12:00:00')
   })
 })

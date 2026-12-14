@@ -848,7 +848,7 @@ const LAST_SLOT = HOURS_PER_DAY * SLOTS_PER_HOUR - 1
 
 // The slot a resize drag is seeded on: the press slot, except a later-day end, which seeds the
 // column bottom (#375). The press slot itself is kept on the drag, so jitter is measured from where
-// the pointer pressed; resizeSlot clamps the seed so an edge never crosses the other.
+// the pointer pressed; resizedEnd / resizedStart clamp the commit so an edge never crosses the other.
 function resizeSeed(event: CalendarEvent, edge: 'start' | 'end', pressSlot: number): number {
   return edge === 'end' && localDayDiff(new Date(event.start), new Date(event.end)) > 0
     ? LAST_SLOT
@@ -867,13 +867,6 @@ function resizeDateStr(drag: ResizeDrag, days: Date[]): string {
 // resizedStart, which clamps by instants.
 function resizeSlot(drag: ResizeDrag): number {
   return Math.max(drag.currentSlot, timeToSlot(drag.event.start))
-}
-
-// Whether an event's end is on a later local day than the column the resize commits against.
-function endsLater(drag: ResizeDrag, days: Date[]): boolean {
-  return (
-    localDayDiff(new Date(`${resizeDateStr(drag, days)}T00:00:00`), new Date(drag.event.end)) > 0
-  )
 }
 
 // The end a resize-end commits. A press-release that never left its press slot keeps the end
@@ -909,36 +902,27 @@ function resizedStart(drag: ResizeDrag, days: Date[]): string {
   return new Date(start) > latest ? isoFromDate(latest) : start
 }
 
-// The fractional slot of an instant within the column day `dateStr`, so a ghost edge can sit
-// between slot lines (a 10:10 end is slot 40.67).
-function instantToSlot(iso: string, dateStr: string): number {
-  const mins = (new Date(iso).getTime() - new Date(`${dateStr}T00:00:00`).getTime()) / MS_PER_MINUTE
-  return mins / SLOT_MINS
+// The fractional slot of an instant on the column day `dateStr`, read off its local wall clock
+// (as the commit sets it; elapsed time since midnight is an hour off on a DST day), so a ghost edge
+// can sit between slot lines (a 10:10 end is slot 40.67). A later-day instant is the column bottom;
+// an earlier-day instant reads its time of day (resize handles only draw in the start's column).
+function wallClockSlot(iso: string, dateStr: string): number {
+  return wallClockSpan(new Date(`${dateStr}T00:00:00`), new Date(iso)).end / SLOT_MINS
 }
-
-// The fractional slot of an instant's local time of day.
-function timeOfDaySlot(iso: string): number {
-  const d = new Date(iso)
-  return (d.getHours() * 60 + d.getMinutes()) / SLOT_MINS
-}
-
-const DAY_SLOTS = HOURS_PER_DAY * SLOTS_PER_HOUR
 
 // The span a resize ghost draws, in fractional slots, read off the instants a release would commit
-// (resizedStart / resizedEnd), so the ghost never disagrees with the commit. A later-day end that
-// is kept runs to the column bottom.
+// (resizedStart / resizedEnd), so the ghost never disagrees with the commit.
 function resizeGhostSpan(drag: ResizeDrag, days: Date[]): { start: number; end: number } {
   const dateStr = resizeDateStr(drag, days)
-  if (drag.type === 'resizing-end') {
-    return {
-      start: timeOfDaySlot(drag.event.start),
-      end: Math.min(instantToSlot(resizedEnd(drag, days), dateStr), DAY_SLOTS),
-    }
-  }
-  return {
-    start: instantToSlot(resizedStart(drag, days), dateStr),
-    end: endsLater(drag, days) ? DAY_SLOTS : timeOfDaySlot(drag.event.end),
-  }
+  return drag.type === 'resizing-end'
+    ? {
+        start: wallClockSlot(drag.event.start, dateStr),
+        end: wallClockSlot(resizedEnd(drag, days), dateStr),
+      }
+    : {
+        start: wallClockSlot(resizedStart(drag, days), dateStr),
+        end: wallClockSlot(drag.event.end, dateStr),
+      }
 }
 
 interface PendingCreate {
@@ -1819,6 +1803,12 @@ export function WeekCalendarView({
     dragActions.reset()
   }
 
+  // One span per render for every column's resize ghost.
+  const resizeGhost =
+    dragMode.type === 'resizing-end' || dragMode.type === 'resizing-start'
+      ? { drag: dragMode, ...resizeGhostSpan(dragMode, days) }
+      : null
+
   return (
     <div
       className={cn(
@@ -2136,32 +2126,18 @@ export function WeekCalendarView({
                     colorHex={dragMode.event.colorHex}
                   />
                 )}
-              {/* Ghost: resize end — all recurrence columns */}
-              {dragMode.type === 'resizing-end' &&
-                (dragMode.dayIdx === dayIdx ||
-                  getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
+              {/* Ghost: resize start or end — all recurrence columns */}
+              {resizeGhost &&
+                (resizeGhost.drag.dayIdx === dayIdx ||
+                  getRecurDayIndices(resizeGhost.drag.event, days).includes(dayIdx)) && (
                   <GhostEvent
-                    startSlot={resizeGhostSpan(dragMode, days).start}
-                    endSlot={resizeGhostSpan(dragMode, days).end}
+                    startSlot={resizeGhost.start}
+                    endSlot={resizeGhost.end}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
-                    color={dragMode.event.color}
-                    colorHex={dragMode.event.colorHex}
-                  />
-                )}
-              {/* Ghost: resize start — all recurrence columns */}
-              {dragMode.type === 'resizing-start' &&
-                (dragMode.dayIdx === dayIdx ||
-                  getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
-                  <GhostEvent
-                    startSlot={resizeGhostSpan(dragMode, days).start}
-                    endSlot={resizeGhostSpan(dragMode, days).end}
-                    hourStart={effectiveHourStart}
-                    hourCount={effectiveHourCount}
-                    clip={fixedWindow}
-                    color={dragMode.event.color}
-                    colorHex={dragMode.event.colorHex}
+                    color={resizeGhost.drag.event.color}
+                    colorHex={resizeGhost.drag.event.colorHex}
                   />
                 )}
               {/* Ghost: recurrence-select */}
