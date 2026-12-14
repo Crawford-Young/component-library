@@ -524,7 +524,7 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
     <div className="grid border-b" style={{ gridTemplateColumns }}>
       <div className="border-r px-1 py-1 text-[10px] text-muted-foreground">All day</div>
       {days.map((day, i) => {
-        const dayEvents = events.filter((e) => isSameDay(new Date(e.start), day))
+        const dayEvents = events.filter((e) => coversDay(e, day))
         return (
           <div key={i} className="border-r px-0.5 py-0.5 last:border-r-0">
             {dayEvents.map((evt) => {
@@ -741,6 +741,21 @@ function getRangeDays(start: string, count: number): Date[] {
 function regionLabel(dayCount: number): string {
   if (dayCount === DAYS_PER_WEEK) return 'Week calendar'
   return dayCount === 1 ? 'Day calendar' : `${dayCount}-day calendar`
+}
+
+/**
+ * Whether an event touches the local day `day`. The last day an event touches is the one holding
+ * its end minus 1ms, so an exclusive local-midnight end belongs to the day before and a legacy
+ * inclusive 23:59:59 end stays on its own day (same rule as `MonthCalendarView`).
+ */
+function coversDay(event: CalendarEvent, day: Date): boolean {
+  const start = new Date(event.start)
+  const end = new Date(event.end)
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate())
+  const first = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  const lastInstant = end.getTime() <= start.getTime() ? start : new Date(end.getTime() - 1)
+  const last = new Date(lastInstant.getFullYear(), lastInstant.getMonth(), lastInstant.getDate())
+  return dayStart >= first && dayStart <= last
 }
 
 function isSameDay(a: Date, b: Date): boolean {

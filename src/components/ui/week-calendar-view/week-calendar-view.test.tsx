@@ -246,6 +246,89 @@ describe('all-day row', () => {
     expect(screen.getByLabelText('(No title)')).toBeInTheDocument()
   })
 
+  const allDayRowOf = (): HTMLElement => screen.getByText('All day').parentElement as HTMLElement
+  const pillsPerDay = (): number[] =>
+    Array.from(allDayRowOf().children)
+      .slice(1)
+      .map((cell) => cell.querySelectorAll('[aria-label]').length)
+
+  it('renders a two-day all-day event on both days it covers', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[
+          {
+            id: 'span2',
+            title: 'Trip',
+            start: '2026-05-05T00:00:00',
+            end: '2026-05-07T00:00:00',
+            allDay: true,
+          },
+        ]}
+      />,
+    )
+    expect(pillsPerDay()).toEqual([0, 0, 1, 1, 0, 0, 0])
+  })
+
+  it('clips a span crossing both edges of the visible week', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[
+          {
+            id: 'long',
+            title: 'Sabbatical',
+            start: '2026-05-01T00:00:00',
+            end: '2026-05-13T00:00:00',
+            allDay: true,
+          },
+        ]}
+      />,
+    )
+    expect(pillsPerDay()).toEqual([1, 1, 1, 1, 1, 1, 1])
+  })
+
+  it('keeps a single-day exclusive-midnight event on one day', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[
+          {
+            id: 'one',
+            title: 'Solo',
+            start: '2026-05-06T00:00:00',
+            end: '2026-05-07T00:00:00',
+            allDay: true,
+          },
+        ]}
+      />,
+    )
+    expect(pillsPerDay()).toEqual([0, 0, 0, 1, 0, 0, 0])
+  })
+
+  it('does not spill an inclusive 23:59:59 end onto the next day', () => {
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[allDayEvent]} />)
+    expect(pillsPerDay()).toEqual([0, 1, 0, 0, 0, 0, 0])
+  })
+
+  it('shows a zero-length all-day event on its start day only', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[
+          {
+            id: 'zero',
+            title: 'Blip',
+            start: '2026-05-05T00:00:00',
+            end: '2026-05-05T00:00:00',
+            allDay: true,
+          },
+        ]}
+      />,
+    )
+    expect(pillsPerDay()).toEqual([0, 0, 1, 0, 0, 0, 0])
+  })
+
   it('does not render all-day row when no allDay events', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[]} />)
     expect(screen.queryByText('All day')).not.toBeInTheDocument()
