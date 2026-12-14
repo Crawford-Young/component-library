@@ -19,8 +19,11 @@ export const CONTINUATION_CAP = 1 / 2
  * or event draws over and a press reaches: a split that holds some strips to the floor and
  * stacks the rest would leave each a smaller uncovered slice. The day's other events lay out among
  * themselves by `buildOverlapLayout` in the rest of the column, the title-fit floor `minWidth` (a
- * fraction of the whole column) scaled to that space. So no other event covers a strip and a strip
- * covers nothing: the rest of the column stays free to press and create in. Without continuations
+ * fraction of the whole column) scaled to that space. So no other event covers a strip's slice, and
+ * a strip stays inside it, leaving the rest of the column free to press and create in. One
+ * exception at the cap: a chip never draws narrower than its 8px of side padding, so a slice under
+ * 9px (that padding plus the chip's 1px inset) lets its chip reach past the slice by 9px less the
+ * slice, under the next strip or into the rest of the column's left edge. Without continuations
  * it is exactly `buildOverlapLayout`. A continuation runs midnight to midnight, so every `window`
  * holds it.
  */

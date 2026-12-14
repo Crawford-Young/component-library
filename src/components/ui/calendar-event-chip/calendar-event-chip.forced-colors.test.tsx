@@ -10,15 +10,31 @@ const event: CalendarEvent = {
   color: 'default',
 }
 
+/** The forced-colours edge: a `::after` over the root's border box, no layout space taken. */
+const EDGE = [
+  "forced-colors:after:content-['']",
+  'forced-colors:after:pointer-events-none',
+  'forced-colors:after:absolute',
+  'forced-colors:after:inset-0',
+  'forced-colors:after:rounded-[inherit]',
+  'forced-colors:after:border',
+  'forced-colors:after:border-[color:CanvasText]',
+]
+
 describe('CalendarEventChip forced colours (#426)', () => {
-  it('draws a 1px CanvasText border on its root there, and none otherwise', () => {
+  it('draws a 1px CanvasText edge over its root there, and none otherwise', () => {
     render(<CalendarEventChip event={event} style={{}} />)
     const root = screen.getByRole('button', { name: /^team standup/i }).parentElement!
-    expect(root).toHaveClass(
-      'forced-colors:border',
-      'forced-colors:border-[color:CanvasText]',
-      'forced-colors:px-[3px]',
-    )
-    expect(root).not.toHaveClass('border')
+    expect(root).toHaveClass('relative', ...EDGE)
+    // A real border took 2px from every line box, cutting #345 two-line chips.
+    expect(root).not.toHaveClass('border', 'forced-colors:border', 'forced-colors:px-[3px]')
+  })
+
+  it('leaves the resting lock where it is in normal colours', () => {
+    render(<CalendarEventChip event={{ ...event, locked: true }} style={{}} />)
+    const root = screen.getByRole('button', { name: /^team standup/i }).parentElement!
+    const lock = root.querySelector('span[aria-hidden].absolute')!
+    expect(lock).toHaveClass('right-0', 'top-0')
+    expect(lock.className).not.toMatch(/forced-colors:/)
   })
 })

@@ -2099,8 +2099,11 @@ export function WeekCalendarView({
                         // A chip drawn over another event gets a 1px edge in the page
                         // background (#287), so it stays its own event on a same-colour host.
                         // An outline: no box change, and the selected ring (a box-shadow) and
-                        // the trigger's focus ring still draw.
-                        slot.overlays && 'outline outline-1 outline-background',
+                        // the trigger's focus ring still draw. Not in forced colours, where the
+                        // chip draws its own 1px edge (#426): beside it, this one made the rest
+                        // edge as heavy as the 2px focus outline.
+                        slot.overlays &&
+                          'outline outline-1 outline-background forced-colors:outline-0',
                         edgeHoverEnabled &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
                         // An edge cut by a fixed window (#338) or, on a middle-day continuation, by

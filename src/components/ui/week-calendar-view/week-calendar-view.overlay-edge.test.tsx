@@ -56,6 +56,13 @@ describe('WeekCalendarView overlay edge (#287)', () => {
     expect(chip(/^water/i)).toHaveClass(...EDGE_CLASSES)
   })
 
+  it('drops the edge in forced colours, where the chip draws its own 1px edge (#426)', () => {
+    renderView([host, nested])
+    // Width 0, not `outline-none` (a transparent 2px outline in Tailwind 3, repainted there).
+    expect(chip(/^water/i)).toHaveClass('forced-colors:outline-0')
+    expect(chip(/^studio block/i)).not.toHaveClass('forced-colors:outline-0')
+  })
+
   it('leaves side-by-side chips without an edge', () => {
     renderView([
       { ...host, end: '2026-05-04T10:00:00' },

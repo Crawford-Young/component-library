@@ -784,8 +784,10 @@ export function CalendarEventChip({
       className={cn(
         'group relative',
         // Forced colours repaint the fill as Canvas; the edge keeps a clipped chip findable (#426).
-        // The side padding gives up the border's 1px, so the text area keeps its width.
-        'forced-colors:border forced-colors:border-[color:CanvasText] forced-colors:px-[3px]',
+        // A border over the root's box on a pseudo-element, so it takes no layout space: a real
+        // border cut 2px from every line box (#345 two-line chips, 15-minute clips). The focus
+        // outline there is CanvasText too, so which paints on top never shows.
+        "forced-colors:after:pointer-events-none forced-colors:after:absolute forced-colors:after:inset-0 forced-colors:after:rounded-[inherit] forced-colors:after:border forced-colors:after:border-[color:CanvasText] forced-colors:after:content-['']",
         eventColorVariants({ color: event.color }),
         chipRootFocusCls,
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
@@ -1190,8 +1192,6 @@ export function CalendarEventChip({
           aria-hidden
           className={cn(
             'pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center',
-            // Absolute offsets start inside the forced-colours border: step back onto the edge.
-            'forced-colors:-right-px forced-colors:-top-px',
             LOCK_TOO_NARROW_CLS,
             fit.lockHide,
             showLock
