@@ -10,6 +10,7 @@ import { tabOnto } from './chip-focus-ring'
  */
 
 const SELECTION = 'data-weekcalendarview--selection'
+const DENSE_DAY_SELECTED = 'data-weekcalendarview--dense-day-selected'
 const VIEWPORT = { width: 1280, height: 900 } as const
 /** Device scale factor for the pixel reads: each CSS px is two image px. */
 const SCALE = 2
@@ -17,6 +18,11 @@ const SCALE = 2
 const MARGIN_PX = 4
 /** How far outside the box a selection ring line may sit, CSS px. */
 const RING_BAND_PX = 4
+/**
+ * How far inside the box it may sit on a chip at the view's right edge, whose ring side the
+ * scroll frame would cut and which draws it inside instead (#436), CSS px.
+ */
+const EDGE_RING_INSIDE_PX = 5
 /** CSS px read outside the box's left edge, and inside it, for the inside edge. */
 const OUTSIDE_PX = 3
 const INSIDE_PX = 3
@@ -34,8 +40,11 @@ interface Paint {
   readonly edge: number
 }
 
-/** What the chip root paints around and along its edge, read off a screenshot. */
-async function paint(page: Page, root: Locator): Promise<Paint> {
+/**
+ * What the chip root paints around and along its edge, read off a screenshot. Ring lines are
+ * read from `insidePx` inside each side out to `RING_BAND_PX` outside it.
+ */
+async function paint(page: Page, root: Locator, insidePx = 0): Promise<Paint> {
   const box = (await root.boundingBox())!
   const clipX = Math.floor(box.x) - MARGIN_PX
   const clipY = Math.floor(box.y) - MARGIN_PX
@@ -48,7 +57,7 @@ async function paint(page: Page, root: Locator): Promise<Paint> {
     },
   })
   return page.evaluate(
-    async ({ png, edges, band, outside, inside, share, slack }) => {
+    async ({ png, edges, band, ringInside, outside, inside, share, slack }) => {
       const rgba = (colour: string): number[] => {
         const probe = document.createElement('div')
         probe.style.color = colour
@@ -82,7 +91,7 @@ async function paint(page: Page, root: Locator): Promise<Paint> {
         const i = (y * img.width + x) * 4
         return [0, 1, 2].every((k) => Math.abs(data[i + k]! - c[k]!) <= slack)
       }
-      // A line parallel to `side`, d image px outside it: its share of matching pixels.
+      // A line parallel to `side`, d image px outside it (negative: inside): its share of matching pixels.
       const lineShare = (side: string, d: number, c: readonly number[]): number => {
         const horizontal = side === 'top' || side === 'bottom'
         const [lo, hi] = horizontal ? [left, right] : [top, bottom]
@@ -104,7 +113,7 @@ async function paint(page: Page, root: Locator): Promise<Paint> {
       }
       const ring = { top: 0, right: 0, bottom: 0, left: 0 }
       for (const side of ['top', 'right', 'bottom', 'left'] as const) {
-        for (let d = 0; d < band * scale; d++) {
+        for (let d = -ringInside * scale; d < band * scale; d++) {
           ring[side] = Math.max(ring[side], lineShare(side, d, highlight))
         }
       }
@@ -138,6 +147,7 @@ async function paint(page: Page, root: Locator): Promise<Paint> {
         bottom: box.y + box.height - clipY,
       },
       band: RING_BAND_PX,
+      ringInside: insidePx,
       outside: OUTSIDE_PX,
       inside: INSIDE_PX,
       share: LINE_SHARE,
@@ -196,6 +206,56 @@ test('a selected chip reads apart from rest and from focus in forced colours', a
   expect(selected.edge, 'selected edge').toBe(1)
   expect(focused.edge, 'focused edge').toBeGreaterThanOrEqual(2)
   expect(selectedFocused.edge, 'selected + focused edge').toBeGreaterThanOrEqual(2)
+  await ctx.close()
+})
+
+// #435: an overlay chip passes `forced-colors:outline-0` (#426), which must not remove the selected
+// outline (#431 puts it after `className`). DenseDaySelected's Team sync is drawn over Work and
+// reaches the view's right edge, so its right ring side is the inside bar (#436).
+test('a selected overlay chip draws its Highlight ring apart from focus in forced colours', async ({
+  browser,
+  baseURL,
+}) => {
+  const ctx = await browser.newContext({
+    baseURL,
+    forcedColors: 'active',
+    timezoneId: 'America/New_York',
+    viewport: VIEWPORT,
+    deviceScaleFactor: SCALE,
+    reducedMotion: 'reduce',
+  })
+  const page = await ctx.newPage()
+  await page.goto(
+    `/iframe.html?id=${DENSE_DAY_SELECTED}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
+  )
+  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  const trigger = page.getByRole('button', { name: /^Team sync/ })
+  const root = trigger.locator('xpath=..')
+  await expect(trigger).toHaveAccessibleName(/, selected$/)
+
+  const selected = await paint(page, root, EDGE_RING_INSIDE_PX)
+  const outline = await root.evaluate((node) => {
+    const cs = getComputedStyle(node)
+    return { style: cs.outlineStyle, width: cs.outlineWidth }
+  })
+  await tabOnto(page, trigger)
+  const selectedFocused = await paint(page, root, EDGE_RING_INSIDE_PX)
+  // Ctrl+Enter toggles selection from the keyboard and keeps focus on the trigger.
+  await page.keyboard.press('Control+Enter')
+  await expect(trigger).not.toHaveAccessibleName(/, selected$/)
+  await expect(trigger).toBeFocused()
+  const focused = await paint(page, root, EDGE_RING_INSIDE_PX)
+
+  expect(outline).toEqual({ style: 'solid', width: '2px' })
+  expect(ringed(selected), `selected ${JSON.stringify(selected)}`).toBe(true)
+  expect(ringed(selectedFocused), `selected + focused ${JSON.stringify(selectedFocused)}`).toBe(
+    true,
+  )
+  expect(unringed(focused), `focused ${JSON.stringify(focused)}`).toBe(true)
+  // Selection is the Highlight ring; focus is the heavier inside edge, selected or not.
+  expect(selected.edge, 'selected edge').toBe(1)
+  expect(selectedFocused.edge, 'selected + focused edge').toBeGreaterThanOrEqual(2)
+  expect(focused.edge, 'focused edge').toBeGreaterThanOrEqual(2)
   await ctx.close()
 })
 
