@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
 import { coversLocalDay, localDayStart } from '@/lib/day-span'
-import { MINUTES_PER_HOUR } from '@/lib/minutes'
+import { HOURS_PER_DAY, MINUTES_PER_HOUR } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import {
@@ -792,7 +792,6 @@ const SLOTS_PER_HOUR = 4
 const SLOT_MINS = 15
 const DAYS_PER_WEEK = 7
 const DAY_START_HOUR = 0
-const HOURS_PER_DAY = 24
 /**
  * Pointer travel (px) a chip press must exceed before a move-drag engages. Below
  * this, a press-release is treated as a plain click so the chip's Radix popover

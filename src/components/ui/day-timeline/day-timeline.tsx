@@ -4,10 +4,8 @@ import { cva } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ChartLegend } from '@/components/ui/chart-parts'
+import { MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from '@/lib/minutes'
 
-const HOUR_MS = 3_600_000
-const DAY_MS = 24 * HOUR_MS
-const MINUTE_MS = 60_000
 const AXIS_HOURS = [0, 6, 12, 18, 24] as const
 
 /** A span category: its legend label, colour (by position, cycling `--chart-1…6`) and lane. */
@@ -90,22 +88,22 @@ const DAY_LABEL_COLUMN = 'w-20 shrink-0'
 const axisLabelAlign = (hour: number): string =>
   hour === 0 ? '' : hour === 24 ? '-translate-x-full' : '-translate-x-1/2'
 
-const clamp = (ms: number): number => Math.min(DAY_MS, Math.max(0, ms))
+const clamp = (ms: number): number => Math.min(MS_PER_DAY, Math.max(0, ms))
 
-const pct = (ms: number): string => `${(clamp(ms) / DAY_MS) * 100}%`
+const pct = (ms: number): string => `${(clamp(ms) / MS_PER_DAY) * 100}%`
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
 const clock = (ms: number): string => {
-  const minutes = Math.floor(clamp(ms) / MINUTE_MS)
-  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
+  const minutes = Math.floor(clamp(ms) / MS_PER_MINUTE)
+  return `${pad(Math.floor(minutes / MINUTES_PER_HOUR))}:${pad(minutes % MINUTES_PER_HOUR)}`
 }
 
 const duration = (startMs: number, endMs: number): string => {
-  const minutes = Math.floor((clamp(endMs) - clamp(startMs)) / MINUTE_MS)
+  const minutes = Math.floor((clamp(endMs) - clamp(startMs)) / MS_PER_MINUTE)
   if (minutes < 1) return '<1m'
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
+  const h = Math.floor(minutes / MINUTES_PER_HOUR)
+  const m = minutes % MINUTES_PER_HOUR
   return [h > 0 ? `${h}h` : '', m > 0 ? `${m}m` : ''].filter(Boolean).join(' ')
 }
 
@@ -188,7 +186,7 @@ export const DayTimeline = React.forwardRef<HTMLDivElement, DayTimelineProps>(
                 <span
                   key={h}
                   className={cn('absolute tabular-nums', axisLabelAlign(h))}
-                  style={{ left: pct(h * HOUR_MS) }}
+                  style={{ left: pct(h * MS_PER_HOUR) }}
                 >
                   {h}
                 </span>
