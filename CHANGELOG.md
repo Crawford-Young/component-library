@@ -1,5 +1,11 @@
 # @cy/ui
 
+## 0.50.9
+
+### Patch Changes
+
+- f5013d8: `WeekCalendarView` day-header buttons clip their label inside their own column, so "Wed" / "Thu" no longer spill over neighbouring headers at about 240px (#357).
+
 ## 0.50.8
 
 ### Patch Changes
