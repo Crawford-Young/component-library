@@ -404,7 +404,10 @@ const SHORT_LINES_CLS = 'supports-[height:round(down,1px,1px)]:h-[max(1lh,round(
 // rounded-full: browsers hit-test the border radius, so a circle would take clicks on a 24px disc,
 // not the 24x24 box axe measures. The last one sits in the root's top-right corner and takes its
 // radius from the cluster, so its bands follow the corner instead of being cut by it (#294).
-const clusterButtonCls = `pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center last:rounded-tr-[inherit] ${FOCUS_BANDS}`
+// In forced colours a focused button fills with Canvas, the chip's own fill there, so its ring
+// covers the chip's 1px `::after` edge where the two meet: a translucent Highlight ring over it
+// read 1px wide on those sides (#432). Only on focus, so the edge shows behind a resting lock.
+const clusterButtonCls = `pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center last:rounded-tr-[inherit] ${FOCUS_BANDS} forced-colors:focus-visible:bg-[color:Canvas]`
 
 // At rest: invisible but still keyboard-reachable (opacity, not display:none). Revealed on chip
 // hover/focus-within, and independently on the button's own focus-visible so Tab lands on it
@@ -426,6 +429,17 @@ const revealCls =
  * of the title and time (#294). Without `:has()` the trigger draws the bands itself (#294).
  */
 const chipRootFocusCls = CHILD_FOCUS_BANDS
+
+/*
+ * The selected ring in forced colours (#431), which drop it as a box-shadow: a 2px Highlight
+ * outline 1px outside the edge, where the ring sits in normal colours. The root's outline is also
+ * the focus indicator there, 2px inside the edge, so a selected chip keeps the outline as its
+ * selection when its trigger takes focus and shows focus by thickening the 1px `::after` edge to
+ * 2px instead: rest, focus, selection and both read apart. Forced colours only, so normal colours
+ * paint as before.
+ */
+const SELECTED_FORCED_COLORS =
+  'forced-colors:outline forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:outline-offset-1 forced-colors:has-[>button:focus-visible]:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:after:border-2'
 
 /*
  * A chip too narrow for its title is a colour block with no text (#289). The title claims a
@@ -792,6 +806,8 @@ export function CalendarEventChip({
         chipRootFocusCls,
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
         className,
+        // After `className`: WeekCalendarView's overlay chips pass `forced-colors:outline-0`.
+        selected && SELECTED_FORCED_COLORS,
       )}
       style={custom === undefined ? style : { ...style, ...custom }}
     >
