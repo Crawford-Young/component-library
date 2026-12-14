@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
-import { localDayStart } from '@/lib/day-span'
+import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { MINUTES_PER_HOUR } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
@@ -39,7 +39,6 @@ import {
   SleepZoneRow,
   type ListedChipProps,
 } from './sleep-zone-marker'
-import { coversLocalDay } from '@/lib/day-span'
 import { shiftWallClock } from '@/lib/wall-clock'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -482,7 +481,7 @@ function TimeIndicator({ hourStart, hourCount }: TimeIndicatorProps): React.Reac
     const id = setInterval(() => setNow(new Date()), 60_000)
     return () => clearInterval(id)
   }, [])
-  const top = ((now.getHours() - hourStart + now.getMinutes() / 60) / hourCount) * 100
+  const top = ((now.getHours() - hourStart + now.getMinutes() / MINUTES_PER_HOUR) / hourCount) * 100
   if (top < 0 || top > 100) return null
   return (
     <div
@@ -516,7 +515,7 @@ function TimeGutterLabel({
     return () => clearInterval(id)
   }, [])
   if (!mounted) return null
-  const top = ((now.getHours() - hourStart + now.getMinutes() / 60) / hourCount) * 100
+  const top = ((now.getHours() - hourStart + now.getMinutes() / MINUTES_PER_HOUR) / hourCount) * 100
   if (top < 0 || top > 100) return null
   const h = now.getHours() % 12 || 12
   const h24 = String(now.getHours()).padStart(2, '0')

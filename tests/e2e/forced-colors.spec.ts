@@ -274,6 +274,7 @@ test('MiniMonth selected, in-range and marked days keep a distinct cue (#342)', 
       return {
         border: `${cs.borderTopWidth} ${cs.borderTopStyle}`,
         borderColor: cs.borderTopColor,
+        background: cs.backgroundColor,
         size: `${el.offsetWidth}x${el.offsetHeight}`,
         dot: dot ? getComputedStyle(dot).backgroundColor : null,
       }
@@ -292,7 +293,7 @@ test('MiniMonth selected, in-range and marked days keep a distinct cue (#342)', 
   expect(cues.range.borderColor).not.toBe('rgba(0, 0, 0, 0)')
   // The dot is not repainted to the Canvas the button sits on.
   expect(cues.marked.dot).not.toBeNull()
-  expect(cues.marked.dot).not.toBe('rgb(255, 255, 255)')
+  expect(cues.marked.dot).not.toBe(cues.marked.background)
   expect(cues.marked.dot).not.toBe('rgba(0, 0, 0, 0)')
   // Same box as a plain day: the cue draws inside it.
   expect(cues.selected.size).toBe(cues.plain.size)
