@@ -38,8 +38,8 @@ export interface CalendarEvent {
    * Input: any string `new Date()` parses (a `Z` instant, an offset, or offset-less text read as
    * browser-local), always read as an instant. A callback that changes a time emits it as a
    * `toISOString()` instant or offset-less local wall-clock text (`YYYY-MM-DDTHH:MM:SS`), see each
-   * `onEvent*` prop; a time it does not change (toggle, delete, duplicate, a resize's other edge)
-   * comes back as the input string, unchanged.
+   * `onEvent*` prop. Toggle, delete, duplicate and a resize's other edge return the input string
+   * unchanged; a popover save re-emits both times as `toISOString()` instants even when unedited.
    */
   readonly start: string
   /** Same formats as `start`. */

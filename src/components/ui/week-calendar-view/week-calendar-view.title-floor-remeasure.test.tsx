@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
@@ -46,5 +47,20 @@ describe('WeekCalendarView title floor re-measures on event changes (#374)', () 
     const withEmoji = [{ ...pair[0]!, title: '🏃 Run' }, pair[1]!]
     rerender(<WeekCalendarView defaultWeekStart="2026-05-03" events={withEmoji} resyncToken={1} />)
     expect(overlayPx('Gym')).toBeCloseTo(Math.ceil(2.4 * 16 + 6), 5)
+  })
+
+  it("reads the chip font when a fixed window change reveals a day's first chip", () => {
+    const at = (hourStart: number): React.ReactElement => (
+      <WeekCalendarView
+        defaultWeekStart="2026-05-03"
+        events={pair}
+        fixedWindow
+        hourStart={hourStart}
+        hourCount={1}
+      />
+    )
+    const { rerender } = render(at(12))
+    rerender(at(9))
+    expect(overlayPx('Gym')).toBeCloseTo(Math.ceil(2.15 * 16 + 6), 5)
   })
 })
