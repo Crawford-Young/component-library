@@ -143,7 +143,7 @@ const stories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   // #344: a one-line chip whose streak wraps away with its time (light and popover entries below).
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
-  // #345: short chips with room for a second line at hourHeight 96 (light-theme entry below).
+  // #345: short chips with room for a second line at hourHeight 100 (light-theme entry below).
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {

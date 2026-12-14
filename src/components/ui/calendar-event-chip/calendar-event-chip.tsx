@@ -843,7 +843,7 @@ export function CalendarEventChip({
               // title, alone on its line, shrinks and ellipsizes. Flex line breaking reads the
               // same laid-out widths, so there is no threshold to drift from the text.
               // Where the chip is tall enough for a second line (#345: a larger `hourHeight`, a
-              // 25-29 minute chip, a listed chip), the row's height is the most whole lines its
+              // 27-29 minute chip at the default 56, a listed chip), the row's height is the most whole lines its
               // box holds (`SHORT_LINES_CLS`), so the wrapped time shows on line two. No size
               // container: one zeroes an auto-width chip's intrinsic width. On that line the
               // time is whole or not at all (#287): it sits in a one-line box after a
@@ -851,7 +851,7 @@ export function CalendarEventChip({
               // clipped second line instead of being cut sideways.
               <div
                 className={cn(
-                  'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
+                  'flex h-[1lh] flex-wrap content-start items-baseline gap-x-1 overflow-hidden leading-tight',
                   SHORT_LINES_CLS,
                   titleReserve,
                   textless,

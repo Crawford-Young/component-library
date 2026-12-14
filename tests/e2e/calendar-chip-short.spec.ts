@@ -17,6 +17,8 @@ const DENSE_WEEK = 'data-weekcalendarview--dense-week'
 const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
 /** The height of a 15-minute chip at the default hourHeight (56), px. */
 const DEFAULT_QUARTER_PX = 14
+/** Baseline alignment puts a 9px time line about 0.6px below a 10px title's box. */
+const LINE_GAP_TOLERANCE_PX = 1.5
 /** Chip widths swept on line two, px: around the time's own width. */
 const SWEEP_PX = { min: 14, max: 80 } as const
 
@@ -79,6 +81,28 @@ for (const { theme, hex, isDark } of THEMES) {
       // the flame shows on line two.
       const roadmap = page.getByRole('button', { name: /^Review the quarterly roadmap/ })
       await expect(roadmap.locator('svg')).toBeInViewport()
+    })
+
+    test('#345: on a chip with room for more lines the time sits right under the title', async ({
+      page,
+    }) => {
+      await openStory(page, LARGE_HOUR, hex, isDark)
+      const gaps = await page.evaluate((sel) => {
+        const out: { name: string; gap: number }[] = []
+        for (const b of document.querySelectorAll<HTMLElement>(sel)) {
+          const row = b.firstElementChild
+          const title = row?.firstElementChild
+          const time = row?.querySelector('span.inline-block')
+          if (!row || !title || !time) continue
+          const t = title.getBoundingClientRect()
+          const m = time.getBoundingClientRect()
+          if (m.top <= t.top) continue // time beside the title
+          out.push({ name: b.textContent ?? '', gap: m.top - t.bottom })
+        }
+        return out
+      }, TRIGGERS)
+      expect(gaps.length, 'chips with the time on a later line').toBeGreaterThan(0)
+      for (const { name, gap } of gaps) expect(gap, name).toBeLessThanOrEqual(LINE_GAP_TOLERANCE_PX)
     })
 
     test('#345: on line two a time wider than the chip is hidden, never cut', async ({ page }) => {
