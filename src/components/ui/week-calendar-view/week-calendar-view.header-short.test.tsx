@@ -1,6 +1,5 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { MS_PER_MINUTE, MS_PER_SECOND } from '@/lib/minutes'
 import { WeekCalendarView } from './week-calendar-view'
 
 /*
@@ -9,7 +8,6 @@ import { WeekCalendarView } from './week-calendar-view'
  */
 
 const SHORT_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-const SECONDS_PER_MINUTE = 60
 
 describe('WeekCalendarView day-header short labels (#416)', () => {
   it('keeps the 3-letter label as text and carries the 2-letter one as data-short', () => {
@@ -27,11 +25,5 @@ describe('WeekCalendarView day-header short labels (#416)', () => {
     render(<WeekCalendarView events={[]} />)
     const header = screen.getAllByRole('button', { pressed: false })[0]!
     expect(header.className).toContain('[container-type:inline-size]')
-  })
-})
-
-describe('minutes constants', () => {
-  it('builds a minute from seconds', () => {
-    expect(MS_PER_MINUTE).toBe(SECONDS_PER_MINUTE * MS_PER_SECOND)
   })
 })

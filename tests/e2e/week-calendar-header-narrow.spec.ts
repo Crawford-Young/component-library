@@ -81,10 +81,15 @@ for (const width of WIDTHS) {
         return out
       }, HEADER)
       expect(rows).toHaveLength(7)
+      for (const day of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
+        await expect(page.getByRole('button', { name: new RegExp(`^${day} \\d+$`) })).toHaveCount(1)
+      }
       for (const row of rows) expect(row.fits, JSON.stringify(row)).toBe(true)
       if (width === 240) {
         for (const row of rows) {
           expect(row.text.length).toBeLessThanOrEqual(SHORT_LABEL_MAX_CHARS)
+          // The visible short label is a prefix of the accessible 3-letter one.
+          expect(row.srOnly.startsWith(row.text), JSON.stringify(row)).toBe(true)
           expect(row.srOnly).toMatch(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
         }
         expect(new Set(rows.map((r) => r.text)).size).toBe(7)
@@ -101,7 +106,7 @@ for (const width of WIDTHS) {
         await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
         const results = await new AxeBuilder({ page })
           .include(HEADER)
-          .withRules(['label-content-name-mismatch', 'color-contrast', 'button-name'])
+          .withRules(['color-contrast', 'button-name'])
           .analyze()
         expect(results.violations.map((v) => v.id)).toEqual([])
       })

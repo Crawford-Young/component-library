@@ -578,9 +578,10 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
 }
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-// Drawn by a ::before in place of the 3-letter label when the header button is under 1.75rem
-// (28px) wide (#416). Empty alt text keeps it out of the accessible name, which stays the 3-letter
-// label; two letters keep Tue/Thu and Sat/Sun apart.
+// Drawn by a ::before in place of the 3-letter label when the header button's content is under
+// 2.4em wide (em of the button's own font, about 29px at text-xs; "Wed" is about 2.2em) (#416).
+// Empty alt text keeps it out of the accessible name, which stays the 3-letter label; two letters
+// keep Tue/Thu and Sat/Sun apart.
 const SHORT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
@@ -1930,9 +1931,9 @@ export function WeekCalendarView({
             >
               <div
                 data-short={SHORT_DAY_LABELS[day.getDay()]}
-                className="[@container(max-width:1.75rem)]:before:content-[attr(data-short)_/_'']"
+                className="[@container(max-width:2.4em)]:before:content-[attr(data-short)_/_'']"
               >
-                <span className="[@container(max-width:1.75rem)]:sr-only">
+                <span className="[@container(max-width:2.4em)]:sr-only">
                   {DAY_LABELS[day.getDay()]}
                 </span>
               </div>{' '}
