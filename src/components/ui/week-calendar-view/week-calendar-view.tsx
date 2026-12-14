@@ -391,6 +391,11 @@ const CLAIM_SURROUND_PX = 6
  * unknown (SSR, a hidden calendar): the 10px chip text's 2.15em claim plus its surround.
  */
 const TITLE_FIT_PX = 28
+/**
+ * The width (px) each middle-day continuation strip is held to while the strip lane is under its
+ * cap (#423): a 10px chip whose trigger takes 6px, inside the 2px it keeps from each side.
+ */
+const STRIP_FLOOR_PX = 12
 
 /**
  * The narrowest overlap slot (px) whose chip still shows a title (#367): the claim in em of the
@@ -402,26 +407,38 @@ function titleFitPx(fontPx: number, emojiFirst: boolean): number {
   return Math.ceil(claim * fontPx + CLAIM_SURROUND_PX)
 }
 
+/** A day column's floors, as shares of its width; 0 where unmeasured (SSR, hidden). */
+interface ColumnFloors {
+  /** An overlap slot's title fit (#362). */
+  readonly title: number
+  /** A middle-day continuation strip's width (#423). */
+  readonly strip: number
+}
+
+const UNMEASURED: ColumnFloors = { title: 0, strip: 0 }
+
 /**
- * Each day column's width as a share the title fit needs; 0 where unmeasured (SSR, hidden). The
- * fit follows the column's first chip's computed font size, and takes the emoji claim where any
- * of the day's titles starts with an emoji.
+ * Each day column's floors. The title fit follows the column's first chip's computed font size,
+ * and takes the emoji claim where any of the day's titles starts with an emoji.
  */
-function titleFloors(
+function columnFloorShares(
   columns: readonly (HTMLDivElement | null)[],
   emojiDays: readonly boolean[],
-): number[] {
+): ColumnFloors[] {
   return emojiDays.map((emojiFirst, i) => {
     const column = columns[i]!
     const width = column.clientWidth
-    if (width <= 0) return 0
+    if (width <= 0) return UNMEASURED
     const chip = column.querySelector('[data-chip-layer]')?.firstElementChild
     const fontPx = chip ? Number.parseFloat(getComputedStyle(chip).fontSize) : Number.NaN
-    return (
-      (Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX) /
-      width
-    )
+    const fitPx =
+      Number.isFinite(fontPx) && fontPx > 0 ? titleFitPx(fontPx, emojiFirst) : TITLE_FIT_PX
+    return { title: fitPx / width, strip: STRIP_FLOOR_PX / width }
   })
+}
+
+function sameFloors(a: ColumnFloors, b: ColumnFloors): boolean {
+  return a.title === b.title && a.strip === b.strip
 }
 
 /** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
@@ -1632,12 +1649,12 @@ export function WeekCalendarView({
         : undefined,
     [fixedWindow, baseHourStart, baseHourCount],
   )
-  // Each column's title-fit share (#362), measured before paint and again on every resize. Until
-  // a column has a width (SSR, a hidden calendar) its share is 0: the layout as before.
-  const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
+  // Each column's title-fit (#362) and strip-floor (#423) shares, measured before paint and again
+  // on every resize. Until a column has a width (SSR, a hidden calendar) both are 0.
+  const [columnFloors, setColumnFloors] = React.useState<readonly ColumnFloors[]>([])
   // The floors last set, compared before setting: a state updater from a layout effect still costs
   // a render to bail out, and the re-measure below runs on every event change.
-  const columnFloorsRef = React.useRef<readonly number[]>([])
+  const columnFloorsRef = React.useRef<readonly ColumnFloors[]>([])
   // The emoji claim applies on days with an emoji-first title. A ref lets the observer below stay
   // connected across edits instead of being rebuilt with them (#374); it is written in a layout
   // effect declared before the observer's, so every measure in a commit reads that commit's key.
@@ -1659,10 +1676,10 @@ export function WeekCalendarView({
     const columns = dayColRefs.current
     const measure = (): void => {
       const emojiDays = Array.from(emojiKeyRef.current, (c) => c === '1')
-      const next = titleFloors(columns, emojiDays)
+      const next = columnFloorShares(columns, emojiDays)
       // An unchanged measure sets nothing, so the layouts below aren't redone.
       const prev = columnFloorsRef.current
-      if (next.every((f, i) => f === (prev[i] ?? 0))) return
+      if (next.every((f, i) => sameFloors(f, prev[i] ?? UNMEASURED))) return
       columnFloorsRef.current = next
       setColumnFloors(next)
     }
@@ -1687,7 +1704,8 @@ export function WeekCalendarView({
           timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
           isMiddleContinuation,
           layoutWindow,
-          columnFloors[i],
+          columnFloors[i]?.title,
+          columnFloors[i]?.strip,
         ),
       ),
     [days, timedEvents, layoutWindow, columnFloors],

@@ -1801,3 +1801,51 @@ export const MultiDayContinuation: Story = {
     ],
   },
 }
+
+export const MultiDayContinuationNarrow: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Three multi-day events whose middle days meet on Tue 5 May, in the week view (#423). At phone width a day column is about 43px, so the three strips can't each have their 12px floor inside the strip lane's half-column cap: they split the half evenly, each keeping a slice of its own that a press reaches. In a wider column each strip takes its floor (the lane grows past the left quarter up to half the column), and two strips in a normal column keep the quarter.",
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    onEventCreate: () => {},
+    onEventEdit: () => {},
+    events: [
+      {
+        id: 'mdn1',
+        title: 'Conference',
+        start: '2026-05-04T20:00:00',
+        end: '2026-05-07T08:00:00',
+        color: 'violet',
+      },
+      {
+        id: 'mdn2',
+        title: 'Retreat',
+        start: '2026-05-04T18:00:00',
+        end: '2026-05-08T09:00:00',
+        color: 'blue',
+      },
+      {
+        id: 'mdn3',
+        title: 'Road trip',
+        start: '2026-05-03T22:00:00',
+        end: '2026-05-06T07:00:00',
+        color: 'amber',
+      },
+      {
+        id: 'mdn4',
+        title: 'Lunch',
+        start: '2026-05-05T12:00:00',
+        end: '2026-05-05T13:00:00',
+        color: 'green',
+      },
+    ],
+  },
+}

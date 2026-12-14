@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONTINUATION_SHARE, layoutDayColumn } from './day-column-layout'
+import { CONTINUATION_CAP, CONTINUATION_SHARE, layoutDayColumn } from './day-column-layout'
 import { buildOverlapLayout } from './overlap'
 
 // #381: a multi-day event's middle-day continuation is a strip on the column's left; the day's
@@ -128,6 +128,84 @@ describe('layoutDayColumn (#381)', () => {
       expect(q.left).toBeCloseTo(CONTINUATION_SHARE + p.left * rest, 9)
       expect(q.width).toBeCloseTo(p.width * rest, 9)
     }
+  })
+
+  describe('strip floor and cap (#423)', () => {
+    const three = [strip('strip-c'), strip('strip-a'), strip('strip-b')]
+    const strips = (layout: ReturnType<typeof layoutDayColumn<TestEvent>>) =>
+      layout.filter((p) => isStrip(p.event))
+
+    it('keeps the quarter for one or two strips whose floor fits in it', () => {
+      for (const n of [1, 2]) {
+        const layout = layoutDayColumn(three.slice(0, n), isStrip, undefined, 0, 0.1)
+        const lane = strips(layout).reduce((sum, p) => sum + p.width, 0)
+        expect(lane).toBeCloseTo(CONTINUATION_SHARE, 9)
+      }
+    })
+
+    it('grows the lane to hold each strip at its floor, past the quarter', () => {
+      const floor = 0.12
+      const layout = layoutDayColumn(
+        [...three, at('x', '10:00', '11:00')],
+        isStrip,
+        undefined,
+        0,
+        floor,
+      )
+      const placed = strips(layout)
+      expect(placed.map((p) => p.event.id)).toEqual(['strip-a', 'strip-b', 'strip-c'])
+      placed.forEach((p, i) => {
+        expect(p.left).toBeCloseTo(i * floor, 9)
+        expect(p.width).toBeCloseTo(floor, 9)
+        expect(p.zIndex).toBe(i + 1)
+      })
+      const x = layout.find((p) => p.event.id === 'x')!
+      expect(x.left).toBeCloseTo(3 * floor, 9)
+      expect(x.width).toBeCloseTo(1 - 3 * floor, 9)
+      expect(x.zIndex).toBe(4)
+    })
+
+    it('caps the lane at half the column, each strip keeping its own even slice', () => {
+      // A 43px phone column and a 12px floor: three strips need 36px, more than half of it.
+      const floor = 12 / 43
+      const layout = layoutDayColumn(
+        [...three, at('x', '10:00', '11:00')],
+        isStrip,
+        undefined,
+        0,
+        floor,
+      )
+      expect(CONTINUATION_CAP).toBe(1 / 2)
+      const placed = strips(layout)
+      const slice = CONTINUATION_CAP / 3
+      placed.forEach((p, i) => {
+        expect(p.left).toBeCloseTo(i * slice, 9)
+        expect(p.width).toBeCloseTo(slice, 9)
+      })
+      // No strip covers another: each one's own slice ends where the next begins.
+      for (let i = 1; i < placed.length; i++) {
+        expect(placed[i]!.left).toBeGreaterThanOrEqual(
+          placed[i - 1]!.left + placed[i - 1]!.width - EPS,
+        )
+      }
+      const x = layout.find((p) => p.event.id === 'x')!
+      expect(x.left).toBeCloseTo(CONTINUATION_CAP, 9)
+      expect(x.width).toBeCloseTo(1 - CONTINUATION_CAP, 9)
+    })
+
+    it('scales the title-fit floor to the rest the grown lane leaves', () => {
+      // Three strips at 0.2 want 0.6 of the column: held to the half.
+      const floor = 0.2
+      const pair = [at('p', '09:00', '10:00'), at('q', '09:00', '10:00')]
+      const layout = layoutDayColumn([...three, ...pair], isStrip, undefined, 0.3, floor)
+      const rest = 1 - CONTINUATION_CAP
+      const alone = buildOverlapLayout(pair, undefined, 0.3 / rest)
+      for (const p of alone) {
+        const q = layout.find((x) => x.event.id === p.event.id)!
+        expect(q.left).toBeCloseTo(CONTINUATION_CAP + p.left * rest, 9)
+        expect(q.width).toBeCloseTo(p.width * rest, 9)
+      }
+    })
   })
 
   it('draws a continuation through a fixed window, which it always reaches', () => {
