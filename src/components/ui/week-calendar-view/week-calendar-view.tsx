@@ -1918,7 +1918,7 @@ export function WeekCalendarView({
               type="button"
               aria-pressed={isExpanded}
               className={cn(
-                'border-r py-2 text-center text-xs font-medium last:border-r-0',
+                'min-w-0 overflow-hidden border-r py-2 text-center text-xs font-medium last:border-r-0',
                 dayIsToday && 'bg-item-hover',
                 isExpanded && 'bg-primary/10 ring-1 ring-inset ring-primary/20',
                 isRecurrenceTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
