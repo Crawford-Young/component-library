@@ -238,7 +238,8 @@ export interface WeekCalendarViewProps {
   readonly onEventClick?: (event: CalendarEvent) => void
   /**
    * Fires with the edited event. A popover save emits `start` / `end` as `toISOString()`
-   * instants (`...Z`); a recurrence-select drag emits the input strings unchanged.
+   * instants (`...Z`); a recurrence-select drag and a selection-toolbar edit emit the input strings
+   * unchanged.
    */
   readonly onEventEdit?: (event: CalendarEvent) => void
   readonly onEventDelete?: (event: CalendarEvent) => void
@@ -1635,9 +1636,9 @@ export function WeekCalendarView({
   // Each column's title-fit share (#362), measured before paint and again on every resize. Until
   // a column has a width (SSR, a hidden calendar) its share is 0: the layout as before.
   const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
-  // The emoji claim applies on days with an emoji-first title. A string key keeps an edit that
-  // changes no day's claim from re-measuring, and a ref lets the observer below stay connected
-  // across edits instead of being rebuilt with them (#374).
+  // The emoji claim applies on days with an emoji-first title. A ref lets the observer below stay
+  // connected across edits instead of being rebuilt with them (#374); it is written in a layout
+  // effect declared before the observer's, so every measure in a commit reads that commit's key.
   const emojiKey = days
     .map((day) =>
       timedEvents.some(
@@ -1648,7 +1649,9 @@ export function WeekCalendarView({
     )
     .join('')
   const emojiKeyRef = React.useRef(emojiKey)
-  emojiKeyRef.current = emojiKey
+  useIsomorphicLayoutEffect(() => {
+    emojiKeyRef.current = emojiKey
+  }, [emojiKey])
   const measureRef = React.useRef<(() => void) | null>(null)
   useIsomorphicLayoutEffect(() => {
     const columns = dayColRefs.current
@@ -1665,8 +1668,10 @@ export function WeekCalendarView({
     for (const column of columns.slice(0, dayCount)) observer.observe(column!)
     return () => observer.disconnect()
   }, [dayCount, days])
-  // A day's claim changing (an edit adds or drops an emoji title) re-measures the same observer.
-  useIsomorphicLayoutEffect(() => measureRef.current!(), [emojiKey])
+  // Any event change re-measures through the same observer: an edit can add or drop an emoji
+  // title, and a day's first chip can arrive after mount, whose font the floor reads (#374 review).
+  // An unchanged measure keeps the state, so this costs one DOM read per edit.
+  useIsomorphicLayoutEffect(() => measureRef.current!(), [timedEvents])
   // One overlap layout per day, redone only when the timed events, the days or the column widths
   // change: hover, drag and selection re-render the grid far more often (#268).
   const dayLayouts = React.useMemo(
