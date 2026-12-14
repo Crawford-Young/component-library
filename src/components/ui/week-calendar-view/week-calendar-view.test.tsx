@@ -1677,7 +1677,7 @@ describe('hour window — pinned timezones (#269)', () => {
 
   function chipColumn(name: RegExp): number {
     const layer = screen.getByRole('button', { name }).parentElement!.parentElement!
-    return Array.from(document.querySelectorAll('.isolate.pointer-events-none')).indexOf(layer)
+    return Array.from(document.querySelectorAll('[data-chip-layer]')).indexOf(layer)
   }
 
   it('extends the window from an explicit-offset event by its local time, not its literal date', () => {

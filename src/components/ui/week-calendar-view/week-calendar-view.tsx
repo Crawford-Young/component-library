@@ -23,6 +23,10 @@ import {
 } from '@/components/ui/calendar-event-chip'
 import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
+import {
+  EMOJI_TITLE_CLAIM_EM,
+  TITLE_CLAIM_EM,
+} from '@/components/ui/calendar-event-chip/title-claim'
 import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState, type DragMode } from './drag'
@@ -350,10 +354,6 @@ function getSundayISO(date: Date): string {
 /** A hover-shrunk chip keeps this share of its overlap-slot width. */
 const HOVER_SHRINK_RATIO = 0.7
 
-/** The title claim in em (`CalendarEventChip`'s `TITLE_FIT`): a letter and an ellipsis. */
-const TITLE_CLAIM_EM = 2.15
-/** The claim in em where the title's first glyph is an emoji. */
-const EMOJI_TITLE_CLAIM_EM = 2.4
 /** Side padding (8px) and the gap between chips (2px), less the 4px the trigger reaches. */
 const CLAIM_SURROUND_PX = 6
 /**
@@ -1609,24 +1609,38 @@ export function WeekCalendarView({
   // Each column's title-fit share (#362), measured before paint and again on every resize. Until
   // a column has a width (SSR, a hidden calendar) its share is 0: the layout as before.
   const [columnFloors, setColumnFloors] = React.useState<readonly number[]>([])
-  useIsomorphicLayoutEffect(() => {
-    const columns = dayColRefs.current
-    const emojiDays = days.map((day) =>
+  // The emoji claim applies on days with an emoji-first title. A string key keeps an edit that
+  // changes no day's claim from re-measuring, and a ref lets the observer below stay connected
+  // across edits instead of being rebuilt with them (#374).
+  const emojiKey = days
+    .map((day) =>
       timedEvents.some(
         (e) => isSameDay(new Date(e.start), day) && EMOJI_FIRST.test(e.title.trimStart()),
-      ),
+      )
+        ? '1'
+        : '0',
     )
+    .join('')
+  const emojiKeyRef = React.useRef(emojiKey)
+  emojiKeyRef.current = emojiKey
+  const measureRef = React.useRef<(() => void) | null>(null)
+  useIsomorphicLayoutEffect(() => {
+    const columns = dayColRefs.current
     const measure = (): void => {
+      const emojiDays = Array.from(emojiKeyRef.current, (c) => c === '1')
       const next = titleFloors(columns, emojiDays)
       // An unchanged measure keeps the state, so the layouts below aren't redone.
       setColumnFloors((prev) => (next.every((f, i) => f === (prev[i] ?? 0)) ? prev : next))
     }
+    measureRef.current = measure
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     for (const column of columns.slice(0, dayCount)) observer.observe(column!)
     return () => observer.disconnect()
-  }, [dayCount, days, timedEvents])
+  }, [dayCount, days])
+  // A day's claim changing (an edit adds or drops an emoji title) re-measures the same observer.
+  useIsomorphicLayoutEffect(() => measureRef.current!(), [emojiKey])
   // One overlap layout per day, redone only when the timed events, the days or the column widths
   // change: hover, drag and selection re-render the grid far more often (#268).
   const dayLayouts = React.useMemo(

@@ -443,8 +443,11 @@ interface TitleFit {
   /** Drops the title's lock reserve over the same widths. */
   readonly reserveDrop: string
 }
-/** By whether the title starts with an emoji. Whole class strings, so Tailwind sees each one. */
-const TITLE_FIT = {
+/**
+ * By whether the title starts with an emoji. Whole class strings, so Tailwind sees each one; the
+ * em values are pinned to `title-claim.ts` by a unit test (#374).
+ */
+export const TITLE_FIT = {
   letter: {
     reach:
       '[@container(max-width:2.148em)]:-mx-0.5 [@container(max-width:2.148em)]:w-[calc(100%+4px)]',
