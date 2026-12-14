@@ -2081,7 +2081,9 @@ describe('dense calendar chips (#268)', () => {
       expect(screen.queryByRole('button', { name: 'Quick delete' })).toBeNull()
       expect(screen.queryByRole('checkbox', { name: 'Mark complete' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Lock event' })).toBeNull()
-      expect(screen.getByText('Stretch').parentElement!.className).not.toContain('pr-')
+      expect(screen.getByText('Stretch').parentElement!.parentElement!.className).not.toContain(
+        'pr-',
+      )
       await userEvent.click(trigger())
       const dialog = screen.getByRole('dialog', { name: 'Stretch' })
       for (const name of ['Mark complete', 'Lock event', 'Edit', 'Delete']) {
@@ -2107,9 +2109,10 @@ describe('dense calendar chips (#268)', () => {
         '[@container(max-width:5.98px)]:!hidden',
         '[@container(not_(max-width:calc(2.15em_-_4.02px)))_and_(max-width:calc(2.15em_+_1rem_-_0.02px))]:!hidden',
       ])
-      const row = screen.getByText('Stretch').parentElement!
-      expect(row).toHaveClass('pr-4')
-      expect(row.className).not.toContain('pr-6')
+      // The reserve sits on the row's box (#345), which holds the title row.
+      const box = screen.getByText('Stretch').parentElement!.parentElement!
+      expect(box).toHaveClass('pr-4')
+      expect(box.className).not.toContain('pr-6')
     })
 
     it('a one-line chip is not in a grid: no start time, title only', () => {
@@ -2339,9 +2342,10 @@ describe('text-less narrow chips (#289)', () => {
 
   it('clips the one-line row of a short chip as a whole', () => {
     render(<CalendarEventChip event={short} style={gridStyle} />)
-    const row = screen.getByText('Team standup').parentElement!
-    expect(row).toContainElement(screen.getByText('9:00'))
-    expect(row).toHaveClass(TEXTLESS)
+    // The band sits on the row's box (#345), so it reads the chip's container, not the box.
+    const box = screen.getByText('Team standup').parentElement!.parentElement!
+    expect(box).toContainElement(screen.getByText('9:00'))
+    expect(box).toHaveClass(TEXTLESS)
   })
 
   it('clips an expanded chip description too', () => {

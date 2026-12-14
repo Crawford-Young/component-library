@@ -96,7 +96,8 @@ export interface CalendarEvent {
   readonly completable?: boolean
   /**
    * @deprecated Streak computation moved app-side. Retained as a display-only field: when > 0 it
-   * still renders as flame+count on the chip's time line. No library UI writes it.
+   * still renders as flame+count on the chip's time line, and as "N-day streak" in the default
+   * popover (#344). No library UI writes it.
    */
   readonly streak?: number
   /**
@@ -385,6 +386,13 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
 
 /** An event shorter than this (ms) renders as a one-line chip: title, then start time (#268). */
 const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
+
+/**
+ * A one-line chip's row grows to its natural two lines (#345) where its box holds the title line
+ * (the chip's text at `leading-tight`, 1.25em) plus the 9px time line at the same leading. Read
+ * on the row's own size container, so the em is the chip's text size.
+ */
+const SHORT_TWO_LINES_CLS = '[@container(min-height:calc(1.25em_+_11.25px))]:h-auto'
 
 // Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe
 // target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
@@ -833,24 +841,36 @@ export function CalendarEventChip({
               // one-line box clips (it stays in the accessible name and the popover), and the
               // title, alone on its line, shrinks and ellipsizes. Flex line breaking reads the
               // same laid-out widths, so there is no threshold to drift from the text.
+              // Where the chip is tall enough for that second line (#345: a larger `hourHeight`,
+              // or a 26-29 minute chip), the row shows it: the box around the row is a size
+              // container filling the chip, and the row drops its one-line height once the box
+              // holds the title line plus the time line (`SHORT_TWO_LINES_CLS`). The box carries
+              // the width bands, so they still read the chip's own container.
               <div
                 className={cn(
-                  'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
+                  'flex min-h-[1lh] flex-1 flex-col leading-tight [container-type:size]',
                   titleReserve,
                   textless,
                 )}
               >
-                <span
+                <div
                   className={cn(
-                    'min-w-0 truncate font-semibold',
-                    event.completed && 'line-through',
+                    'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
+                    SHORT_TWO_LINES_CLS,
                   )}
                 >
-                  {titleContent}
-                </span>
-                {timeText !== null && (
-                  <span className="shrink-0 whitespace-nowrap text-[9px]">{timeContent}</span>
-                )}
+                  <span
+                    className={cn(
+                      'min-w-0 truncate font-semibold',
+                      event.completed && 'line-through',
+                    )}
+                  >
+                    {titleContent}
+                  </span>
+                  {timeText !== null && (
+                    <span className="shrink-0 whitespace-nowrap text-[9px]">{timeContent}</span>
+                  )}
+                </div>
               </div>
             ) : (
               <>
@@ -1038,6 +1058,14 @@ export function CalendarEventChip({
                   <ClockIcon />
                   <p className="text-xs">{timeRange}</p>
                 </div>
+                {showStreak && (
+                  // On the chip the streak rides the time line, which a one-line chip often
+                  // wraps away (#344): the popover always shows it.
+                  <div className="flex items-start gap-2 text-muted-foreground">
+                    <Flame className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+                    <p className="text-xs">{`${event.streak!}-day streak`}</p>
+                  </div>
+                )}
                 {event.location !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
                     <MapPinIcon />
