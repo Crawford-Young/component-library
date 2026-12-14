@@ -634,10 +634,13 @@ function instanceDays(days: readonly Date[], lookback: number): Date[] {
   return [...before, ...days]
 }
 
+// One `:recur:<date>` instance per series weekday on `days` (or on a look-back day whose run
+// reaches them), never before the series' own start day. Timed and all-day series expand alike
+// (#407): an all-day instance keeps its local-midnight start and its day span.
 function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): CalendarEvent[] {
   const result: CalendarEvent[] = []
   for (const event of events) {
-    const hasSeriesDays = !event.allDay && !!event.recurrenceDays && event.recurrenceDays.length > 0
+    const hasSeriesDays = !!event.recurrenceDays && event.recurrenceDays.length > 0
     if (
       !hasSeriesDays ||
       event.recurrenceDays!.includes(DAY_ABBR[new Date(event.start).getDay()])
@@ -1117,7 +1120,14 @@ export function WeekCalendarView({
 
   const [localEvents, setLocalEvents] = React.useState<readonly CalendarEvent[]>(() => events)
 
-  const allDayEvents = React.useMemo(() => localEvents.filter((e) => e.allDay), [localEvents])
+  const allDayEvents = React.useMemo(
+    () =>
+      expandRecurringEvents(
+        localEvents.filter((e) => e.allDay),
+        days,
+      ),
+    [localEvents, days],
+  )
   const timedEvents = React.useMemo(
     () =>
       splitOvernightEvents(
