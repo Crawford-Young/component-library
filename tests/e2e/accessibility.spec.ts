@@ -175,6 +175,11 @@ const stories = [
     name: 'WeekCalendarView DenseDaySelected',
     id: 'data-weekcalendarview--dense-day-selected',
   },
+  // #436: selected chips ending where the grid ends, one also at the right edge.
+  {
+    name: 'WeekCalendarView DenseDaySelectedAtEnd',
+    id: 'data-weekcalendarview--dense-day-selected-at-end',
+  },
   // #277: per-event colorHex chips (light-theme entry below).
   { name: 'WeekCalendarView CustomColors', id: 'data-weekcalendarview--custom-colors' },
   // #269: events before and after the hour window (light-theme entry below).
@@ -382,6 +387,11 @@ const lightToneStories = [
   {
     name: 'WeekCalendarView DenseDaySelected',
     id: 'data-weekcalendarview--dense-day-selected',
+  },
+  // #436: selected chips ending where the grid ends, one also at the right edge.
+  {
+    name: 'WeekCalendarView DenseDaySelectedAtEnd',
+    id: 'data-weekcalendarview--dense-day-selected-at-end',
   },
   // #277: per-event colorHex chips, light theme.
   { name: 'WeekCalendarView CustomColors', id: 'data-weekcalendarview--custom-colors' },

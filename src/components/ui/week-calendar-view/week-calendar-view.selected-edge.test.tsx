@@ -4,13 +4,20 @@ import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView, type WeekCalendarDayCount } from './week-calendar-view'
 
 /*
- * #436: the view's scroll frame cuts the right side of a selected chip's ring (it sits outside
- * the chip) where the chip reaches the frame's right edge, so the view redraws that side inside
- * the chip: a ring-colour bar on its `::before` (Highlight in forced colours).
+ * #436: the view's scroll frame cuts the side of a selected chip's ring (it sits outside the
+ * chip) where the chip reaches the frame's edge: the right edge in the last column, the bottom
+ * edge at the end of the grid. The view redraws that side inside the chip, as a ring-colour
+ * border on its `::before` (Highlight in forced colours), one `::before` for both sides.
  */
 
-const BAR = ['before:absolute', 'before:right-0', 'before:bg-ring']
-const FORCED_BAR = ['forced-colors:before:right-0.5', 'forced-colors:before:bg-[color:Highlight]']
+const BAR = [
+  'before:absolute',
+  'before:inset-0',
+  'before:border-ring',
+  'forced-colors:before:border-[color:Highlight]',
+]
+const RIGHT = ['before:border-r-2', 'forced-colors:before:right-0.5']
+const BOTTOM = ['before:border-b-2', 'forced-colors:before:bottom-0.5']
 
 const sync: CalendarEvent = {
   id: 'sync',
@@ -28,7 +35,11 @@ const review: CalendarEvent = {
 function renderView(
   events: CalendarEvent[],
   selected: readonly string[],
-  props: { readonly date?: Date; readonly dayCount?: WeekCalendarDayCount } = {},
+  props: {
+    readonly date?: Date
+    readonly dayCount?: WeekCalendarDayCount
+    readonly fixedWindow?: boolean
+  } = {},
 ): void {
   render(
     <WeekCalendarView
@@ -49,13 +60,18 @@ function chip(name: RegExp): HTMLElement {
 
 /** The bar classes `el` carries. Exact tokens: a chip carries other `before:` classes too. */
 function barOf(el: HTMLElement): string[] {
-  return [...BAR, ...FORCED_BAR].filter((c) => el.classList.contains(c))
+  return [...BAR, ...RIGHT, ...BOTTOM].filter((c) => el.classList.contains(c))
+}
+
+/** An event on `day` (`YYYY-MM-DD`) from `from` to `to` (`HH:MM`). */
+function on(event: CalendarEvent, day: string, from: string, to: string): CalendarEvent {
+  return { ...event, start: `${day}T${from}:00`, end: `${day}T${to}:00` }
 }
 
 describe('WeekCalendarView selected chip at the right edge (#436)', () => {
   it('draws the bar on a selected chip running to the last column’s right edge', () => {
     renderView([sync], ['sync'])
-    expect(chip(/^team sync/i)).toHaveClass(...BAR, ...FORCED_BAR)
+    expect(barOf(chip(/^team sync/i))).toEqual([...BAR, ...RIGHT])
   })
 
   it('draws none on the same chip unselected', () => {
@@ -72,19 +88,55 @@ describe('WeekCalendarView selected chip at the right edge (#436)', () => {
     )
     expect(share(leftChip!)).toBe(0)
     expect(barOf(leftChip!)).toEqual([])
-    expect(rightChip).toHaveClass(...BAR, ...FORCED_BAR)
+    expect(barOf(rightChip!)).toEqual([...BAR, ...RIGHT])
   })
 
   it('draws none in a column before the last, whose right edge the frame does not cut', () => {
-    renderView([{ ...sync, start: '2026-05-08T13:30:00', end: '2026-05-08T14:30:00' }], ['sync'])
+    renderView([on(sync, '2026-05-08', '13:30', '14:30')], ['sync'])
     expect(barOf(chip(/^team sync/i))).toEqual([])
   })
 
   it('draws it in a one-day view, whose only column is the last', () => {
-    renderView([{ ...sync, start: '2026-05-04T13:30:00', end: '2026-05-04T14:30:00' }], ['sync'], {
+    renderView([on(sync, '2026-05-04', '13:30', '14:30')], ['sync'], {
       date: new Date(2026, 4, 4),
       dayCount: 1,
     })
-    expect(chip(/^team sync/i)).toHaveClass(...BAR, ...FORCED_BAR)
+    expect(barOf(chip(/^team sync/i))).toEqual([...BAR, ...RIGHT])
+  })
+})
+
+describe('WeekCalendarView selected chip at the grid’s end', () => {
+  it('draws the bottom bar on a selected chip ending where the grid ends', () => {
+    renderView([on(sync, '2026-05-08', '17:00', '18:00')], ['sync'])
+    expect(barOf(chip(/^team sync/i))).toEqual([...BAR, ...BOTTOM])
+  })
+
+  it('draws none on the same chip unselected', () => {
+    renderView([on(sync, '2026-05-08', '17:00', '18:00')], [])
+    expect(barOf(chip(/^team sync/i))).toEqual([])
+  })
+
+  it('draws none on a chip ending before the grid’s end', () => {
+    renderView([on(sync, '2026-05-08', '16:00', '17:45')], ['sync'])
+    expect(barOf(chip(/^team sync/i))).toEqual([])
+  })
+
+  it('follows the grid as it grows to hold a later event', () => {
+    renderView(
+      [on(sync, '2026-05-08', '17:00', '18:00'), on(review, '2026-05-07', '18:00', '19:00')],
+      ['sync', 'review'],
+    )
+    expect(barOf(chip(/^team sync/i))).toEqual([])
+    expect(barOf(chip(/^code review/i))).toEqual([...BAR, ...BOTTOM])
+  })
+
+  it('draws it on a chip a fixed window cuts at the grid’s end', () => {
+    renderView([on(sync, '2026-05-08', '17:00', '20:00')], ['sync'], { fixedWindow: true })
+    expect(barOf(chip(/^team sync/i))).toEqual([...BAR, ...BOTTOM])
+  })
+
+  it('draws both sides on a chip at the right edge and the grid’s end', () => {
+    renderView([on(sync, '2026-05-09', '17:00', '18:00')], ['sync'])
+    expect(barOf(chip(/^team sync/i))).toEqual([...BAR, ...RIGHT, ...BOTTOM])
   })
 })

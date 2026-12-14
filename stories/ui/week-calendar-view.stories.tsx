@@ -1238,6 +1238,24 @@ export const DenseDaySelected: Story = {
   args: { ...DenseDay.args, defaultSelectedEventIds: ['mon-sync'] },
 }
 
+export const DenseDaySelectedAtEnd: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'DenseDay on Tuesday with the grid ending at 7 PM and both Team A at Team B chips selected: side by side, each ending where the grid ends, the right one also reaching the right edge of the view. Each selection ring shows on all four sides (#436).',
+      },
+    },
+  },
+  args: {
+    ...DenseDay.args,
+    defaultWeekStart: '2026-05-05',
+    hourStart: 18,
+    hourCount: 1,
+    defaultSelectedEventIds: ['tue-game-1', 'tue-game-2'],
+  },
+}
+
 // #277: arbitrary per-event colours (`colorHex`), light and dark, timed, all-day and short.
 const CUSTOM_COLOR_EVENTS: readonly CalendarEvent[] = [
   {

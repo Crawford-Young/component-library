@@ -388,18 +388,23 @@ const HOVER_SHRINK_RATIO = 0.7
 const COLUMN_EDGE_EPSILON = 1e-9
 
 /*
- * A selected chip's ring sits 1-3px outside it, and a chip ends 1px short of its column. In the
- * last column the view's scroll frame clips there, so a chip reaching it lost its ring's right
- * side (#436), in normal and forced colours alike. Such a chip redraws that side inside its edge,
- * as the focus bands moved inside for a clipping box (#288): a 2px `--ring` bar on its `::before`
- * along the right edge, inside the page-colour offset the ring's box-shadow still draws in the 1px
- * gap. The root clips the bar to its rounded corners. With the trigger focused the bar steps
- * inside the 3px focus bands. Forced colours: a Highlight bar inside the chip's 1px (2px focused)
- * `::after` edge, as #431's outline is Highlight. Positioned, so it paints over the fill and the
- * focus bands, and under the cluster and the `::after` edge.
+ * A selected chip's ring sits 1-3px outside it. The view's scroll frame clips there at the last
+ * column's right edge (a chip ends 1px short of its column) and at the grid's end (a chip ending
+ * there is flush with it), so a chip reaching either lost that side of its ring (#436), in normal
+ * and forced colours alike. Such a chip redraws a cut side inside its edge, as the focus bands
+ * moved inside for a clipping box (#288): a 2px `--ring` border on its `::before`, one box over
+ * the chip drawing whichever cut sides it has (right, bottom or both). The root clips it to its
+ * rounded corners. With the trigger focused a cut side steps inside the 3px focus bands. Forced
+ * colours: Highlight, inside the chip's 1px (2px focused) `::after` edge, as #431's outline is
+ * Highlight. Positioned, so it paints over the fill and the focus bands, and under the cluster and
+ * the `::after` edge. Borders take preflight's `::before` `border: 0 solid`, as the edge does.
  */
+const SELECTED_EDGE_CLS =
+  "before:pointer-events-none before:absolute before:inset-0 before:border-ring before:content-[''] forced-colors:before:border-[color:Highlight]"
 const SELECTED_RIGHT_EDGE_CLS =
-  "before:pointer-events-none before:absolute before:inset-y-0 before:right-0 before:w-0.5 before:bg-ring before:content-[''] has-[>button:focus-visible]:before:right-[3px] forced-colors:before:right-0.5 forced-colors:before:bg-[color:Highlight]"
+  'before:border-r-2 has-[>button:focus-visible]:before:right-[3px] forced-colors:before:right-0.5'
+const SELECTED_BOTTOM_EDGE_CLS =
+  'before:border-b-2 has-[>button:focus-visible]:before:bottom-[3px] forced-colors:before:bottom-0.5'
 
 /** Side padding (8px) and the gap between chips (2px), less the 4px the trigger reaches. */
 const CLAIM_SURROUND_PX = 6
@@ -2106,10 +2111,12 @@ export function WeekCalendarView({
                   const isOverflow = isOverflowEvent(evt.id)
                   const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
                   const originalId = getBaseId(evt.id)
+                  const selected = selection.isSelected(originalId)
                   const ringCutRight =
+                    selected &&
                     dayIdx === days.length - 1 &&
-                    slot.left + slot.width * widthRatio >= 1 - COLUMN_EDGE_EPSILON &&
-                    selection.isSelected(originalId)
+                    slot.left + slot.width * widthRatio >= 1 - COLUMN_EDGE_EPSILON
+                  const ringCutBottom = selected && drawn.end >= continuationWindow.end
                   const chip = (
                     <CalendarEventChip
                       key={evt.id}
@@ -2133,7 +2140,9 @@ export function WeekCalendarView({
                         // the grid's window (#424) is square, with no resize strip.
                         drawn.cutStart && 'rounded-t-none [&_[data-resize=start]]:hidden',
                         drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
+                        (ringCutRight || ringCutBottom) && SELECTED_EDGE_CLS,
                         ringCutRight && SELECTED_RIGHT_EDGE_CLS,
+                        ringCutBottom && SELECTED_BOTTOM_EDGE_CLS,
                       )}
                       onEdgeHover={
                         // A strip already leaves three quarters of the column free (#381).
