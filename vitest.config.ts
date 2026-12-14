@@ -2,6 +2,10 @@ import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
+// Pin a DST zone (matches playwright.config.ts timezoneId): host/CI UTC hides DST regressions.
+// Set at config load so forked workers inherit it; tests/unit/timezone.test.ts guards the pin.
+process.env['TZ'] = 'America/New_York'
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
