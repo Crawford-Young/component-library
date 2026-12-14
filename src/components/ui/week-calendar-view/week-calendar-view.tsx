@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
 import { coversLocalDay, localDayStart } from '@/lib/day-span'
-import { HOURS_PER_DAY, MINUTES_PER_HOUR } from '@/lib/minutes'
+import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import {
@@ -478,7 +478,7 @@ interface TimeIndicatorProps {
 function TimeIndicator({ hourStart, hourCount }: TimeIndicatorProps): React.ReactElement | null {
   const [now, setNow] = React.useState(() => new Date())
   React.useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60_000)
+    const id = setInterval(() => setNow(new Date()), MS_PER_MINUTE)
     return () => clearInterval(id)
   }, [])
   const top = ((now.getHours() - hourStart + now.getMinutes() / MINUTES_PER_HOUR) / hourCount) * 100
@@ -511,7 +511,7 @@ function TimeGutterLabel({
   const [now, setNow] = React.useState(() => new Date())
   React.useEffect(() => {
     setMounted(true)
-    const id = setInterval(() => setNow(new Date()), 60_000)
+    const id = setInterval(() => setNow(new Date()), MS_PER_MINUTE)
     return () => clearInterval(id)
   }, [])
   if (!mounted) return null
@@ -605,9 +605,6 @@ function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
     return acc
   }, [])
 }
-
-const MS_PER_DAY = 86_400_000
-const MS_PER_MINUTE = 60_000
 
 // Whole local-calendar days between `from` and `to` (positive when `to` is later).
 function localDayDiff(from: Date, to: Date): number {
@@ -750,7 +747,7 @@ function isoFromDate(d: Date): string {
 
 function eventDurationSlots(event: CalendarEvent): number {
   const ms = new Date(event.end).getTime() - new Date(event.start).getTime()
-  return Math.round(ms / (SLOT_MINS * 60 * 1_000))
+  return Math.round(ms / (SLOT_MINS * MS_PER_MINUTE))
 }
 
 // `count` consecutive local days from `start` (`YYYY-MM-DD`).

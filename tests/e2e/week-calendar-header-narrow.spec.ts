@@ -27,11 +27,13 @@ for (const width of WIDTHS) {
             `/iframe.html?id=data-weekcalendarview--${story}&viewMode=story&globals=backgrounds.value:${theme.value}`,
           )
           await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
-          const spills = await page.evaluate(
+          const { checked, spills } = await page.evaluate(
             ({ sel, tol }) => {
               const out: string[] = []
+              let seen = 0
               for (const btn of document.querySelectorAll<HTMLElement>(sel)) {
                 if (!btn.querySelector('div')) continue
+                seen += 1
                 const box = btn.getBoundingClientRect()
                 const clips = getComputedStyle(btn).overflowX !== 'visible'
                 for (const line of btn.querySelectorAll('div')) {
@@ -45,10 +47,11 @@ for (const width of WIDTHS) {
                   }
                 }
               }
-              return out
+              return { checked: seen, spills: out }
             },
             { sel: HEADER, tol: EDGE_TOLERANCE_PX },
           )
+          expect(checked).toBeGreaterThan(0)
           expect(spills).toEqual([])
         })
       }

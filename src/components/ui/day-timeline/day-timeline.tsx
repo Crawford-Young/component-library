@@ -4,7 +4,13 @@ import { cva } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ChartLegend } from '@/components/ui/chart-parts'
-import { MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from '@/lib/minutes'
+import {
+  HOURS_PER_DAY,
+  MINUTES_PER_HOUR,
+  MS_PER_DAY,
+  MS_PER_HOUR,
+  MS_PER_MINUTE,
+} from '@/lib/minutes'
 
 const AXIS_HOURS = [0, 6, 12, 18, 24] as const
 
@@ -86,7 +92,7 @@ const DAY_LABEL_COLUMN = 'w-20 shrink-0'
 
 /** Axis labels at the track edges hang inward so they don't spill out of it. */
 const axisLabelAlign = (hour: number): string =>
-  hour === 0 ? '' : hour === 24 ? '-translate-x-full' : '-translate-x-1/2'
+  hour === 0 ? '' : hour === HOURS_PER_DAY ? '-translate-x-full' : '-translate-x-1/2'
 
 const clamp = (ms: number): number => Math.min(MS_PER_DAY, Math.max(0, ms))
 
