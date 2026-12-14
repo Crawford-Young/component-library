@@ -30,9 +30,9 @@
 import * as React from 'react'
 import { motion } from 'framer-motion'
 import { EASE, MOTION, STAGGER } from '@/lib/motion'
+import { MS_PER_SECOND } from '@/lib/minutes'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
-const MS_PER_SECOND = 1000
 const CHAR_RISE = '110%'
 
 export interface SplitTextProps {
