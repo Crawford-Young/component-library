@@ -12,9 +12,11 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-// After the popover import: the declaration build prints public `side` unions (Sheet) in the
-// order their literals first appear, and Radix's `top | right | bottom | left` keeps them as shipped.
-import { POPOVER_COLLISION_PADDING_PX, popoverSideFor } from './popover-side'
+import {
+  POPOVER_COLLISION_PADDING_PX,
+  popoverPlacementFor,
+  type PopoverPlacement,
+} from './popover-side'
 import { TimeInput } from '@/components/ui/time-input'
 import { armClickGuard } from './click-guard'
 
@@ -379,6 +381,10 @@ const labelCls = 'mb-0.5 block text-[11px] font-medium text-muted-foreground'
 
 /** The event popover's width in px. Keep in sync with its `w-72` class. */
 const POPOVER_WIDTH_PX = 288
+/** The event popover opens flush against the chip. */
+const POPOVER_SIDE_OFFSET_PX = 0
+/** Its placement before it first opens: beside the chip, as on a desktop. */
+const BESIDE: PopoverPlacement = { side: 'right', sideOffset: POPOVER_SIDE_OFFSET_PX }
 
 /** An event shorter than this (ms) renders as a one-line chip: title, then start time (#268). */
 const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
@@ -597,7 +603,7 @@ export function CalendarEventChip({
   onEdgeHover,
 }: CalendarEventChipProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
-  const [side, setSide] = React.useState<'right' | 'bottom'>('right')
+  const [placement, setPlacement] = React.useState<PopoverPlacement>(BESIDE)
   const rootRef = React.useRef<HTMLDivElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
@@ -638,7 +644,8 @@ export function CalendarEventChip({
   }
 
   function handleOpenChange(next: boolean): void {
-    if (next) setSide(popoverSideFor(rootRef.current!, POPOVER_WIDTH_PX))
+    if (next)
+      setPlacement(popoverPlacementFor(rootRef.current!, POPOVER_WIDTH_PX, POPOVER_SIDE_OFFSET_PX))
     setOpen(next)
     if (!next) {
       setIsEditing(false)
@@ -957,9 +964,9 @@ export function CalendarEventChip({
         <PopoverContent
           aria-label={isUntitled ? 'Event' : event.title}
           className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
-          side={side}
+          side={placement.side}
           align="start"
-          sideOffset={0}
+          sideOffset={placement.sideOffset}
           collisionPadding={POPOVER_COLLISION_PADDING_PX}
         >
           {isEditing ? (

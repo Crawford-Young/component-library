@@ -7,7 +7,8 @@ import {
 import { ChipContinuesAllDayContext } from '@/components/ui/calendar-event-chip/continues-all-day'
 import {
   POPOVER_COLLISION_PADDING_PX,
-  popoverSideFor,
+  popoverPlacementFor,
+  type PopoverPlacement,
 } from '@/components/ui/calendar-event-chip/popover-side'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
@@ -35,6 +36,10 @@ const LISTED_CHIP_CLS =
 const LISTED_CHIP_STYLE: React.CSSProperties = {}
 /** The list's width in px. Keep in sync with its `w-64` class. */
 const LIST_WIDTH_PX = 256
+/** The gap, px, between the list and its trigger. */
+const LIST_SIDE_OFFSET_PX = 4
+/** A `right` list's placement before it first opens: beside the trigger, as on a desktop. */
+const BESIDE: PopoverPlacement = { side: 'right', sideOffset: LIST_SIDE_OFFSET_PX }
 
 /** Focus fell to the page: its element was removed (a deleted chip, an unmounted list). */
 function focusLost(): boolean {
@@ -48,7 +53,8 @@ export interface ChipListPopoverProps {
   readonly heading: string
   /**
    * Where the list opens. `right` is beside the trigger where either side has room for it (Radix
-   * flips it left), else below it, as the chip's own popover (#206).
+   * flips it left), else below it, as the chip's own popover (#206), and over it where a trigger
+   * taller than the viewport leaves no room below or above it either (#445).
    */
   readonly side: 'top' | 'bottom' | 'right'
   readonly events: readonly CalendarEvent[]
@@ -76,8 +82,8 @@ export function ChipListPopover({
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const contentRef = React.useRef<HTMLDivElement>(null)
   const n = events.length
-  // A `right` list's side, picked from the room around the trigger as it opens.
-  const [placed, setPlaced] = React.useState<'right' | 'bottom'>('right')
+  // A `right` list's placement, picked from the room around the trigger as it opens.
+  const [placed, setPlaced] = React.useState<PopoverPlacement>(BESIDE)
   // A listed event deleted or moved away takes its chip, and the focus on it, away: the list
   // (still open, a focusable dialog) takes the focus back.
   React.useEffect(() => {
@@ -86,7 +92,9 @@ export function ChipListPopover({
   return (
     <Popover
       onOpenChange={(open) => {
-        if (open && side === 'right') setPlaced(popoverSideFor(triggerRef.current!, LIST_WIDTH_PX))
+        if (open && side === 'right') {
+          setPlaced(popoverPlacementFor(triggerRef.current!, LIST_WIDTH_PX, LIST_SIDE_OFFSET_PX))
+        }
       }}
     >
       <PopoverTrigger asChild ref={triggerRef}>
@@ -103,7 +111,8 @@ export function ChipListPopover({
             focusDay()
           }
         }}
-        side={side === 'right' ? placed : side}
+        side={side === 'right' ? placed.side : side}
+        sideOffset={side === 'right' ? placed.sideOffset : LIST_SIDE_OFFSET_PX}
         align="start"
         collisionPadding={POPOVER_COLLISION_PADDING_PX}
         className="w-64 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-2"
