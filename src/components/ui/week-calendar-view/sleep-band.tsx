@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { HOURS_PER_DAY } from '@/lib/minutes'
 
 /**
  * A single day's awake window: valid hours run `wake` (inclusive) → `sleep` (exclusive).
@@ -58,8 +59,6 @@ export function computeRegion(
 // parsers drop rgb(var() / alpha) inline declarations, hiding regressions.
 const stripeClass =
   'bg-[repeating-linear-gradient(-45deg,transparent,transparent_4px,rgb(var(--muted-foreground)/0.15)_4px,rgb(var(--muted-foreground)/0.15)_8px)]'
-
-const HOURS_PER_DAY = 24
 
 export function SleepBand(props: SleepBandProps): React.JSX.Element {
   const { hourStart, hourCount } = props

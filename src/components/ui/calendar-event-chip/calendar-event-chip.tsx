@@ -4,6 +4,7 @@ import { ChipDrawnMinutesContext } from './drawn-minutes'
 import { CircleCheck, Flame, Lock, LockOpen, Pencil, X } from 'lucide-react'
 import { customColorStyle } from '@/lib/color'
 import { CHILD_FOCUS_BANDS, FOCUS_BANDS, FOCUS_OUTLINE, HAS_HANDOFF } from '@/lib/focus'
+import { MS_PER_MINUTE } from '@/lib/minutes'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
@@ -383,7 +384,6 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
 }
 
 /** An event shorter than this (ms) renders as a one-line chip: title, then start time (#268). */
-const MS_PER_MINUTE = 60_000
 const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
 
 // Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe

@@ -1,19 +1,17 @@
 import * as React from 'react'
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from '@/lib/minutes'
 
 /** How often a mounted relative age refreshes. */
 export const AGE_TICK_MS = 1000
 
 const SECOND_MS = 1000
-const MINUTE_MS = 60 * SECOND_MS
-const HOUR_MS = 60 * MINUTE_MS
-const DAY_MS = 24 * HOUR_MS
 /** Ages under this read as "now". */
 const NOW_MS = 10 * SECOND_MS
 
 const units = [
-  { ms: DAY_MS, suffix: 'd' },
-  { ms: HOUR_MS, suffix: 'h' },
-  { ms: MINUTE_MS, suffix: 'm' },
+  { ms: MS_PER_DAY, suffix: 'd' },
+  { ms: MS_PER_HOUR, suffix: 'h' },
+  { ms: MS_PER_MINUTE, suffix: 'm' },
   { ms: SECOND_MS, suffix: 's' },
 ] as const
 
