@@ -2,6 +2,7 @@ import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
 import { FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
+import { lastLocalDay } from '@/lib/day-span'
 import { shiftWallClock } from '@/lib/wall-clock'
 import {
   eventColorVariants,
@@ -100,12 +101,6 @@ function formatTime(d: Date, use24h: boolean): string {
   const period = h < 12 ? 'am' : 'pm'
   const h12 = h % 12 || 12
   return mm === '00' ? `${h12}${period}` : `${h12}:${mm}${period}`
-}
-
-/** Last local day an event touches; an end at exactly local midnight belongs to the day before. */
-function lastDay(start: Date, end: Date): Date {
-  if (end.getTime() <= start.getTime()) return startOfDay(start)
-  return startOfDay(new Date(end.getTime() - 1))
 }
 
 function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
@@ -291,7 +286,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
       const start = new Date(event.start)
       const end = new Date(event.end)
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue
-      const last = lastDay(start, end)
+      const last = lastLocalDay(start, end)
       const first = startOfDay(start)
       const from = first < gridStart ? gridStart : first
       const to = last > gridEnd ? gridEnd : last

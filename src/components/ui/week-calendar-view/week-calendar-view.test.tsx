@@ -3419,14 +3419,14 @@ describe('recurrence day expansion', () => {
     expect(screen.getAllByRole('button', { name: /dayless event/i }).length).toBe(1)
   })
 
-  it('still renders an allDay event whose recurrenceDays excludes its own day (allDay unaffected)', () => {
+  it('draws an allDay event whose recurrenceDays excludes its own day on its selected days only, as a timed one (#407)', () => {
     const allDayExcluded: CalendarEvent = {
       id: 'allday-excluded',
       title: 'AllDay excluded',
       start: '2026-05-04T00:00:00', // Monday
       end: '2026-05-04T23:59:59',
       allDay: true,
-      recurrenceDays: ['Wed', 'Fri'], // own day (Mon) not selected — must not hide allDay events
+      recurrenceDays: ['Wed', 'Fri'], // own day (Mon) not selected: the series is Wed + Fri
     }
     render(
       <WeekCalendarView
@@ -3437,7 +3437,12 @@ describe('recurrence day expansion', () => {
         hourHeight={56}
       />,
     )
-    expect(screen.getByText('AllDay excluded')).toBeInTheDocument()
+    const cells = Array.from(
+      (screen.getByText('All day').parentElement as HTMLElement).children,
+    ).slice(1)
+    expect(
+      cells.map((cell) => within(cell as HTMLElement).queryAllByText('AllDay excluded').length),
+    ).toEqual([0, 0, 0, 1, 0, 1, 0])
   })
 
   it('editing from a virtual chip with the base hidden saves through the base id anchored to the original day', async () => {
