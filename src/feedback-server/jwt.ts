@@ -1,5 +1,6 @@
 import { sign } from 'node:crypto'
 
+// Not `lib/minutes`: this entry must share no runtime chunk with the components (check-server-entry).
 const MS_PER_SECOND = 1000
 // GitHub rejects an app JWT issued in the future or living past 10 minutes: backdate for clock
 // drift and stay under the cap.

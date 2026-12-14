@@ -32,8 +32,13 @@ export interface ChipText {
   readonly ellipsisFits: boolean
   /** 'whole' inside every clipping box, 'gone' outside one, 'cut' partly in; null: no time. */
   readonly time: 'whole' | 'gone' | 'cut' | null
-  /** The title and the time share one line box: a one-line (under 30 minutes) chip (#268). */
+  /** The title and the time share one row: a one-line (under 30 minutes) chip (#268). */
   readonly oneLine: boolean
+  /**
+   * One-line chips only: the time sits on the row's second line, under the title (#345: a chip tall
+   * enough for two lines shows it there instead of clipping it away).
+   */
+  readonly timeOnSecondLine: boolean
   /**
    * One-line chips only (#337): the line's content width less what the whole title, the gap and
    * the whole time need, px, measured from the text itself; >= 0 means the time fits beside the
@@ -197,6 +202,8 @@ export function chipText(trigger: Locator): Promise<ChipText> {
       const row = title.parentElement!
       const oneLine = timeEl !== undefined && row.contains(timeEl) && row !== button
       let timeRoomPx: number | null = null
+      const timeOnSecondLine =
+        oneLine && timeEl!.getBoundingClientRect().top >= titleBox.bottom - slack
       if (oneLine) {
         const gap = parseFloat(getComputedStyle(row).columnGap) || 0
         const needs =
@@ -218,6 +225,7 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         ellipsisFits,
         time,
         oneLine,
+        timeOnSecondLine,
         timeRoomPx,
         iconsWhole,
         iconsShown: icons.length,
@@ -236,9 +244,14 @@ export function expectTitleFirst(shown: ChipText, at: string): void {
   if (!shown.oneLine || shown.textless) return
   const room = shown.timeRoomPx!
   const label = `${at} (room ${room.toFixed(2)}px)`
-  if (room > ROOM_MARGIN_PX)
+  if (room > ROOM_MARGIN_PX) {
     expect(shown.time, `${label}: time beside the whole title`).toBe('whole')
-  if (room < -ROOM_MARGIN_PX) expect(shown.time, `${label}: time wrapped away`).toBe('gone')
-  if (shown.time === 'whole')
+    expect(shown.timeOnSecondLine, `${label}: time on the title's line`).toBe(false)
+  }
+  // #345: a wrapped time shows whole on the second line where the chip has room for it.
+  if (room < -ROOM_MARGIN_PX && !shown.timeOnSecondLine)
+    expect(shown.time, `${label}: time wrapped away`).toBe('gone')
+  if (shown.timeOnSecondLine) expect(shown.time, `${label}: second-line time`).not.toBe('cut')
+  if (shown.time === 'whole' && !shown.timeOnSecondLine)
     expect(shown.truncated, `${label}: title cut beside a time`).toBe(false)
 }

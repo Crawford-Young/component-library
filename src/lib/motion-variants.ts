@@ -4,9 +4,9 @@
    See docs/brand/motion.md §4–5. */
 
 import type { Variants } from 'framer-motion'
+import { MS_PER_SECOND } from './minutes'
 import { EASE, MOTION, STAGGER } from './motion'
 
-const MS_PER_SECOND = 1000
 const REVEAL_RISE_PX = 16
 const ITEM_RISE_PX = 8
 

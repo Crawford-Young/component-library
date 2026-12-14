@@ -141,6 +141,10 @@ const stories = [
   // #297: titles, locks and colour blocks at narrow widths (light-theme entry below).
   { name: 'CalendarEventChip NarrowTitles', id: 'data-calendareventchip--narrow-titles' },
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
+  // #344: a one-line chip whose streak wraps away with its time (light and popover entries below).
+  { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  // #345: short chips with room for a second line at hourHeight 100 (light-theme entry below).
+  { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {
     name: 'CalendarEventChip LockedNoCheckbox',
@@ -395,6 +399,8 @@ const lightToneStories = [
   },
   // #337: one-line chips give the title its room before the time, light theme.
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
+  { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -464,6 +470,8 @@ test.describe('390px', () => {
 const openPopoverStories = [
   { name: 'CalendarEventChip', id: 'data-calendareventchip--default' },
   { name: 'WeekCalendarView', id: 'data-weekcalendarview--default' },
+  // #344: the popover's streak line.
+  { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
 ]
 const popoverThemes = [
   { theme: 'dark', hex: '09090b', isDark: true },

@@ -96,7 +96,8 @@ export interface CalendarEvent {
   readonly completable?: boolean
   /**
    * @deprecated Streak computation moved app-side. Retained as a display-only field: when > 0 it
-   * still renders as flame+count on the chip's time line. No library UI writes it.
+   * still renders as flame+count on the chip's time line, and as "N-day streak" in the default
+   * popover (#344). No library UI writes it.
    */
   readonly streak?: number
   /**
@@ -385,6 +386,14 @@ function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
 
 /** An event shorter than this (ms) renders as a one-line chip: title, then start time (#268). */
 const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
+
+/**
+ * A one-line chip's row height (#345): one line, or as many whole lines (`1lh`, the title's line)
+ * as the chip holds, so a wrapped time shows on line two once two fit (25px at 10px text). Where
+ * the chip's height is not definite the percentage computes to auto: the row's natural height.
+ * Browsers without `round()` keep one line.
+ */
+const SHORT_LINES_CLS = 'supports-[height:round(down,1px,1px)]:h-[max(1lh,round(down,100%,1lh))]'
 
 // Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe
 // target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
@@ -833,9 +842,17 @@ export function CalendarEventChip({
               // one-line box clips (it stays in the accessible name and the popover), and the
               // title, alone on its line, shrinks and ellipsizes. Flex line breaking reads the
               // same laid-out widths, so there is no threshold to drift from the text.
+              // Where the chip is tall enough for a second line (#345: a larger `hourHeight`, a
+              // 27-29 minute chip at the default 56, a listed chip), the row's height is the most whole lines its
+              // box holds (`SHORT_LINES_CLS`), so the wrapped time shows on line two. No size
+              // container: one zeroes an auto-width chip's intrinsic width. On that line the
+              // time is whole or not at all (#287): it sits in a one-line box after a
+              // zero-width break opportunity, so a time wider than the row wraps onto the box's
+              // clipped second line instead of being cut sideways.
               <div
                 className={cn(
-                  'flex h-[1lh] flex-wrap items-baseline gap-x-1 overflow-hidden leading-tight',
+                  'flex h-[1lh] flex-wrap content-start items-baseline gap-x-1 overflow-hidden leading-tight',
+                  SHORT_LINES_CLS,
                   titleReserve,
                   textless,
                 )}
@@ -849,7 +866,10 @@ export function CalendarEventChip({
                   {titleContent}
                 </span>
                 {timeText !== null && (
-                  <span className="shrink-0 whitespace-nowrap text-[9px]">{timeContent}</span>
+                  <span className="h-[1lh] min-w-0 overflow-hidden text-[9px]">
+                    <span aria-hidden="true">{'\u200b'}</span>
+                    <span className="inline-block whitespace-nowrap">{timeContent}</span>
+                  </span>
                 )}
               </div>
             ) : (
@@ -1038,6 +1058,14 @@ export function CalendarEventChip({
                   <ClockIcon />
                   <p className="text-xs">{timeRange}</p>
                 </div>
+                {showStreak && (
+                  // On the chip the streak rides the time line, which a one-line chip often
+                  // wraps away (#344): the popover always shows it.
+                  <div className="flex items-start gap-2 text-muted-foreground">
+                    <Flame className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+                    <p className="text-xs">{`${event.streak!}-day streak`}</p>
+                  </div>
+                )}
                 {event.location !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
                     <MapPinIcon />

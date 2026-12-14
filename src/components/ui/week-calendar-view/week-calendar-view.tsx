@@ -578,6 +578,11 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
 }
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+// Drawn by a ::before in place of the 3-letter label when the header button's content is under
+// 2.4em wide (em of the button's own font, about 29px at text-xs; "Wed" is about 2.2em) (#416).
+// Empty alt text keeps it out of the accessible name, which stays the 3-letter label; two letters
+// keep Tue/Thu and Sat/Sun apart.
+const SHORT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
 function isRecurrenceInstance(id: string): boolean {
@@ -1914,7 +1919,7 @@ export function WeekCalendarView({
               type="button"
               aria-pressed={isExpanded}
               className={cn(
-                'min-w-0 overflow-hidden border-r py-2 text-center text-xs font-medium last:border-r-0',
+                'min-w-0 overflow-hidden [container-type:inline-size] border-r py-2 text-center text-xs font-medium last:border-r-0',
                 dayIsToday && 'bg-item-hover',
                 isExpanded && 'bg-primary/10 ring-1 ring-inset ring-primary/20',
                 isRecurrenceTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
@@ -1924,7 +1929,14 @@ export function WeekCalendarView({
                 setPendingEcho(null)
               }}
             >
-              <div>{DAY_LABELS[day.getDay()]}</div>{' '}
+              <div
+                data-short={SHORT_DAY_LABELS[day.getDay()]}
+                className="[@container(max-width:2.4em)]:before:content-[attr(data-short)_/_'']"
+              >
+                <span className="[@container(max-width:2.4em)]:sr-only">
+                  {DAY_LABELS[day.getDay()]}
+                </span>
+              </div>{' '}
               <div className="text-muted-foreground">{day.getDate()}</div>
             </button>
           )

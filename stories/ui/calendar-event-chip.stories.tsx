@@ -676,3 +676,50 @@ export const TitleFirst: Story = {
     </div>
   ),
 }
+
+/** Chip widths for ShortStreak, px: the time and streak wrapped away, and beside the title. */
+const SHORT_STREAK_WIDTHS = [120, 240] as const
+
+export const ShortStreak: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A 15-minute chip with a 12-day streak at 120px and 240px, each chip a size container as in `WeekCalendarView` (#344). On the chip the streak rides the time line, so at 120px, where only the whole title fits, it wraps away with the start time; at 240px it shows beside them. The default popover always shows it ("12-day streak" under the time), so a sighted user can still see it.',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex flex-wrap items-start gap-2 p-2">
+      {SHORT_STREAK_WIDTHS.map((width) => (
+        <div key={width} className="relative shrink-0" style={{ width, height: 14 }}>
+          <CalendarEventChip
+            event={{
+              id: `s-${width}`,
+              title: 'Water the garden',
+              start: '2026-05-04T09:30:00',
+              end: '2026-05-04T09:45:00',
+              color: 'green',
+              streak: 12,
+            }}
+            style={focusRingChip('0%', '100%', '0px', '100%')}
+            className="[container-type:inline-size]"
+          />
+        </div>
+      ))}
+      {/* No definite width: the chip sizes to its title, as before #345. */}
+      <div className="inline-block" data-testid="shrink-to-fit">
+        <CalendarEventChip
+          event={{
+            id: 's-fit',
+            title: 'Water the garden',
+            start: '2026-05-04T09:30:00',
+            end: '2026-05-04T09:45:00',
+            color: 'green',
+          }}
+          style={{}}
+        />
+      </div>
+    </div>
+  ),
+}

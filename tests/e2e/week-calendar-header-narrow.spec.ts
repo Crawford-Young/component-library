@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 /*
@@ -14,6 +15,7 @@ const THEMES = [
 ]
 const HEADER = 'button[aria-pressed]'
 const EDGE_TOLERANCE_PX = 0.5
+const SHORT_LABEL_MAX_CHARS = 2
 
 for (const width of WIDTHS) {
   test.describe(`${width}px`, () => {
@@ -55,6 +57,59 @@ for (const width of WIDTHS) {
           expect(spills).toEqual([])
         })
       }
+    }
+
+    test(`visible day labels fit their button, short when narrow: ${width}px`, async ({ page }) => {
+      await page.goto('/iframe.html?id=data-weekcalendarview--phone-width&viewMode=story')
+      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      const rows = await page.evaluate((sel) => {
+        const out: { text: string; fits: boolean; srOnly: string }[] = []
+        for (const btn of document.querySelectorAll<HTMLElement>(sel)) {
+          const label = btn.querySelector('div')
+          const span = label?.querySelector('span')
+          if (!label || !span) continue
+          const sr = getComputedStyle(span).position === 'absolute'
+          // Narrow: the ::before pseudo-element is the visible label; wide: the span's own text.
+          const pseudo = getComputedStyle(label, '::before').content
+          const text = sr ? pseudo.replace(/^"|"( \/ "")?$/g, '') : (span.textContent ?? '')
+          out.push({
+            text,
+            fits: label.scrollWidth <= label.clientWidth,
+            srOnly: sr ? (span.textContent ?? '') : '',
+          })
+        }
+        return out
+      }, HEADER)
+      expect(rows).toHaveLength(7)
+      for (const day of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
+        await expect(page.getByRole('button', { name: new RegExp(`^${day} \\d+$`) })).toHaveCount(1)
+      }
+      for (const row of rows) expect(row.fits, JSON.stringify(row)).toBe(true)
+      if (width === 240) {
+        for (const row of rows) {
+          expect(row.text.length).toBeLessThanOrEqual(SHORT_LABEL_MAX_CHARS)
+          // The visible short label is a prefix of the accessible 3-letter one.
+          expect(row.srOnly.startsWith(row.text), JSON.stringify(row)).toBe(true)
+          expect(row.srOnly).toMatch(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
+        }
+        expect(new Set(rows.map((r) => r.text)).size).toBe(7)
+      } else {
+        expect(rows.map((r) => r.text)).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+      }
+    })
+
+    for (const theme of THEMES) {
+      test(`axe clean with short labels: ${width}px (${theme.name})`, async ({ page }) => {
+        await page.goto(
+          `/iframe.html?id=data-weekcalendarview--phone-width&viewMode=story&globals=backgrounds.value:${theme.value}`,
+        )
+        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        const results = await new AxeBuilder({ page })
+          .include(HEADER)
+          .withRules(['color-contrast', 'button-name'])
+          .analyze()
+        expect(results.violations.map((v) => v.id)).toEqual([])
+      })
     }
   })
 }

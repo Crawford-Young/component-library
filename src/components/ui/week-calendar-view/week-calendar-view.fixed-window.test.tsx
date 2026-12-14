@@ -201,7 +201,7 @@ describe('WeekCalendarView fixedWindow chip layout (#350)', () => {
       { id: 'u', title: 'Stand-up', start: '2026-05-04T10:00:00', end: '2026-05-04T11:00:00' },
     ])
     const title = screen.getByText('Closing shift')
-    expect(title.parentElement).toBe(screen.getByText('4:45').parentElement)
+    expect(title.parentElement).toBe(screen.getByText('4:45').parentElement!.parentElement)
     expect(title.parentElement).not.toBe(screen.getByRole('button', { name: /closing shift/i }))
     // The drawn span never reaches the DOM.
     expect(chipRoot(/closing shift/i).getAttribute('style')).not.toMatch(/drawn/)

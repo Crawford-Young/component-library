@@ -1689,3 +1689,73 @@ export const RecurringOvernightFromPreviousWeek: Story = {
     ],
   },
 }
+
+export const LargeHourHeight: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A consumer `hourHeight` of 100 (#345): a 15-minute chip is 25px tall, two whole 12.5px lines, room for the title line and the start-time line under it. Chips under 30 minutes still put the time beside a title that fits whole with it; where it does not, the time takes the second line instead of wrapping away, whole or not at all: the narrow Standup / Sync overlays on Saturday hide a time wider than the chip rather than cut it. At the default `hourHeight` (56) a 15-minute chip is 14px, one line, as before.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 5,
+    hourHeight: 100,
+    events: [
+      {
+        id: 'lh1',
+        title: 'Water the vegetable garden',
+        start: '2026-05-04T08:30:00',
+        end: '2026-05-04T08:45:00',
+        color: 'green',
+      },
+      {
+        id: 'lh2',
+        title: 'Review the quarterly roadmap',
+        start: '2026-05-05T09:00:00',
+        end: '2026-05-05T09:20:00',
+        color: 'blue',
+        streak: 4,
+      },
+      {
+        id: 'lh3',
+        title: 'Call the plumber about the leak',
+        start: '2026-05-06T10:00:00',
+        end: '2026-05-06T10:25:00',
+        color: 'violet',
+        locked: true,
+      },
+      {
+        id: 'lh4',
+        title: 'Nap',
+        start: '2026-05-07T11:00:00',
+        end: '2026-05-07T11:15:00',
+        color: 'teal',
+      },
+      {
+        id: 'lh5',
+        title: 'Lunch',
+        start: '2026-05-08T12:00:00',
+        end: '2026-05-08T13:00:00',
+        color: 'amber',
+      },
+      {
+        id: 'lh6',
+        title: 'Standup',
+        start: '2026-05-09T10:30:00',
+        end: '2026-05-09T10:58:00',
+        color: 'cyan',
+      },
+      {
+        id: 'lh7',
+        title: 'Sync',
+        start: '2026-05-09T10:35:00',
+        end: '2026-05-09T11:03:00',
+        color: 'pink',
+      },
+    ],
+  },
+}
