@@ -1759,3 +1759,45 @@ export const LargeHourHeight: Story = {
     ],
   },
 }
+
+export const MultiDayContinuation: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A Mon 20:00 to Thu 08:00 Conference in the day view, on its middle day Tue 5 May (#381). The middle day is a strip down the left quarter of the column, named "Conference, continues all day" in its chip and popover; the day\'s own events lay out beside it, and the rest of the column stays free for a drag-create, a touch hold-create, a press that clears the selection and a swipe. Step to Thu for the end part, which keeps the whole column, as the Monday start does.',
+      },
+    },
+  },
+  args: {
+    dayCount: 1,
+    defaultWeekStart: '2026-05-05',
+    hourStart: 8,
+    hourCount: 10,
+    onEventCreate: () => {},
+    onEventEdit: () => {},
+    events: [
+      {
+        id: 'mdc1',
+        title: 'Conference',
+        start: '2026-05-04T20:00:00',
+        end: '2026-05-07T08:00:00',
+        color: 'violet',
+      },
+      {
+        id: 'mdc2',
+        title: 'Keynote',
+        start: '2026-05-05T09:00:00',
+        end: '2026-05-05T10:30:00',
+        color: 'blue',
+      },
+      {
+        id: 'mdc3',
+        title: 'Lunch',
+        start: '2026-05-05T12:00:00',
+        end: '2026-05-05T13:00:00',
+        color: 'green',
+      },
+    ],
+  },
+}

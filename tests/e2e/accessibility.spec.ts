@@ -198,6 +198,11 @@ const stories = [
     name: 'WeekCalendarView RecurringOvernightFromPreviousWeek',
     id: 'data-weekcalendarview--recurring-overnight-from-previous-week',
   },
+  // #381: a multi-day event's middle day as a quarter-width strip (light and 390px entries below).
+  {
+    name: 'WeekCalendarView MultiDayContinuation',
+    id: 'data-weekcalendarview--multi-day-continuation',
+  },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -397,6 +402,11 @@ const lightToneStories = [
     name: 'WeekCalendarView RecurringOvernightFromPreviousWeek',
     id: 'data-weekcalendarview--recurring-overnight-from-previous-week',
   },
+  // #381: the middle-day continuation strip, light theme.
+  {
+    name: 'WeekCalendarView MultiDayContinuation',
+    id: 'data-weekcalendarview--multi-day-continuation',
+  },
   // #337: one-line chips give the title its room before the time, light theme.
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
@@ -439,6 +449,11 @@ const narrowChipStories = [
   { name: 'WeekCalendarView NestedOverlay', id: 'data-weekcalendarview--nested-overlay' },
   // #339: the other columns held at their 40px floor.
   { name: 'WeekCalendarView ExpandedDate', id: 'data-weekcalendarview--expanded-date' },
+  // #381: the middle-day strip in a phone-width day column.
+  {
+    name: 'WeekCalendarView MultiDayContinuation',
+    id: 'data-weekcalendarview--multi-day-continuation',
+  },
 ]
 test.describe('390px', () => {
   test.use({ viewport: { width: 390, height: 844 } })

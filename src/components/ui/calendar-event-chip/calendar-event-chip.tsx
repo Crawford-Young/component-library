@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
+import { ChipContinuesAllDayContext } from './continues-all-day'
 import { ChipDrawnMinutesContext } from './drawn-minutes'
 import { CircleCheck, Flame, Lock, LockOpen, Pencil, X } from 'lucide-react'
 import { customColorStyle } from '@/lib/color'
@@ -202,6 +203,8 @@ export interface CalendarEventChipProps {
 
 /** A touch held this long (ms) without moving toggles the chip's selection. */
 const LONG_PRESS_MS = 500
+/** A middle-day continuation's time text (#381), in the chip's name and its popover. */
+const CONTINUES_ALL_DAY = 'continues all day'
 /** Finger travel (px) that cancels a pending long-press; the view's drag slop. */
 const LONG_PRESS_SLOP_PX = 3
 
@@ -711,7 +714,12 @@ export function CalendarEventChip({
     !isShort && event.location !== undefined && (expanded || (inGrid && heightPct > 10))
   const showDescription = !isShort && expanded && event.description !== undefined
 
-  const timeRange = formatTimeRange(event.start, event.end, use24h)
+  // A multi-day event's middle day (#381) runs midnight to midnight: it says it continues all
+  // day, in the name and the popover, instead of a range that reads as zero length.
+  const continuesAllDay = React.useContext(ChipContinuesAllDayContext)
+  const timeRange = continuesAllDay
+    ? CONTINUES_ALL_DAY
+    : formatTimeRange(event.start, event.end, use24h)
   const startDate = new Date(event.start)
   const displayHour = startDate.getHours() % 12 || 12
   const displayMin = startDate.getMinutes().toString().padStart(2, '0')
@@ -755,7 +763,14 @@ export function CalendarEventChip({
   )
   const textless = fit.textless
   const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
-  const timeText = showTimeRange ? timeRange : showStartTime ? displayStartTime : null
+  // A continuation shows no time on the chip: its strip keeps only what fits of the title.
+  const timeText = continuesAllDay
+    ? null
+    : showTimeRange
+      ? timeRange
+      : showStartTime
+        ? displayStartTime
+        : null
   const timeContent = (
     <>
       {timeText}
@@ -904,7 +919,9 @@ export function CalendarEventChip({
             {showDescription && (
               <div className={cn('line-clamp-2 text-[9px]', textless)}>{event.description}</div>
             )}
-            {!showTimeRange && <span className="sr-only">{`, ${timeRange}`}</span>}
+            {(continuesAllDay || !showTimeRange) && (
+              <span className="sr-only">{`, ${timeRange}`}</span>
+            )}
             {isLocked && <span className="sr-only">, locked</span>}
             {selected && <span className="sr-only">, selected</span>}
             {!dragBlocked && (
