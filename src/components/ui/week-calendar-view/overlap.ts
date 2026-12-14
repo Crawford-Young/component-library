@@ -1,3 +1,5 @@
+import { localDayStart } from '@/lib/day-span'
+
 interface TimedEvent {
   /** Breaks the last sort tie, so the layout never depends on input order. */
   readonly id: string
@@ -64,7 +66,7 @@ export interface WallClockSpan {
  * end on a later local day reading as 24:00. Layout and drawing share this, so they cannot drift.
  */
 export function wallClockSpan(from: Date, to: Date): WallClockSpan {
-  const day = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const day = (d: Date): number => localDayStart(d).getTime()
   return {
     start: minutesOfDay(from),
     end: day(to) > day(from) ? MINUTES_PER_DAY : minutesOfDay(to),

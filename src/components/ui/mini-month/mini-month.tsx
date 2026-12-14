@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { localDayStart } from '@/lib/day-span'
 import { FOCUS_BANDS } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
@@ -34,10 +35,6 @@ export interface MiniMonthProps extends Omit<
   readonly markedDates?: readonly Date[]
   /** First weekday column: 0 = Sunday (default), 1 = Monday. */
   readonly weekStartsOn?: 0 | 1
-}
-
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
 }
 
 function dayKey(d: Date): string {
@@ -97,17 +94,17 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
     )
     const days = Array.from({ length: GRID_DAYS }, (_, i) => addDays(gridStart, i))
     const inGrid = (d: Date): boolean => {
-      const t = startOfDay(d).getTime()
+      const t = localDayStart(d).getTime()
       return t >= gridStart.getTime() && t <= days[GRID_DAYS - 1].getTime()
     }
-    const selected = startOfDay(value)
+    const selected = localDayStart(value)
     const tabStopKey = dayKey(
       focused && inGrid(focused) ? focused : inGrid(selected) ? selected : displayed,
     )
     const todayKey = dayKey(new Date())
     const marked = new Set((markedDates ?? []).map(dayKey))
-    const rangeStart = highlightRange ? startOfDay(highlightRange.start).getTime() : 0
-    const rangeEnd = highlightRange ? startOfDay(highlightRange.end).getTime() : -1
+    const rangeStart = highlightRange ? localDayStart(highlightRange.start).getTime() : 0
+    const rangeEnd = highlightRange ? localDayStart(highlightRange.end).getTime() : -1
 
     React.useEffect(() => {
       if (!focusRequested.current || !focused) return

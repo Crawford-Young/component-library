@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { customColorStyle } from '@/lib/color'
+import { localDayStart } from '@/lib/day-span'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import {
@@ -609,17 +610,9 @@ function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
 const MS_PER_DAY = 86_400_000
 const MS_PER_MINUTE = 60_000
 
-// Local-calendar midnight of `d`'s day, in the viewer's own timezone. Two instants compare
-// as "same day" / "N days apart" by diffing their `localMidnight`s — never by slicing the
-// ISO string's own written date, which reflects whatever offset the string carries (or UTC
-// for a bare "Z"), not the viewer's local calendar day.
-function localMidnight(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-
 // Whole local-calendar days between `from` and `to` (positive when `to` is later).
 function localDayDiff(from: Date, to: Date): number {
-  return Math.round((localMidnight(to).getTime() - localMidnight(from).getTime()) / MS_PER_DAY)
+  return Math.round((localDayStart(to).getTime() - localDayStart(from).getTime()) / MS_PER_DAY)
 }
 
 // An instance on `days`, or on one of the `lookback` local days before them whose run reaches
