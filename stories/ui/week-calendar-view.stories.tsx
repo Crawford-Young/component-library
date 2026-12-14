@@ -1885,7 +1885,7 @@ export const MultiDayContinuationMany: Story = {
     docs: {
       description: {
         story:
-          'Five multi-day events whose middle days meet on Tue 5 May, in the week view (#430). Past three, split strips would leave each a few px, so the day column draws one "5 events continue" strip in the strip lane, at the quarter a lone strip gets, grown to a 24px target where the column allows, up to half of it (20px drawn in a 390px phone column). It opens a list of the events as chips; each opens its usual popover. Wednesday has two middle days, drawn as strips.',
+          'Five multi-day events whose middle days meet on Tue 5 May, in the week view (#430). Past three, split strips would leave each a few px, so the day column draws one "5 events continue" strip in the strip lane, at the quarter a lone strip gets, grown to a 24px target where the column allows, up to half of it (19.5px drawn in a 390px phone column). It opens a list of the events as chips; each opens its usual popover. Wednesday has two middle days, drawn as strips.',
       },
     },
   },
@@ -1938,6 +1938,63 @@ export const MultiDayContinuationMany: Story = {
         start: '2026-05-05T12:00:00',
         end: '2026-05-05T13:00:00',
         color: 'green',
+      },
+    ],
+  },
+}
+
+export const MultiDayContinuationManyDays: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Multi-day events whose middle days meet on every day from Tue 5 to Sat 9 May (#430): five on Tuesday and Wednesday, four on Thursday to Saturday, so each of those columns draws one "N events continue" strip. Its list opens beside the strip where either side has room for it, else below it (#206), and stays inside a 390px phone. Hackathon (Tuesday and Wednesday) starts selected, so those two strips show the selection ring.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 10,
+    fixedWindow: true,
+    onEventCreate: () => {},
+    onEventEdit: () => {},
+    defaultSelectedEventIds: ['mdd5'],
+    events: [
+      {
+        id: 'mdd1',
+        title: 'Conference',
+        start: '2026-05-04T20:00:00',
+        end: '2026-05-10T08:00:00',
+        color: 'violet',
+      },
+      {
+        id: 'mdd2',
+        title: 'Retreat',
+        start: '2026-05-04T18:00:00',
+        end: '2026-05-10T09:00:00',
+        color: 'blue',
+      },
+      {
+        id: 'mdd3',
+        title: 'Road trip',
+        start: '2026-05-03T22:00:00',
+        end: '2026-05-10T07:00:00',
+        color: 'amber',
+      },
+      {
+        id: 'mdd4',
+        title: 'Festival',
+        start: '2026-05-04T21:00:00',
+        end: '2026-05-10T10:00:00',
+        color: 'pink',
+      },
+      {
+        id: 'mdd5',
+        title: 'Hackathon',
+        start: '2026-05-04T09:00:00',
+        end: '2026-05-07T18:00:00',
+        color: 'cyan',
       },
     ],
   },

@@ -223,6 +223,11 @@ const stories = [
     name: 'WeekCalendarView MultiDayContinuationMany',
     id: 'data-weekcalendarview--multi-day-continuation-many',
   },
+  // #430: summary strips on five day columns, two showing a selected event's ring.
+  {
+    name: 'WeekCalendarView MultiDayContinuationManyDays',
+    id: 'data-weekcalendarview--multi-day-continuation-many-days',
+  },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
@@ -442,6 +447,11 @@ const lightToneStories = [
     name: 'WeekCalendarView MultiDayContinuationMany',
     id: 'data-weekcalendarview--multi-day-continuation-many',
   },
+  // #430: summary strips on five day columns, two showing a selected event's ring.
+  {
+    name: 'WeekCalendarView MultiDayContinuationManyDays',
+    id: 'data-weekcalendarview--multi-day-continuation-many-days',
+  },
   // #337: one-line chips give the title its room before the time, light theme.
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
@@ -498,6 +508,11 @@ const narrowChipStories = [
   {
     name: 'WeekCalendarView MultiDayContinuationMany',
     id: 'data-weekcalendarview--multi-day-continuation-many',
+  },
+  // #430: summary strips on five day columns, two showing a selected event's ring.
+  {
+    name: 'WeekCalendarView MultiDayContinuationManyDays',
+    id: 'data-weekcalendarview--multi-day-continuation-many-days',
   },
 ]
 test.describe('390px', () => {

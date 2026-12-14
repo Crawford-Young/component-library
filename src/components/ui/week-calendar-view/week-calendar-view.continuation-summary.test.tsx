@@ -20,11 +20,25 @@ const FIVE: readonly CalendarEvent[] = [
   { id: 'c4', title: 'Festival', start: '2026-05-04T21:00:00', end: '2026-05-06T10:00:00' },
   { id: 'c5', title: 'Hackathon', start: '2026-05-04T09:00:00', end: '2026-05-06T18:00:00' },
 ]
-const TITLES = FIVE.map((e) => e.title)
+/** FIVE by each event's own start (every middle day itself starts at midnight). */
+const BY_START = ['Road trip', 'Hackathon', 'Retreat', 'Conference', 'Festival'] as const
 const SUMMARY = '5 events continue on Tuesday 5'
 const LIST = 'Tuesday 5, continuing all day'
 /** The view's summary floor: a 24px target inside the chip's 1px inset on each side. */
 const SUMMARY_FLOOR_PX = 26
+/** A one-hour event on Tuesday: no strip lists it. */
+const LUNCH: CalendarEvent = {
+  id: 'lunch',
+  title: 'Lunch',
+  start: '2026-05-05T12:00:00',
+  end: '2026-05-05T13:00:00',
+}
+const PHONE_WIDTH = 390
+const PHONE_HEIGHT = 844
+/** A strip short enough that the list fits below it. */
+const STRIP_TOP = 100
+const STRIP_HEIGHT = 40
+const DESKTOP_WIDTH = 1280
 
 let columnPx = 0
 
@@ -127,14 +141,34 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     expect(root).not.toHaveClass('rounded-b-none')
   })
 
-  it('opens a named list of the events as chips, focus on the first', async () => {
+  it('opens a named list of the events as chips by start, focus on the first', async () => {
     renderWeek(FIVE)
     const list = await openList()
     const buttons = within(list)
       .getAllByRole('listitem')
       .map((li) => within(li).getByRole('button'))
-    expect(buttons.map((b) => b.textContent)).toEqual(TITLES.map((t) => `${t}, continues all day`))
+    expect(buttons.map((b) => b.textContent)).toEqual(
+      BY_START.map((t) => `${t}, continues all day`),
+    )
     await waitFor(() => expect(buttons[0]).toHaveFocus())
+  })
+
+  it('lists events with the same start by title', async () => {
+    const start = '2026-05-04T09:00:00'
+    const end = '2026-05-07T09:00:00'
+    renderWeek([
+      { id: 'a', title: 'Zulu', start, end },
+      { id: 'b', title: 'Mike', start, end },
+      { id: 'c', title: 'Alpha', start, end },
+      { id: 'd', title: 'Early', start: '2026-05-04T08:00:00', end },
+    ])
+    await userEvent.click(screen.getByRole('button', { name: '4 events continue on Tuesday 5' }))
+    const list = screen.getByRole('dialog', { name: LIST })
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => visibleText(li)),
+    ).toEqual(['Early', 'Alpha', 'Mike', 'Zulu'])
   })
 
   it('opens by keyboard too', async () => {
@@ -210,4 +244,76 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     )
     await waitFor(() => expect(screen.getByRole('button', { name: 'Tue 5' })).toHaveFocus())
   })
+
+  it('opens the list below the strip where neither side has room for it (#206)', async () => {
+    mockSummaryRect(178, 198)
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(PHONE_WIDTH)
+    // Radix reads the viewport off the root's client box, which happy-dom leaves empty.
+    columnPx = PHONE_WIDTH
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(PHONE_HEIGHT)
+    renderWeek(FIVE)
+    const list = await openList()
+    expect(list).toHaveAttribute('data-side', 'bottom')
+    expect(list).toHaveClass('max-w-[calc(100vw-1rem)]')
+  })
+
+  it('opens the list beside the strip where there is room', async () => {
+    mockSummaryRect(400, 430)
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(DESKTOP_WIDTH)
+    // Radix reads the viewport off the root's client box: `renderWeek` mocks its width.
+    columnPx = DESKTOP_WIDTH
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(PHONE_HEIGHT)
+    renderWeek(FIVE)
+    expect(await openList()).toHaveAttribute('data-side', 'right')
+  })
+
+  it('shows the selection ring, and says how many are selected, when a listed event is', () => {
+    renderWeek(FIVE, { selectedEventIds: ['c2', 'c4'] })
+    const summary = screen.getByRole('button', { name: `${SUMMARY}, 2 selected` })
+    expect(visibleText(summary)).toBe('5 events continue')
+    const root = summary.parentElement!
+    expect(root).toHaveClass('ring-2', 'ring-ring', 'ring-offset-1', 'ring-offset-background')
+    // #431: forced colours drop the ring (a box-shadow); a Highlight outline stands in.
+    expect(root).toHaveClass('forced-colors:outline-[color:Highlight]')
+  })
+
+  it('draws no selection ring when no listed event is selected', () => {
+    // Selected, but an event the strip does not list.
+    renderWeek([...FIVE, LUNCH], { selectedEventIds: ['lunch'] })
+    expect(screen.getByRole('button', { name: /^Lunch.*selected/ })).toBeInTheDocument()
+    const root = screen.getByRole('button', { name: SUMMARY }).parentElement!
+    expect(root).not.toHaveClass('ring-2')
+    expect(root).not.toHaveClass('forced-colors:outline-[color:Highlight]')
+  })
+
+  it('draws an edge in a token that stands apart from the grid, hidden while focused', () => {
+    renderWeek(FIVE)
+    const root = screen.getByRole('button', { name: SUMMARY }).parentElement!
+    expect(root).toHaveClass('after:border', 'after:border-muted-foreground')
+    // The focus bands' `--ring` edge would sit under it: it gives way in normal colours.
+    expect(root).toHaveClass(
+      '[@media(forced-colors:none)]:has-[>button:focus-visible]:after:border-transparent',
+    )
+  })
 })
+
+/** The summary button's viewport rect, as a 390px phone or a desktop lays it out. */
+function mockSummaryRect(left: number, right: number): void {
+  const original = Element.prototype.getBoundingClientRect
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.parentElement?.hasAttribute('data-continuation-summary') !== true) {
+      return original.call(this)
+    }
+    return {
+      x: left,
+      y: STRIP_TOP,
+      left,
+      right,
+      top: STRIP_TOP,
+      bottom: STRIP_TOP + STRIP_HEIGHT,
+      width: right - left,
+      height: STRIP_HEIGHT,
+      toJSON: () => ({}),
+    }
+  })
+}

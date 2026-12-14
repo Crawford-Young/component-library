@@ -5,6 +5,10 @@ import {
   type CalendarEventChipProps,
 } from '@/components/ui/calendar-event-chip'
 import { ChipContinuesAllDayContext } from '@/components/ui/calendar-event-chip/continues-all-day'
+import {
+  POPOVER_COLLISION_PADDING_PX,
+  popoverSideFor,
+} from '@/components/ui/calendar-event-chip/popover-side'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /** The chip props a grid chip and a listed chip share: selection and popover actions. */
@@ -29,6 +33,8 @@ export type ListedChipProps = Pick<
 const LISTED_CHIP_CLS =
   '[&>button]:min-h-6 [@media(pointer:coarse)]:[&>button]:min-h-11 [&_[data-resize]]:hidden'
 const LISTED_CHIP_STYLE: React.CSSProperties = {}
+/** The list's width in px. Keep in sync with its `w-64` class. */
+const LIST_WIDTH_PX = 256
 
 /** Focus fell to the page: its element was removed (a deleted chip, an unmounted list). */
 function focusLost(): boolean {
@@ -40,6 +46,10 @@ export interface ChipListPopoverProps {
   readonly trigger: React.ReactElement
   /** The list's heading, which names it. */
   readonly heading: string
+  /**
+   * Where the list opens. `right` is beside the trigger where either side has room for it (Radix
+   * flips it left), else below it, as the chip's own popover (#206).
+   */
   readonly side: 'top' | 'bottom' | 'right'
   readonly events: readonly CalendarEvent[]
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
@@ -66,13 +76,19 @@ export function ChipListPopover({
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const contentRef = React.useRef<HTMLDivElement>(null)
   const n = events.length
+  // A `right` list's side, picked from the room around the trigger as it opens.
+  const [placed, setPlaced] = React.useState<'right' | 'bottom'>('right')
   // A listed event deleted or moved away takes its chip, and the focus on it, away: the list
   // (still open, a focusable dialog) takes the focus back.
   React.useEffect(() => {
     if (focusLost()) contentRef.current?.focus()
   }, [n])
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (open && side === 'right') setPlaced(popoverSideFor(triggerRef.current!, LIST_WIDTH_PX))
+      }}
+    >
       <PopoverTrigger asChild ref={triggerRef}>
         {trigger}
       </PopoverTrigger>
@@ -87,9 +103,9 @@ export function ChipListPopover({
             focusDay()
           }
         }}
-        side={side}
+        side={side === 'right' ? placed : side}
         align="start"
-        collisionPadding={8}
+        collisionPadding={POPOVER_COLLISION_PADDING_PX}
         className="w-64 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-2"
       >
         <p id={headingId} className="mb-1.5 px-1 text-xs font-semibold text-foreground">

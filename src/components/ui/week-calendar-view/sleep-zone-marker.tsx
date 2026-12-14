@@ -4,9 +4,8 @@ import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { ChipListPopover, type ListedChipProps } from './chip-list-popover'
+import { DAY_NAMES } from './day-names'
 import { drawnSpan, wallClockSpan, type MinuteWindow } from './overlap'
-
-export type { ListedChipProps } from './chip-list-popover'
 
 /** Which edge of a fixed window a day's hidden events fall past (#371). */
 export type HiddenSide = 'before' | 'after'
@@ -59,16 +58,6 @@ export function asleepSides(
   if (sleepStart === undefined || sleepEnd === undefined) return { before: false, after: false }
   return { before: sleepEnd >= firstHour, after: sleepStart <= endHour }
 }
-
-export const DAY_NAMES = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-]
 
 // The words drop to sr-only where the day column is too narrow for them beside the count; the
 // accessible name never changes. Each width holds the icon, a two-digit count and the words at

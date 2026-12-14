@@ -29,8 +29,8 @@ const THEMES = [
 
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, hex = '09090b'): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
+async function openStory(page: Page, hex = '09090b', story = STORY): Promise<void> {
+  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
   await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
 }
 
@@ -88,8 +88,8 @@ test('at 390px, n=5: one strip a press reaches, list, event popover, focus back'
     const item = list.getByRole('button', { name: new RegExp(`^${title}.*continues all day`) })
     await expect(item).toBeVisible()
   }
-  // Opening moves focus into the list.
-  await expect(list.getByRole('button', { name: /^Conference/ })).toBeFocused()
+  // Opening moves focus into the list, on the event that started first.
+  await expect(list.getByRole('button', { name: /^Road trip/ })).toBeFocused()
 
   const festival = list.getByRole('button', { name: /^Festival/ })
   await festival.click()
@@ -128,5 +128,140 @@ for (const { theme, hex } of THEMES) {
     await list.getByRole('button', { name: /^Retreat/ }).click()
     await expect(page.getByRole('dialog', { name: 'Retreat' })).toBeVisible()
     expect((await axe().include('[role="dialog"]').analyze()).violations).toEqual([])
+  })
+}
+
+/*
+ * MultiDayContinuationManyDays: a summary strip on every day from Tue 5 to Sat 9. Each list opens
+ * beside its strip where either side has room for it, else below it (#206), and stays inside the
+ * viewport at 390px and 1280px. Hackathon (Tue, Wed) starts selected.
+ */
+const MANY_DAYS = 'data-weekcalendarview--multi-day-continuation-many-days'
+const SUMMARIZED = [
+  { day: 'Tuesday 5', n: 5 },
+  { day: 'Wednesday 6', n: 5 },
+  { day: 'Thursday 7', n: 4 },
+  { day: 'Friday 8', n: 4 },
+  { day: 'Saturday 9', n: 4 },
+] as const
+/** WCAG 1.4.11: a boundary that marks a component out reaches 3:1 against what is beside it. */
+const NON_TEXT_CONTRAST = 3
+
+interface ListRect {
+  readonly left: number
+  readonly right: number
+  readonly top: number
+  readonly bottom: number
+  readonly side: string | null
+  readonly vw: number
+  readonly vh: number
+}
+
+async function openListOn(page: Page, day: string, n: number): Promise<ListRect> {
+  const summary = page.getByRole('button', { name: new RegExp(`^${n} events continue on ${day}`) })
+  await summary.click()
+  const list = page.getByRole('dialog', { name: `${day}, continuing all day` })
+  await expect(list).toHaveAttribute('data-state', 'open')
+  // Let Radix's positioning settle (it measures after mount) before reading the rect.
+  await list.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  const rect = await list.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return {
+      left: r.left,
+      right: r.right,
+      top: r.top,
+      bottom: r.bottom,
+      side: el.getAttribute('data-side'),
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+    }
+  })
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  await expect(summary).toBeFocused()
+  return rect
+}
+
+for (const viewport of [PHONE, DESKTOP]) {
+  test(`at ${viewport.width}px every summarized day's list stays inside the viewport`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await openStory(page, '09090b', MANY_DAYS)
+    for (const { day, n } of SUMMARIZED) {
+      const r = await openListOn(page, day, n)
+      const at = `${day}: ${JSON.stringify(r)}`
+      expect(r.left, at).toBeGreaterThanOrEqual(0)
+      expect(r.right, at).toBeLessThanOrEqual(r.vw)
+      expect(r.top, at).toBeGreaterThanOrEqual(0)
+      expect(r.bottom, at).toBeLessThanOrEqual(r.vh)
+      // Beside the strip on a desktop, as before; below (or above) wherever neither side has room.
+      if (viewport === DESKTOP) expect(['right', 'left'], at).toContain(r.side)
+    }
+  })
+}
+
+test('a summary shows the selection ring while an event it lists is selected', async ({ page }) => {
+  await openStory(page, '09090b', MANY_DAYS)
+  const root = (name: RegExp) => page.getByRole('button', { name }).locator('xpath=..')
+  const tue = root(/^5 events continue on Tuesday 5, 1 selected$/)
+  const thu = root(/^4 events continue on Thursday 7$/)
+  const ring = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--ring').trim(),
+  )
+  const ringRgb = `rgb(${ring.split(/\s+/).join(', ')})`
+  expect(await tue.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(ringRgb)
+  expect(await thu.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain(ringRgb)
+
+  // #431: forced colours drop the ring; a 2px Highlight outline stands in.
+  await page.emulateMedia({ forcedColors: 'active' })
+  const outline = (el: Element): string => {
+    const cs = getComputedStyle(el)
+    return `${cs.outlineStyle} ${cs.outlineWidth}`
+  }
+  expect(await tue.evaluate(outline)).toBe('solid 2px')
+  expect(await thu.evaluate(outline)).toMatch(/^none /)
+})
+
+function luminance(rgb: string): number {
+  const [r, g, b] = rgb
+    .match(/\d+(\.\d+)?/g)!
+    .slice(0, 3)
+    .map(Number) as [number, number, number]
+  const lin = (c: number): number => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+for (const { theme, hex } of THEMES) {
+  test(`the summary's edge stands 3:1 apart from the grid (${theme})`, async ({ page }) => {
+    await openStory(page, hex)
+    const colours = await page.locator('[data-continuation-summary]').evaluate((el) => {
+      // The grid surface: the first painted background behind the strip's chip layer.
+      let under: Element | null = el.parentElement
+      let grid = 'rgba(0, 0, 0, 0)'
+      while (under !== null && grid === 'rgba(0, 0, 0, 0)') {
+        grid = getComputedStyle(under).backgroundColor
+        under = under.parentElement
+      }
+      const edge = getComputedStyle(el, '::after')
+      return {
+        grid,
+        fill: getComputedStyle(el).backgroundColor,
+        edge: edge.borderTopColor,
+        width: edge.borderTopWidth,
+      }
+    })
+    expect(colours.width).toBe('1px')
+    expect(contrast(colours.edge, colours.grid), JSON.stringify(colours)).toBeGreaterThanOrEqual(
+      NON_TEXT_CONTRAST,
+    )
   })
 }

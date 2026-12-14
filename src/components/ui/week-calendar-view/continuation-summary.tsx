@@ -1,14 +1,18 @@
 import * as React from 'react'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { FORCED_COLORS_EDGE } from '@/components/ui/calendar-event-chip/forced-colors-edge'
+import {
+  SELECTED_FORCED_COLORS,
+  SELECTED_RING,
+} from '@/components/ui/calendar-event-chip/selected-ring'
 import { CHILD_FOCUS_BANDS, FOCUS_BANDS, HAS_HANDOFF } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { ChipListPopover, type ListedChipProps } from './chip-list-popover'
-import { DAY_NAMES } from './sleep-zone-marker'
+import { DAY_NAMES } from './day-names'
 
 export interface ContinuationSummaryProps {
   readonly day: Date
-  /** The day's middle-day continuations (#381), in lane order. */
+  /** The day's middle-day continuations (#381), in list order. */
   readonly events: readonly CalendarEvent[]
   /** Where the strip lane is, as a lone strip would be drawn. */
   readonly style: React.CSSProperties
@@ -19,10 +23,21 @@ export interface ContinuationSummaryProps {
   readonly focusDay: () => void
 }
 
+/*
+ * The strip's edge: `bg-muted` is the grid's own `--surface` in dark (24 24 27), so a 1px
+ * `--muted-foreground` edge marks it, 6.9:1 on the grid in dark and 4.8:1 in light (250 250 250).
+ * On a pseudo-element, so it takes no layout space from the 24px target. Hidden in normal colours
+ * while the button has focus, where the focus bands' own `--ring` edge sits under it; forced
+ * colours keep it, as `FORCED_COLORS_EDGE` repaints it CanvasText.
+ */
+const SUMMARY_EDGE =
+  "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-muted-foreground after:content-[''] [@media(forced-colors:none)]:has-[>button:focus-visible]:after:border-transparent"
+
 /**
  * One strip for a day's four or more middle-day continuations (#430), in the strip lane: "N events
  * continue", written down the strip, opening a list of them as chips with their own popovers.
- * Styled as a chip: the focus bands inside its box, and the 1px CanvasText edge in forced colours.
+ * Styled as a chip: the focus bands inside its box, the 1px CanvasText edge in forced colours, and
+ * the chip's selection ring while any listed event is selected.
  */
 export function ContinuationSummary({
   day,
@@ -34,15 +49,19 @@ export function ContinuationSummary({
   focusDay,
 }: ContinuationSummaryProps): React.JSX.Element {
   const dayName = `${DAY_NAMES[day.getDay()]} ${day.getDate()}`
+  const selected = events.filter((event) => chipActions(event).selected === true).length
   return (
     <div
       data-continuation-summary=""
       className={cn(
         'pointer-events-auto relative overflow-hidden rounded bg-muted text-[10px] font-medium text-foreground',
+        SUMMARY_EDGE,
         FORCED_COLORS_EDGE,
         CHILD_FOCUS_BANDS,
         cutStart && 'rounded-t-none',
         cutEnd && 'rounded-b-none',
+        selected > 0 && SELECTED_RING,
+        selected > 0 && SELECTED_FORCED_COLORS,
       )}
       style={style}
     >
@@ -59,7 +78,10 @@ export function ContinuationSummary({
             {/* No aria-label: the name starts with the shown words (WCAG 2.5.3); the day is sr-only. */}
             <span className="truncate whitespace-nowrap">
               {`${events.length} events continue`}
-              <span className="sr-only">{` on ${dayName}`}</span>
+              <span className="sr-only">
+                {` on ${dayName}`}
+                {selected > 0 && `, ${selected} selected`}
+              </span>
             </span>
           </button>
         }

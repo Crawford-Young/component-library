@@ -35,12 +35,8 @@ import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar
 import { useDragState, type DragMode } from './drag'
 import { GhostEvent } from './ghost-event'
 import { SleepBand, type DayWindow } from './sleep-band'
-import {
-  asleepSides,
-  hiddenOutsideWindow,
-  SleepZoneRow,
-  type ListedChipProps,
-} from './sleep-zone-marker'
+import { asleepSides, hiddenOutsideWindow, SleepZoneRow } from './sleep-zone-marker'
+import type { ListedChipProps } from './chip-list-popover'
 import { shiftWallClock } from '@/lib/wall-clock'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -682,6 +678,16 @@ function isMiddleContinuation(event: CalendarEvent): boolean {
   return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
 }
 
+// The #430 list's order for a day's middle-day pieces: each by its own event's start (every piece
+// starts at midnight), then title. `starts` holds each drawn event's start (ms) by id.
+function continuationListOrder(
+  pieces: readonly CalendarEvent[],
+  starts: ReadonlyMap<string, number>,
+): CalendarEvent[] {
+  const startOf = (piece: CalendarEvent): number => starts.get(piece.id.split(':overflow:')[0]!)!
+  return [...pieces].sort((a, b) => startOf(a) - startOf(b) || a.title.localeCompare(b.title))
+}
+
 // Strip all synthetic suffixes to get the original event id
 function getBaseId(id: string): string {
   const withoutOverflow = id.includes(':overflow:') ? id.split(':overflow:')[0] : id
@@ -1220,6 +1226,11 @@ export function WeekCalendarView({
         days,
       ),
     [localEvents, days],
+  )
+  // Each drawn event's start (ms) by id, for the #430 list's order.
+  const eventStarts = React.useMemo(
+    () => new Map(timedEvents.map((e) => [e.id, new Date(e.start).getTime()])),
+    [timedEvents],
   )
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
@@ -2151,7 +2162,10 @@ export function WeekCalendarView({
                 {summarySpan && (
                   <ContinuationSummary
                     day={day}
-                    events={strips.map((slot) => slot.event)}
+                    events={continuationListOrder(
+                      strips.map((slot) => slot.event),
+                      eventStarts,
+                    )}
                     style={getEventStyle(
                       strips[0]!,
                       effectiveHourStart,
