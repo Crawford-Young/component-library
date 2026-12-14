@@ -428,6 +428,17 @@ const revealCls =
 const chipRootFocusCls = CHILD_FOCUS_BANDS
 
 /*
+ * The selected ring in forced colours (#431), which drop it as a box-shadow: a 2px Highlight
+ * outline 1px outside the edge, where the ring sits in normal colours. The root's outline is also
+ * the focus indicator there, 2px inside the edge, so a selected chip keeps the outline as its
+ * selection when its trigger takes focus and shows focus by thickening the 1px `::after` edge to
+ * 2px instead: rest, focus, selection and both read apart. Forced colours only, so normal colours
+ * paint as before.
+ */
+const SELECTED_FORCED_COLORS =
+  'forced-colors:outline forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:outline-offset-1 forced-colors:has-[>button:focus-visible]:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:after:border-2'
+
+/*
  * A chip too narrow for its title is a colour block with no text (#289). The title claims a
  * first glyph and an ellipsis (#287): 2.15em, the widest letter plus ellipsis across common
  * sans fonts (DejaVu Sans "W…" 2.10em, Inter "%…" 1.96em), or 2.4em where the first glyph is an
@@ -792,6 +803,8 @@ export function CalendarEventChip({
         chipRootFocusCls,
         selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
         className,
+        // After `className`: WeekCalendarView's overlay chips pass `forced-colors:outline-0`.
+        selected && SELECTED_FORCED_COLORS,
       )}
       style={custom === undefined ? style : { ...style, ...custom }}
     >
