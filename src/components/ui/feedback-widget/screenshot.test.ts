@@ -143,8 +143,8 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
 
   it('ignores a repeated close, so the filter stays on for a window still open', () => {
     const c = makeConsoleCapture()
-    const closeFirst = openScreenshotWindow()
-    const closeSecond = openScreenshotWindow()
+    const closeFirst = openScreenshotWindow(() => [])
+    const closeSecond = openScreenshotWindow(() => [])
     closeFirst()
     closeFirst()
 
@@ -394,10 +394,38 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
     c.release()
   })
 
+  it('leaves out a stylesheet that appears after the window opened, during the capture only (#334)', async () => {
+    const sheets: object[] = []
+    Object.defineProperty(document, 'styleSheets', { configurable: true, get: () => sheets })
+    const c = makeNetworkCapture()
+    toPng.mockImplementation(async () => {
+      // Loaded while html-to-image was being imported or cloning: absent when the window opened.
+      sheets.push(
+        {
+          href: CROSS_ORIGIN_SHEET,
+          get cssRules(): never {
+            throw new DOMException('Cannot access rules', 'SecurityError')
+          },
+        },
+        { href: null, cssRules: [{ type: CSSRule.IMPORT_RULE, href: IMPORT_URL }] },
+      )
+      await c.appFetch(CROSS_ORIGIN_SHEET)
+      await c.appFetch(IMPORT_URL)
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+    await c.appFetch(CROSS_ORIGIN_SHEET)
+
+    expect(c.realFetch).toHaveBeenCalledTimes(3)
+    expect(c.paths()).toEqual(['/theme.css'])
+    c.release()
+  })
+
   it('keeps each overlapping window to its own stylesheets until that window closes', async () => {
     const c = makeNetworkCapture()
-    const closeFirst = openScreenshotWindow([IMPORT_URL])
-    const closeSecond = openScreenshotWindow([CROSS_ORIGIN_SHEET])
+    const closeFirst = openScreenshotWindow(() => [IMPORT_URL])
+    const closeSecond = openScreenshotWindow(() => [CROSS_ORIGIN_SHEET])
 
     await c.appFetch(IMPORT_URL)
     await c.appFetch(CROSS_ORIGIN_SHEET)

@@ -90,3 +90,84 @@ test('a screenshot keeps its own requests and errors out, and the app’s in', a
   expect(messages.filter((message) => message.includes(PRIVATE_HOST))).toEqual([])
   expect(messages.filter((message) => /remote css|CSS rules/.test(message))).toEqual([])
 })
+
+/*
+ * #334: a cross-origin sheet that loads after the screenshot opened its window (here: while
+ * html-to-image is held cloning a `<video>` poster) is still html-to-image's own fetch, so it
+ * stays out of the network buffer. The sheet is appended after `captureFeedbackScreenshot()` has
+ * opened the window, and the poster is released only once the sheet has loaded.
+ */
+const LATE_SHEET = 'https://fonts.example.test/private/late-334.css'
+const POSTER = 'https://cdn.example.test/private/poster-334.png'
+// A 1x1 transparent PNG, so the poster decodes and the clone goes on.
+const PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+)
+
+test('a stylesheet that loads mid-capture stays out of the capture too', async ({ page }) => {
+  let releasePoster: () => void = () => undefined
+  const sheetLoaded = new Promise<void>((resolve) => {
+    releasePoster = resolve
+  })
+  await page.exposeFunction('releasePoster334', () => releasePoster())
+  let sheetRequests = 0
+  await page.route(
+    (url) => url.href.startsWith(POSTER),
+    async (route) => {
+      await sheetLoaded
+      await route.fulfill({ contentType: 'image/png', body: PIXEL_PNG })
+    },
+  )
+  await page.route(LATE_SHEET, (route) => {
+    sheetRequests += 1
+    return route.fulfill({
+      contentType: 'text/css',
+      headers: { 'access-control-allow-origin': '*' },
+      body: '.late-334 { color: inherit; }',
+    })
+  })
+  await openStory(page, STORY)
+
+  const result = await page.evaluate(
+    async ({ modulePath, sheet, poster }) => {
+      const video = document.createElement('video')
+      video.poster = poster
+      video.width = 1
+      video.height = 1
+      document.querySelector('#storybook-root')?.append(video)
+
+      const feedback = await import(/* @vite-ignore */ modulePath)
+      const capture = feedback.createFeedbackCapture()
+      const release = capture.install()
+      try {
+        // Opens the window now, before the sheet exists.
+        const shot = feedback.captureFeedbackScreenshot()
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = sheet
+        const loaded = new Promise((resolve) => {
+          link.onload = resolve
+          link.onerror = resolve
+        })
+        document.head.append(link)
+        await loaded
+        const sheetLoadedAfterOpen = Array.from(document.styleSheets).some(
+          (entry) => entry.href === sheet,
+        )
+        await (window as unknown as { releasePoster334: () => Promise<void> }).releasePoster334()
+        await shot
+        return { context: capture.snapshot() as CapturedContext, sheetLoadedAfterOpen }
+      } finally {
+        release()
+      }
+    },
+    { modulePath: FEEDBACK_MODULE, sheet: LATE_SHEET, poster: POSTER },
+  )
+
+  expect(result.sheetLoadedAfterOpen).toBe(true)
+  // Once by the `<link>`, once by html-to-image (routing turns the HTTP cache off).
+  expect(sheetRequests).toBe(2)
+  const paths = result.context.network.map((entry) => entry.path)
+  expect(paths.filter((path) => path.includes('/private/'))).toEqual([])
+})

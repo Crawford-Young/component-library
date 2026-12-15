@@ -105,8 +105,10 @@ const INSERT_RULE_DETAIL_KEYS = 2
  */
 export const SCREENSHOT_FETCH_INIT: RequestInit = Object.freeze({})
 
-// One entry per open window: the stylesheet URLs its screenshot may fetch without an init.
-const screenshotWindows = new Set<ReadonlySet<string>>()
+// One entry per open window: resolves the stylesheet URLs its screenshot may fetch without an
+// init. Read at fetch time, not when the window opens, so a sheet that loads mid-capture (during
+// the lazy import or the clone) is still covered (#334).
+const screenshotWindows = new Set<() => readonly string[]>()
 
 function isScreenshotLibraryWarn(level: ConsoleLevel, args: readonly unknown[]): boolean {
   return (
@@ -140,27 +142,31 @@ function isScreenshotLibraryError(level: ConsoleLevel, args: readonly unknown[])
 
 // html-to-image fetches a stylesheet (an `@import`, or a cross-origin sheet whose rules it cannot
 // read) with `fetch(url)`: no init, so the marker cannot reach it. That request is matched on its
-// shape instead, during a window only: a string URL, no init, one of the window's sheet URLs.
+// shape instead, during a window only: a string URL, no init, one of the window's sheet URLs as
+// they are when the request is made.
 function isScreenshotLibraryFetch(
   input: RequestInfo | URL,
   init: RequestInit | undefined,
 ): boolean {
   if (init === SCREENSHOT_FETCH_INIT) return true
   if (init !== undefined || typeof input !== 'string') return false
-  for (const urls of screenshotWindows) if (urls.has(input)) return true
+  for (const stylesheetUrls of screenshotWindows) if (stylesheetUrls().includes(input)) return true
   return false
 }
 
 /**
  * Internal (not in the barrel): while any returned close has not run, every capture skips
  * html-to-image's fetched-resource warns, its stylesheet `console.error` lines, and init-less
- * fetches of the given stylesheet URLs. A close runs once; repeats are no-ops, so a stray second
- * call can never close another window and silently turn the filter off. A registry, not a console
- * or fetch patch, so overlapping screenshots and a consumer's own later patch never fight over
+ * fetches of a URL `stylesheetUrls` returns when the fetch is made (called only for those, and
+ * only while this window is open). A close runs once; repeats are no-ops, so a stray second call
+ * can never close another window and silently turn the filter off. A registry, not a console or
+ * fetch patch, so overlapping screenshots and a consumer's own later patch never fight over
  * restore order.
  */
-export function openScreenshotWindow(stylesheetUrls: readonly string[] = []): () => void {
-  const entry: ReadonlySet<string> = new Set(stylesheetUrls)
+export function openScreenshotWindow(stylesheetUrls: () => readonly string[]): () => void {
+  // A fresh entry per window: overlapping screenshots pass the same resolver, which the set would
+  // hold once, so the first close would end both windows.
+  const entry = (): readonly string[] => stylesheetUrls()
   screenshotWindows.add(entry)
   return () => {
     screenshotWindows.delete(entry)
