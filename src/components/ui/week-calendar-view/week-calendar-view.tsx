@@ -404,7 +404,8 @@ const STRIP_FLOOR_PX = 12
 /**
  * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
  * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
- * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size.
+ * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size,
+ * and not beside a whole-window event (accepted deviation, #464; README).
  * That column is a phone one, where the summary stands in from two middle days on (#441).
  */
 const SUMMARY_FLOOR_PX = 26

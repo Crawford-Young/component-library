@@ -278,7 +278,7 @@ describe('layoutDayColumn (#381)', () => {
       expect(lone!.width).toBeCloseTo(12 / 43, 9)
     })
 
-    it('keeps two and three strips split where the summary floor fits in the cap', () => {
+    it('keeps three strips split where the summary floor fits in the cap', () => {
       // A 60px column: 26px is under half of it, and three 12px floors pass the half.
       const placed = strips(layoutDayColumn(many(3), isStrip, undefined, 0, 12 / 60, 26 / 60))
       placed.forEach((p, i) => {

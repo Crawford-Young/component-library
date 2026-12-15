@@ -95,7 +95,7 @@ describe.each(SUBSTRINGS)("WeekCalendarView consumer id holding '%s' (#460)", (m
     expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id }))
   })
 
-  it('resolves its own continuation back to its own id and range', async () => {
+  it('resolves its own continuation back to its own id', async () => {
     const onMove = vi.fn()
     renderView([{ ...eventWithId(id), start: '2026-05-04T20:00:00', end: '2026-05-05T09:00:00' }], {
       onEventMove: onMove,
