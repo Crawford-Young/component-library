@@ -211,6 +211,10 @@ describe('WeekCalendarView continuation summary (#430)', () => {
   })
 
   it('hands focus back to the summary and a listed chip without scrolling the page (#452)', async () => {
+    // On screen: happy-dom lays nothing out, and a zero box sits outside its viewport.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 100, 20, 400),
+    )
     renderWeek(FIVE, { onEventEdit: vi.fn() })
     const summary = screen.getByRole('button', { name: SUMMARY })
     const list = await openList()
