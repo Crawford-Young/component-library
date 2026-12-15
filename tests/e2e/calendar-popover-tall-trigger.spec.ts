@@ -366,3 +366,40 @@ for (const c of NON_CLIPPING) {
     expect(popover.bottom, at).toBeLessThanOrEqual(PHONE.height)
   })
 }
+
+/*
+ * #452: closing a popover hands focus back to its trigger. Radix does that with a plain `focus()`,
+ * which scrolls a trigger the viewport cuts into view: Escape on a strip's popover moved the page
+ * 147px. The page stays where it was, at the top or scrolled into a whole-day strip running past
+ * both of the viewport's edges, and focus is back on the trigger.
+ */
+const CLOSE_CASES = [
+  { label: WINDOWS[0].label, args: WINDOWS[0].args, scroll: 0 },
+  { label: WINDOWS[1].label, args: WINDOWS[1].args, scroll: 0 },
+  { label: WINDOWS[1].label, args: WINDOWS[1].args, scroll: 500 },
+] as const
+
+for (const c of CLOSE_CASES) {
+  for (const t of TRIGGERS) {
+    test(`390px, ${c.label}, scrolled ${c.scroll}px: Escape on ${t.label} keeps the page where it is (#452)`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `/iframe.html?id=${t.story}&viewMode=story&globals=backgrounds.value:!hex(09090b)&args=${c.args}`,
+      )
+      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await page.evaluate((y) => window.scrollTo(0, y), c.scroll)
+      const trigger = t.trigger(page)
+      const box = (await trigger.boundingBox())!
+      // The viewport cuts the trigger: focusing it plainly scrolls it into view.
+      expect(box.y < 0 || box.y + box.height > PHONE.height, JSON.stringify(box)).toBe(true)
+      await openAt(page, trigger, t.dialog)
+      const before = await page.evaluate(() => window.scrollY)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog', { name: t.dialog })).toBeHidden()
+      // Radix hands the focus back on a timer (#440): wait for it before reading the page.
+      await expect(trigger).toBeFocused()
+      expect(await page.evaluate(() => window.scrollY)).toBe(before)
+    })
+  }
+}

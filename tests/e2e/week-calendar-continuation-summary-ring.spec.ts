@@ -51,9 +51,10 @@ type Side = 'top' | 'right' | 'bottom' | 'left'
 type Rgb = readonly [number, number, number]
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left']
 
+/** The strip's hover fill: light `--item-hover` is its resting `--muted`, so light uses `--border` (#442). */
 const THEMES = [
-  { theme: 'dark', hex: '09090b' },
-  { theme: 'light', hex: 'ffffff' },
+  { theme: 'dark', hex: '09090b', hoverFill: 'rgb(var(--item-hover))' },
+  { theme: 'light', hex: 'ffffff', hoverFill: 'rgb(var(--border))' },
 ] as const
 
 const MODES = [
@@ -236,7 +237,7 @@ async function openStrip(
   return { page, root, close: () => ctx.close() }
 }
 
-for (const { theme, hex } of THEMES) {
+for (const { theme, hex, hoverFill } of THEMES) {
   for (const { mode, forcedColors, colour } of MODES) {
     test(`${theme}, ${mode}: a selected summary at the grid's end shows its ring on all four sides`, async ({
       browser,
@@ -298,7 +299,7 @@ for (const { theme, hex } of THEMES) {
         await page.mouse.move(box.x + box.width / 2, box.y + box.height - HOVER_ABOVE_END_PX)
         expect(await button.evaluate((el) => el.matches(':hover'))).toBe(true)
         const shot = await shoot(page, root, 'bottom')
-        const [ring, fill] = await resolve(page, [colour, 'rgb(var(--item-hover))'])
+        const [ring, fill] = await resolve(page, [colour, hoverFill])
         if (forcedColors === 'none') {
           // The hover fill still shows: the line is kept by moving the fill, not by dropping it.
           const read = lineColour(shot, 'bottom', FILL_READ_PX * SCALE)
@@ -310,6 +311,20 @@ for (const { theme, hex } of THEMES) {
           (i) => isLine(shot, 'bottom', i, ring!),
         )
         expect(lines.length, JSON.stringify(lines)).toBeGreaterThanOrEqual(TWO_PX_MIN_LINES)
+        if (focused && forcedColors === 'none') {
+          // #454: the focus bands show over the hover fill, on the sides clear of the inside ring
+          // line: 1px of `--ring` at the edge, then 2px of the text colour inside it.
+          const [text] = await resolve(page, ['rgb(var(--foreground))'])
+          const bands = Array.from({ length: FOCUS_BANDS_PX * SCALE }, (_, i) => i)
+          for (const side of ['left', 'right'] as const) {
+            const ringLines = bands.filter((i) => isLine(shot, side, i, ring!))
+            const textLines = bands.filter((i) => isLine(shot, side, i, text!))
+            const detail = JSON.stringify({ side, ringLines, textLines })
+            expect(ringLines.length, detail).toBeGreaterThan(0)
+            expect(textLines.length, detail).toBeGreaterThanOrEqual(TWO_PX_MIN_LINES)
+            expect(Math.max(...ringLines), detail).toBeLessThan(Math.min(...textLines))
+          }
+        }
         await close()
       })
     }

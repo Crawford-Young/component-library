@@ -210,6 +210,39 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     await waitFor(() => expect(summary).toHaveFocus())
   })
 
+  it('hands focus back to the summary and a listed chip without scrolling the page (#452)', async () => {
+    // On screen: happy-dom lays nothing out, and a zero box sits outside its viewport.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 100, 20, 400),
+    )
+    renderWeek(FIVE, { onEventEdit: vi.fn() })
+    const summary = screen.getByRole('button', { name: SUMMARY })
+    const list = await openList()
+    const festival = within(list).getByRole('button', { name: /^Festival/ })
+    await userEvent.click(festival)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(festival).toHaveFocus())
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    focus.mockClear()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(summary).toHaveFocus())
+    expect(focus.mock.contexts).toContain(summary)
+    for (const args of focus.mock.calls) expect(args).toEqual([{ preventScroll: true }])
+  })
+
+  it('a click outside closes the list and leaves focus where it went (#452)', async () => {
+    renderWeek(FIVE)
+    const summary = screen.getByRole('button', { name: SUMMARY })
+    await openList()
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    await userEvent.click(screen.getByRole('button', { name: 'Tue 5' }))
+    expect(screen.queryByRole('dialog', { name: LIST })).toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(focus.mock.contexts).not.toContain(summary)
+    expect(summary).not.toHaveFocus()
+  })
+
   it('selects the base event from a listed piece on Ctrl+click', async () => {
     const onSelectedEventIdsChange = vi.fn()
     renderWeek(FIVE, { onSelectedEventIdsChange })
