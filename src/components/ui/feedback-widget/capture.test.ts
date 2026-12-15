@@ -4,22 +4,33 @@ import {
   createFeedbackCapture,
   getFeedbackCapture,
   installFeedbackCapture,
+  openScreenshotWindow,
   type FeedbackCaptureTarget,
 } from './capture'
 import { REDACTED } from './redact'
 
+/** An XHR whose `open` / `send` throw and stringify as the native ones do. */
 class FakeXhr extends EventTarget {
   status = 0
   responseType = ''
   responseText = ''
   readonly calls: unknown[][] = []
+  private state: 'unsent' | 'opened' | 'sent' = 'unsent'
 
   open(...args: unknown[]): void {
     this.calls.push(['open', ...args])
+    // Native open converts both arguments to strings, then rejects an invalid method before it
+    // changes any state.
+    const method = String(args[0])
+    String(args[1])
+    if (method.includes(' ')) throw new DOMException(`'${method}' is not a valid HTTP method.`)
+    this.state = 'opened'
   }
 
   send(...args: unknown[]): void {
     this.calls.push(['send', ...args])
+    if (this.state !== 'opened') throw new DOMException("The object's state must be OPENED.")
+    this.state = 'sent'
   }
 
   finish(status: number, body = '', responseType = ''): void {
@@ -58,6 +69,8 @@ function makeHarness(): Harness {
   }
   return { target, fetchMock, errorMock, warnMock, Xhr, clock }
 }
+
+const NOOP = (): void => undefined
 
 function capture(h: Harness, extra: { limit?: number; bodyLimit?: number } = {}) {
   return createFeedbackCapture({ target: h.target, now: () => h.clock.t, ...extra })
@@ -270,10 +283,352 @@ describe('createFeedbackCapture — XHR', () => {
     c.install()
 
     const xhr = new h.Xhr()
-    xhr.send()
+    expect(() => xhr.send()).toThrow("The object's state must be OPENED.")
     xhr.finish(200)
 
     expect(c.snapshot().network).toEqual([])
+  })
+})
+
+describe('createFeedbackCapture — the patches pass requests through, never coercing app values', () => {
+  /** A clock reading `values` in turn; a function value is called instead (to throw). */
+  function sequenceClock(...values: readonly (number | (() => number))[]): () => number {
+    let call = 0
+    return () => {
+      const value = values[Math.min(call, values.length - 1)]
+      call += 1
+      return typeof value === 'function' ? value() : value
+    }
+  }
+
+  const THROWS = (): number => {
+    throw new Error('clock broke')
+  }
+
+  it.each([
+    ['throws', THROWS],
+    ['returns NaN', () => Number.NaN],
+  ])('sends fetch and XHR requests unrecorded when the clock %s', async (_label, now) => {
+    const h = makeHarness()
+    const ok = new Response('ok', { status: 200 })
+    h.fetchMock.mockResolvedValue(ok)
+    const c = createFeedbackCapture({ target: h.target, now })
+    c.install()
+
+    await expect(h.target.fetch!('/api/a', { method: 'POST' })).resolves.toBe(ok)
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/api/b')
+    xhr.send('body')
+    xhr.finish(200)
+
+    expect(h.fetchMock).toHaveBeenCalledWith('/api/a', { method: 'POST' })
+    expect(xhr.calls).toEqual([
+      ['open', 'GET', '/api/b'],
+      ['send', 'body'],
+    ])
+    expect(c.snapshot().network).toEqual([])
+  })
+
+  it('keeps the status and records no duration when the clock fails at the end', async () => {
+    const h = makeHarness()
+    const START = Date.UTC(2026, 11, 6, 12)
+    h.fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+    const c = createFeedbackCapture({ target: h.target, now: sequenceClock(START, THROWS) })
+    c.install()
+    await h.target.fetch!('/api/a')
+
+    const xhrHarness = makeHarness()
+    const xhrCapture = createFeedbackCapture({
+      target: xhrHarness.target,
+      now: sequenceClock(START, Number.NaN),
+    })
+    xhrCapture.install()
+    const xhr = new xhrHarness.Xhr()
+    xhr.open('GET', '/api/b')
+    xhr.send()
+    xhr.finish(500, 'boom', 'text')
+
+    expect(c.snapshot().network).toEqual([
+      {
+        method: 'GET',
+        path: '/api/a',
+        status: 204,
+        durationMs: 0,
+        startedAt: '2026-12-06T12:00:00.000Z',
+      },
+    ])
+    expect(xhrCapture.snapshot().network).toEqual([
+      {
+        method: 'GET',
+        path: '/api/b',
+        status: 500,
+        durationMs: 0,
+        startedAt: '2026-12-06T12:00:00.000Z',
+        errorBody: 'boom',
+      },
+    ])
+  })
+
+  it('passes any fetch input through as native fetch would and records what it can', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockImplementation(async () => new Response(null, { status: 200 }))
+    const c = capture(h)
+    c.install()
+    const location = { href: 'https://app.example.com/inbox?token=t' }
+    const opaque = { toString: vi.fn(() => '/opaque') }
+
+    for (const input of [null, 42, undefined, location, opaque]) {
+      await expect(h.target.fetch!(input as unknown as string)).resolves.toBeInstanceOf(Response)
+    }
+
+    expect(h.fetchMock.mock.calls.map(([input]: unknown[]) => input)).toEqual([
+      null,
+      42,
+      undefined,
+      location,
+      opaque,
+    ])
+    // Native fetch stringifies a non-Request input relative to the page, as recorded here. An
+    // object that is neither a URL nor a Request is left out, so its toString is never run twice.
+    expect(c.snapshot().network.map((e) => e.path)).toEqual([
+      '/week/null',
+      '/week/42',
+      '/week/undefined',
+      `/inbox?token=${REDACTED}`,
+    ])
+    expect(opaque.toString).not.toHaveBeenCalled()
+  })
+
+  it('never stringifies a function input or a non-string method; native fetch does, once', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockImplementation(async (input: unknown, init?: { method?: unknown }) => {
+      String(input)
+      String(init?.method)
+      return new Response(null, { status: 200 })
+    })
+    const c = capture(h)
+    c.install()
+    const fn = Object.assign(() => undefined, { toString: vi.fn(() => '/fn') })
+    const method = { toString: vi.fn(() => 'POST') }
+
+    await h.target.fetch!(fn as unknown as string)
+    await h.target.fetch!('/a', { method: method as unknown as string })
+    await h.target.fetch!('/b', { method: null as unknown as string })
+    await h.target.fetch!('/c', { method: 'patch' })
+
+    expect(fn.toString).toHaveBeenCalledTimes(1)
+    expect(method.toString).toHaveBeenCalledTimes(1)
+    // A non-string method is recorded as `?`; a function input is left out like any object.
+    expect(c.snapshot().network.map((e) => [e.method, e.path])).toEqual([
+      ['?', '/a'],
+      ['?', '/b'],
+      ['PATCH', '/c'],
+    ])
+  })
+
+  it('hands the real fetch exactly the arguments it was called with', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
+    const c = capture(h)
+    c.install()
+
+    await (h.target.fetch as (...args: unknown[]) => Promise<Response>)('/one')
+    await (h.target.fetch as (...args: unknown[]) => Promise<Response>)('/three', {}, 'extra')
+
+    expect(h.fetchMock.mock.calls).toEqual([['/one'], ['/three', {}, 'extra']])
+    expect(c.snapshot().network.map((e) => e.path)).toEqual(['/one', '/three'])
+  })
+
+  it('rejects with the exact reason, never stringifying it', async () => {
+    const h = makeHarness()
+    const nullProto: unknown = Object.create(null)
+    const coercible = { toString: vi.fn(() => 'r'), valueOf: vi.fn(() => 1) }
+    const fnReason = Object.assign(() => undefined, { toString: vi.fn(() => 'f') })
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+    const odd = new Error('kept out')
+    Object.defineProperty(odd, 'message', { value: coercible })
+    const abort = new DOMException('signal is aborted without reason', 'AbortError')
+    const reasons: unknown[] = [nullProto, coercible, fnReason, proxy, odd, abort, 7, undefined]
+    const c = capture(h)
+    c.install()
+
+    for (const reason of reasons) {
+      h.fetchMock.mockRejectedValueOnce(reason)
+      // Kept in a variable, not returned from the callback: resolving a promise with a revoked
+      // Proxy reads its `then` and throws.
+      let caught: unknown = 'resolved'
+      await h.target.fetch!('/r').then(NOOP, (error: unknown) => {
+        caught = error
+      })
+      expect(caught === reason).toBe(true)
+    }
+
+    expect(coercible.toString).not.toHaveBeenCalled()
+    expect(coercible.valueOf).not.toHaveBeenCalled()
+    expect(fnReason.toString).not.toHaveBeenCalled()
+    expect(c.snapshot().network.map((e) => [e.status, e.errorBody])).toEqual([
+      [null, '[object]'],
+      [null, '[object]'],
+      [null, '[function]'],
+      [null, '[object]'],
+      [null, '[object]'],
+      [null, 'AbortError: signal is aborted without reason'],
+      [null, '7'],
+      [null, 'undefined'],
+    ])
+  })
+
+  it('resolves with whatever the inner fetch resolved with, recording what it can read', async () => {
+    const h = makeHarness()
+    const used = new Response('body', { status: 500 })
+    await used.text()
+    const throwing = {
+      get status(): number {
+        throw new Error('no status')
+      },
+    }
+    const results: unknown[] = [undefined, null, { status: '500' }, throwing, used]
+    const c = capture(h)
+    c.install()
+
+    for (const result of results) {
+      h.fetchMock.mockResolvedValueOnce(result)
+      const resolved: unknown = await h.target.fetch!('/x')
+      expect(resolved === result).toBe(true)
+    }
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(c.snapshot().network.map((e) => [e.status, e.errorBody])).toEqual([
+      [null, undefined],
+      [null, undefined],
+      [null, undefined],
+      [null, undefined],
+      [500, undefined],
+    ])
+  })
+
+  it('passes a fetch through unrecorded when a screenshot stylesheet resolver throws (#481)', async () => {
+    const h = makeHarness()
+    const ok = new Response(null, { status: 200 })
+    h.fetchMock.mockResolvedValue(ok)
+    const c = capture(h)
+    c.install()
+    const close = openScreenshotWindow(() => {
+      throw new Error('resolver broke')
+    })
+
+    try {
+      await expect(h.target.fetch!('https://cdn.example.com/theme.css')).resolves.toBe(ok)
+    } finally {
+      close()
+    }
+    await h.target.fetch!('/after')
+
+    expect(h.fetchMock.mock.calls).toEqual([['https://cdn.example.com/theme.css'], ['/after']])
+    expect(c.snapshot().network.map((e) => e.path)).toEqual(['/after'])
+  })
+
+  it('calls native XHR open first, records only when it returned, and never stringifies', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    const method = { toString: vi.fn(() => 'GET') }
+    const url = { toString: vi.fn(() => '/opaque') }
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/kept')
+    // A throwing open changes nothing natively, so the next send is still the /kept request.
+    expect(() => xhr.open('BAD METHOD', '/thrown')).toThrow('is not a valid HTTP method')
+    xhr.send()
+    xhr.finish(200)
+
+    // An open whose URL can't be read without its toString leaves the request unrecorded,
+    // not recorded under the previous open's URL.
+    const reopened = new h.Xhr()
+    reopened.open('GET', '/stale')
+    reopened.open('GET', url)
+    reopened.send()
+    reopened.finish(200)
+
+    const odd = new h.Xhr()
+    odd.open(method, '/odd')
+    odd.send()
+    odd.finish(204)
+
+    const fresh = new h.Xhr()
+    expect(() => fresh.open('BAD METHOD', '/never')).toThrow('is not a valid HTTP method')
+    expect(() => fresh.send()).toThrow("The object's state must be OPENED.")
+
+    expect(url.toString).toHaveBeenCalledTimes(1)
+    expect(method.toString).toHaveBeenCalledTimes(1)
+    expect(c.snapshot().network.map((e) => [e.method, e.path, e.status])).toEqual([
+      ['GET', '/kept', 200],
+      ['?', '/odd', 204],
+    ])
+  })
+
+  it('leaves an XHR unrecorded, never throwing, when its URL href getter throws', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    const url = {
+      get href(): string {
+        throw new Error('href getter from the app')
+      },
+      toString: () => '/real',
+    }
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/stale')
+    expect(() => xhr.open('GET', url)).not.toThrow()
+    xhr.send()
+    xhr.finish(200)
+
+    expect(xhr.calls.map((call) => call[0])).toEqual(['open', 'open', 'send'])
+    expect(c.snapshot().network).toEqual([])
+  })
+
+  it('reads a fetch init method getter once', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
+    const c = capture(h)
+    c.install()
+    const read = vi.fn(() => 'post')
+    const init = {
+      get method(): string {
+        return read()
+      },
+    }
+
+    await h.target.fetch!('/m', init as RequestInit)
+
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(c.snapshot().network.map((e) => e.method)).toEqual(['POST'])
+  })
+
+  it('records one entry when send is called twice, as the native second send throws', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('POST', '/once')
+    xhr.send('a')
+    expect(() => xhr.send('b')).toThrow("The object's state must be OPENED.")
+    h.clock.t += 5
+    xhr.finish(500, 'failed', 'text')
+
+    expect(c.snapshot().network).toEqual([
+      {
+        method: 'POST',
+        path: '/once',
+        status: 500,
+        durationMs: 5,
+        startedAt: '2026-12-06T12:00:00.000Z',
+        errorBody: 'failed',
+      },
+    ])
   })
 })
 

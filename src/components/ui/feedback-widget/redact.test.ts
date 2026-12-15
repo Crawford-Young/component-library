@@ -568,51 +568,202 @@ describe('redactSecrets — prose and HTML', () => {
       'the "password" field is required',
     )
   })
+
+  it('redacts a credential-named tag whose value contains >', () => {
+    expect(redactSecrets(`<input name="password" value="a>b${S}">`)).toBe(
+      `<input name="password" value="${REDACTED}">`,
+    )
+    expect(redactSecrets(`<input name="password" value='${S}>'>`)).toBe(
+      `<input name="password" value='${REDACTED}'>`,
+    )
+  })
 })
 
-/** 10,000 copies of JSON-in-a-string where every level holds a credential key. */
-function nestedCredentials(): string[] {
-  const COPIES = 10_000
-  return Array.from({ length: COPIES }, () => JSON.stringify({ a: JSON.stringify({ token: 'c' }) }))
+describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
+  const S = 'S3CRETVALUE'
+  const json = (msg: string): string => JSON.stringify({ msg })
+
+  it('redacts a prose value in escaped quotes whole and keeps the JSON around it valid', () => {
+    expect(redactSecrets(json(`login failed: password="${S}" retry`))).toBe(
+      json(`login failed: password=${REDACTED} retry`),
+    )
+    expect(redactSecrets(json(`token: "${S}"`))).toBe(json(`token: ${REDACTED}`))
+    expect(redactSecrets(JSON.stringify(json(`password="${S}"`)))).toBe(
+      JSON.stringify(json(`password=${REDACTED}`)),
+    )
+  })
+
+  it('stops a prose or query value before an escaped closing quote, keeping its backslash', () => {
+    expect(redactSecrets(json('say "password: hunter2" now'))).toBe(
+      json(`say "password: ${REDACTED}" now`),
+    )
+    const out = redactSecrets(json('fetch "/cb?code=abc" failed'))
+    expect(out).toBe(json(`fetch "/cb?code=${REDACTED}" failed`))
+    expect(JSON.parse(out)).toEqual({ msg: `fetch "/cb?code=${REDACTED}" failed` })
+  })
+
+  it('keeps backslashes that are not before a quote inside a value', () => {
+    expect(redactSecrets('password: C:\\Users\\bo done')).toBe(`password: ${REDACTED} done`)
+    expect(redactSecrets('code=abc\\def next')).toBe(`code=${REDACTED} next`)
+    expect(redactSecrets(json('password=\\'))).toBe(json(`password=${REDACTED}`))
+  })
+
+  it('leaves an already redacted value in escaped quotes alone', () => {
+    const text = json(`token: "${REDACTED}" and more`)
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  it('finds a key with a line break or a long run of spaces before its colon', () => {
+    expect(redactSecrets(`{"token"\n: "${S}"}`)).toBe(`{"token"\n: "${REDACTED}"}`)
+    expect(redactSecrets(`{"token"\r\n\t:"${S}"}`)).toBe(`{"token"\r\n\t:"${REDACTED}"}`)
+    const spaces = ' '.repeat(20)
+    expect(redactSecrets(`{"token"${spaces}: "${S}"}`)).toBe(`{"token"${spaces}: "${REDACTED}"}`)
+  })
+
+  it('finds a nested key longer than 128 characters', () => {
+    const key = `${'x'.repeat(130)}Token`
+    expect(redactSecrets(JSON.stringify({ body: JSON.stringify({ [key]: S }) }))).toBe(
+      JSON.stringify({ body: JSON.stringify({ [key]: REDACTED }) }),
+    )
+  })
+
+  it('redacts a key that is itself a quoted word', () => {
+    expect(redactSecrets(JSON.stringify({ '"token"': S, n: 1 }))).toBe(
+      JSON.stringify({ '"token"': REDACTED, n: 1 }),
+    )
+    expect(redactSecrets(JSON.stringify({ body: JSON.stringify({ '"token"': S }) }))).toBe(
+      JSON.stringify({ body: JSON.stringify({ '"token"': REDACTED }) }),
+    )
+    // A quote on one side only is no quoted key; the prose pass still takes the value.
+    expect(redactSecrets(JSON.stringify({ '"token': S }))).not.toContain(S)
+  })
+
+  it('redacts URL-encoded JSON in free text and re-encodes it', () => {
+    const encoded = encodeURIComponent(`{"token":"${S}","page":2}`)
+    expect(redactSecrets(`state ${encoded} lost`)).toBe(
+      `state ${encodeURIComponent(`{"token":"${REDACTED}","page":2}`)} lost`,
+    )
+    expect(redactSecrets(`/cb?state=${encoded}&x=1`)).toBe(
+      `/cb?state=${encodeURIComponent(`{"token":"${REDACTED}","page":2}`)}&x=1`,
+    )
+  })
+
+  it('keeps URL-encoded text with nothing to redact exactly as written', () => {
+    const plain = 'q=%22hello%22 and %7b%22page%22%3a2%7d'
+    expect(redactSecrets(plain)).toBe(plain)
+    const undecodable = 'bad %22%E0%A4 run'
+    expect(redactSecrets(undecodable)).toBe(undecodable)
+  })
+
+  it('reads + as a space in form-encoded JSON, so a multi-word value is redacted whole', () => {
+    expect(redactSecrets('state=%7B%22password%22%3A%22my+pass+phrase%22%7D')).toBe(
+      `state=${encodeURIComponent(`{"password":"${REDACTED}"}`)}`,
+    )
+    // A redacted form-encoded run keeps + for its remaining spaces.
+    expect(redactSecrets('q=%7B%22note%22%3A%22a+b%22%2C%22token%22%3A%22S+T%22%7D&x=1')).toBe(
+      `q=%7B%22note%22%3A%22a+b%22%2C%22token%22%3A%22${encodeURIComponent(REDACTED)}%22%7D&x=1`,
+    )
+    // Nothing to redact: kept exactly as written, + and %20 alike.
+    const plain = 'q=%22hello+world%22 and %22a%20b%22+%22c%22'
+    expect(redactSecrets(plain)).toBe(plain)
+  })
+
+  it('scans URL-encoded JSON right after a stray %', () => {
+    expect(redactSecrets('a%%7B%22token%22%3A%22S%22%7D')).toBe(
+      `a%${encodeURIComponent(`{"token":"${REDACTED}"}`)}`,
+    )
+    expect(redactSecrets('100% %22token%22%3A%22S%22')).toBe(
+      `100% ${encodeURIComponent(`"token":"${REDACTED}"`)}`,
+    )
+  })
+
+  it('scans at most 150,000 characters and counts the rest as truncated', () => {
+    const out = redactSecrets('word '.repeat(40_000))
+    expect(out.endsWith('word … [truncated 50000 chars]')).toBe(true)
+  })
+})
+
+// One copy below is about this many characters once stringified twice.
+const NESTED_COPY_LENGTH = 32
+
+/** About `length` characters of JSON-in-a-string where every level holds a credential key. */
+function nestedCredentials(length: number): string {
+  const copies = Array.from({ length: Math.ceil(length / NESTED_COPY_LENGTH) }, () =>
+    JSON.stringify({ a: JSON.stringify({ token: 'c' }) }),
+  )
+  return JSON.stringify(JSON.stringify(copies))
 }
 
 describe('redactSecrets — linear time', () => {
-  const RUN = 200_000
-  // Generous: each case takes a few ms when linear, and 19-40 s with the old quadratic regexes.
-  // Shared CI runners measured 165-237 ms against the previous 150 ms budget (main red on it).
-  const BUDGET_MS = 1000
+  // A wall-clock budget flakes on shared runners (main went red on 150 ms), so each shape is timed
+  // at two sizes on the same machine instead: 8x the input costs ~8x when linear and ~64x when
+  // quadratic (the old regexes took 19-40 s at 200,000 characters). The fastest of a few runs
+  // drops GC pauses, and a large run under FLOOR_MS passes outright, below timer noise.
+  const SMALL = 8000
+  const LARGE = 64_000
+  const MAX_GROWTH = 24
+  const FLOOR_MS = 20
+  const SAMPLES = 5
 
-  it.each([
-    ['word chars', 'a'.repeat(RUN)],
-    ['hex', `${'f'.repeat(RUN)}g`],
-    ['base64', 'Ab1'.repeat(RUN / 3)],
-    ['dotted names', 'a.'.repeat(RUN / 2)],
-    ['bracketed names', '[a]'.repeat(RUN / 3)],
-    ['kebab-case', 'a-'.repeat(RUN / 2)],
-    ['credential kebab', 'tok-'.repeat(RUN / 4)],
-    ['jwt-like kebab', 'eyJ-'.repeat(RUN / 4)],
-    ['chained pairs', 'a=b.'.repeat(RUN / 4)],
-    ['open array after a key', `{"token": [${'a'.repeat(5000)}`],
-    ['open array, long', `{"token": [${'a'.repeat(RUN)}`],
-    ['unclosed string after a key', `{"token": "${'a'.repeat(RUN)}`],
-    ['spaces after a credential word', `password${' '.repeat(RUN)}`],
-    ['credential prose', 'password '.repeat(RUN / 9)],
-    ['quotes', '"'.repeat(RUN)],
-    ['keys', '"a":'.repeat(RUN / 4)],
-    ['escaped strings', `"${'\\"'.repeat(RUN / 2)}"`],
-    ['backslash run', `${'\\'.repeat(RUN)}"`],
-    ['backslash runs and quotes', '\\\\\\"'.repeat(RUN / 4)],
-    ['escaped keys', '\\"a\\":'.repeat(RUN / 6)],
-    ['escaped credential keys', '{\\"token\\":{'.repeat(RUN / 12)],
-    ['stray quote then keys', `5" ${'"a":"b",'.repeat(RUN / 8)}`],
-    ['long key-like strings', `"${'a'.repeat(RUN)}"`],
-    ['html tags', '<input name="password" value="'.repeat(RUN / 30)],
-    ['open tag', `<a ${'name="x" '.repeat(RUN / 10)}`],
-    ['nested JSON with credentials', JSON.stringify(JSON.stringify(nestedCredentials()))],
-  ])('%s finishes in linear time', (_label, input) => {
-    const started = performance.now()
+  /** Fastest of SAMPLES timed runs, after one warm-up. */
+  function fastestMs(input: string): number {
     redactSecrets(input)
-    expect(performance.now() - started).toBeLessThan(BUDGET_MS)
+    let best = Number.POSITIVE_INFINITY
+    for (let sample = 0; sample < SAMPLES; sample += 1) {
+      const started = performance.now()
+      redactSecrets(input)
+      best = Math.min(best, performance.now() - started)
+    }
+    return best
+  }
+
+  it.each<readonly [string, (n: number) => string]>([
+    ['word chars', (n) => 'a'.repeat(n)],
+    ['hex', (n) => `${'f'.repeat(n)}g`],
+    ['base64', (n) => 'Ab1'.repeat(n / 3)],
+    ['dotted names', (n) => 'a.'.repeat(n / 2)],
+    ['bracketed names', (n) => '[a]'.repeat(n / 3)],
+    ['kebab-case', (n) => 'a-'.repeat(n / 2)],
+    ['credential kebab', (n) => 'tok-'.repeat(n / 4)],
+    ['jwt-like kebab', (n) => 'eyJ-'.repeat(n / 4)],
+    ['chained pairs', (n) => 'a=b.'.repeat(n / 4)],
+    ['open array after a key', (n) => `{"token": [${'a'.repeat(n)}`],
+    ['unclosed string after a key', (n) => `{"token": "${'a'.repeat(n)}`],
+    ['spaces after a credential word', (n) => `password${' '.repeat(n)}`],
+    ['credential prose', (n) => 'password '.repeat(n / 9)],
+    ['quotes', (n) => '"'.repeat(n)],
+    ['keys', (n) => '"a":'.repeat(n / 4)],
+    ['escaped strings', (n) => `"${'\\"'.repeat(n / 2)}"`],
+    ['backslash run', (n) => `${'\\'.repeat(n)}"`],
+    ['backslash runs and quotes', (n) => '\\\\\\"'.repeat(n / 4)],
+    ['escaped keys', (n) => '\\"a\\":'.repeat(n / 6)],
+    ['escaped credential keys', (n) => '{\\"token\\":{'.repeat(n / 12)],
+    ['stray quote then keys', (n) => `5" ${'"a":"b",'.repeat(n / 8)}`],
+    ['long key-like strings', (n) => `"${'a'.repeat(n)}"`],
+    ['long key-like strings, escaped', (n) => `\\"${'a'.repeat(n)}\\"`],
+    ['quote-wrapped key-like strings', (n) => '"\\"a\\"" '.repeat(n / 8)],
+    ['a key and line breaks', (n) => `"a"${'\n'.repeat(n)}`],
+    ['keys and spaces', (n) => '"a" '.repeat(n / 4)],
+    ['html tags', (n) => '<input name="password" value="'.repeat(n / 30)],
+    ['open tag', (n) => `<a ${'name="x" '.repeat(n / 10)}`],
+    ['tag with > in its values', (n) => `<a name="token" ${'value="x>" '.repeat(n / 12)}`],
+    ['escaped quoted prose values', (n) => 'token: \\"'.repeat(n / 9)],
+    ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
+    ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],
+    ['url-encoded quotes', (n) => '%22a'.repeat(n / 4)],
+    ['url-encoded quote runs', (n) => '%22 '.repeat(n / 4)],
+    ['url-encoded credential JSON', (n) => '%7B%22token%22%3A%22c%22%7D'.repeat(n / 27)],
+    ['form-encoded quote runs', (n) => '%22+'.repeat(n / 4)],
+    ['form-encoded credential JSON', (n) => '%7B%22token%22%3A%22a+b%22%7D'.repeat(n / 29)],
+    ['url-encoded quotes after stray %', (n) => 'a%%22'.repeat(n / 5)],
+    ['stray % runs', (n) => '%'.repeat(n)],
+    ['nested JSON with credentials', nestedCredentials],
+  ])('%s takes time linear in its length', (_label, make) => {
+    const small = fastestMs(make(SMALL))
+    const large = fastestMs(make(LARGE))
+    expect(large, `${SMALL} chars: ${small} ms, ${LARGE} chars: ${large} ms`).toBeLessThan(
+      Math.max(FLOOR_MS, MAX_GROWTH * small),
+    )
   })
 })
 

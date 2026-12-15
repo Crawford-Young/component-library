@@ -33,7 +33,7 @@ export async function captureFeedbackScreenshot(
   root?: HTMLElement,
   options: FeedbackScreenshotOptions = {},
 ): Promise<string> {
-  const close = openScreenshotWindow(libraryStylesheetUrls())
+  const close = openScreenshotWindow(libraryStylesheetUrls)
   try {
     return await renderPng(root, options)
   } finally {
@@ -45,6 +45,9 @@ export async function captureFeedbackScreenshot(
  * The stylesheet URLs html-to-image 1.11 fetches with a bare `fetch(url)` (`embed-webfonts.js`
  * `getCSSRules`): each readable sheet's `@import` hrefs as written, and the href of a sheet whose
  * rules it cannot read (cross-origin). Same walk and the same `IMPORT_RULE` test as the library.
+ * Walked when such a fetch is made, not when the capture starts: html-to-image calls `fetch` in
+ * the same synchronous pass over `document.styleSheets`, so a sheet that loaded mid-capture is in
+ * both walks (#334).
  */
 function libraryStylesheetUrls(): string[] {
   const urls: string[] = []

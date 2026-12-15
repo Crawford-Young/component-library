@@ -7,6 +7,8 @@ const DEFAULT_BODY_LIMIT = 2000
 // console line plus its `… [truncated N chars]` marker must stay under it.
 const MAX_BODY_LIMIT = 7900
 const MAX_METHOD_LENGTH = 64
+// Recorded for a method the app passed as a non-string: stringifying it would run its toString.
+const UNKNOWN_METHOD = '?'
 const HTTP_ERROR_STATUS = 400
 const NETWORK_ERROR = 'network error'
 
@@ -43,7 +45,7 @@ export interface FeedbackCaptureOptions {
   /**
    * Max characters of an error body or console line. Default 2000; values above 7,900 are
    * clamped so a line plus its truncation marker fits the server's 8,000-character field limit.
-   * The whole text (up to 1,000,000 characters) is redacted before it is cut.
+   * The whole text (up to 150,000 characters) is redacted before it is cut.
    */
   readonly bodyLimit?: number
   /** Globals to patch. Default `window`; capture is a no-op without a window (SSR). */
@@ -65,6 +67,18 @@ export interface FeedbackCapture {
 }
 
 type MutableNetworkEntry = { -readonly [K in keyof FeedbackNetworkEntry]: FeedbackNetworkEntry[K] }
+
+/** A request as the patches read it: its URL and, from a Request or init, its method. */
+interface RequestTarget {
+  readonly url: string
+  readonly method?: unknown
+}
+
+/** A recorded request still in flight, with the clock reading it started at. */
+interface OpenEntry {
+  readonly entry: MutableNetworkEntry
+  readonly started: number
+}
 
 const NOOP = (): void => undefined
 
@@ -105,8 +119,10 @@ const INSERT_RULE_DETAIL_KEYS = 2
  */
 export const SCREENSHOT_FETCH_INIT: RequestInit = Object.freeze({})
 
-// One entry per open window: the stylesheet URLs its screenshot may fetch without an init.
-const screenshotWindows = new Set<ReadonlySet<string>>()
+// One entry per open window: resolves the stylesheet URLs its screenshot may fetch without an
+// init. Read at fetch time, not when the window opens, so a sheet that loads mid-capture (during
+// the lazy import or the clone) is still covered (#334).
+const screenshotWindows = new Set<() => readonly string[]>()
 
 function isScreenshotLibraryWarn(level: ConsoleLevel, args: readonly unknown[]): boolean {
   return (
@@ -140,27 +156,38 @@ function isScreenshotLibraryError(level: ConsoleLevel, args: readonly unknown[])
 
 // html-to-image fetches a stylesheet (an `@import`, or a cross-origin sheet whose rules it cannot
 // read) with `fetch(url)`: no init, so the marker cannot reach it. That request is matched on its
-// shape instead, during a window only: a string URL, no init, one of the window's sheet URLs.
+// shape instead, during a window only: a string URL, no init, one of the window's sheet URLs as
+// they are when the request is made.
 function isScreenshotLibraryFetch(
   input: RequestInfo | URL,
   init: RequestInit | undefined,
 ): boolean {
   if (init === SCREENSHOT_FETCH_INIT) return true
   if (init !== undefined || typeof input !== 'string') return false
-  for (const urls of screenshotWindows) if (urls.has(input)) return true
+  for (const stylesheetUrls of screenshotWindows) {
+    try {
+      if (stylesheetUrls().includes(input)) return true
+    } catch {
+      // A resolver that throws can't say the request isn't html-to-image's: leave it out (#481).
+      return true
+    }
+  }
   return false
 }
 
 /**
  * Internal (not in the barrel): while any returned close has not run, every capture skips
  * html-to-image's fetched-resource warns, its stylesheet `console.error` lines, and init-less
- * fetches of the given stylesheet URLs. A close runs once; repeats are no-ops, so a stray second
- * call can never close another window and silently turn the filter off. A registry, not a console
- * or fetch patch, so overlapping screenshots and a consumer's own later patch never fight over
+ * fetches of a URL `stylesheetUrls` returns when the fetch is made (called only for those, and
+ * only while this window is open). A close runs once; repeats are no-ops, so a stray second call
+ * can never close another window and silently turn the filter off. A registry, not a console or
+ * fetch patch, so overlapping screenshots and a consumer's own later patch never fight over
  * restore order.
  */
-export function openScreenshotWindow(stylesheetUrls: readonly string[] = []): () => void {
-  const entry: ReadonlySet<string> = new Set(stylesheetUrls)
+export function openScreenshotWindow(stylesheetUrls: () => readonly string[]): () => void {
+  // A fresh entry per window: overlapping screenshots pass the same resolver, which the set would
+  // hold once, so the first close would end both windows.
+  const entry = (): readonly string[] => stylesheetUrls()
   screenshotWindows.add(entry)
   return () => {
     screenshotWindows.delete(entry)
@@ -172,14 +199,57 @@ function pushBounded<T>(buffer: T[], item: T, limit: number): void {
   if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
 }
 
-function describeFailure(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+function isObjectLike(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
 }
 
-function fetchTarget(input: RequestInfo | URL): { readonly url: string; readonly method?: string } {
-  if (typeof input === 'string') return { url: input }
-  if ('href' in input) return { url: input.href }
-  return { url: input.url, method: input.method }
+/**
+ * A rejection reason as text, without running app code: a primitive as `String` reads it (no
+ * `toString` is involved), an Error by its own string `name` and `message`, anything else by its
+ * type alone (`[object]`, `[function]`), never by its `toString` or `valueOf`.
+ */
+function describeFailure(error: unknown): string {
+  if (!isObjectLike(error)) return String(error)
+  try {
+    if (error instanceof Error) {
+      const { name, message } = error
+      if (typeof name === 'string' && typeof message === 'string') return `${name}: ${message}`
+    }
+  } catch {
+    // A revoked Proxy or a throwing getter: described by its type below.
+  }
+  return `[${typeof error}]`
+}
+
+/**
+ * A URL argument as recorded, where reading it runs no app code: a primitive as the platform
+ * stringifies it (`fetch(null)` requests `null` relative to the page), a URL-like object by its
+ * string `href` (a real `URL`'s `toString`; a look-alike object's may differ, so its recorded URL
+ * may not be the one sent). Any other object (functions included) is `undefined`.
+ */
+function urlOf(input: unknown): string | undefined {
+  if (!isObjectLike(input)) return String(input)
+  const { href } = input as { readonly href?: unknown }
+  return typeof href === 'string' ? href : undefined
+}
+
+/**
+ * The URL (and a Request's method) fetch is called with; an object that is neither URL-like
+ * (`href`) nor Request-like (`url`) is left out. Only properties are read: the capture never
+ * calls an input's `toString` or `valueOf`.
+ */
+function fetchTarget(input: unknown): RequestTarget | undefined {
+  const url = urlOf(input)
+  if (url !== undefined) return { url }
+  const request = input as { readonly url?: unknown; readonly method?: unknown }
+  return typeof request.url === 'string' ? { url: request.url, method: request.method } : undefined
+}
+
+/** The method as recorded: a string upper-cased and capped, anything else `?` (never coerced). */
+function methodName(method: unknown): string {
+  return typeof method === 'string'
+    ? truncate(method.toUpperCase(), MAX_METHOD_LENGTH)
+    : UNKNOWN_METHOD
 }
 
 export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): FeedbackCapture {
@@ -198,21 +268,67 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
   // Redacts the whole text first: a cut before redaction could split a credential from its key.
   const scrub = (text: string): string => redactAndTruncate(text, bodyLimit)
 
-  function startEntry(method: string, url: string, base: string | undefined): MutableNetworkEntry {
-    const entry: MutableNetworkEntry = {
-      method: truncate(method.toUpperCase(), MAX_METHOD_LENGTH),
-      path: redactUrl(url, base),
-      status: null,
-      durationMs: 0,
-      startedAt: new Date(now()).toISOString(),
+  /**
+   * An entry for the request `read` describes, or nothing when it describes none or anything
+   * throws (a broken clock, an odd input): the request itself always goes out as without capture.
+   */
+  function startEntry(
+    read: () => RequestTarget | undefined,
+    base: string | undefined,
+  ): OpenEntry | undefined {
+    try {
+      const request = read()
+      if (!request) return undefined
+      const started = now()
+      const entry: MutableNetworkEntry = {
+        method: methodName(request.method),
+        path: redactUrl(request.url, base),
+        status: null,
+        durationMs: 0,
+        startedAt: new Date(started).toISOString(),
+      }
+      return { entry, started }
+    } catch {
+      return undefined
     }
-    pushBounded(network, entry, limit)
-    return entry
   }
 
-  function finishEntry(entry: MutableNetworkEntry, started: number, status: number | null): void {
+  /** Sets the status; the duration stays 0 when the clock throws or reads a non-number. */
+  function finishEntry({ entry, started }: OpenEntry, status: number | null): void {
     entry.status = status
-    entry.durationMs = now() - started
+    try {
+      const duration = now() - started
+      if (Number.isFinite(duration)) entry.durationMs = duration
+    } catch {
+      // Best effort: the status is what the report needs.
+    }
+  }
+
+  /**
+   * Status and, for an error, a background read of a clone's body. The inner fetch may be an app
+   * wrapper resolving with anything (`undefined`, a used body): only a numeric status is kept, and
+   * anything that throws leaves the entry as it is.
+   */
+  function recordResponse(pending: OpenEntry, response: unknown): void {
+    try {
+      const { status } = response as { readonly status?: unknown }
+      if (typeof status !== 'number') {
+        finishEntry(pending, null)
+        return
+      }
+      finishEntry(pending, status)
+      if (status >= HTTP_ERROR_STATUS) {
+        // Read a clone in the background: the caller gets its response unread and undelayed.
+        ;(response as Response)
+          .clone()
+          .text()
+          .then((body) => {
+            pending.entry.errorBody = scrub(body)
+          }, NOOP)
+      }
+    } catch {
+      // Best effort: the caller still gets exactly what the inner fetch resolved with.
+    }
   }
 
   function patch(target: FeedbackCaptureTarget): () => void {
@@ -221,29 +337,29 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
 
     const originalFetch = target.fetch
     if (originalFetch) {
-      target.fetch = async (input, init) => {
-        if (isScreenshotLibraryFetch(input, init)) return originalFetch.call(target, input, init)
-        const { url, method } = fetchTarget(input)
-        const started = now()
-        const entry = startEntry(init?.method ?? method ?? 'GET', url, base)
+      // Rest arguments, so the real fetch gets exactly the caller's arguments (count included).
+      target.fetch = async (...args: Parameters<typeof fetch>) => {
+        const [input, init] = args
+        if (isScreenshotLibraryFetch(input, init)) return originalFetch.apply(target, args)
+        const pending = startEntry(() => {
+          const request = fetchTarget(input)
+          if (!request) return undefined
+          // An init method that is present (even null) is the one fetch uses, as in WebIDL.
+          const initMethod = init?.method
+          const method = initMethod === undefined ? (request.method ?? 'GET') : initMethod
+          return { url: request.url, method }
+        }, base)
+        if (!pending) return originalFetch.apply(target, args)
+        pushBounded(network, pending.entry, limit)
         let response: Response
         try {
-          response = await originalFetch.call(target, input, init)
+          response = await originalFetch.apply(target, args)
         } catch (error) {
-          finishEntry(entry, started, null)
-          entry.errorBody = scrub(describeFailure(error))
+          finishEntry(pending, null)
+          pending.entry.errorBody = scrub(describeFailure(error))
           throw error
         }
-        finishEntry(entry, started, response.status)
-        if (response.status >= HTTP_ERROR_STATUS) {
-          // Read a clone in the background: the caller gets its response unread and undelayed.
-          response
-            .clone()
-            .text()
-            .then((body) => {
-              entry.errorBody = scrub(body)
-            }, NOOP)
-        }
+        recordResponse(pending, response)
         return response
       }
       restorers.push(() => {
@@ -254,32 +370,49 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     const xhrProto = target.XMLHttpRequest?.prototype
     if (xhrProto) {
       const { open, send } = xhrProto
-      const opened = new WeakMap<FeedbackXhr, { readonly method: string; readonly url: string }>()
+      const opened = new WeakMap<FeedbackXhr, RequestTarget>()
+      // Native open runs first and alone decides what is sent: a throwing open changes nothing,
+      // so the last successful open's request is still the one a send makes.
       xhrProto.open = function (this: FeedbackXhr, ...args: unknown[]): void {
-        opened.set(this, { method: String(args[0]), url: String(args[1]) })
         open.apply(this, args)
+        // Native open already ran, so an unreadable URL (a throwing href getter) must not throw.
+        let url: string | undefined
+        try {
+          url = urlOf(args[1])
+        } catch {
+          url = undefined
+        }
+        if (url === undefined) opened.delete(this)
+        else opened.set(this, { method: args[0], url })
       }
       xhrProto.send = function (this: FeedbackXhr, ...args: unknown[]): void {
-        const request = opened.get(this)
-        if (request) {
-          const started = now()
-          const entry = startEntry(request.method, request.url, base)
-          this.addEventListener(
-            'loadend',
-            () => {
-              const status = this.status === 0 ? null : this.status
-              finishEntry(entry, started, status)
-              if (status === null) entry.errorBody = NETWORK_ERROR
-              else if (
-                status >= HTTP_ERROR_STATUS &&
-                (this.responseType === '' || this.responseType === 'text')
-              )
-                entry.errorBody = scrub(this.responseText)
-            },
-            { once: true },
-          )
+        const pending = startEntry(() => opened.get(this), base)
+        if (!pending) {
+          send.apply(this, args)
+          return
         }
-        send.apply(this, args)
+        const { entry } = pending
+        // Listening before the native send: a synchronous request fires loadend inside it.
+        const onLoadEnd = (): void => {
+          const status = this.status === 0 ? null : this.status
+          finishEntry(pending, status)
+          if (status === null) entry.errorBody = NETWORK_ERROR
+          else if (
+            status >= HTTP_ERROR_STATUS &&
+            (this.responseType === '' || this.responseType === 'text')
+          )
+            entry.errorBody = scrub(this.responseText)
+        }
+        this.addEventListener('loadend', onLoadEnd, { once: true })
+        try {
+          send.apply(this, args)
+        } catch (error) {
+          // Left unrecorded: a second send or one before open made no request (a synchronous
+          // request that fails also throws here, and is the one request this drops).
+          this.removeEventListener('loadend', onLoadEnd)
+          throw error
+        }
+        pushBounded(network, entry, limit)
       }
       restorers.push(() => {
         xhrProto.open = open

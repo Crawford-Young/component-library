@@ -4,7 +4,7 @@
 
 /** One fetch/XHR call. Headers and request bodies are never recorded. */
 export interface FeedbackNetworkEntry {
-  /** Upper-case HTTP method. */
+  /** Upper-case HTTP method; `?` when the app passed a non-string one (never stringified). */
   readonly method: string
   /** Path plus redacted query string; origin and hash are dropped. */
   readonly path: string
