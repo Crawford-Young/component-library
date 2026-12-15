@@ -1795,7 +1795,7 @@ export const MultiDayContinuation: Story = {
     docs: {
       description: {
         story:
-          'A Mon 20:00 to Thu 08:00 Conference in the day view, on its middle day Tue 5 May (#381). The middle day is a strip down the left quarter of the column, named "Conference, continues all day" in its chip and popover; the day\'s own events lay out beside it, and the rest of the column stays free for a drag-create, a touch hold-create, a press that clears the selection and a swipe. Step to Thu for the end part, which keeps the whole column, as the Monday start does. The grid keeps the 8am to 6pm `hourStart` / `hourCount` ask for: a middle day never grows the hour window (#424), so its strip is cut square at both edges of the window, as `fixedWindow` cuts.',
+          'A Mon 20:00 to Thu 08:00 Conference in the day view, on its middle day Tue 5 May (#381). The middle day is a strip down the left quarter of the column, named "Conference, continues all day"; its popover says "Continues all day" over the whole event\'s range, "Mon 4, 8:00 PM – Thu 7, 8:00 AM" (#427); the day\'s own events lay out beside it, and the rest of the column stays free for a drag-create, a touch hold-create, a press that clears the selection and a swipe. Step to Thu for the end part, which keeps the whole column, as the Monday start does. The grid keeps the 8am to 6pm `hourStart` / `hourCount` ask for: a middle day never grows the hour window (#424), so its strip is cut square at both edges of the window, as `fixedWindow` cuts.',
       },
     },
   },

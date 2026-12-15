@@ -190,7 +190,9 @@ describe('WeekCalendarView continuation summary (#430)', () => {
       expect.objectContaining({ id: expect.stringMatching(/^c4:overflow:/), title: 'Festival' }),
     )
     const popover = screen.getByRole('dialog', { name: 'Festival' })
-    expect(popover).toHaveTextContent('continues all day')
+    // #427: the whole event's range under the standalone "Continues all day" line.
+    expect(within(popover).getByText('Continues all day')).toBeInTheDocument()
+    expect(within(popover).getByText('Mon 4, 9:00 PM – Wed 6, 10:00 AM')).toBeInTheDocument()
     // Read-only, as the strip it replaces (#381): no edit or delete on a continuation.
     expect(within(popover).queryByRole('button', { name: 'Edit' })).toBeNull()
   })

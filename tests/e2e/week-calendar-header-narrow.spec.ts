@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test'
  */
 
 const STORIES = ['default', 'phone-width']
-const WIDTHS = [240, 300]
+const WIDTHS = [200, 240, 300]
 const THEMES = [
   { name: 'dark', value: '!hex(09090b)' },
   { name: 'light', value: '!hex(ffffff)' },
@@ -71,7 +71,8 @@ for (const width of WIDTHS) {
           const sr = getComputedStyle(span).position === 'absolute'
           // Narrow: the ::before pseudo-element is the visible label; wide: the span's own text.
           const pseudo = getComputedStyle(label, '::before').content
-          const text = sr ? pseudo.replace(/^"|"( \/ "")?$/g, '') : (span.textContent ?? '')
+          const drawn = pseudo === 'none' || pseudo === 'normal' ? '' : pseudo
+          const text = sr ? drawn.replace(/^"|"( \/ "")?$/g, '') : (span.textContent ?? '')
           out.push({
             text,
             fits: label.scrollWidth <= label.clientWidth,
@@ -85,7 +86,14 @@ for (const width of WIDTHS) {
         await expect(page.getByRole('button', { name: new RegExp(`^${day} \\d+$`) })).toHaveCount(1)
       }
       for (const row of rows) expect(row.fits, JSON.stringify(row)).toBe(true)
-      if (width === 240) {
+      if (width === 200) {
+        // #420: too narrow even for two letters, the label is not drawn; only the date shows.
+        // The accessible name is unchanged: the sr-only 3-letter text stays in the button.
+        for (const row of rows) {
+          expect(row.text, JSON.stringify(row)).toBe('')
+          expect(row.srOnly).toMatch(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
+        }
+      } else if (width === 240) {
         for (const row of rows) {
           expect(row.text.length).toBeLessThanOrEqual(SHORT_LABEL_MAX_CHARS)
           // The visible short label is a prefix of the accessible 3-letter one.

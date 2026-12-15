@@ -4,7 +4,7 @@ import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { ChipListPopover, type ListedChipProps } from './chip-list-popover'
-import { DAY_NAMES } from './day-names'
+import { DAY_NAMES } from '@/lib/day-names'
 import { drawnSpan, wallClockSpan, type MinuteWindow } from './overlap'
 
 /** Which edge of a fixed window a day's hidden events fall past (#371). */

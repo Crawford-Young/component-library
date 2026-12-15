@@ -4,7 +4,10 @@ import {
   type CalendarEvent,
   type CalendarEventChipProps,
 } from '@/components/ui/calendar-event-chip'
-import { ChipContinuesAllDayContext } from '@/components/ui/calendar-event-chip/continues-all-day'
+import {
+  ChipContinuesAllDayContext,
+  type ChipContinuation,
+} from '@/components/ui/calendar-event-chip/continues-all-day'
 import {
   POPOVER_COLLISION_PADDING_PX,
   popoverPlacementFor,
@@ -63,8 +66,11 @@ export interface ChipListPopoverProps {
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
   /** Focuses the trigger's day header, where focus goes when the trigger leaves with the list open. */
   readonly focusDay: () => void
-  /** The listed events are middle days (#381): each chip says it continues all day. */
-  readonly continuesAllDay?: boolean
+  /**
+   * Set where the listed events are middle days (#381): each chip says it continues all day, and
+   * its popover gives the whole event's range (#427) this returns for it.
+   */
+  readonly continuationOf?: (piece: CalendarEvent) => ChipContinuation
 }
 
 /**
@@ -78,7 +84,7 @@ export function ChipListPopover({
   events,
   chipActions,
   focusDay,
-  continuesAllDay = false,
+  continuationOf,
 }: ChipListPopoverProps): React.JSX.Element {
   const headingId = React.useId()
   const triggerRef = React.useRef<HTMLButtonElement>(null)
@@ -132,7 +138,7 @@ export function ChipListPopover({
         <ul className="space-y-1">
           {events.map((event) => (
             <li key={event.id}>
-              <ChipContinuesAllDayContext.Provider value={continuesAllDay}>
+              <ChipContinuesAllDayContext.Provider value={continuationOf?.(event) ?? null}>
                 <CalendarEventChip
                   event={event}
                   style={LISTED_CHIP_STYLE}

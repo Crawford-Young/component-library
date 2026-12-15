@@ -6,6 +6,7 @@ import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import { CONTINUATION_SUMMARY_AT, layoutDayColumn } from './day-column-layout'
 import { ContinuationSummary } from './continuation-summary'
+import { SHORT_DAY_NAMES } from '@/lib/day-names'
 import { selectedEdgeCls } from './selected-edge'
 import {
   drawnSpan,
@@ -25,7 +26,10 @@ import {
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
 import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
-import { ChipContinuesAllDayContext } from '@/components/ui/calendar-event-chip/continues-all-day'
+import {
+  ChipContinuesAllDayContext,
+  type ChipContinuation,
+} from '@/components/ui/calendar-event-chip/continues-all-day'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import {
   EMOJI_TITLE_CLAIM_EM,
@@ -609,14 +613,12 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
   )
 }
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 // Drawn by a ::before in place of the 3-letter label when the header button's content is under
 // 2.4em wide (em of the button's own font, about 29px at text-xs; "Wed" is about 2.2em) (#416).
 // Empty alt text keeps it out of the accessible name, which stays the 3-letter label; two letters
-// keep Tue/Thu and Sat/Sun apart.
+// keep Tue/Thu and Sat/Sun apart. Under 1.75em (the widest pair, "We" at weight 500, measures
+// 1.55em in DejaVu Sans, so wider UI fonts still fit; a 200px viewport leaves 1.33em) not even that fits, so the short label is not drawn and only the date shows (#420).
 const SHORT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-const DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-
 function isRecurrenceInstance(id: string): boolean {
   return id.includes(':recur:')
 }
@@ -631,13 +633,27 @@ function isMiddleContinuation(event: CalendarEvent): boolean {
   return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
 }
 
+// The whole event a continuation piece was split from (#427), as a range: the piece's id up to its
+// LAST `:overflow:` (the suffix ends in a date, so an id that itself holds `:overflow:` still
+// resolves) is that event's (a series instance's own, for a recurring one). `drawn` holds every
+// drawn event by id, which includes each split event itself; an event that is no piece (its own
+// id holds `:overflow:`) finds nothing there and is its own whole.
+function continuationOf(
+  piece: CalendarEvent,
+  drawn: ReadonlyMap<string, CalendarEvent>,
+): ChipContinuation {
+  const whole = drawn.get(piece.id.slice(0, piece.id.lastIndexOf(':overflow:'))) ?? piece
+  return { start: whole.start, end: whole.end }
+}
+
 // The #430 list's order for a day's middle-day pieces: each by its own event's start (every piece
-// starts at midnight), then title. `starts` holds each drawn event's start (ms) by id.
+// starts at midnight), then title.
 function continuationListOrder(
   pieces: readonly CalendarEvent[],
-  starts: ReadonlyMap<string, number>,
+  drawn: ReadonlyMap<string, CalendarEvent>,
 ): CalendarEvent[] {
-  const startOf = (piece: CalendarEvent): number => starts.get(piece.id.split(':overflow:')[0]!)!
+  const startOf = (piece: CalendarEvent): number =>
+    new Date(continuationOf(piece, drawn).start).getTime()
   return [...pieces].sort((a, b) => startOf(a) - startOf(b) || a.title.localeCompare(b.title))
 }
 
@@ -653,7 +669,10 @@ function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
   if (!event.recurrenceDays || event.recurrenceDays.length === 0) return []
   const start = new Date(event.start)
   return days.reduce<number[]>((acc, day, idx) => {
-    if (event.recurrenceDays!.includes(DAY_ABBR[day.getDay()]) && localDayDiff(start, day) >= 0)
+    if (
+      event.recurrenceDays!.includes(SHORT_DAY_NAMES[day.getDay()]) &&
+      localDayDiff(start, day) >= 0
+    )
       acc.push(idx)
     return acc
   }, [])
@@ -685,7 +704,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
     const hasSeriesDays = !!event.recurrenceDays && event.recurrenceDays.length > 0
     if (
       !hasSeriesDays ||
-      event.recurrenceDays!.includes(DAY_ABBR[new Date(event.start).getDay()])
+      event.recurrenceDays!.includes(SHORT_DAY_NAMES[new Date(event.start).getDay()])
     ) {
       result.push(event)
     }
@@ -699,7 +718,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
     const endHour = end.getHours()
     const endMinute = end.getMinutes()
     for (const day of instanceDays(days, endDayOffset)) {
-      const dayAbbr = DAY_ABBR[day.getDay()]
+      const dayAbbr = SHORT_DAY_NAMES[day.getDay()]
       if (!event.recurrenceDays.includes(dayAbbr)) continue
       const dateStr = formatDateISO(day)
       if (dateStr === originalStartDate) continue
@@ -1180,11 +1199,9 @@ export function WeekCalendarView({
       ),
     [localEvents, days],
   )
-  // Each drawn event's start (ms) by id, for the #430 list's order.
-  const eventStarts = React.useMemo(
-    () => new Map(timedEvents.map((e) => [e.id, new Date(e.start).getTime()])),
-    [timedEvents],
-  )
+  // Each drawn event by id: a continuation's whole event, for the #430 list's order and the
+  // popover's range (#427).
+  const drawnEvents = React.useMemo(() => new Map(timedEvents.map((e) => [e.id, e])), [timedEvents])
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
   // A header expansion yields to the app: it clears when `expandedDate`, `dayCount` or
@@ -1917,7 +1934,7 @@ export function WeekCalendarView({
       const effectiveMax = origDayIdx !== -1 ? Math.max(dragMax, origDayIdx) : dragMax
       const draggedDays = Array.from(
         { length: effectiveMax - effectiveMin + 1 },
-        (_, i) => DAY_ABBR[days[effectiveMin + i].getDay()],
+        (_, i) => SHORT_DAY_NAMES[days[effectiveMin + i].getDay()],
       )
       const existing = dragMode.event.recurrenceDays ?? []
       const recurrenceDays = [...new Set([...existing, ...draggedDays])]
@@ -1991,7 +2008,9 @@ export function WeekCalendarView({
               aria-pressed={isExpanded}
               className={cn(
                 'min-w-0 overflow-hidden [container-type:inline-size] border-r py-2 text-center text-xs font-medium last:border-r-0',
-                dayIsToday && 'bg-item-hover',
+                // #457: light --item-hover is 1.05:1 on the card, so light takes the --border
+                // step; an expanded or recurrence-target fill replaces it in both themes.
+                dayIsToday && !isExpanded && !isRecurrenceTarget && 'bg-border dark:bg-item-hover',
                 isExpanded && 'bg-primary/10 ring-1 ring-inset ring-primary/20',
                 isRecurrenceTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
               )}
@@ -2002,13 +2021,21 @@ export function WeekCalendarView({
             >
               <div
                 data-short={SHORT_DAY_LABELS[day.getDay()]}
-                className="[@container(max-width:2.4em)]:before:content-[attr(data-short)_/_'']"
+                className="[@container(min-width:1.75em)_and_(max-width:2.4em)]:before:content-[attr(data-short)_/_'']"
               >
                 <span className="[@container(max-width:2.4em)]:sr-only">
-                  {DAY_LABELS[day.getDay()]}
+                  {SHORT_DAY_NAMES[day.getDay()]}
                 </span>
               </div>{' '}
-              <div className="text-muted-foreground">{day.getDate()}</div>
+              <div
+                className={cn(
+                  'text-muted-foreground',
+                  // --muted-foreground is not AA on the light --border step.
+                  dayIsToday && 'text-foreground dark:text-muted-foreground',
+                )}
+              >
+                {day.getDate()}
+              </div>
             </button>
           )
         })}
@@ -2117,7 +2144,7 @@ export function WeekCalendarView({
                     day={day}
                     events={continuationListOrder(
                       strips.map((slot) => slot.event),
-                      eventStarts,
+                      drawnEvents,
                     )}
                     style={getEventStyle(
                       strips[0]!,
@@ -2130,6 +2157,7 @@ export function WeekCalendarView({
                     atFrameEnd={!afterRowShown}
                     chipActions={chipActions}
                     focusDay={() => focusDayHeader(dayIdx)}
+                    continuationOf={(piece) => continuationOf(piece, drawnEvents)}
                   />
                 )}
                 {positioned.map((slot) => {
@@ -2291,7 +2319,10 @@ export function WeekCalendarView({
                     )
                   // A middle-day continuation says it continues all day (#381).
                   return isMiddleContinuation(evt) ? (
-                    <ChipContinuesAllDayContext.Provider key={evt.id} value>
+                    <ChipContinuesAllDayContext.Provider
+                      key={evt.id}
+                      value={continuationOf(evt, drawnEvents)}
+                    >
                       {clipped}
                     </ChipContinuesAllDayContext.Provider>
                   ) : (

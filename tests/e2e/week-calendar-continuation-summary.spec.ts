@@ -94,7 +94,7 @@ test('at 390px, n=5: one strip a press reaches, list, event popover, focus back'
   const festival = list.getByRole('button', { name: /^Festival/ })
   await festival.click()
   const popover = page.getByRole('dialog', { name: 'Festival' })
-  await expect(popover).toContainText('continues all day')
+  await expect(popover).toContainText('Continues all day')
 
   await page.keyboard.press('Escape')
   await expect(popover).toBeHidden()
