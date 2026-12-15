@@ -4,10 +4,11 @@
 // guarantee: the issue repo a report lands in must stay private.
 //
 // Every pass is linear in its input. JSON keys are found by their local shape (a regex that
-// starts only at the beginning of a backslash run, with bounded quantifiers), and their values
-// are read by a hand-written scanner. Each remaining regex either starts only at the beginning
-// of a run (a captured non-run character or `^` before it, so no two starts rescan the same run)
-// or has bounded, non-overlapping quantifiers. Input past a generous cap is dropped unscanned.
+// starts only at a quote or the beginning of a backslash run, so each stretch of key characters
+// is read by at most two starts), and their values are read by a hand-written scanner. Each
+// remaining regex either starts only at the beginning of a run (a captured non-run character or
+// `^` before it, so no two starts rescan the same run) or has bounded, non-overlapping
+// quantifiers. Input past a cap is dropped unscanned.
 
 export const REDACTED = '[redacted]'
 
@@ -15,8 +16,10 @@ const UNPARSEABLE_URL = '[unparseable url]'
 // Fallback origin for resolving relative URLs; only the path and query are ever kept.
 const DEFAULT_BASE = 'http://localhost'
 
-// Text past this many characters is dropped unscanned and counted as truncated.
-const MAX_REDACT_INPUT = 1_000_000
+// Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
+// the main thread inside every patched console.warn/error (tens of ms per MB), and at most 7,900
+// characters of it are kept, so a larger scan only costs time.
+const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
 const MAX_TOKEN_LOOKBACK = 512
 // A redacted URL keeps at most this many characters: the server rejects longer context fields.
@@ -94,10 +97,19 @@ const NEWLINE = '\n'
 const JSON_SPACE = ' \t\r\n'
 // A scalar ends at whitespace, punctuation, a quote or a backslash (a quote of an outer string).
 const SCALAR_STOP = /[\s,"\\[\]{}]/
-// A quote, up to 128 name characters, a quote of the same level, a colon. Starts only at the
-// beginning of a backslash run, so a long run is never rescanned. Global quote parity is never
-// tracked, so an unbalanced quote earlier on the line can't hide a later key.
-const JSON_KEY = /(?<!\\)(\\*)"([^"\\\n]{1,128})(\\*)"[ \t]{0,16}:/g
+// A quote, the name (optionally itself in deeper quotes: `"\"token\"":`), a quote of the same
+// level, any JSON whitespace, a colon. Groups: the opening backslash run, the deeper quote opening
+// the name, the name, the deeper quote closing it, the closing backslash run. Starts only at a
+// quote or the beginning of a backslash run, so a long run is never rescanned. Global quote
+// parity is never tracked, so an unbalanced quote earlier on the line can't hide a later key.
+const JSON_KEY = /(?<!\\)(\\*)"((?:\\+")?)([^"\\\n]+)((?:\\+")?)(\\*)"[ \t\r\n]*:/g
+
+/** How many backslashes start at `start`. */
+function backslashRun(text: string, start: number): number {
+  let run = 0
+  while (text.charAt(start + run) === BACKSLASH) run += 1
+  return run
+}
 
 /** The escape level of a quote with `run` backslashes before it. */
 function quoteLevel(run: number): number {
@@ -172,8 +184,7 @@ function scanContainer(text: string, start: number, level: number): number {
 function jsonValueEnd(text: string, start: number, level: number): number {
   const char = text.charAt(start)
   if (char === '{' || char === '[') return scanContainer(text, start, level)
-  let run = 0
-  while (text.charAt(start + run) === BACKSLASH) run += 1
+  const run = backslashRun(text, start)
   if (text.charAt(start + run) === QUOTE) {
     return quoteLevel(run) === level ? scanString(text, start + run, level) : start
   }
@@ -188,9 +199,10 @@ function redactJson(text: string): string {
   let last = 0
   JSON_KEY.lastIndex = 0
   for (let key = JSON_KEY.exec(text); key; key = JSON_KEY.exec(text)) {
-    const [match, open, name, close] = key
+    const [match, open, wrapOpen, name, wrapClose, close] = key
     const level = quoteLevel(open.length)
-    if (quoteLevel(close.length) !== level || !isCredentialName(name)) continue
+    if (quoteLevel(close.length) !== level || wrapOpen !== wrapClose || !isCredentialName(name))
+      continue
     const valueStart = skipSpace(text, key.index + match.length)
     const end = jsonValueEnd(text, valueStart, level)
     if (end === valueStart) continue
@@ -203,10 +215,11 @@ function redactJson(text: string): string {
 
 // --- HTML: `<input name="password" value="…">` ------------------------------------------------
 
-// A start tag; it can't contain `<`, so a failed match never rescans past the next one.
-const HTML_TAG = /<[a-z][^<>]*>/gi
+// A start tag, read to the next `<`, since a quoted value can hold `>` (over-reaching only widens
+// a credential-named tag); matches never overlap, so nothing is rescanned.
+const HTML_TAG = /<[a-z][^<]*/gi
 const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}(["'])([^"'<>]{1,128})\1/gi
-const HTML_VALUE_ATTR = /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})("[^"<>]*"|'[^'<>]*')/gi
+const HTML_VALUE_ATTR = /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})("[^"<]*"|'[^'<]*')/gi
 
 /** Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential. */
 function redactHtml(text: string): string {
@@ -240,7 +253,11 @@ function isProseCredential(name: string, assigned: boolean): boolean {
   return PROSE_SUFFIX.test(name) || (assigned && isCredentialName(name))
 }
 
-/** End of the prose value at `start`: quoted (to its quote or line end), bracketed, or a word. */
+/**
+ * End of the prose value at `start`: quoted (to its quote or line end; an escaped quote inside a
+ * JSON string to its closing quote of the same level), bracketed, or a word. A word ends before an
+ * escaped quote, so the backslash closing a JSON string stays; other backslashes are part of it.
+ */
 function proseValueEnd(text: string, start: number): number {
   const first = text.charAt(start)
   if (first === '{' || first === '[') return scanContainer(text, start, 0)
@@ -253,7 +270,17 @@ function proseValueEnd(text: string, start: number): number {
     return text.length
   }
   let i = start
-  while (i < text.length && !PROSE_VALUE_STOP.test(text.charAt(i))) i += 1
+  while (i < text.length) {
+    const run = backslashRun(text, i)
+    if (run > 0) {
+      const level = quoteLevel(run)
+      if (level > 0 && text.charAt(i + run) === QUOTE) {
+        return i === start ? scanString(text, i + run, level) : i
+      }
+      i += run
+    } else if (PROSE_VALUE_STOP.test(text.charAt(i))) return i
+    else i += 1
+  }
   return i
 }
 
@@ -270,8 +297,10 @@ function redactProse(text: string): string {
     const assigned = match[4] !== undefined
     // A quoted word followed by another word is not a name: `the "password" field`.
     if (match[3] !== '' && !assigned) continue
-    const quoted = text.charAt(start) === '"' || text.charAt(start) === "'"
-    if (text.startsWith(REDACTED, quoted ? start + 1 : start)) continue
+    // An earlier pass's `[redacted]`, bare or in (escaped) quotes, is left as it is.
+    const opener = start + backslashRun(text, start)
+    const quoted = text.charAt(opener) === '"' || text.charAt(opener) === "'"
+    if (text.startsWith(REDACTED, quoted ? opener + 1 : start)) continue
     if (!isProseCredential(match[2], assigned)) continue
     const end = proseValueEnd(text, start)
     if (end === start) continue
@@ -297,7 +326,9 @@ const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
 ]
 
 // A query-style pair; group 1 is the character before the name, so a name always starts a run.
-const QUERY_PAIR = /(^|[^\w.[\]%-])([\w.[\]%-]+)=[^&\s"'#;]+/g
+// The value ends before an escaped quote (a backslash run only counts with no quote after it), so
+// a pair inside a JSON string keeps the backslash that closes the string.
+const QUERY_PAIR = /(^|[^\w.[\]%-])([\w.[\]%-]+)=(?:[^&\s"'#;\\]|\\+(?![\\"]))+/g
 const HEX_RUN = /\b[0-9a-f]{32,}\b/gi
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
@@ -317,7 +348,7 @@ function cutAtTokenBoundary(text: string, max: number): string {
   return text.slice(0, max)
 }
 
-function redactText(text: string): string {
+function redactPlainText(text: string): string {
   let out = text
   for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
   // JSON fields keep `"code": "E_X"` (credential names only); query pairs also scrub `code=`.
@@ -326,6 +357,34 @@ function redactText(text: string): string {
   )
   out = redactProse(out).replace(HEX_RUN, REDACTED)
   return out.replace(BASE64_RUN, (run) => (looksRandom(run) ? REDACTED : run))
+}
+
+// A run of percent-encoded and unreserved characters (group 2; group 1 is the character before
+// it, so a run is never rescanned). One holding an encoded quote may be URL-encoded JSON.
+const ENCODED_RUN = /(^|[^\w.~!*'()%-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()-])+)/g
+const ENCODED_QUOTE = /%22/i
+
+/**
+ * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
+ * decoded, redacted once (never decoded again: nested encodings would cost quadratic time) and
+ * re-encoded; a run with nothing to redact, or that does not decode, is kept as written.
+ */
+function redactEncoded(text: string): string {
+  return text.replace(ENCODED_RUN, (run, before: string, encoded: string) => {
+    if (!ENCODED_QUOTE.test(encoded)) return run
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(encoded)
+    } catch {
+      return run
+    }
+    const clean = redactPlainText(decoded)
+    return clean === decoded ? run : `${before}${encodeURIComponent(clean)}`
+  })
+}
+
+function redactText(text: string): string {
+  return redactPlainText(redactEncoded(text))
 }
 
 /**
@@ -385,7 +444,7 @@ function redactHead(text: string): { readonly clean: string; readonly dropped: n
 
 /**
  * Scrubs secret-looking substrings (tokens, keys, credential headers and fields) out of free
- * text. Input past a generous cap is dropped unscanned and reported as truncated.
+ * text. Input past 150,000 characters is dropped unscanned and reported as truncated.
  */
 export function redactSecrets(text: string): string {
   const { clean, dropped } = redactHead(text)

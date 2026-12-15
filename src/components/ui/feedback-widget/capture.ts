@@ -43,7 +43,7 @@ export interface FeedbackCaptureOptions {
   /**
    * Max characters of an error body or console line. Default 2000; values above 7,900 are
    * clamped so a line plus its truncation marker fits the server's 8,000-character field limit.
-   * The whole text (up to 1,000,000 characters) is redacted before it is cut.
+   * The whole text (up to 150,000 characters) is redacted before it is cut.
    */
   readonly bodyLimit?: number
   /** Globals to patch. Default `window`; capture is a no-op without a window (SSR). */
@@ -65,6 +65,18 @@ export interface FeedbackCapture {
 }
 
 type MutableNetworkEntry = { -readonly [K in keyof FeedbackNetworkEntry]: FeedbackNetworkEntry[K] }
+
+/** A request as the patches read it: its URL and, from a Request or init, its method. */
+interface RequestTarget {
+  readonly url: string
+  readonly method?: unknown
+}
+
+/** A recorded request still in flight, with the clock reading it started at. */
+interface OpenEntry {
+  readonly entry: MutableNetworkEntry
+  readonly started: number
+}
 
 const NOOP = (): void => undefined
 
@@ -182,10 +194,22 @@ function describeFailure(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
 }
 
-function fetchTarget(input: RequestInfo | URL): { readonly url: string; readonly method?: string } {
-  if (typeof input === 'string') return { url: input }
-  if ('href' in input) return { url: input.href }
-  return { url: input.url, method: input.method }
+/**
+ * The URL (and a Request's method) fetch is called with. Native fetch stringifies any input that
+ * is not a Request (`fetch(null)` requests `null` relative to the page), so a primitive is read
+ * the same way; an object that is neither URL-like (`href`) nor Request-like (`url`) is left out
+ * rather than have its `toString` run a second time.
+ */
+function fetchTarget(input: unknown): RequestTarget | undefined {
+  if (typeof input !== 'object' || input === null) return { url: String(input) }
+  const request = input as {
+    readonly href?: unknown
+    readonly url?: unknown
+    readonly method?: unknown
+  }
+  if (typeof request.href === 'string') return { url: request.href }
+  if (typeof request.url === 'string') return { url: request.url, method: request.method }
+  return undefined
 }
 
 export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): FeedbackCapture {
@@ -204,21 +228,41 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
   // Redacts the whole text first: a cut before redaction could split a credential from its key.
   const scrub = (text: string): string => redactAndTruncate(text, bodyLimit)
 
-  function startEntry(method: string, url: string, base: string | undefined): MutableNetworkEntry {
-    const entry: MutableNetworkEntry = {
-      method: truncate(method.toUpperCase(), MAX_METHOD_LENGTH),
-      path: redactUrl(url, base),
-      status: null,
-      durationMs: 0,
-      startedAt: new Date(now()).toISOString(),
+  /**
+   * Records the request `read` describes, or nothing when it describes none or anything throws (a
+   * broken clock, an odd input): the request itself always goes out exactly as without capture.
+   */
+  function startEntry(
+    read: () => RequestTarget | undefined,
+    base: string | undefined,
+  ): OpenEntry | undefined {
+    try {
+      const request = read()
+      if (!request) return undefined
+      const started = now()
+      const entry: MutableNetworkEntry = {
+        method: truncate(String(request.method ?? 'GET').toUpperCase(), MAX_METHOD_LENGTH),
+        path: redactUrl(request.url, base),
+        status: null,
+        durationMs: 0,
+        startedAt: new Date(started).toISOString(),
+      }
+      pushBounded(network, entry, limit)
+      return { entry, started }
+    } catch {
+      return undefined
     }
-    pushBounded(network, entry, limit)
-    return entry
   }
 
-  function finishEntry(entry: MutableNetworkEntry, started: number, status: number | null): void {
+  /** Sets the status; the duration stays 0 when the clock throws or reads a non-number. */
+  function finishEntry({ entry, started }: OpenEntry, status: number | null): void {
     entry.status = status
-    entry.durationMs = now() - started
+    try {
+      const duration = now() - started
+      if (Number.isFinite(duration)) entry.durationMs = duration
+    } catch {
+      // Best effort: the status is what the report needs.
+    }
   }
 
   function patch(target: FeedbackCaptureTarget): () => void {
@@ -229,18 +273,21 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     if (originalFetch) {
       target.fetch = async (input, init) => {
         if (isScreenshotLibraryFetch(input, init)) return originalFetch.call(target, input, init)
-        const { url, method } = fetchTarget(input)
-        const started = now()
-        const entry = startEntry(init?.method ?? method ?? 'GET', url, base)
+        const pending = startEntry(() => {
+          const request = fetchTarget(input)
+          return request && { url: request.url, method: init?.method ?? request.method }
+        }, base)
+        if (!pending) return originalFetch.call(target, input, init)
+        const { entry } = pending
         let response: Response
         try {
           response = await originalFetch.call(target, input, init)
         } catch (error) {
-          finishEntry(entry, started, null)
+          finishEntry(pending, null)
           entry.errorBody = scrub(describeFailure(error))
           throw error
         }
-        finishEntry(entry, started, response.status)
+        finishEntry(pending, response.status)
         if (response.status >= HTTP_ERROR_STATUS) {
           // Read a clone in the background: the caller gets its response unread and undelayed.
           response
@@ -266,15 +313,14 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         open.apply(this, args)
       }
       xhrProto.send = function (this: FeedbackXhr, ...args: unknown[]): void {
-        const request = opened.get(this)
-        if (request) {
-          const started = now()
-          const entry = startEntry(request.method, request.url, base)
+        const pending = startEntry(() => opened.get(this), base)
+        if (pending) {
+          const { entry } = pending
           this.addEventListener(
             'loadend',
             () => {
               const status = this.status === 0 ? null : this.status
-              finishEntry(entry, started, status)
+              finishEntry(pending, status)
               if (status === null) entry.errorBody = NETWORK_ERROR
               else if (
                 status >= HTTP_ERROR_STATUS &&
