@@ -1,5 +1,14 @@
 # @cy/ui
 
+## 0.50.19
+
+### Patch Changes
+
+- 03e1ba7: `WeekCalendarView`: every event you pass is now its own event, whatever its id says. Before, an id holding `:recur:` or `:overflow:` (e.g. `team:recur:planning`, `conf:overflow:2026-05-01`, `team:recur:2026-05-04`) could be taken for one of the view's own repeat or next-day pieces: it could not be dragged or edited, its `renderEventPopover` content was not shown, dragging or editing it could throw, a continuation's popover could show another event's range, and beside a repeating `team` the id `team:recur:2026-05-04` was selected, moved and deleted as the whole `team` series. The view now knows its pieces by the objects it draws for each event, never by reading an id, so drag, edit, delete, selection and the popover all act on the event you passed. The ids your handlers receive are unchanged (#460).
+- 03e1ba7: `WeekCalendarView`: the first day of a multi-day timed event that starts at 00:00, and any timed event running 00:00 to 24:00, now draws as the "continues all day" strip down the left of the day column, as its middle days do, instead of filling the column and blocking a drag-create there. Its popover says "Continues all day" with the whole event's range, and since it is the event itself it still edits, deletes and moves it. Like a middle day, it no longer stretches the hour window to midnight (#425).
+- 03e1ba7: `WeekCalendarView`: in a phone-width day column (under about 52px, as a 390px phone's week view) two or three multi-day events' middle days now draw as one "N events continue" strip, as four or more always did, instead of strips a few px wide that were too small to press. A lone middle day stays a strip, and wider columns (a 1-day phone view, tablets, desktops) keep splitting two or three into strips (#441).
+- 03e1ba7: `CalendarEventChip` and the continuation list: closing a popover no longer takes focus back to its chip when focus has already moved on by the time the hand-back runs. A press on another chip right after closing one (an automated test, or a very quick hand) used to open that chip's popover and then lose it, because the late hand-back focused the first chip, outside the new popover, which closed it (#463).
+
 ## 0.50.18
 
 ### Patch Changes
