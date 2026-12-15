@@ -4,6 +4,7 @@ import {
   CONTINUATION_SHARE,
   CONTINUATION_SUMMARY_AT,
   layoutDayColumn,
+  STRIP_FLOOR_PX,
   summarizesContinuations,
 } from './day-column-layout'
 import { buildOverlapLayout } from './overlap'
@@ -187,8 +188,6 @@ describe('layoutDayColumn (#381)', () => {
   })
 
   describe('strips that pass the cap draw the summary (#465)', () => {
-    /** The view's strip floor (px): a press's 24px circle clear of the next strip's. */
-    const FLOOR_PX = 26
     const many = (n: number): TestEvent[] =>
       Array.from({ length: n }, (_, i) => strip(`strip-${String.fromCharCode(97 + i)}`))
     const strips = (layout: ReturnType<typeof layoutDayColumn<TestEvent>>) =>
@@ -199,8 +198,8 @@ describe('layoutDayColumn (#381)', () => {
         isStrip,
         undefined,
         0,
-        FLOOR_PX / columnPx,
-        FLOOR_PX / columnPx,
+        STRIP_FLOOR_PX / columnPx,
+        STRIP_FLOOR_PX / columnPx,
       )
     const place = (n: number, columnPx: number) => strips(layout(n, columnPx))
     const summarized = (placed: ReturnType<typeof place>) =>
@@ -212,7 +211,7 @@ describe('layoutDayColumn (#381)', () => {
         expect(placed).toHaveLength(n)
         expect(summarized(placed), `${n} strips`).toBe(true)
         // The summary's own floor, inside the half.
-        for (const p of placed) expect(p.width).toBeCloseTo(FLOOR_PX / 60, 9)
+        for (const p of placed) expect(p.width).toBeCloseTo(STRIP_FLOOR_PX / 60, 9)
       }
     })
 
@@ -220,8 +219,8 @@ describe('layoutDayColumn (#381)', () => {
       const two = place(2, 104)
       expect(summarized(two)).toBe(false)
       two.forEach((p, i) => {
-        expect(p.left).toBeCloseTo((i * FLOOR_PX) / 104, 9)
-        expect(p.width).toBeCloseTo(FLOOR_PX / 104, 9)
+        expect(p.left).toBeCloseTo((i * STRIP_FLOOR_PX) / 104, 9)
+        expect(p.width).toBeCloseTo(STRIP_FLOOR_PX / 104, 9)
       })
       expect(summarized(place(3, 104))).toBe(true)
       // One px narrower and two strips pass the half too.
@@ -234,12 +233,12 @@ describe('layoutDayColumn (#381)', () => {
         for (const n of [2, 3]) {
           const placed = place(n, columnPx)
           expect(summarized(placed), `${n} strips at ${columnPx}px`).toBe(false)
-          const lane = Math.max(CONTINUATION_SHARE, (n * FLOOR_PX) / columnPx)
+          const lane = Math.max(CONTINUATION_SHARE, (n * STRIP_FLOOR_PX) / columnPx)
           expect(lane).toBeLessThanOrEqual(CONTINUATION_CAP)
           placed.forEach((p, i) => {
             expect(p.left).toBeCloseTo((i * lane) / n, 9)
             expect(p.width).toBeCloseTo(lane / n, 9)
-            expect(p.width * columnPx).toBeGreaterThanOrEqual(FLOOR_PX - EPS)
+            expect(p.width * columnPx).toBeGreaterThanOrEqual(STRIP_FLOOR_PX - EPS)
             expect(p.zIndex).toBe(i + 1)
           })
           const x = layout(n, columnPx).find((p) => p.event.id === 'x')!
@@ -253,7 +252,7 @@ describe('layoutDayColumn (#381)', () => {
         const [lone] = place(1, columnPx)
         expect(lone!.zIndex).toBe(1)
         expect(lone!.width).toBeCloseTo(
-          Math.min(Math.max(CONTINUATION_SHARE, FLOOR_PX / columnPx), CONTINUATION_CAP),
+          Math.min(Math.max(CONTINUATION_SHARE, STRIP_FLOOR_PX / columnPx), CONTINUATION_CAP),
           9,
         )
       }
