@@ -222,9 +222,10 @@ function describeFailure(error: unknown): string {
 }
 
 /**
- * A URL argument as the platform would stringify it, where that runs no app code: a primitive as
- * is (`fetch(null)` requests `null` relative to the page), a URL-like object by its string
- * `href`. Any other object (functions included) is `undefined`: its `toString` is app code.
+ * A URL argument as recorded, where reading it runs no app code: a primitive as the platform
+ * stringifies it (`fetch(null)` requests `null` relative to the page), a URL-like object by its
+ * string `href` (a real `URL`'s `toString`; a look-alike object's may differ, so its recorded URL
+ * may not be the one sent). Any other object (functions included) is `undefined`.
  */
 function urlOf(input: unknown): string | undefined {
   if (!isObjectLike(input)) return String(input)
