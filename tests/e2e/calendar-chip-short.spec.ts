@@ -19,6 +19,10 @@ const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
 const DEFAULT_QUARTER_PX = 14
 /** Baseline alignment puts a 9px time line about 0.6px below a 10px title's box. */
 const LINE_GAP_TOLERANCE_PX = 1.5
+/** The default hourHeight of the calendar, px per hour. */
+const DEFAULT_HOUR_HEIGHT = 56
+/** A 28-minute chip at the default hourHeight, px. */
+const PAIR_HEIGHT_PX = (28 / 60) * DEFAULT_HOUR_HEIGHT
 /** Chip widths swept on line two, px: around the time's own width. */
 const SWEEP_PX = { min: 14, max: 80 } as const
 
@@ -123,6 +127,24 @@ for (const { theme, hex, isDark } of THEMES) {
         }, px)
         const shown = await chipText(water)
         expect(shown.time, `${px}px`).not.toBe('cut')
+      }
+    })
+
+    test('#345: a 28-minute overlay pair (10:30 / 10:35) at the default hourHeight never cuts its time at 390px', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 900 })
+      // LargeHourHeight's Saturday Standup / Sync pair, back at the default hourHeight (56).
+      await openStory(page, `${LARGE_HOUR}&args=hourHeight:${DEFAULT_HOUR_HEIGHT}`, hex, isDark)
+      const pair = page.getByRole('button', { name: /^(Standup|Sync)/ })
+      await expect(pair).toHaveCount(2)
+      for (let i = 0; i < 2; i++) {
+        const shown = await chipText(pair.nth(i))
+        const height = (await pair.nth(i).boundingBox())!.height
+        // 28 minutes at 56px an hour: the pair is the exact #345 geometry, not a taller chip.
+        expect(height, shown.title).toBeCloseTo(PAIR_HEIGHT_PX, 0)
+        expect(shown.time, shown.title).not.toBe('cut')
+        expectTitleFirst(shown, shown.title)
       }
     })
 
