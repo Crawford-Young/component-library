@@ -189,6 +189,38 @@ describe('today highlight', () => {
     vi.useRealTimers()
   })
 
+  // #457: light --item-hover is one step off the light card, so light takes the --border step
+  // (its date in --foreground, since --muted-foreground is not AA on it); dark is unchanged.
+  it('fills today with the --border step in light and --item-hover in dark', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-04T10:00:00'))
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[]} />)
+    const monHeader = screen.getByRole('button', { name: /Mon 4/i })
+    expect(monHeader.className.split(' ')).toEqual(
+      expect.arrayContaining(['bg-border', 'dark:bg-item-hover']),
+    )
+    const date = monHeader.querySelectorAll('div')[1]!
+    expect(date.className.split(' ')).toEqual(
+      expect.arrayContaining(['text-foreground', 'dark:text-muted-foreground']),
+    )
+    const tueDate = screen.getByRole('button', { name: /Tue 5/i }).querySelectorAll('div')[1]!
+    expect(tueDate.className).toBe('text-muted-foreground')
+    vi.useRealTimers()
+  })
+
+  it('lets an expanded today show only the expanded fill, in both themes', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-04T10:00:00'))
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[]} />)
+    const monHeader = screen.getByRole('button', { name: /Mon 4/i })
+    fireEvent.click(monHeader)
+    expect(monHeader).toHaveAttribute('aria-pressed', 'true')
+    expect(monHeader.className).toContain('bg-primary/10')
+    expect(monHeader.className).not.toContain('bg-border')
+    expect(monHeader.className).not.toContain('bg-item-hover')
+    vi.useRealTimers()
+  })
+
   it('does not apply today highlight to other day headers', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-04T10:00:00'))

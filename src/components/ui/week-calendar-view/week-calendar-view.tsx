@@ -1991,7 +1991,9 @@ export function WeekCalendarView({
               aria-pressed={isExpanded}
               className={cn(
                 'min-w-0 overflow-hidden [container-type:inline-size] border-r py-2 text-center text-xs font-medium last:border-r-0',
-                dayIsToday && 'bg-item-hover',
+                // #457: light --item-hover is 1.05:1 on the card, so light takes the --border
+                // step; an expanded or recurrence-target fill replaces it in both themes.
+                dayIsToday && !isExpanded && !isRecurrenceTarget && 'bg-border dark:bg-item-hover',
                 isExpanded && 'bg-primary/10 ring-1 ring-inset ring-primary/20',
                 isRecurrenceTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
               )}
@@ -2008,7 +2010,15 @@ export function WeekCalendarView({
                   {DAY_LABELS[day.getDay()]}
                 </span>
               </div>{' '}
-              <div className="text-muted-foreground">{day.getDate()}</div>
+              <div
+                className={cn(
+                  'text-muted-foreground',
+                  // --muted-foreground is not AA on the light --border step.
+                  dayIsToday && 'text-foreground dark:text-muted-foreground',
+                )}
+              >
+                {day.getDate()}
+              </div>
             </button>
           )
         })}
