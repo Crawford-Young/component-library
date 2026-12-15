@@ -64,6 +64,8 @@ export interface ChipListPopoverProps {
   readonly side: 'top' | 'bottom' | 'right'
   readonly events: readonly CalendarEvent[]
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
+  /** Each listed piece's key (#466): a consumer id may equal a generated one. */
+  readonly pieceKey: (event: CalendarEvent) => string
   /** Focuses the trigger's day header, where focus goes when the trigger leaves with the list open. */
   readonly focusDay: () => void
   /**
@@ -83,6 +85,7 @@ export function ChipListPopover({
   side,
   events,
   chipActions,
+  pieceKey,
   focusDay,
   continuationOf,
 }: ChipListPopoverProps): React.JSX.Element {
@@ -137,7 +140,7 @@ export function ChipListPopover({
         </p>
         <ul className="space-y-1">
           {events.map((event) => (
-            <li key={event.id}>
+            <li key={pieceKey(event)}>
               <ChipContinuesAllDayContext.Provider value={continuationOf?.(event) ?? null}>
                 <CalendarEventChip
                   event={event}
