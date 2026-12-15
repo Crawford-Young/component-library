@@ -36,8 +36,14 @@ const THEMES = [
 
 test.use({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 900 } })
 
-async function showStory(page: Page, id: string, hex: string, isDark: boolean): Promise<void> {
-  await openStory(page, id, { background: hex })
+async function showStory(
+  page: Page,
+  id: string,
+  hex: string,
+  isDark: boolean,
+  query?: string,
+): Promise<void> {
+  await openStory(page, id, { background: hex, query })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -145,7 +151,7 @@ for (const { theme, hex, isDark } of THEMES) {
     }) => {
       await page.setViewportSize({ width: 390, height: 900 })
       // LargeHourHeight's Saturday Standup / Sync pair, back at the default hourHeight (56).
-      await showStory(page, `${LARGE_HOUR}&args=hourHeight:${DEFAULT_HOUR_HEIGHT}`, hex, isDark)
+      await showStory(page, LARGE_HOUR, hex, isDark, `&args=hourHeight:${DEFAULT_HOUR_HEIGHT}`)
       const pair = page.getByRole('button', { name: /^(Standup|Sync)/ })
       await expect(pair).toHaveCount(2)
       for (let i = 0; i < 2; i++) {
