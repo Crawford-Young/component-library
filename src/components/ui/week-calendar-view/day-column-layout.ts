@@ -34,8 +34,8 @@ export const STRIP_FLOOR_PX = 26
  * width the column has, less at most the browser's 1/64px layout unit where the share's float
  * rounds down (#476; an integer `clientWidth` drew it as narrow as 23.78px). Where the
  * cap binds first (a 390px phone, about 19px drawn), the summary meets WCAG 2.5.8 only through
- * its spacing exception, not its size, and not beside a chip the same day (accepted deviation,
- * #464; README).
+ * its spacing exception, not its size, and not beside a chip the same day (#464) or a chip in
+ * the previous column whose target reaches into it (#475); both are accepted deviations (README).
  */
 export const SUMMARY_FLOOR_PX = 26
 
