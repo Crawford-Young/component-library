@@ -63,6 +63,26 @@ const OVERLAID = [
 const OVERLAID_SAFE_PX = 0
 const OVERLAID_OVERLAP_PX = TARGET_RADIUS_PX
 
+/*
+ * #475's standing rule: a phone-width miss the narrow column causes is recorded (README) and pinned
+ * without asking. Across neighbouring day columns, a narrow chip at its column's right edge sits
+ * under 24px of safe space from the summary or lone strip at the next column's left. These are the
+ * only such pairs, each with its safe space and how far (px) either's 24px circle reaches into the
+ * other, as measured 2026-12-15, so another miss, a vanished one or a narrower one fails.
+ */
+const ACROSS = [
+  // Monday's Conference (11.9px wide) beside Tuesday's summary.
+  {
+    story: STORY,
+    pairs: [{ first: 'Conference', second: '3 events continue', safe: 21.94, overlap: 1.03 }],
+  },
+  // Wednesday's Hackathon beside Thursday's lone strip.
+  {
+    story: MANY,
+    pairs: [{ first: 'Hackathon', second: 'Retreat, continues all day', safe: 21, overlap: 0 }],
+  },
+] as const
+
 test.use({ timezoneId: 'America/New_York', viewport: PHONE })
 
 async function showStory(page: Page, hex: string, story: string = STORY): Promise<void> {
@@ -80,12 +100,13 @@ interface TargetPair {
 }
 
 /**
- * Target pairs in one day column, measured as axe's `target-offset` does: from a target's centre,
- * the distance to the other's box, or, the other being under 24px, to its centre less 12px.
- * `beside`: each chip with that column's summary or lone strip. `chips`: each two chips, earlier in
- * the DOM first.
+ * Target pairs, measured as axe's `target-offset` does: from a target's centre, the distance to the
+ * other's box, or, the other being under 24px, to its centre less 12px. `beside`: each chip with
+ * its day column's summary or lone strip. `chips`: each two chips in one day column, earlier in the
+ * DOM first. `across`: each target (chip, strip or summary) with each in the next day column, the
+ * earlier day's first.
  */
-function targetPairs(page: Page, kind: 'beside' | 'chips'): Promise<TargetPair[]> {
+function targetPairs(page: Page, kind: 'beside' | 'chips' | 'across'): Promise<TargetPair[]> {
   return page.evaluate(
     ({ radius, kind }) => {
       const columns = [
@@ -106,19 +127,23 @@ function targetPairs(page: Page, kind: 'beside' | 'chips'): Promise<TargetPair[]
         const c = Math.hypot(centre(to).x - centre(from).x, centre(to).y - centre(from).y)
         return Math.max(0, Math.min(d, c - radius))
       }
-      return columns.flatMap((column) => {
-        const buttons = [...column.querySelectorAll<HTMLButtonElement>('[data-chip-layer] button')]
+      const targets = columns.map((column) =>
+        [...column.querySelectorAll<HTMLButtonElement>('[data-chip-layer] button')]
           .map((button) => ({ button, box: button.getBoundingClientRect() }))
-          .filter(({ box }) => box.width > 0 && box.height > 0)
-        const isLane = (b: HTMLButtonElement): boolean =>
-          b.closest('[data-continuation-summary]') !== null ||
-          b.textContent!.includes('continues all day')
+          .filter(({ box }) => box.width > 0 && box.height > 0),
+      )
+      const isLane = (b: HTMLButtonElement): boolean =>
+        b.closest('[data-continuation-summary]') !== null ||
+        b.textContent!.includes('continues all day')
+      return targets.flatMap((buttons, column) => {
         const lanes = buttons.filter(({ button }) => isLane(button))
         const chips = buttons.filter(({ button }) => !isLane(button))
         const pairs =
           kind === 'beside'
             ? lanes.flatMap((lane) => chips.map((chip) => [lane, chip] as const))
-            : chips.flatMap((a, i) => chips.slice(i + 1).map((b) => [a, b] as const))
+            : kind === 'chips'
+              ? chips.flatMap((a, i) => chips.slice(i + 1).map((b) => [a, b] as const))
+              : buttons.flatMap((a) => (targets[column + 1] ?? []).map((b) => [a, b] as const))
         return pairs.map(([a, b]) => ({
           first: a.button.textContent!,
           second: b.button.textContent!,
@@ -203,5 +228,28 @@ for (const { story, pairs } of OVERLAID) {
       expect(pair.safe, label).toBeCloseTo(OVERLAID_SAFE_PX, 1)
       expect(pair.overlap, label).toBeCloseTo(OVERLAID_OVERLAP_PX, 1)
     }
+  })
+}
+
+for (const { story, pairs } of ACROSS) {
+  test(`targets across neighbouring columns miss 24px only in the recorded #475 pairs (${story})`, async ({
+    page,
+  }) => {
+    await showStory(page, '09090b', story)
+    await expect(page.locator('[data-continuation-summary]').first()).toBeVisible()
+    const misses = (await targetPairs(page, 'across')).filter(
+      ({ safe }) => safe < TARGET_PX - ROUNDING_PX,
+    )
+    expect(misses.map(({ first, second }) => [first, second])).toEqual(
+      pairs.map(({ first, second }) => [
+        expect.stringMatching(new RegExp(`^${first}`)),
+        expect.stringMatching(new RegExp(`^${second}`)),
+      ]),
+    )
+    misses.forEach((pair, i) => {
+      const label = JSON.stringify(pair)
+      expect(pair.safe, label).toBeCloseTo(pairs[i]!.safe, 1)
+      expect(pair.overlap, label).toBeCloseTo(pairs[i]!.overlap, 1)
+    })
   })
 }

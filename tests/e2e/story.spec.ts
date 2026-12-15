@@ -12,7 +12,10 @@ import { openStory, STORY_TIMEOUT_MS, type StorybookPreviewWindow } from './stor
 const MISSING = 'nope--no-such-story'
 /** Any real story: the readiness wait holds for every spec that opens one. */
 const REAL = 'inputs-button--default'
-/** "At once": well inside the render timeout a missing story would otherwise wait out. */
+/**
+ * "At once": well inside the render timeout a missing story would otherwise wait out. Timed after a
+ * warm-up open of a real story, so a cold dev server's first compile isn't counted.
+ */
 const FAIL_FAST_MS = STORY_TIMEOUT_MS / 3
 /**
  * A finite animation (ms) running from page load: Storybook's completing phase waits for running
@@ -21,6 +24,7 @@ const FAIL_FAST_MS = STORY_TIMEOUT_MS / 3
 const HOLD_MS = 2_000
 
 test('a story the preview cannot render fails at once with its error text', async ({ page }) => {
+  await openStory(page, REAL)
   const started = Date.now()
   const error = await openStory(page, MISSING).then(
     () => null,

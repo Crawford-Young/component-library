@@ -181,6 +181,10 @@ Every component maps to one class; its extension mechanism is fixed by the class
 
 > Gate and story-authoring gotchas → this repo's `.claude/skills/cl-gates/SKILL.md` (read before running gates or writing a story).
 
+## Accessibility deviations
+
+Phone-width (≈43px column) target-size misses caused by the narrow column are recorded in README "Known accessibility deviations" plus an e2e pin without asking (owner, #475, 2026-12-15); one at tablet width or wider, or one needing a visible layout change, goes to the owner.
+
 ## Time semantics (calendar components)
 
 - **Invariant (2026-07-07):** typed/displayed times (`TimeInput`, chip time labels, edit-popover Start/End) are always the viewer's LOCAL wall-clock. `CalendarEvent.start`/`.end` input strings are parsed as instants (`Date.toISOString()` is the canonical form, but any parseable string works), not a local-clock encoding — the same instant reads as a different clock time in a different viewer timezone, by design. Day membership (which grid day an event/chip belongs to, whether an event spans midnight) is always derived from a parsed `Date`'s local getters (`getFullYear`/`getMonth`/`getDate`/`getHours`), never from slicing the ISO string's own written digits (`.substring()`, `.slice()`; sole exception: offset-less local text, whose digits are the viewer's local wall clock by construction — `fanOutCreate` steps the create form's text and `shiftWallClock` (internal `lib/wall-clock`, shared with `MonthCalendarView`) reads a stored offsetless time's digits, so a skipped local midnight survives) — that substring reflects whichever offset the string happens to carry (an explicit offset, or UTC for a bare `Z`), not the viewer's local calendar day, and is the root cause class of the wave-2.4L UTC-display bugs (`buildIso`/`toTimeSlot`, chip/popover time display, `WeekCalendarView` overnight-splitting all had this bug independently before the fix).
