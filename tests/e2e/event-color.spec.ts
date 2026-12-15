@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #277: `CalendarEvent.colorHex` in a real browser: the chip, the all-day row and the drag ghost
@@ -20,14 +21,13 @@ const themes = [
   { theme: 'light', hex: 'ffffff', isDark: false },
 ] as const
 
-async function openStory(
+async function showStory(
   page: Page,
   hex: string,
   isDark: boolean,
   story: string = STORY,
 ): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, story, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -66,7 +66,7 @@ for (const { theme, hex, isDark } of themes) {
   test(`custom chip, cluster button and month pill focus rings use the text colour (${theme})`, async ({
     page,
   }) => {
-    await openStory(page, hex, isDark)
+    await showStory(page, hex, isDark)
     // A keypress first, so programmatic focus matches :focus-visible.
     await page.keyboard.press('Shift')
     const trigger = page.getByRole('button', { name: /^Sunrise run/ })
@@ -82,7 +82,7 @@ for (const { theme, hex, isDark } of themes) {
       text: WHITE,
     })
 
-    await openStory(page, hex, isDark, MONTH_STORY)
+    await showStory(page, hex, isDark, MONTH_STORY)
     await page.keyboard.press('Shift')
     expect(await focusRing(page.getByRole('button', { name: /Sunrise run/ }))).toEqual({
       ring: BLACK,
@@ -95,7 +95,7 @@ for (const { theme, hex, isDark } of themes) {
   })
 
   test(`chip and all-day item take colorHex with readable text (${theme})`, async ({ page }) => {
-    await openStory(page, hex, isDark)
+    await showStory(page, hex, isDark)
     const chip = page.getByRole('button', { name: /^Sunrise run/ }).locator('xpath=..')
     await expect(chip).toHaveCSS('background-color', AMBER)
     await expect(chip).toHaveCSS('color', BLACK)
@@ -107,7 +107,7 @@ for (const { theme, hex, isDark } of themes) {
   test(`dragging a custom-coloured chip shows a ghost in its colour (${theme})`, async ({
     page,
   }) => {
-    await openStory(page, hex, isDark)
+    await showStory(page, hex, isDark)
     const trigger = page.getByRole('button', { name: /^Sunrise run/ })
     const b = (await trigger.boundingBox())!
     const x = b.x + b.width / 2

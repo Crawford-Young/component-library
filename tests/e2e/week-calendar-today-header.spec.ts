@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { AA_TEXT, contrast } from './contrast'
+import { openStory } from './story'
 
 /*
  * #457: today's day header is filled to tell it from the other headers, which show the calendar's
@@ -61,10 +62,7 @@ for (const { theme, hex, isDark } of THEMES) {
       page,
     }) => {
       await page.clock.setFixedTime(TODAY)
-      await page.goto(
-        `/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-      )
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, STORY, { background: hex })
       await expect
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(isDark)

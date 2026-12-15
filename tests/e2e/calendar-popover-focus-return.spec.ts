@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #452 review: closing a popover returns focus to its trigger without scrolling the page only
@@ -13,10 +14,7 @@ const SCROLL_AWAY_PX = 2000
 test('Escape after scrolling a chip wholly off screen brings it back into view', async ({
   page,
 }) => {
-  await page.goto(
-    `/iframe.html?id=data-weekcalendarview--default&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, 'data-weekcalendarview--default', { background: '09090b' })
   const trigger = page.locator('[data-chip-layer] button').first()
   await trigger.focus()
   await page.keyboard.press('Enter')

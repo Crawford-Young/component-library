@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #381: a multi-day timed event's middle day is a strip down the left quarter of its day column,
@@ -33,9 +34,8 @@ const THEMES = [
 
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, hex = '09090b', isDark = true): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex = '09090b', isDark = true): Promise<void> {
+  await openStory(page, STORY, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -84,7 +84,7 @@ for (const width of WIDTHS) {
     test.use({ viewport: { width, height: 900 } })
 
     test('the middle day is a quarter-width strip that continues all day', async ({ page }) => {
-      await openStory(page)
+      await showStory(page)
       const { trigger, chip } = strip(page)
       await expect(trigger).toHaveAccessibleName(/continues all day/)
       const col = await columnBox(page)
@@ -103,7 +103,7 @@ for (const width of WIDTHS) {
     })
 
     test('the grid keeps the 8am-6pm window and the strip spans it', async ({ page }) => {
-      await openStory(page)
+      await showStory(page)
       const region = page.getByRole('region', { name: 'Day calendar' })
       await expect(region.getByText('8am', { exact: true })).toBeVisible()
       await expect(region.getByText('5pm', { exact: true })).toBeVisible()
@@ -117,7 +117,7 @@ for (const width of WIDTHS) {
     })
 
     test('a mouse drag in the free area opens the create popover', async ({ page }) => {
-      await openStory(page)
+      await showStory(page)
       const { x, y } = await freePoint(page)
       await page.mouse.move(x, y)
       await page.mouse.down()
@@ -128,7 +128,7 @@ for (const width of WIDTHS) {
     })
 
     test('a touch hold and drag in the free area opens the create popover', async ({ page }) => {
-      await openStory(page)
+      await showStory(page)
       const { x, y } = await freePoint(page)
       const init = {
         pointerId: TOUCH_POINTER_ID,
@@ -164,7 +164,7 @@ test.describe('focus ring', () => {
 
   for (const { theme, hex, isDark } of THEMES) {
     test(`the focused strip shows its ring on all four sides (${theme})`, async ({ page }) => {
-      await openStory(page, hex, isDark)
+      await showStory(page, hex, isDark)
       const { trigger, chip } = strip(page)
       await chip.scrollIntoViewIfNeeded()
       const rest = await edgeLines(page, chip)
@@ -179,7 +179,7 @@ test.describe('forced colours', () => {
   test.use({ viewport: FULL_DAY_VIEWPORT, forcedColors: 'active' })
 
   test('the focused strip keeps an outline inside its edge', async ({ page }) => {
-    await openStory(page)
+    await showStory(page)
     const { trigger, chip } = strip(page)
     const outline = (): Promise<string> =>
       chip.evaluate((node) => getComputedStyle(node).outlineStyle)

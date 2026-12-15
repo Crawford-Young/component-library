@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 const stories = [
   { name: 'States', id: 'display-agentnodering--states' },
@@ -33,8 +34,7 @@ async function open(
   query: string,
   dark: boolean,
 ) {
-  await page.goto(`/iframe.html?id=${id}&viewMode=story${query}`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, id, { query })
   // Assert the theme actually applied before trusting any result.
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))

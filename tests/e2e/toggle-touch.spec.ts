@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { openStory } from './story'
 
 const LIGHT = '&globals=backgrounds.value:!hex(ffffff)'
 
@@ -13,8 +14,7 @@ const stories = [
 ]
 
 async function load(page: Page, id: string, theme: 'dark' | 'light') {
-  await page.goto(`/iframe.html?id=${id}&viewMode=story${theme === 'light' ? LIGHT : ''}`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, id, { query: theme === 'light' ? LIGHT : '' })
   // assert the theme actually applied before trusting axe
   const hasDark = await page.evaluate(() => document.documentElement.classList.contains('dark'))
   expect(hasDark).toBe(theme === 'dark')

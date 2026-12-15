@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { chipText, expectTitleFirst } from './chip-text'
+import { openStory } from './story'
 
 /*
  * #337: on a one-line (under 30 minutes) chip the title comes first. 0.47.3 kept the start time
@@ -34,11 +35,8 @@ const VIEWPORTS = [
 
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(
-    `/iframe.html?id=${TITLE_FIRST}&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, TITLE_FIRST, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -76,7 +74,7 @@ for (const viewport of VIEWPORTS) {
       test(`a 15-minute chip shows its whole title alone at ${ALONE_PX}px and with its time at ${BESIDE_PX}px`, async ({
         page,
       }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const chips = await chipsOf(page, TITLE, true)
 
         const alone = at(chips, ALONE_PX)
@@ -98,7 +96,7 @@ for (const viewport of VIEWPORTS) {
       test('narrower, the time goes first and then the title ellipsizes, never under a time', async ({
         page,
       }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const chips = await chipsOf(page, TITLE, true)
         for (const width of CUT_PX) {
           const shown = await chipText(at(chips, width))
@@ -112,7 +110,7 @@ for (const viewport of VIEWPORTS) {
       test('every one-line chip shows its time exactly where the whole title fits beside it', async ({
         page,
       }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const triggers = page.locator(TRIGGERS)
         let beside = 0
         let alone = 0
@@ -132,7 +130,7 @@ for (const viewport of VIEWPORTS) {
       test('a tall chip is unchanged: title, time and location on their own lines', async ({
         page,
       }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const chips = await chipsOf(page, TITLE, false)
         for (const width of [ALONE_PX, BESIDE_PX]) {
           const trigger = at(chips, width)

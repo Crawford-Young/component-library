@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { tabOnto } from './chip-focus-ring'
 import { AA_NON_TEXT, contrast } from './contrast'
+import { openStory } from './story'
 
 /*
  * #436: a selected chip reaching the view's scroll frame lost that side of its selection ring.
@@ -259,8 +260,7 @@ async function openChip(
     reducedMotion: 'reduce',
   })
   const page = await ctx.newPage()
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, story, { background: hex })
   const buttons = page.getByRole('button', { name: trigger })
   const xs = await buttons.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x))
   const order = xs.map((x, i) => ({ x, i })).sort((a, b) => a.x - b.x)

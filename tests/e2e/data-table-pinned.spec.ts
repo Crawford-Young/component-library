@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 // #217: a pinned first column stays in place while the table scrolls sideways, covers what
 // scrolls under it, and its tree expander stays clickable. Layout only exists in a browser.
@@ -14,8 +15,7 @@ for (const { theme, query, dark } of THEMES) {
     page,
   }) => {
     await page.setViewportSize({ width: 900, height: 600 })
-    await page.goto(`/iframe.html?id=${STORY}&viewMode=story${query}`)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, STORY, { query })
     await expect
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(dark)

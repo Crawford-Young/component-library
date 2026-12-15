@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { AA_NON_TEXT, contrast } from './contrast'
 import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #282 / #295: the focus ring on a named-colour chip, a cluster button and a month pill reaches
@@ -84,9 +85,8 @@ function focusPaint(el: Locator): Promise<FocusPaint> {
   })
 }
 
-async function openStory(page: Page, story: string, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, story: string, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, story, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -138,7 +138,7 @@ for (const { theme, hex, isDark } of THEMES) {
   for (const { label, story, find, ringBesidePage } of TARGETS) {
     test(`${label}: focus ring reaches 3:1 on both sides (${theme})`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 900 })
-      await openStory(page, story, hex, isDark)
+      await showStory(page, story, hex, isDark)
       const { focus, drawer } = find(page)
       await drawer.scrollIntoViewIfNeeded()
 
@@ -185,7 +185,7 @@ const TODAY = new Date(2026, 4, 15, 12)
 for (const { theme, hex, isDark } of THEMES) {
   test(`more-popover row: focus ring reaches 3:1 on both sides (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await openStory(page, MONTH_STORY, hex, isDark)
+    await showStory(page, MONTH_STORY, hex, isDark)
     await page.getByRole('button', { name: /more events on/ }).click()
     const dialog = page.getByRole('dialog')
     const focus = dialog.getByRole('button', { name: /Sync/ })
@@ -218,7 +218,7 @@ for (const { theme, hex, isDark } of THEMES) {
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.clock.setFixedTime(TODAY)
-    await openStory(page, MONTH_STORY, hex, isDark)
+    await showStory(page, MONTH_STORY, hex, isDark)
     const focus = page.locator('button[aria-current="date"]')
     await expect(focus).toHaveCount(1)
     await tabOnto(page, focus)

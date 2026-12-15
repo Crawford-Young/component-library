@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * WeekCalendarView hoverShrinkCreate: hovering a chip's right edge shrinks it to ~70% of its
@@ -31,9 +32,8 @@ const themes = [
   { theme: 'light', hex: 'ffffff', isDark: false },
 ] as const
 
-async function openStory(page: Page, hex = '09090b', isDark = true): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex = '09090b', isDark = true): Promise<void> {
+  await openStory(page, STORY, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -55,7 +55,7 @@ async function hoverEdge(page: Page): Promise<void> {
 }
 
 test('hovering the right edge shrinks the chip to ~70%; leaving restores it', async ({ page }) => {
-  await openStory(page)
+  await showStory(page)
   const before = await box(page)
   await hoverEdge(page)
   await expect
@@ -69,7 +69,7 @@ test('hovering the right edge shrinks the chip to ~70%; leaving restores it', as
 })
 
 test('a drag in the freed area creates an event beside the chip', async ({ page }) => {
-  await openStory(page)
+  await showStory(page)
   const before = await box(page)
   await hoverEdge(page)
   await expect
@@ -96,7 +96,7 @@ test('reduced motion resizes with no running animation; no-preference animates w
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openStory(page)
+  await showStory(page)
   const root = chipRoot(page)
   const reduced = await root.evaluate((el) => getComputedStyle(el).transitionDuration)
   expect(reduced).toBe('0s')
@@ -120,7 +120,7 @@ test('reduced motion resizes with no running animation; no-preference animates w
 
 for (const { theme, hex, isDark } of themes) {
   test(`HoverShrinkCreate (${theme}) has no axe violations, shrunk or not`, async ({ page }) => {
-    await openStory(page, hex, isDark)
+    await showStory(page, hex, isDark)
     const idle = await new AxeBuilder({ page }).include('#storybook-root').analyze()
     expect(idle.violations).toEqual([])
     await hoverEdge(page)
@@ -130,7 +130,7 @@ for (const { theme, hex, isDark } of themes) {
 }
 
 test('a 30-minute chip shrinks only from the lower half of its edge', async ({ page }) => {
-  await openStory(page)
+  await showStory(page)
   const root = shortChip(page)
   const before = (await root.boundingBox())!
   // Above the strip (it keeps the chip's lower 14px): nothing happens.
@@ -150,7 +150,7 @@ test('a 30-minute chip shrinks only from the lower half of its edge', async ({ p
 // #268: a 15-minute chip is 14px tall, shorter than the cluster, so its strip runs the full
 // height; with a fixed `top-6` the strip had a negative height and the chip never shrank.
 test('a 15-minute chip shrinks from the middle of its right edge', async ({ page }) => {
-  await openStory(page)
+  await showStory(page)
   const root = page.getByRole('button', { name: /^Stretch/ }).locator('xpath=..')
   const before = (await root.boundingBox())!
   await page.mouse.move(before.x + before.width - EDGE_INSET_PX, before.y + before.height / 2)
@@ -160,7 +160,7 @@ test('a 15-minute chip shrinks from the middle of its right edge', async ({ page
 })
 
 test('a tall chip shrinks from just below the quick-action cluster', async ({ page }) => {
-  await openStory(page)
+  await showStory(page)
   const before = await box(page)
   await page.mouse.move(before.x + before.width - EDGE_INSET_PX, before.y + CLUSTER_CLEARANCE_PX)
   await expect
@@ -174,7 +174,7 @@ test.describe('with motion allowed', () => {
   test('shrinks, survives a quick return mid-restore, and holds width across the freed area', async ({
     page,
   }) => {
-    await openStory(page)
+    await showStory(page)
     // Stretch the width transition so "mid-restore" lasts long enough to act in on a loaded CI box.
     await page.addStyleTag({
       content: `[class*="transition-[width]"] { transition-duration: ${SLOW_TRANSITION_MS}ms !important; }`,

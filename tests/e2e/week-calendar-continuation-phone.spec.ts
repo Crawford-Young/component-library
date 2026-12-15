@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { axeWithTargetSize, expectTargetSizeMeasured, targetSizePasses } from './target-size'
+import { openStory } from './story'
 
 /*
  * #441: at a 390px phone (7-day columns about 43px) two or three middle-day continuation strips
@@ -47,9 +48,8 @@ const BESIDE = [
 
 test.use({ timezoneId: 'America/New_York', viewport: PHONE })
 
-async function openStory(page: Page, hex: string, story: string = STORY): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex: string, story: string = STORY): Promise<void> {
+  await openStory(page, story, { background: hex })
 }
 
 interface BesidePair {
@@ -112,7 +112,7 @@ function besidePairs(page: Page): Promise<BesidePair[]> {
 test('two and three middle days draw one summary strip each; a lone one stays a strip', async ({
   page,
 }) => {
-  await openStory(page, '09090b')
+  await showStory(page, '09090b')
   for (const { name } of SUMMARIES) {
     await expect(page.getByRole('button', { name })).toBeVisible()
   }
@@ -125,7 +125,7 @@ test('two and three middle days draw one summary strip each; a lone one stays a 
 
 for (const { theme, hex } of THEMES) {
   test(`the 2- and 3-event phone summaries pass axe target-size (${theme})`, async ({ page }) => {
-    await openStory(page, hex)
+    await showStory(page, hex)
     for (const { name } of SUMMARIES) {
       await expect(page.getByRole('button', { name })).toBeVisible()
     }
@@ -148,7 +148,7 @@ for (const { story, pairs } of BESIDE) {
     page,
   }) => {
     // axe can't size these chips (overflow content), so the geometry is read here (#471).
-    await openStory(page, '09090b', story)
+    await showStory(page, '09090b', story)
     await expect(page.locator('[data-continuation-summary]').first()).toBeVisible()
     const measured = await besidePairs(page)
     expect(measured).toHaveLength(pairs)

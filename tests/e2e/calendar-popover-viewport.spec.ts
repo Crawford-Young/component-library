@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 // #206: the event chip popover must stay inside the viewport at phone width, and keep its
 // desktop placement (beside the chip) where there is room. Real layout only — happy-dom has
 // no geometry, so this lives in e2e, read back with getBoundingClientRect.
-const STORY = '/iframe.html?id=data-weekcalendarview--phone-width&viewMode=story'
+const STORY = 'data-weekcalendarview--phone-width'
 const CHIPS = ['Sunday run', 'Midweek sync', 'Saturday market'] as const
 const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1280, height: 900 }
@@ -48,8 +49,7 @@ test.describe('CalendarEventChip popover placement (#206)', () => {
   for (const title of CHIPS) {
     test(`stays inside a 390px viewport: ${title}`, async ({ page }) => {
       await page.setViewportSize(PHONE)
-      await page.goto(STORY)
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, STORY)
       const p = await openPopover(page, title)
       expect(p.left).toBeGreaterThanOrEqual(0)
       expect(p.right).toBeLessThanOrEqual(p.vw)
@@ -60,8 +60,7 @@ test.describe('CalendarEventChip popover placement (#206)', () => {
 
   test('opens beside the chip on desktop', async ({ page }) => {
     await page.setViewportSize(DESKTOP)
-    await page.goto(STORY)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, STORY)
     for (const title of CHIPS) {
       const p = await openPopover(page, title)
       expect(['right', 'left']).toContain(p.side)

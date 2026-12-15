@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { TEXT_INSET_PX, chipText, claimPx, expectTitleFirst } from './chip-text'
 import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #289: on a phone, DenseWeek lays chips out 12-20px wide, too narrow for a title letter and an
@@ -51,9 +52,8 @@ const CASES = [
 // Story fixtures are local wall-clock times; pin the zone as playwright.config.ts does.
 test.use({ timezoneId: 'America/New_York', deviceScaleFactor: 2 })
 
-async function openStory(page: Page, story: string, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, story: string, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, story, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -103,7 +103,7 @@ for (const { theme, hex, isDark } of THEMES) {
       page,
     }) => {
       await page.setViewportSize(viewport)
-      await openStory(page, story, hex, isDark)
+      await showStory(page, story, hex, isDark)
       const triggers = page.locator(TRIGGERS)
       const count = await triggers.count()
       expect(count).toBeGreaterThan(0)
@@ -131,7 +131,7 @@ for (const { theme, hex, isDark } of THEMES) {
     page,
   }) => {
     await page.setViewportSize(PHONE)
-    await openStory(page, DENSE_WEEK, hex, isDark)
+    await showStory(page, DENSE_WEEK, hex, isDark)
     const triggers = page.locator(TRIGGERS)
     let reminders = 0
     let work = 0
@@ -182,7 +182,7 @@ for (const { theme, hex, isDark } of THEMES) {
     }) => {
       // The names at desktop width, where every chip shows its text, in DOM order.
       await page.setViewportSize(DESKTOP)
-      await openStory(page, DENSE_WEEK, hex, isDark)
+      await showStory(page, DENSE_WEEK, hex, isDark)
       const triggers = page.locator(TRIGGERS)
       const names: string[] = []
       for (let i = 0; i < (await triggers.count()); i++) {
@@ -224,7 +224,7 @@ for (const { theme, hex, isDark } of THEMES) {
 
     test('show the focus ring on all four sides, tall and one-line', async ({ page }) => {
       await page.setViewportSize(PHONE)
-      await openStory(page, DENSE_WEEK, hex, isDark)
+      await showStory(page, DENSE_WEEK, hex, isDark)
       const chips = await textlessChips(page)
       // Code review, drawn over Design review: the tall chip still under the claim (#362).
       const tall = chips.find((c) => c.title === 'Code review')

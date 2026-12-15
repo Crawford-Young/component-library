@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #425: a multi-day timed event's first day that starts at 00:00 covers the whole day, so it is
@@ -17,8 +18,7 @@ const FREE_X_SHARE = 0.7
 test.use({ timezoneId: 'America/New_York' })
 
 test('the first day from midnight is a strip, the rest of the column free', async ({ page }) => {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(09090b)`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, STORY, { background: '09090b' })
   const trigger = page.getByRole('button', { name: /^Hike ?, continues all day$/ })
   await expect(trigger).toBeVisible()
   const read = await trigger.evaluate((el, share) => {

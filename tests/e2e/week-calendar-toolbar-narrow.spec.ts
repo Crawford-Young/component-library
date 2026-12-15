@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
+import { openStory } from './story'
 
 /*
  * #356: the toolbar row (CalendarNavBar) overflowed a 390px viewport (the ExpandedDate story by
@@ -50,10 +51,9 @@ for (const { width, fullMonth, oneRow } of WIDTHS) {
     for (const theme of THEMES) {
       for (const story of STORIES) {
         test(`toolbar fits ${width}px: ${story} (${theme.name})`, async ({ page }) => {
-          await page.goto(
-            `/iframe.html?id=data-weekcalendarview--${story}&viewMode=story&globals=backgrounds.value:${theme.value}`,
-          )
-          await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+          await openStory(page, `data-weekcalendarview--${story}`, {
+            query: `&globals=backgrounds.value:${theme.value}`,
+          })
           const toolbar = page.locator(TOOLBAR)
           await toolbar.getByRole('combobox', { name: 'Month' }).selectOption('8')
           await expect(toolbar.getByRole('button', { name: /^Next / })).toBeVisible()
@@ -108,10 +108,9 @@ for (const { width, fullMonth, oneRow } of WIDTHS) {
         })
       }
       test(`toolbar passes axe target-size at ${width}px (${theme.name})`, async ({ page }) => {
-        await page.goto(
-          `/iframe.html?id=data-weekcalendarview--default&viewMode=story&globals=backgrounds.value:${theme.value}`,
-        )
-        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        await openStory(page, 'data-weekcalendarview--default', {
+          query: `&globals=backgrounds.value:${theme.value}`,
+        })
         const results = await axeWithTargetSize(page).include(TOOLBAR).analyze()
         expect(results.violations).toEqual([])
         expectTargetSizeMeasured(results)
@@ -120,7 +119,7 @@ for (const { width, fullMonth, oneRow } of WIDTHS) {
   })
 }
 
-const NAV_STORY = '/iframe.html?id=data-calendarnavbar--default&viewMode=story'
+const NAV_STORY = 'data-calendarnavbar--default'
 const FIT_PARENTS = ['inline-block', 'w-fit', 'inline-flex', 'float-left']
 
 const SHRINK_TO_FIT_FLOOR_PX = 300
@@ -132,8 +131,7 @@ test.describe('shrink-to-fit parents (#361)', () => {
     test(`standalone CalendarNavBar keeps its content width in a ${parent} parent`, async ({
       page,
     }) => {
-      await page.goto(NAV_STORY)
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, NAV_STORY)
       const m = await page.evaluate((cls) => {
         const nav = document.querySelector('#storybook-root > *')
         if (!(nav instanceof HTMLElement)) throw new Error('nav not found')

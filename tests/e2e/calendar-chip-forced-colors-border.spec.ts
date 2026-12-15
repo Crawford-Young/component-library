@@ -8,6 +8,7 @@ import {
 } from '@playwright/test'
 import { chipText, type ChipText } from './chip-text'
 import { tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #426: forced colours repaint a chip's background as Canvas, so at rest only its text showed and
@@ -60,9 +61,8 @@ function context(
   })
 }
 
-async function openStory(page: Page, story: string): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(09090b)`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, story: string): Promise<void> {
+  await openStory(page, story, { background: '09090b' })
 }
 
 interface Edge {
@@ -133,8 +133,8 @@ for (const { name, story, root, normalEdge } of CHIPS) {
     const normal = await context(browser, baseURL, false)
     const forcedPage = await forced.newPage()
     const normalPage = await normal.newPage()
-    await openStory(forcedPage, story)
-    await openStory(normalPage, story)
+    await showStory(forcedPage, story)
+    await showStory(normalPage, story)
     const inForced = await edge(root(forcedPage))
     const inNormal = await edge(root(normalPage))
     expect(inForced.rootBorder).toBe('0px')
@@ -253,7 +253,7 @@ for (const { name, story, root } of FOCUS_CHIPS) {
   }) => {
     const forced = await context(browser, baseURL, true)
     const page = await forced.newPage()
-    await openStory(page, story)
+    await showStory(page, story)
     const chip = root(page)
     const rest = await edgeThickness(page, chip)
     await tabOnto(page, chip.locator(':scope > button'))
@@ -279,7 +279,7 @@ async function layouts(
 ): Promise<ChipLayout[]> {
   const ctx = await context(browser, baseURL, forced)
   const page = await ctx.newPage()
-  await openStory(page, story)
+  await showStory(page, story)
   const triggers = page.locator('[data-chip-layer] > div > button')
   const out: ChipLayout[] = []
   for (const trigger of await triggers.all()) {

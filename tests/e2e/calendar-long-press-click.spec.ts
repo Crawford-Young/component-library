@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #280: on touch, a long press that selects a chip mounts the selection toolbar above the grid,
@@ -24,11 +25,8 @@ test.use({
   timezoneId: 'America/New_York',
 })
 
-async function openStory(page: Page): Promise<void> {
-  await page.goto(
-    `/iframe.html?id=${DENSE_WEEK}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page): Promise<void> {
+  await openStory(page, DENSE_WEEK, { background: '09090b' })
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
 }
 
@@ -61,7 +59,7 @@ test.describe('long press select on a 1024px touch screen #280', () => {
   test('selects the chip and opens no popover, even with the grid shifted under it', async ({
     page,
   }) => {
-    await openStory(page)
+    await showStory(page)
     const cdp = await page.context().newCDPSession(page)
     const target = water(page)
     const before = await target.boundingBox()
@@ -78,7 +76,7 @@ test.describe('long press select on a 1024px touch screen #280', () => {
   })
 
   test('the next tap after a long press still opens a popover', async ({ page }) => {
-    await openStory(page)
+    await showStory(page)
     const cdp = await page.context().newCDPSession(page)
     const target = water(page)
 
@@ -93,7 +91,7 @@ test.describe('long press select on a 1024px touch screen #280', () => {
   })
 
   test('a cancelled long press stops guarding clicks once its expiry passes', async ({ page }) => {
-    await openStory(page)
+    await showStory(page)
     const cdp = await page.context().newCDPSession(page)
 
     await touchStart(cdp, await centreOf(water(page)))

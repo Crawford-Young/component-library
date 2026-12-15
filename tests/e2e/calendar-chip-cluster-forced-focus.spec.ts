@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #432: in forced colours a focused cluster button's 2px ring lies over the chip's 1px CanvasText
@@ -146,10 +147,7 @@ for (const { chip, role, name } of BUTTONS) {
       reducedMotion: 'reduce',
     })
     const page = await ctx.newPage()
-    await page.goto(
-      `/iframe.html?id=${QUICK_ACTIONS}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-    )
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, QUICK_ACTIONS, { background: '09090b' })
     const root = page.getByRole('button', { name: chip }).locator('xpath=..')
     const button = root.getByRole(role, { name, exact: true })
     await tabOnto(page, button)

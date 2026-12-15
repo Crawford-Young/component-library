@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 const stories = [
   { name: 'Alert', id: 'feedback-alert--default' },
@@ -318,8 +319,7 @@ async function waitForRevealSettled(page: Page): Promise<void> {
 
 for (const { name, id } of stories) {
   test(`${name} has no axe violations`, async ({ page }) => {
-    await page.goto(`/iframe.html?id=${id}&viewMode=story`)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, id)
     if (id.startsWith('motion-')) await waitForRevealSettled(page)
 
     const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
@@ -331,10 +331,7 @@ for (const { name, id } of stories) {
 // The filled success badge pairs --success with --success-foreground; the loop above runs the
 // dark theme only, so pin the same pair in the light theme too.
 test('Badge Success (light) has no axe violations', async ({ page }) => {
-  await page.goto(
-    '/iframe.html?id=display-badge--success&viewMode=story&globals=backgrounds.value:!hex(ffffff)',
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, 'display-badge--success', { background: 'ffffff' })
   // Assert the theme actually applied before trusting the result.
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
@@ -470,8 +467,7 @@ const lightToneStories = [
 
 for (const { name, id } of lightToneStories) {
   test(`${name} (light) has no axe violations`, async ({ page }) => {
-    await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(ffffff)`)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, id, { background: 'ffffff' })
     await expect
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(false)
@@ -533,10 +529,7 @@ test.describe('390px', () => {
       { theme: 'light', hex: 'ffffff', isDark: false },
     ]) {
       test(`${name} at 390px (${theme}) has no axe violations`, async ({ page }) => {
-        await page.goto(
-          `/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-        )
-        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        await openStory(page, id, { background: hex })
         await expect
           .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
           .toBe(isDark)
@@ -568,10 +561,7 @@ for (const { theme, hex, isDark } of popoverThemes) {
   test(`WeekCalendarView open create popover (${theme}) has no axe violations`, async ({
     page,
   }) => {
-    await page.goto(
-      `/iframe.html?id=data-weekcalendarview--create-request-reopen&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-    )
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, 'data-weekcalendarview--create-request-reopen', { background: hex })
     await expect
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(isDark)
@@ -587,10 +577,7 @@ for (const { theme, hex, isDark } of popoverThemes) {
 // The loop above runs dark only; the overnight continuation chip's white text must also hold AA
 // on light (#270: it was dimmed with opacity-70).
 test('WeekCalendarView OvernightLocalVsUtc (light) has no axe violations', async ({ page }) => {
-  await page.goto(
-    '/iframe.html?id=data-weekcalendarview--overnight-local-vs-utc&viewMode=story&globals=backgrounds.value:!hex(ffffff)',
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, 'data-weekcalendarview--overnight-local-vs-utc', { background: 'ffffff' })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(false)
@@ -605,8 +592,7 @@ test('WeekCalendarView OvernightLocalVsUtc (light) has no axe violations', async
 for (const { name, id } of openPopoverStories) {
   for (const { theme, hex, isDark } of popoverThemes) {
     test(`${name} open event popover (${theme}) has no axe violations`, async ({ page }) => {
-      await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, id, { background: hex })
       await expect
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(isDark)
@@ -626,10 +612,7 @@ for (const { name, id } of openPopoverStories) {
 // the popper wrapper too, in both themes.
 for (const { theme, hex, isDark } of popoverThemes) {
   test(`ListRow ChipPopoverListOpen (${theme}) has no axe violations`, async ({ page }) => {
-    await page.goto(
-      `/iframe.html?id=display-listrow--chip-popover-list-open&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-    )
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, 'display-listrow--chip-popover-list-open', { background: hex })
     await expect
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(isDark)
@@ -649,10 +632,7 @@ for (const { theme, hex, isDark } of popoverThemes) {
 // never do — scroll the log up and sweep the pill in both themes.
 for (const { theme, hex, isDark } of popoverThemes) {
   test(`LiveFeed Back to live pill (${theme}) has no axe violations`, async ({ page }) => {
-    await page.goto(
-      `/iframe.html?id=display-livefeed--touch&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-    )
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, 'display-livefeed--touch', { background: hex })
     await expect
       .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(isDark)
@@ -679,8 +659,7 @@ const feedbackStories = [
 for (const { name, id, needsClick, alert } of feedbackStories) {
   for (const { theme, hex, isDark } of popoverThemes) {
     test(`${name} dialog (${theme}) has no axe violations`, async ({ page }) => {
-      await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, id, { background: hex })
       await expect
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(isDark)

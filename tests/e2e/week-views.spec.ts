@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * Week calendar view modes (company-ops#33): touch swipe between ranges, Ctrl+click multi-select
@@ -11,9 +12,8 @@ const THEMES = [
   { theme: 'light', hex: 'ffffff', isDark: false },
 ]
 
-async function openStory(page: Page, id: string, hex = '09090b'): Promise<void> {
-  await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, id: string, hex = '09090b'): Promise<void> {
+  await openStory(page, id, { background: hex })
 }
 
 async function touchSwipe(page: Page, selector: string, dx: number): Promise<void> {
@@ -33,7 +33,7 @@ async function touchSwipe(page: Page, selector: string, dx: number): Promise<voi
 }
 
 test('touch swipe on the 4-day view steps the visible range', async ({ page }) => {
-  await openStory(page, 'data-weekcalendarview--touch-swipe')
+  await showStory(page, 'data-weekcalendarview--touch-swipe')
   const range = page.getByTestId('visible-range')
   await expect(range).toHaveText('May 4 – May 7')
   const header = '[aria-label="4-day calendar"] button[aria-pressed]'
@@ -44,13 +44,13 @@ test('touch swipe on the 4-day view steps the visible range', async ({ page }) =
 })
 
 test('a short swipe does not navigate', async ({ page }) => {
-  await openStory(page, 'data-weekcalendarview--touch-swipe')
+  await showStory(page, 'data-weekcalendarview--touch-swipe')
   await touchSwipe(page, '[aria-label="4-day calendar"] button[aria-pressed]', -20)
   await expect(page.getByTestId('visible-range')).toHaveText('May 4 – May 7')
 })
 
 test('Ctrl+click two chips shows the selection toolbar; Escape clears it', async ({ page }) => {
-  await openStory(page, 'data-weekcalendarview--selection')
+  await showStory(page, 'data-weekcalendarview--selection')
   const toolbar = page.getByRole('toolbar', { name: 'Selected events' })
   await expect(toolbar).toHaveCount(0)
   await page
@@ -77,7 +77,7 @@ const AXE_STORIES = [
 for (const { name, id } of AXE_STORIES) {
   for (const { theme, hex, isDark } of THEMES) {
     test(`WeekCalendarView ${name} (${theme}) has no axe violations`, async ({ page }) => {
-      await openStory(page, id, hex)
+      await showStory(page, id, hex)
       await expect
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(isDark)

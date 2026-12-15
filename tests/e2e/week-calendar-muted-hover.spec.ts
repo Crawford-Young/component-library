@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { AA_TEXT, contrast } from './contrast'
+import { openStory } from './story'
 
 /*
  * #442, #453: the "N events continue" strip (#430) and the sleep-zone markers (#371) rest on
@@ -48,10 +49,7 @@ function token(page: Page, name: string): Promise<string> {
 for (const { theme, hex, isDark } of THEMES) {
   for (const c of CONTROLS) {
     test(`${theme}: hovering ${c.label} changes its fill, text AA on it`, async ({ page }) => {
-      await page.goto(
-        `/iframe.html?id=${c.story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-      )
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, c.story, { background: hex })
       await expect
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(isDark)

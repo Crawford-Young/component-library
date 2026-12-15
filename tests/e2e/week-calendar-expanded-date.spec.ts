@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #339: `expandedDate` widens Wednesday (column 3) of the ExpandedDate story's 7-day week. At
@@ -22,9 +23,8 @@ interface Columns {
   readonly grid: Span[]
 }
 
-async function openStory(page: Page): Promise<void> {
-  await page.goto('/iframe.html?id=data-weekcalendarview--expanded-date&viewMode=story')
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page): Promise<void> {
+  await openStory(page, 'data-weekcalendarview--expanded-date')
 }
 
 async function readColumns(page: Page): Promise<Columns> {
@@ -51,7 +51,7 @@ for (const width of [1280, 390]) {
     test.use({ viewport: { width, height: 900 } })
 
     test('headers, all-day row and grid columns line up; none under 40px', async ({ page }) => {
-      await openStory(page)
+      await showStory(page)
       const { header, allDay, grid } = await readColumns(page)
       expect(header).toHaveLength(7)
       expect(allDay).toHaveLength(7)
@@ -77,7 +77,7 @@ for (const width of [1280, 390]) {
     })
 
     test('the overlapping chips on the widened day stay inside its column', async ({ page }) => {
-      await openStory(page)
+      await showStory(page)
       const { grid } = await readColumns(page)
       const col = grid[WIDENED]
       for (const name of [/^Planning/, /^Supplier call/]) {

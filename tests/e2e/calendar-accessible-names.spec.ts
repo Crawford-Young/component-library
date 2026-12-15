@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #419 (follows #167): axe 4.14's `label-content-name-mismatch` is inapplicable on an element with
@@ -7,11 +8,10 @@ import { expect, test, type Page } from '@playwright/test'
  * the name Playwright resolves from the DOM must start with, and so contain, the visible text.
  */
 
-const STORY = '/iframe.html?id=data-weekcalendarview--default&viewMode=story'
+const STORY = 'data-weekcalendarview--default'
 
 async function open(page: Page): Promise<void> {
-  await page.goto(STORY)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, STORY)
 }
 
 test.describe('calendar accessible names come from visible content', () => {

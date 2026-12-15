@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 const stories = [
   { name: 'Button Touch', id: 'inputs-button--touch' },
@@ -15,8 +16,7 @@ for (const { name, id } of stories) {
   for (const { theme, query, dark } of themes) {
     test.describe(`${name} (${theme})`, () => {
       test.beforeEach(async ({ page }) => {
-        await page.goto(`/iframe.html?id=${id}&viewMode=story${query}`)
-        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        await openStory(page, id, { query })
         // Assert the theme actually applied before trusting any result.
         await expect
           .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
@@ -66,8 +66,7 @@ for (const { name, id } of stories) {
 }
 
 test('TouchVariants renders all six variants plus an icon-only button', async ({ page }) => {
-  await page.goto('/iframe.html?id=inputs-button--touch-variants&viewMode=story')
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, 'inputs-button--touch-variants')
   const buttons = page.locator('#storybook-root button')
   await expect(buttons).toHaveCount(7)
   const iconOnly = page.locator('#storybook-root button[aria-label="Settings"]')

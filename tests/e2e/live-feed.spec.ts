@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #191: LiveFeed's follow / scroll-up / Back-to-live behaviour depends on real layout and
@@ -24,10 +25,9 @@ function metrics(log: Locator): Promise<Metrics> {
   }))
 }
 
-async function openStory(page: Page, id: string, theme: 'dark' | 'light' = 'dark') {
+async function showStory(page: Page, id: string, theme: 'dark' | 'light' = 'dark') {
   const hex = theme === 'dark' ? '09090b' : 'ffffff'
-  await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, id, { background: hex })
 }
 
 async function scrollUpWithWheel(page: Page, log: Locator): Promise<void> {
@@ -48,7 +48,7 @@ for (const motion of ['reduce', 'no-preference'] as const) {
     test.use({ contextOptions: { reducedMotion: motion } })
 
     test('follows, stops on scroll-up, and Back to live resumes', async ({ page }) => {
-      await openStory(page, 'display-livefeed--streaming')
+      await showStory(page, 'display-livefeed--streaming')
       const log = page.getByRole('log', { name: 'Chat' })
       const pill = page.getByRole('button', { name: 'Back to live' })
 
@@ -87,7 +87,7 @@ for (const motion of ['reduce', 'no-preference'] as const) {
 }
 
 test('LiveFeed scrolling back down to the end by hand resumes following', async ({ page }) => {
-  await openStory(page, 'display-livefeed--default')
+  await showStory(page, 'display-livefeed--default')
   const log = page.getByRole('log', { name: 'Chat' })
   const pill = page.getByRole('button', { name: 'Back to live' })
   await expect.poll(async () => (await metrics(log)).gap).toBeLessThanOrEqual(1)
@@ -104,7 +104,7 @@ test.describe('LiveFeed scroll-up is never dropped', () => {
   // A smooth follow scroll swallowed a wheel scroll-up that landed mid-animation (3 of 12 live
   // runs), so following is instant. Scroll up at staggered phases of the 700ms stream.
   test('every wheel scroll-up stops following', async ({ page }) => {
-    await openStory(page, 'display-livefeed--streaming')
+    await showStory(page, 'display-livefeed--streaming')
     const log = page.getByRole('log', { name: 'Chat' })
     const pill = page.getByRole('button', { name: 'Back to live' })
     for (let i = 0; i < 8; i++) {
@@ -119,7 +119,7 @@ test.describe('LiveFeed scroll-up is never dropped', () => {
 })
 
 test('LiveFeed ShortContent never shows the pill: nothing scrolls', async ({ page }) => {
-  await openStory(page, 'display-livefeed--short-content')
+  await showStory(page, 'display-livefeed--short-content')
   const log = page.getByRole('log', { name: 'Chat' })
   const m = await metrics(log)
   expect(m.scrollHeight).toBe(m.clientHeight)
@@ -131,7 +131,7 @@ test('LiveFeed ShortContent never shows the pill: nothing scrolls', async ({ pag
 // every change a screen reader could see in the Events panel across a new event and several
 // ticks: the only one allowed is the new row being added.
 test('FeedEventRow ages in a LiveFeed are never re-announced', async ({ page }) => {
-  await openStory(page, 'display-feedeventrow--events-panel')
+  await showStory(page, 'display-feedeventrow--events-panel')
   const log = page.getByRole('log', { name: 'Events' })
   await expect(log.locator('time [aria-hidden="true"]').first()).not.toBeEmpty()
   const before = await log.locator('li').count()
@@ -173,7 +173,7 @@ const pageStories = [
 
 for (const id of pageStories) {
   test(`${id} grows no page scrollbar`, async ({ page }) => {
-    await openStory(page, id)
+    await showStory(page, id)
     await expect(page.locator('time').or(page.getByRole('log')).first()).toBeVisible()
     const { scrollHeight, innerHeight } = await page.evaluate(() => ({
       scrollHeight: document.documentElement.scrollHeight,

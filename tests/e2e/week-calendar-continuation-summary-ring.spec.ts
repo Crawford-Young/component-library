@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { tabOnto } from './chip-focus-ring'
 import { AA_NON_TEXT, contrast } from './contrast'
+import { openStory } from './story'
 
 /*
  * #448: the #430 "N events continue" strip shows the chip's selection ring (an outside box-shadow,
@@ -214,10 +215,7 @@ async function openStrip(
     reducedMotion: 'reduce',
   })
   const page = await ctx.newPage()
-  await page.goto(
-    `/iframe.html?id=${MANY_DAYS}&viewMode=story&globals=backgrounds.value:!hex(${hex})&args=${WHOLE_DAY}`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, MANY_DAYS, { background: hex, query: `&args=${WHOLE_DAY}` })
   const button = page.getByRole('button', {
     name: '5 events continue on Tuesday 5, 1 selected',
   })

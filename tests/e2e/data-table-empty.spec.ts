@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 // #229: the "No results." row stays readable in a table wider than its scroll frame, with and
 // without a pinned first column (#217). Layout only exists in a browser.
@@ -13,8 +14,7 @@ for (const story of STORIES) {
   for (const { theme, query, dark } of THEMES) {
     test(`DataTable empty message stays inside the frame ${story} (${theme})`, async ({ page }) => {
       await page.setViewportSize({ width: 900, height: 600 })
-      await page.goto(`/iframe.html?id=${story}&viewMode=story${query}`)
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, story, { query })
       await expect
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(dark)
