@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { tabOnto } from './chip-focus-ring'
 import { AA_NON_TEXT, contrast } from './contrast'
 
 /*
@@ -12,6 +13,10 @@ import { AA_NON_TEXT, contrast } from './contrast'
  * The strip runs the whole day, taller than the viewport: the top side is read with the page at
  * the strip's top, the others at its bottom, each from 4px inside to 4px outside the edge, for an
  * unbroken line in the ring colour.
+ *
+ * Hovered, the strip takes its hover fill, and the line drawn inside it has to stay over that fill,
+ * also with the strip focused, where it runs inside the focus bands: a hover fill on the button
+ * painted over the root's line (and its focus bands) in both themes and colour modes.
  */
 
 const MANY_DAYS = 'data-weekcalendarview--multi-day-continuation-many-days'
@@ -35,6 +40,12 @@ const CHANNEL_SLACK = 6
 const MAX_FRAME_GAP_PX = 3
 /** Page room kept past the box's end when scrolling to it, CSS px. */
 const VIEW_MARGIN_PX = 40
+/** Where the pointer rests to hover the strip: this far above its bottom, CSS px. */
+const HOVER_ABOVE_END_PX = 30
+/** The focus bands' depth, CSS px: 1px of `--ring`, then 2px of the text colour. */
+const FOCUS_BANDS_PX = 3
+/** Where the hover fill is read: this far above the strip's bottom, clear of its lines, CSS px. */
+const FILL_READ_PX = 16
 
 type Side = 'top' | 'right' | 'bottom' | 'left'
 type Rgb = readonly [number, number, number]
@@ -50,6 +61,11 @@ const MODES = [
   { mode: 'forced colours', forcedColors: 'active', colour: 'Highlight' },
 ] as const
 
+const HOVER_STATES = [
+  { state: 'hovered', focused: false },
+  { state: 'hovered and focused', focused: true },
+] as const
+
 /**
  * A screenshot of the part of a box in the viewport plus `MARGIN_PX`, as raw RGBA, with the box's
  * edges in image px; a side the viewport cuts is at the shot's own edge.
@@ -63,11 +79,8 @@ interface Shot {
   readonly bottom: number
 }
 
-/**
- * Scrolls the page to the box's `end` (the strip is taller than the viewport) and shoots the part
- * in view. A viewport clip, not a full-page one: Chromium drops forced colours for those.
- */
-async function shoot(page: Page, root: Locator, end: 'top' | 'bottom'): Promise<Shot> {
+/** Scrolls the page to the box's `end`, `VIEW_MARGIN_PX` past it: the strip is taller than the viewport. */
+async function scrollToEnd(root: Locator, end: 'top' | 'bottom'): Promise<void> {
   await root.evaluate(
     (el, { end, margin }) => {
       const r = el.getBoundingClientRect()
@@ -79,6 +92,14 @@ async function shoot(page: Page, root: Locator, end: 'top' | 'bottom'): Promise<
     },
     { end, margin: VIEW_MARGIN_PX },
   )
+}
+
+/**
+ * Scrolls the page to the box's `end` (the strip is taller than the viewport) and shoots the part
+ * in view. A viewport clip, not a full-page one: Chromium drops forced colours for those.
+ */
+async function shoot(page: Page, root: Locator, end: 'top' | 'bottom'): Promise<Shot> {
+  await scrollToEnd(root, end)
   const box = (await root.boundingBox())!
   const viewport = page.viewportSize()!
   const clipX = Math.floor(box.x) - MARGIN_PX
@@ -262,4 +283,35 @@ for (const { theme, hex } of THEMES) {
     expect(ratios.inner, detail).toBeGreaterThanOrEqual(AA_NON_TEXT)
     await close()
   })
+
+  for (const { mode, forcedColors, colour } of MODES) {
+    for (const { state, focused } of HOVER_STATES) {
+      test(`${theme}, ${mode}, ${state}: the summary keeps its bottom ring line over the hover fill`, async ({
+        browser,
+        baseURL,
+      }) => {
+        const { page, root, close } = await openStrip(browser, baseURL, forcedColors, hex)
+        const button = root.locator(':scope > button')
+        if (focused) await tabOnto(page, button)
+        await scrollToEnd(root, 'bottom')
+        const box = (await root.boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height - HOVER_ABOVE_END_PX)
+        expect(await button.evaluate((el) => el.matches(':hover'))).toBe(true)
+        const shot = await shoot(page, root, 'bottom')
+        const [ring, fill] = await resolve(page, [colour, 'rgb(var(--item-hover))'])
+        if (forcedColors === 'none') {
+          // The hover fill still shows: the line is kept by moving the fill, not by dropping it.
+          const read = lineColour(shot, 'bottom', FILL_READ_PX * SCALE)
+          expect(near(read, fill!), JSON.stringify({ read, fill })).toBe(true)
+        }
+        // Focused, the line runs inside the focus bands, whose own 1px `--ring` band is not it.
+        const from = focused ? FOCUS_BANDS_PX * SCALE : 0
+        const lines = Array.from({ length: CUT_BAND_PX * SCALE - from }, (_, i) => from + i).filter(
+          (i) => isLine(shot, 'bottom', i, ring!),
+        )
+        expect(lines.length, JSON.stringify(lines)).toBeGreaterThanOrEqual(TWO_PX_MIN_LINES)
+        await close()
+      })
+    }
+  }
 }

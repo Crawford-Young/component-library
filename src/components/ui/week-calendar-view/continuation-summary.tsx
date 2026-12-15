@@ -48,6 +48,14 @@ const SUMMARY_EDGE =
 const SUMMARY_BOTTOM_LINE = 'before:bottom-0.5'
 
 /**
+ * The hover fill on the strip's root, under its `::before` line (#448) and focus bands: the
+ * button's own fill painted over both. Where `:has()` does not work, the button keeps it, as the
+ * focus bands hand off (`HAS_HANDOFF`).
+ */
+const SUMMARY_HOVER = 'has-[>button:hover]:bg-item-hover'
+const SUMMARY_BUTTON_HOVER = 'hover:bg-item-hover supports-[selector(:has(*))]:hover:bg-transparent'
+
+/**
  * One strip for a day's four or more middle-day continuations (#430), in the strip lane: "N events
  * continue", written down the strip, opening a list of them as chips with their own popovers.
  * Styled as a chip: the focus bands inside its box, the 1px CanvasText edge in forced colours, and
@@ -70,6 +78,7 @@ export function ContinuationSummary({
       data-continuation-summary=""
       className={cn(
         'pointer-events-auto relative overflow-hidden rounded bg-muted text-[10px] font-medium text-foreground',
+        SUMMARY_HOVER,
         SUMMARY_EDGE,
         FORCED_COLORS_EDGE,
         CHILD_FOCUS_BANDS,
@@ -86,7 +95,8 @@ export function ContinuationSummary({
           <button
             type="button"
             className={cn(
-              'flex h-full w-full items-start justify-center overflow-hidden py-1 [writing-mode:vertical-rl] hover:bg-item-hover',
+              'flex h-full w-full items-start justify-center overflow-hidden py-1 [writing-mode:vertical-rl]',
+              SUMMARY_BUTTON_HOVER,
               FOCUS_BANDS,
               HAS_HANDOFF,
             )}
