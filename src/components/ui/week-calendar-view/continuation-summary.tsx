@@ -52,7 +52,7 @@ const SUMMARY_BOTTOM_LINE = 'before:bottom-0.5'
  * button's own fill painted over both. Where `:has()` does not work, the button keeps it, as the
  * focus bands hand off (`HAS_HANDOFF`).
  */
-const SUMMARY_HOVER = 'has-[>button:hover]:bg-item-hover'
+const SUMMARY_HOVER = '[@media(hover:hover)]:has-[>button:hover]:bg-item-hover'
 const SUMMARY_BUTTON_HOVER = 'hover:bg-item-hover supports-[selector(:has(*))]:hover:bg-transparent'
 
 /**

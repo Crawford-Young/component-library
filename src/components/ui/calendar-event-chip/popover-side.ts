@@ -38,9 +38,10 @@ interface Span {
  * An ancestor's overflow clips only boxes whose containing-block chain runs through it, so the
  * walk skips a `display: contents` box (no box to clip by), skips an absolute box's ancestors
  * short of its positioned containing block, and stops past a fixed box (its containing block is
- * the viewport; a transformed ancestor making one is not read). Where the clipped part would be
- * empty, as an unread containing block can make it, it is the viewport's part alone: the trigger
- * was just pressed, so something of it shows.
+ * the viewport). Containing blocks made by `transform` / `filter` / `contain` are not read, so
+ * a clip such an ancestor makes may be missed (the part comes out too large, as before #447).
+ * Where the clipped part would be empty, it is the viewport's part alone: the trigger was just
+ * pressed, so something of it shows.
  */
 function visibleSpan(el: HTMLElement, rect: DOMRect): Span {
   const viewport: Span = {
