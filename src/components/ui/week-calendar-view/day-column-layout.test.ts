@@ -3,7 +3,9 @@ import {
   CONTINUATION_CAP,
   CONTINUATION_SHARE,
   CONTINUATION_SUMMARY_AT,
+  CONTINUATION_SUMMARY_AT_PHONE,
   layoutDayColumn,
+  summarizesContinuations,
 } from './day-column-layout'
 import { buildOverlapLayout } from './overlap'
 
@@ -171,8 +173,8 @@ describe('layoutDayColumn (#381)', () => {
     })
 
     it('caps the lane at half the column, each strip keeping its own even slice', () => {
-      // A 43px phone column and a 12px floor: three strips need 36px, more than half of it.
-      const floor = 12 / 43
+      // A 60px column and a 12px floor: three strips need 36px, more than half of it.
+      const floor = 12 / 60
       const layout = layoutDayColumn(
         [...three, at('x', '10:00', '11:00')],
         isStrip,
@@ -258,12 +260,56 @@ describe('layoutDayColumn (#381)', () => {
       for (const p of capped) expect(p.width).toBeCloseTo(CONTINUATION_CAP, 9)
     })
 
+    it('summarizes from two strips on in a phone column, where the summary floor passes the cap (#441)', () => {
+      expect(CONTINUATION_SUMMARY_AT_PHONE).toBe(2)
+      // A 43px phone column: the 26px summary floor is more than half of it.
+      const phone = 26 / 43
+      for (const n of [2, 3]) {
+        const placed = strips(layoutDayColumn(many(n), isStrip, undefined, 0, 12 / 43, phone))
+        expect(placed).toHaveLength(n)
+        for (const p of placed) {
+          expect(p.left).toBe(0)
+          expect(p.width).toBeCloseTo(CONTINUATION_CAP, 9)
+          expect(p.zIndex).toBe(1)
+        }
+      }
+      // A lone strip stays a strip.
+      const [lone] = strips(layoutDayColumn(many(1), isStrip, undefined, 0, 12 / 43, phone))
+      expect(lone!.width).toBeCloseTo(12 / 43, 9)
+    })
+
+    it('keeps two and three strips split where the summary floor fits in the cap', () => {
+      // A 60px column: 26px is under half of it, and three 12px floors pass the half.
+      const placed = strips(layoutDayColumn(many(3), isStrip, undefined, 0, 12 / 60, 26 / 60))
+      placed.forEach((p, i) => {
+        expect(p.left).toBeCloseTo((i * CONTINUATION_CAP) / 3, 9)
+        expect(p.width).toBeCloseTo(CONTINUATION_CAP / 3, 9)
+      })
+    })
+
     it('leaves three strips to the split lane, the summary floor unused', () => {
       const placed = strips(layoutDayColumn(many(3), isStrip, undefined, 0, 0, 0.4))
       placed.forEach((p, i) => {
         expect(p.left).toBeCloseTo((i * CONTINUATION_SHARE) / 3, 9)
         expect(p.width).toBeCloseTo(CONTINUATION_SHARE / 3, 9)
       })
+    })
+  })
+
+  describe('summarizesContinuations (#430, #441)', () => {
+    it('summarizes from four on in any column', () => {
+      expect(summarizesContinuations(3)).toBe(false)
+      expect(summarizesContinuations(4)).toBe(true)
+      expect(summarizesContinuations(3, 0.4)).toBe(false)
+      expect(summarizesContinuations(4, 0.4)).toBe(true)
+    })
+
+    it('summarizes from two on where the summary floor passes the cap', () => {
+      expect(summarizesContinuations(1, 0.6)).toBe(false)
+      expect(summarizesContinuations(2, 0.6)).toBe(true)
+      expect(summarizesContinuations(3, 0.6)).toBe(true)
+      // At the cap the summary still fits: not a phone column.
+      expect(summarizesContinuations(2, CONTINUATION_CAP)).toBe(false)
     })
   })
 

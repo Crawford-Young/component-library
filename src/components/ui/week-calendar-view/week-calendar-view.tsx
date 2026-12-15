@@ -4,7 +4,7 @@ import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
-import { CONTINUATION_SUMMARY_AT, layoutDayColumn } from './day-column-layout'
+import { layoutDayColumn, summarizesContinuations } from './day-column-layout'
 import { ContinuationSummary } from './continuation-summary'
 import { SHORT_DAY_NAMES } from '@/lib/day-names'
 import { selectedEdgeCls } from './selected-edge'
@@ -405,6 +405,7 @@ const STRIP_FLOOR_PX = 12
  * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
  * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
  * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size.
+ * That column is a phone one, where the summary stands in from two middle days on (#441).
  */
 const SUMMARY_FLOOR_PX = 26
 
@@ -2127,9 +2128,10 @@ export function WeekCalendarView({
 
         {days.map((day, dayIdx) => {
           const dayIsToday = isSameDay(day, today)
-          // From four middle days on, one summary strip lists them (#430); the rest draw as chips.
+          // From four middle days on (two in a phone column, #441), one summary strip lists them
+          // (#430); the rest draw as chips.
           const strips = dayLayouts[dayIdx]!.filter((slot) => isMiddleContinuation(slot.event))
-          const summarized = strips.length >= CONTINUATION_SUMMARY_AT
+          const summarized = summarizesContinuations(strips.length, columnFloors[dayIdx]?.summary)
           const positioned = summarized
             ? dayLayouts[dayIdx]!.filter((slot) => !isMiddleContinuation(slot.event))
             : dayLayouts[dayIdx]!

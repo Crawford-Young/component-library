@@ -112,6 +112,38 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     ).toBeInTheDocument()
   })
 
+  it('summarizes two and three strips in a phone column (#441)', () => {
+    columnPx = 44
+    renderWeek(FIVE.slice(0, 3))
+    const tue = within(column(TUE))
+    expect(tue.queryAllByRole('button', { name: /continues all day/ })).toHaveLength(0)
+    expect(tue.getByRole('button', { name: '3 events continue on Tuesday 5' })).toBeInTheDocument()
+    // Wednesday 6 has two middle days (Conference, Retreat).
+    const wed = within(column(WED))
+    expect(wed.queryAllByRole('button', { name: /continues all day/ })).toHaveLength(0)
+    expect(
+      wed.getByRole('button', { name: '2 events continue on Wednesday 6' }),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps a lone strip a strip in a phone column (#441)', () => {
+    columnPx = 44
+    renderWeek(FIVE.slice(0, 1))
+    expect(screen.queryByRole('button', { name: /events continue/ })).toBeNull()
+    expect(within(column(TUE)).getAllByRole('button', { name: /continues all day/ })).toHaveLength(
+      1,
+    )
+  })
+
+  it('keeps three strips as strips where the summary fits in half the column (#441)', () => {
+    columnPx = 60
+    renderWeek(FIVE.slice(0, 3))
+    expect(screen.queryByRole('button', { name: /events continue/ })).toBeNull()
+    expect(within(column(TUE)).getAllByRole('button', { name: /continues all day/ })).toHaveLength(
+      3,
+    )
+  })
+
   it('draws the summary at the quarter where that holds its target, else wider, to half', () => {
     columnPx = 400
     renderWeek(FIVE)
