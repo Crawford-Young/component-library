@@ -131,6 +131,34 @@ describe('tokens.css — --item-hover token', () => {
   })
 })
 
+// ─── Hover on a --muted control (#442) ────────────────────────────────────────
+
+/*
+ * Light `--item-hover` is `--muted` itself, so a `bg-muted` control (the WeekCalendarView
+ * continuation summary and sleep-zone markers) hovers to `--border` in light and keeps
+ * `--item-hover` in dark. These pin the light step as a visible change with AA text on it.
+ */
+describe('tokens.css — light hover step for --muted controls (#442)', () => {
+  for (const [name, palette] of [
+    ['base', lightTokens],
+    ['carsickyak', cyLight],
+  ] as const) {
+    it(`${name} light: --border differs from --muted, foreground AA on it`, () => {
+      expect(palette.get('--border')).not.toEqual(palette.get('--muted'))
+      expect(contrast(palette.get('--border')!, palette.get('--muted')!)).toBeGreaterThan(1)
+      expect(
+        contrast(palette.get('--foreground')!, palette.get('--border')!),
+      ).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+  it('base light: --item-hover equals --muted (why the light step is --border)', () => {
+    expect(lightTokens.get('--item-hover')).toEqual(lightTokens.get('--muted'))
+  })
+  it('base dark: the dark hover fill --item-hover differs from --muted', () => {
+    expect(dark.get('--item-hover')).not.toEqual(dark.get('--muted'))
+  })
+})
+
 // ─── WCAG AA (≥ 4.5:1) ───────────────────────────────────────────────────────
 
 describe('tokens.css — WCAG AA contrast', () => {

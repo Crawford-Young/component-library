@@ -67,6 +67,12 @@ const WORDS_HIDE = {
   outside: '[@container(max-width:6.75rem)]:sr-only',
 } as const
 
+/**
+ * Light `--item-hover` is `--muted` itself, the marker's resting fill, so light hovers to the next
+ * step, `--border` (#442); dark keeps `--item-hover`.
+ */
+const MARKER_HOVER = 'hover:bg-border dark:hover:bg-item-hover'
+
 interface MarkerProps {
   readonly side: HiddenSide
   readonly day: Date
@@ -96,7 +102,8 @@ function SleepZoneMarker({
         <button
           type="button"
           className={cn(
-            'flex min-h-6 w-full items-center justify-center gap-1 rounded-sm border border-transparent bg-muted px-1 text-[10px] font-medium text-foreground hover:bg-item-hover [@media(pointer:coarse)]:min-h-11',
+            'flex min-h-6 w-full items-center justify-center gap-1 rounded-sm border border-transparent bg-muted px-1 text-[10px] font-medium text-foreground [@media(pointer:coarse)]:min-h-11',
+            MARKER_HOVER,
             FOCUS_OUTLINE,
             'focus-visible:ring-2 focus-visible:ring-ring',
           )}

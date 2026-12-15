@@ -50,10 +50,13 @@ const SUMMARY_BOTTOM_LINE = 'before:bottom-0.5'
 /**
  * The hover fill on the strip's root, under its `::before` line (#448) and focus bands: the
  * button's own fill painted over both. Where `:has()` does not work, the button keeps it, as the
- * focus bands hand off (`HAS_HANDOFF`).
+ * focus bands hand off (`HAS_HANDOFF`). Light `--item-hover` is `--muted` itself, the strip's
+ * resting fill, so light takes the next step, `--border` (#442); dark keeps `--item-hover`.
  */
-const SUMMARY_HOVER = '[@media(hover:hover)]:has-[>button:hover]:bg-item-hover'
-const SUMMARY_BUTTON_HOVER = 'hover:bg-item-hover supports-[selector(:has(*))]:hover:bg-transparent'
+const SUMMARY_HOVER =
+  '[@media(hover:hover)]:has-[>button:hover]:bg-border dark:[@media(hover:hover)]:has-[>button:hover]:bg-item-hover'
+const SUMMARY_BUTTON_HOVER =
+  'hover:bg-border dark:hover:bg-item-hover supports-[selector(:has(*))]:hover:bg-transparent dark:supports-[selector(:has(*))]:hover:bg-transparent'
 
 /**
  * One strip for a day's four or more middle-day continuations (#430), in the strip lane: "N events
