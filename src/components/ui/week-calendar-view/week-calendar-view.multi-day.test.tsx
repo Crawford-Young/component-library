@@ -301,12 +301,24 @@ describe('WeekCalendarView whole-day first piece (#425)', () => {
   })
 
   it('still moves the whole event from the strip', () => {
-    renderDay([HIKE], { onEventMove: vi.fn() })
+    const onMove = vi.fn()
+    renderDay([HIKE], { onEventMove: onMove })
     const [strip] = chipsIn(0, /hike/i)
+    // 56px hours, so 14px slots: the press at 100px is slot 7 (01:45), 7 slots into the strip;
+    // the pointer at 160px is slot 11, so the strip's start lands 4 slots down, at 01:00.
     fireEvent.pointerDown(strip!, { clientY: 100, clientX: 10 })
     fireEvent.pointerMove(strip!, { clientY: 160, clientX: 10 })
     expect(screen.getByTestId('ghost-event')).toBeInTheDocument()
     fireEvent.pointerUp(strip!)
+    expect(onMove).toHaveBeenCalledOnce()
+    // The whole 56-hour event moves an hour later.
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'hike',
+        start: '2026-05-04T01:00:00',
+        end: '2026-05-06T09:00:00',
+      }),
+    )
   })
 
   it('never grows the hour window, the strip cut to it (#424)', () => {
@@ -324,6 +336,19 @@ describe('WeekCalendarView whole-day first piece (#425)', () => {
 
   it('gives a strip whose own id is written as a piece its own range (#460)', async () => {
     renderDay([{ ...HIKE, id: 'trip:overflow:2026-05-04' }])
+    await userEvent.click(chipsIn(0, /hike/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Hike' })
+    expect(within(dialog).getByText('Mon 4, 00:00 – Wed 6, 08:00')).toBeInTheDocument()
+  })
+
+  it('gives such a strip its own range beside an event under the stripped id (#460)', async () => {
+    const trip: CalendarEvent = {
+      id: 'trip',
+      title: 'Trip',
+      start: '2026-05-01T20:00:00',
+      end: '2026-05-02T06:00:00',
+    }
+    renderDay([trip, { ...HIKE, id: 'trip:overflow:2026-05-04' }])
     await userEvent.click(chipsIn(0, /hike/i)[0]!)
     const dialog = screen.getByRole('dialog', { name: 'Hike' })
     expect(within(dialog).getByText('Mon 4, 00:00 – Wed 6, 08:00')).toBeInTheDocument()

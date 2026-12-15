@@ -241,3 +241,88 @@ describe('WeekCalendarView consumer id ending like an instance of a one-off even
     expect(onSelect).toHaveBeenLastCalledWith(['team'])
   })
 })
+
+// A consumer's own event whose id is written exactly in a generated piece's form is still its own
+// event, whether or not an event sits under the stripped id, and whatever that event is: the view
+// knows its own pieces by the objects it made, never by reading an id (#460 review).
+interface GeneratedFormCase {
+  readonly name: string
+  readonly id: string
+  readonly others: readonly CalendarEvent[]
+}
+
+const CONF: CalendarEvent = {
+  id: 'conf',
+  title: 'Conf',
+  start: '2026-05-05T14:00:00',
+  end: '2026-05-06T10:00:00',
+}
+const TEAM_SERIES: CalendarEvent = {
+  id: 'team',
+  title: 'Team',
+  start: '2026-05-04T14:00:00',
+  end: '2026-05-04T15:00:00',
+  recurrenceDays: ['Mon', 'Tue'],
+}
+
+const GENERATED_FORM_CASES: readonly GeneratedFormCase[] = [
+  { name: 'continuation form, no base', id: 'conf:overflow:2026-05-01', others: [] },
+  {
+    name: 'continuation form, beside a one-off base',
+    id: 'conf:overflow:2026-05-01',
+    others: [CONF],
+  },
+  {
+    name: 'continuation form, beside a series base',
+    id: 'team:overflow:2026-05-01',
+    others: [TEAM_SERIES],
+  },
+  { name: 'instance form, no base', id: 'team:recur:2026-05-04', others: [] },
+  {
+    name: 'instance form, beside a series base',
+    id: 'team:recur:2026-05-04',
+    others: [TEAM_SERIES],
+  },
+]
+
+describe.each(GENERATED_FORM_CASES)(
+  'WeekCalendarView consumer id in a generated form: $name (#460)',
+  ({ id, others }) => {
+    function chip(): HTMLElement {
+      return screen.getByRole('button', { name: /planning/i })
+    }
+
+    it('moves under its own id', () => {
+      const onMove = vi.fn()
+      renderView([...others, eventWithId(id)], { onEventMove: onMove })
+      drag(chip())
+      expect(onMove).toHaveBeenCalledOnce()
+      expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id }))
+    })
+
+    it('opens its own popover slot', async () => {
+      renderView([...others, eventWithId(id)], {
+        renderEventPopover: (event) => <span>custom popover for {event.id}</span>,
+      })
+      await userEvent.click(chip())
+      expect(screen.getByText(`custom popover for ${id}`)).toBeInTheDocument()
+    })
+
+    it('deletes itself', async () => {
+      const onDelete = vi.fn()
+      const event = eventWithId(id)
+      renderView([...others, event], { onEventDelete: onDelete })
+      await userEvent.click(chip())
+      await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+      expect(onDelete).toHaveBeenCalledOnce()
+      expect(onDelete).toHaveBeenCalledWith(event)
+    })
+
+    it('selects itself on Ctrl+click', () => {
+      const onSelect = vi.fn()
+      renderView([...others, eventWithId(id)], { onSelectedEventIdsChange: onSelect })
+      fireEvent.click(chip(), { ctrlKey: true })
+      expect(onSelect).toHaveBeenLastCalledWith([id])
+    })
+  },
+)

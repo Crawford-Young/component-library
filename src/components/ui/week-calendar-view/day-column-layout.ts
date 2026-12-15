@@ -51,8 +51,9 @@ export function summarizesContinuations(count: number, summaryFloor = 0): boolea
  * holds it.
  *
  * Where `summarizesContinuations` says so (#430: four strips on, or two on in a phone column,
- * #441) the column draws one summary strip for them all, so every strip is placed in one lane: the width a lone strip gets (the quarter), grown to
- * `summaryFloor` (a fraction of the whole column) up to the same half.
+ * #441) the column draws one summary strip for them all, so every strip is placed in one lane:
+ * the width a lone strip gets (the quarter), grown to `summaryFloor` (a fraction of the whole
+ * column) up to the same half.
  */
 export function layoutDayColumn<T extends TimedEvent>(
   events: readonly T[],
