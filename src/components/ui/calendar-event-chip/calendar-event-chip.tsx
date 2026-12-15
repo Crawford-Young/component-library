@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
 import { ChipContinuesAllDayContext } from './continues-all-day'
+import { FORCED_COLORS_EDGE } from './forced-colors-edge'
+import { SELECTED_FORCED_COLORS, SELECTED_RING } from './selected-ring'
 import { ChipDrawnMinutesContext } from './drawn-minutes'
 import { CircleCheck, Flame, Lock, LockOpen, Pencil, X } from 'lucide-react'
 import { customColorStyle } from '@/lib/color'
@@ -10,6 +12,11 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  POPOVER_COLLISION_PADDING_PX,
+  popoverPlacementFor,
+  type PopoverPlacement,
+} from './popover-side'
 import { TimeInput } from '@/components/ui/time-input'
 import { armClickGuard } from './click-guard'
 
@@ -374,18 +381,10 @@ const labelCls = 'mb-0.5 block text-[11px] font-medium text-muted-foreground'
 
 /** The event popover's width in px. Keep in sync with its `w-72` class. */
 const POPOVER_WIDTH_PX = 288
-/** Gap Radix keeps between the popover and the viewport edge, in px. */
-const POPOVER_COLLISION_PADDING_PX = 8
-
-/**
- * Radix only flips `right` to `left`; neither fits beside a chip on a phone (#206), so the
- * popover drops below the chip there, where Radix's shift keeps it inside the viewport.
- */
-function popoverSideFor(el: HTMLElement): 'right' | 'bottom' {
-  const rect = el.getBoundingClientRect()
-  const needed = POPOVER_WIDTH_PX + POPOVER_COLLISION_PADDING_PX
-  return window.innerWidth - rect.right >= needed || rect.left >= needed ? 'right' : 'bottom'
-}
+/** The event popover opens flush against the chip. */
+const POPOVER_SIDE_OFFSET_PX = 0
+/** Its placement before it first opens: beside the chip, as on a desktop. */
+const BESIDE: PopoverPlacement = { side: 'right', sideOffset: POPOVER_SIDE_OFFSET_PX }
 
 /** An event shorter than this (ms) renders as a one-line chip: title, then start time (#268). */
 const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
@@ -429,17 +428,6 @@ const revealCls =
  * of the title and time (#294). Without `:has()` the trigger draws the bands itself (#294).
  */
 const chipRootFocusCls = CHILD_FOCUS_BANDS
-
-/*
- * The selected ring in forced colours (#431), which drop it as a box-shadow: a 2px Highlight
- * outline 1px outside the edge, where the ring sits in normal colours. The root's outline is also
- * the focus indicator there, 2px inside the edge, so a selected chip keeps the outline as its
- * selection when its trigger takes focus and shows focus by thickening the 1px `::after` edge to
- * 2px instead: rest, focus, selection and both read apart. Forced colours only, so normal colours
- * paint as before.
- */
-const SELECTED_FORCED_COLORS =
-  'forced-colors:outline forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:outline-offset-1 forced-colors:has-[>button:focus-visible]:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:after:border-2'
 
 /*
  * A chip too narrow for its title is a colour block with no text (#289). The title claims a
@@ -615,7 +603,7 @@ export function CalendarEventChip({
   onEdgeHover,
 }: CalendarEventChipProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
-  const [side, setSide] = React.useState<'right' | 'bottom'>('right')
+  const [placement, setPlacement] = React.useState<PopoverPlacement>(BESIDE)
   const rootRef = React.useRef<HTMLDivElement>(null)
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
@@ -656,7 +644,8 @@ export function CalendarEventChip({
   }
 
   function handleOpenChange(next: boolean): void {
-    if (next) setSide(popoverSideFor(rootRef.current!))
+    if (next)
+      setPlacement(popoverPlacementFor(rootRef.current!, POPOVER_WIDTH_PX, POPOVER_SIDE_OFFSET_PX))
     setOpen(next)
     if (!next) {
       setIsEditing(false)
@@ -798,13 +787,10 @@ export function CalendarEventChip({
       className={cn(
         'group relative',
         // Forced colours repaint the fill as Canvas; the edge keeps a clipped chip findable (#426).
-        // A border over the root's box on a pseudo-element, so it takes no layout space: a real
-        // border cut 2px from every line box (#345 two-line chips, 15-minute clips). The focus
-        // outline there is CanvasText too, so which paints on top never shows.
-        "forced-colors:after:pointer-events-none forced-colors:after:absolute forced-colors:after:inset-0 forced-colors:after:rounded-[inherit] forced-colors:after:border forced-colors:after:border-[color:CanvasText] forced-colors:after:content-['']",
+        FORCED_COLORS_EDGE,
         eventColorVariants({ color: event.color }),
         chipRootFocusCls,
-        selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+        selected && SELECTED_RING,
         className,
         // After `className`: WeekCalendarView's overlay chips pass `forced-colors:outline-0`.
         selected && SELECTED_FORCED_COLORS,
@@ -978,9 +964,9 @@ export function CalendarEventChip({
         <PopoverContent
           aria-label={isUntitled ? 'Event' : event.title}
           className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
-          side={side}
+          side={placement.side}
           align="start"
-          sideOffset={0}
+          sideOffset={placement.sideOffset}
           collisionPadding={POPOVER_COLLISION_PADDING_PX}
         >
           {isEditing ? (

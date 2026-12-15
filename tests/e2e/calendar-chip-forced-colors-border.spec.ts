@@ -22,6 +22,7 @@ import { tabOnto } from './chip-focus-ring'
 const FOCUS_RING = 'data-calendareventchip--focus-ring'
 const NARROW_TITLES = 'data-calendareventchip--narrow-titles'
 const CONTINUATION = 'data-weekcalendarview--multi-day-continuation'
+const CONTINUATION_MANY = 'data-weekcalendarview--multi-day-continuation-many'
 const NARROW_OVERLAP = 'data-weekcalendarview--narrow-overlap'
 const LARGE_HOUR_HEIGHT = 'data-weekcalendarview--large-hour-height'
 const DENSE_DAY = 'data-weekcalendarview--dense-day'
@@ -96,6 +97,8 @@ const CHIPS: readonly {
   readonly name: string
   readonly story: string
   readonly root: (page: Page) => Locator
+  /** The same `::after` draws a 1px edge in normal colours too (the #430 summary's own edge). */
+  readonly normalEdge?: true
 }[] = [
   {
     name: 'a normal chip',
@@ -112,9 +115,16 @@ const CHIPS: readonly {
     story: CONTINUATION,
     root: (page) => page.getByRole('button', { name: /^Conference/ }).locator('xpath=..'),
   },
+  {
+    // #430: the summary strip a day of four or more middle days draws, styled as a chip.
+    name: 'a continuation summary strip',
+    story: CONTINUATION_MANY,
+    root: (page) => page.getByRole('button', { name: /^5 events continue/ }).locator('xpath=..'),
+    normalEdge: true,
+  },
 ]
 
-for (const { name, story, root } of CHIPS) {
+for (const { name, story, root, normalEdge } of CHIPS) {
   test(`${name} keeps a 1px CanvasText edge in forced colours, same box as normal colours`, async ({
     browser,
     baseURL,
@@ -132,7 +142,12 @@ for (const { name, story, root } of CHIPS) {
     expect(inForced.inset).toBe('0px 0px 0px 0px')
     expect(inForced.width).toBe('1px')
     expect(inForced.style).toBe('solid')
-    expect(inNormal.content).toBe('none')
+    if (normalEdge) {
+      expect(inNormal.inset).toBe('0px 0px 0px 0px')
+      expect(inNormal.width).toBe('1px')
+    } else {
+      expect(inNormal.content).toBe('none')
+    }
     expect(inForced.box).toBe(inNormal.box)
     await forced.close()
     await normal.close()
@@ -222,6 +237,12 @@ const FOCUS_CHIPS: readonly {
     name: 'an overlay chip',
     story: NARROW_OVERLAP,
     root: (page) => page.getByRole('button', { name: /^Run/ }).locator('xpath=..'),
+  },
+  {
+    // #430: the summary strip a day of four or more middle days draws, styled as a chip.
+    name: 'a continuation summary strip',
+    story: CONTINUATION_MANY,
+    root: (page) => page.getByRole('button', { name: /^5 events continue/ }).locator('xpath=..'),
   },
 ]
 
