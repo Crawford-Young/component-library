@@ -9,6 +9,7 @@ import { CHILD_FOCUS_BANDS, FOCUS_BANDS, HAS_HANDOFF } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { ChipListPopover, type ListedChipProps } from './chip-list-popover'
 import { DAY_NAMES } from './day-names'
+import { selectedEdgeCls } from './selected-edge'
 
 export interface ContinuationSummaryProps {
   readonly day: Date
@@ -19,6 +20,11 @@ export interface ContinuationSummaryProps {
   /** The window cuts the day at its top / bottom (#424): that end is square. */
   readonly cutStart: boolean
   readonly cutEnd: boolean
+  /**
+   * The grid is the scroll frame's last content (no after-row below it). The strip runs to the
+   * grid's end, so the frame cuts its selection ring's bottom side there (#448).
+   */
+  readonly atFrameEnd: boolean
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
   readonly focusDay: () => void
 }
@@ -34,6 +40,22 @@ const SUMMARY_EDGE =
   "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-muted-foreground after:content-[''] [@media(forced-colors:none)]:has-[>button:focus-visible]:after:border-transparent"
 
 /**
+ * A selected strip at the frame's end draws its ring's bottom side inside it, as a chip does
+ * (#436), but 2px in, as forced colours already draw it: the strip's own 1px edge keeps the
+ * outer pixel, so the line has page colour each side of it there too, as the outside ring has
+ * between it and the edge (#448).
+ */
+const SUMMARY_BOTTOM_LINE = 'before:bottom-0.5'
+
+/**
+ * The hover fill on the strip's root, under its `::before` line (#448) and focus bands: the
+ * button's own fill painted over both. Where `:has()` does not work, the button keeps it, as the
+ * focus bands hand off (`HAS_HANDOFF`).
+ */
+const SUMMARY_HOVER = '[@media(hover:hover)]:has-[>button:hover]:bg-item-hover'
+const SUMMARY_BUTTON_HOVER = 'hover:bg-item-hover supports-[selector(:has(*))]:hover:bg-transparent'
+
+/**
  * One strip for a day's four or more middle-day continuations (#430), in the strip lane: "N events
  * continue", written down the strip, opening a list of them as chips with their own popovers.
  * Styled as a chip: the focus bands inside its box, the 1px CanvasText edge in forced colours, and
@@ -45,6 +67,7 @@ export function ContinuationSummary({
   style,
   cutStart,
   cutEnd,
+  atFrameEnd,
   chipActions,
   focusDay,
 }: ContinuationSummaryProps): React.JSX.Element {
@@ -55,6 +78,7 @@ export function ContinuationSummary({
       data-continuation-summary=""
       className={cn(
         'pointer-events-auto relative overflow-hidden rounded bg-muted text-[10px] font-medium text-foreground',
+        SUMMARY_HOVER,
         SUMMARY_EDGE,
         FORCED_COLORS_EDGE,
         CHILD_FOCUS_BANDS,
@@ -62,6 +86,7 @@ export function ContinuationSummary({
         cutEnd && 'rounded-b-none',
         selected > 0 && SELECTED_RING,
         selected > 0 && SELECTED_FORCED_COLORS,
+        selected > 0 && atFrameEnd && [selectedEdgeCls(false, true), SUMMARY_BOTTOM_LINE],
       )}
       style={style}
     >
@@ -70,7 +95,8 @@ export function ContinuationSummary({
           <button
             type="button"
             className={cn(
-              'flex h-full w-full items-start justify-center overflow-hidden py-1 [writing-mode:vertical-rl] hover:bg-item-hover',
+              'flex h-full w-full items-start justify-center overflow-hidden py-1 [writing-mode:vertical-rl]',
+              SUMMARY_BUTTON_HOVER,
               FOCUS_BANDS,
               HAS_HANDOFF,
             )}

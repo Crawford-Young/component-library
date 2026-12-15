@@ -24,7 +24,10 @@ const FIVE: readonly CalendarEvent[] = [
 const BY_START = ['Road trip', 'Hackathon', 'Retreat', 'Conference', 'Festival'] as const
 const SUMMARY = '5 events continue on Tuesday 5'
 const LIST = 'Tuesday 5, continuing all day'
-/** The view's summary floor: a 24px target inside the chip's 1px inset on each side. */
+/**
+ * The view's summary floor: a 24px target inside the chip's 1px inset on each side, up to the
+ * strip lane's cap (about 19px drawn at 390px, where 2.5.8 holds only by its spacing exception).
+ */
 const SUMMARY_FLOOR_PX = 26
 /** A one-hour event on Tuesday: no strip lists it. */
 const LUNCH: CalendarEvent = {
@@ -284,6 +287,47 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     const root = screen.getByRole('button', { name: SUMMARY }).parentElement!
     expect(root).not.toHaveClass('ring-2')
     expect(root).not.toHaveClass('forced-colors:outline-[color:Highlight]')
+  })
+
+  describe('selected at the end of the scroll frame (#448)', () => {
+    // The #436 line inside the strip's bottom: a 2px ring-colour border with a page-colour stripe
+    // each side, 2px in (inside the strip's 1px edge), 4px in while focused.
+    const BOTTOM_LINE = [
+      'isolate',
+      'before:absolute',
+      'before:-z-10',
+      'before:border-ring',
+      'before:border-b-2',
+      'before:bottom-0.5',
+      'has-[>button:focus-visible]:before:bottom-[4px]',
+      'forced-colors:before:border-[color:Highlight]',
+      'forced-colors:before:bottom-0.5',
+      'before:[box-shadow:inset_0_-1px_rgb(var(--background)),0_1px_rgb(var(--background))]',
+    ]
+
+    it('draws its ring’s bottom side inside it where the grid is the frame’s last content', () => {
+      renderWeek(FIVE, { hourStart: 0, hourCount: 24, selectedEventIds: ['c2'] })
+      const root = screen.getByRole('button', { name: `${SUMMARY}, 1 selected` }).parentElement!
+      expect(root).toHaveClass(...BOTTOM_LINE)
+      // The strip's own edge keeps the outer pixel: the line is not drawn under it.
+      expect(root).not.toHaveClass('before:bottom-px')
+      // Only the bottom: the strip lane never reaches the column's right edge.
+      expect(root).not.toHaveClass('before:border-r-2')
+    })
+
+    it('draws none unselected', () => {
+      renderWeek(FIVE, { hourStart: 0, hourCount: 24 })
+      const root = screen.getByRole('button', { name: SUMMARY }).parentElement!
+      expect(root).not.toHaveClass('before:border-b-2')
+    })
+
+    it('draws none where an after-row below the grid leaves room for the ring', () => {
+      // Monday's start pieces begin after 18:00: the after-row lists them.
+      renderWeek(FIVE, { hourStart: 8, hourCount: 10, fixedWindow: true, selectedEventIds: ['c2'] })
+      const root = screen.getByRole('button', { name: `${SUMMARY}, 1 selected` }).parentElement!
+      expect(root).toHaveClass('ring-2')
+      expect(root).not.toHaveClass('before:border-b-2')
+    })
   })
 
   it('draws an edge in a token that stands apart from the grid, hidden while focused', () => {
