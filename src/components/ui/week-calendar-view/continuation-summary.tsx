@@ -9,6 +9,7 @@ import { CHILD_FOCUS_BANDS, FOCUS_BANDS, HAS_HANDOFF } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { ChipListPopover, type ListedChipProps } from './chip-list-popover'
 import { DAY_NAMES } from './day-names'
+import { selectedEdgeCls } from './selected-edge'
 
 export interface ContinuationSummaryProps {
   readonly day: Date
@@ -19,6 +20,11 @@ export interface ContinuationSummaryProps {
   /** The window cuts the day at its top / bottom (#424): that end is square. */
   readonly cutStart: boolean
   readonly cutEnd: boolean
+  /**
+   * The grid is the scroll frame's last content (no after-row below it). The strip runs to the
+   * grid's end, so the frame cuts its selection ring's bottom side there (#448).
+   */
+  readonly atFrameEnd: boolean
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
   readonly focusDay: () => void
 }
@@ -34,6 +40,14 @@ const SUMMARY_EDGE =
   "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-muted-foreground after:content-[''] [@media(forced-colors:none)]:has-[>button:focus-visible]:after:border-transparent"
 
 /**
+ * A selected strip at the frame's end draws its ring's bottom side inside it, as a chip does
+ * (#436), but 2px in, as forced colours already draw it: the strip's own 1px edge keeps the
+ * outer pixel, so the line has page colour each side of it there too, as the outside ring has
+ * between it and the edge (#448).
+ */
+const SUMMARY_BOTTOM_LINE = 'before:bottom-0.5'
+
+/**
  * One strip for a day's four or more middle-day continuations (#430), in the strip lane: "N events
  * continue", written down the strip, opening a list of them as chips with their own popovers.
  * Styled as a chip: the focus bands inside its box, the 1px CanvasText edge in forced colours, and
@@ -45,6 +59,7 @@ export function ContinuationSummary({
   style,
   cutStart,
   cutEnd,
+  atFrameEnd,
   chipActions,
   focusDay,
 }: ContinuationSummaryProps): React.JSX.Element {
@@ -62,6 +77,7 @@ export function ContinuationSummary({
         cutEnd && 'rounded-b-none',
         selected > 0 && SELECTED_RING,
         selected > 0 && SELECTED_FORCED_COLORS,
+        selected > 0 && atFrameEnd && [selectedEdgeCls(false, true), SUMMARY_BOTTOM_LINE],
       )}
       style={style}
     >
