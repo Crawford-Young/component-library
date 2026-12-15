@@ -226,10 +226,12 @@ describe('WeekCalendarView middle-day continuation strip (#381)', () => {
     expect(within(dialog).getByText('Mon 4, 20:00 – Thu 7, 08:00')).toBeInTheDocument()
   })
 
-  it("does not crash on a week view of an event whose own id contains ':overflow:'", async () => {
+  it("draws a week of an event whose own id contains ':overflow:' as any other (#460)", async () => {
     renderWeek([{ ...CONFERENCE, id: 'x:overflow:y' }])
     expect(screen.getAllByRole('button', { name: /conference/i })).toHaveLength(4)
-    await userEvent.click(chipsIn(MON, /conference/i)[0]!)
+    // Its first day is its own start chip, not a continuation.
+    expect(chipsIn(MON, /conference/i)[0]).not.toHaveAccessibleName(/continues all day/)
+    await userEvent.click(chipsIn(TUE, /conference/i)[0]!)
     const dialog = screen.getByRole('dialog', { name: 'Conference' })
     expect(within(dialog).getByText('Mon 4, 20:00 – Thu 7, 08:00')).toBeInTheDocument()
   })

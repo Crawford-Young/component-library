@@ -619,12 +619,24 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
 // keep Tue/Thu and Sat/Sun apart. Under 1.75em (the widest pair, "We" at weight 500, measures
 // 1.55em in DejaVu Sans, so wider UI fonts still fit; a 200px viewport leaves 1.33em) not even that fits, so the short label is not drawn and only the date shows (#420).
 const SHORT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+// The view's generated piece ids (#460): `<id>:recur:<date>` for a series instance
+// (`expandRecurringEvents`) and `<id>:overflow:<date>` for a later day's continuation
+// (`splitOvernightEvents`), the date as `formatDateISO` writes it. Matched only as that suffix, so
+// a consumer id that merely holds `:recur:` or `:overflow:` is an ordinary event.
+const RECUR_SUFFIX = /:recur:\d{4,}-\d{2}-\d{2}$/
+const OVERFLOW_SUFFIX = /:overflow:\d{4,}-\d{2}-\d{2}$/
+
 function isRecurrenceInstance(id: string): boolean {
-  return id.includes(':recur:')
+  return RECUR_SUFFIX.test(id)
 }
 
 function isOverflowEvent(id: string): boolean {
-  return id.includes(':overflow:')
+  return OVERFLOW_SUFFIX.test(id)
+}
+
+// The id a continuation piece was split from (a series instance's own, for a recurring one).
+function overflowSourceId(id: string): string {
+  return id.replace(OVERFLOW_SUFFIX, '')
 }
 
 // A multi-day event's middle-day piece (#381): a continuation (which starts at local midnight)
@@ -633,16 +645,14 @@ function isMiddleContinuation(event: CalendarEvent): boolean {
   return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
 }
 
-// The whole event a continuation piece was split from (#427), as a range: the piece's id up to its
-// LAST `:overflow:` (the suffix ends in a date, so an id that itself holds `:overflow:` still
-// resolves) is that event's (a series instance's own, for a recurring one). `drawn` holds every
-// drawn event by id, which includes each split event itself; an event that is no piece (its own
-// id holds `:overflow:`) finds nothing there and is its own whole.
+// The whole event a continuation piece was split from (#427), as a range. `drawn` holds every
+// drawn event by id, which includes each split event itself; a consumer id that is itself written
+// in the generated form finds nothing there and is its own whole.
 function continuationOf(
   piece: CalendarEvent,
   drawn: ReadonlyMap<string, CalendarEvent>,
 ): ChipContinuation {
-  const whole = drawn.get(piece.id.slice(0, piece.id.lastIndexOf(':overflow:'))) ?? piece
+  const whole = drawn.get(overflowSourceId(piece.id)) ?? piece
   return { start: whole.start, end: whole.end }
 }
 
@@ -657,10 +667,10 @@ function continuationListOrder(
   return [...pieces].sort((a, b) => startOf(a) - startOf(b) || a.title.localeCompare(b.title))
 }
 
-// Strip all synthetic suffixes to get the original event id
+// Strip the generated suffixes (a continuation's, then a series instance's) to get the original
+// event id.
 function getBaseId(id: string): string {
-  const withoutOverflow = id.includes(':overflow:') ? id.split(':overflow:')[0] : id
-  return withoutOverflow.includes(':recur:') ? withoutOverflow.split(':recur:')[0] : withoutOverflow
+  return overflowSourceId(id).replace(RECUR_SUFFIX, '')
 }
 
 // The shown columns a series draws an instance in: its weekdays, never before its start day

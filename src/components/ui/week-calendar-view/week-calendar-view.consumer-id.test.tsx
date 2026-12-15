@@ -1,0 +1,133 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import { WeekCalendarView, type WeekCalendarViewProps } from './week-calendar-view'
+
+// #460: the view marks the pieces it draws with an id suffix, `:recur:<date>` on a series
+// instance and `:overflow:<date>` on a later day's continuation. A consumer's own id that merely
+// contains `:recur:` or `:overflow:` is not such a piece: it renders, drags and edits as an
+// ordinary event, and every handler receives that id unchanged.
+const WEEK = '2026-05-03'
+const SUBSTRINGS = [':recur:', ':overflow:'] as const
+
+function eventWithId(id: string): CalendarEvent {
+  return { id, title: 'Planning', start: '2026-05-04T09:00:00', end: '2026-05-04T10:00:00' }
+}
+
+function renderView(
+  evts: CalendarEvent[],
+  extra: Partial<WeekCalendarViewProps> = {},
+): ReturnType<typeof render> {
+  return render(
+    <WeekCalendarView
+      defaultWeekStart={WEEK}
+      events={evts}
+      hourStart={8}
+      hourCount={14}
+      hourHeight={56}
+      {...extra}
+    />,
+  )
+}
+
+function drag(chip: HTMLElement): void {
+  fireEvent.pointerDown(chip, { pointerId: 1, clientX: 100, clientY: 100 })
+  // Past the drag slop, so the press engages a move.
+  fireEvent.pointerMove(chip, { pointerId: 1, clientX: 100, clientY: 120 })
+  fireEvent.pointerUp(chip, { pointerId: 1 })
+}
+
+describe.each(SUBSTRINGS)("WeekCalendarView consumer id holding '%s' (#460)", (marker) => {
+  const id = `team${marker}planning`
+
+  it('renders one chip with its own popover slot', async () => {
+    renderView([eventWithId(id)], { renderEventPopover: () => <span>custom popover</span> })
+    const chips = screen.getAllByRole('button', { name: /planning/i })
+    expect(chips).toHaveLength(1)
+    await userEvent.click(chips[0]!)
+    expect(screen.getByText('custom popover')).toBeInTheDocument()
+  })
+
+  it('drags as an ordinary event, moving its own id', () => {
+    const onMove = vi.fn()
+    renderView([eventWithId(id)], { onEventMove: onMove })
+    drag(screen.getByRole('button', { name: /planning/i }))
+    expect(onMove).toHaveBeenCalledOnce()
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id }))
+  })
+
+  it('edits as an ordinary event, saving under its own id', async () => {
+    const onEdit = vi.fn()
+    renderView([eventWithId(id)], { onEventEdit: onEdit })
+    await userEvent.click(screen.getByRole('button', { name: /planning/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^edit$/i }))
+    await userEvent.clear(screen.getByLabelText('Title'))
+    await userEvent.type(screen.getByLabelText('Title'), 'Renamed')
+    await userEvent.click(screen.getByRole('button', { name: /save/i }))
+    expect(onEdit).toHaveBeenCalledOnce()
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id,
+        title: 'Renamed',
+        start: new Date(2026, 4, 4, 9).toISOString(),
+      }),
+    )
+  })
+
+  it('deletes as an ordinary event', async () => {
+    const onDelete = vi.fn()
+    const event = eventWithId(id)
+    renderView([event], { onEventDelete: onDelete })
+    await userEvent.click(screen.getByRole('button', { name: /planning/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+    expect(onDelete).toHaveBeenCalledWith(event)
+  })
+
+  it('resolves its own series instances back to its own id', () => {
+    const onMove = vi.fn()
+    renderView([{ ...eventWithId(id), recurrenceDays: ['Mon', 'Wed'] }], { onEventMove: onMove })
+    const chips = screen.getAllByRole('button', { name: /planning/i })
+    expect(chips).toHaveLength(2)
+    // The Wednesday instance moves the series itself.
+    drag(chips[1]!)
+    expect(onMove).toHaveBeenCalledOnce()
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id }))
+  })
+
+  it('resolves its own continuation back to its own id and range', async () => {
+    const onMove = vi.fn()
+    renderView([{ ...eventWithId(id), start: '2026-05-04T20:00:00', end: '2026-05-05T09:00:00' }], {
+      onEventMove: onMove,
+      onEventEdit: vi.fn(),
+    })
+    const [first, continuation] = screen.getAllByRole('button', { name: /planning/i })
+    // A continuation has no actions of its own: no drag, no edit.
+    drag(continuation!)
+    expect(onMove).not.toHaveBeenCalled()
+    await userEvent.click(continuation!)
+    expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    drag(first!)
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id }))
+  })
+})
+
+describe('WeekCalendarView consumer id written in the generated form (#460)', () => {
+  it('still opens a popover on a multi-day event whose id ends like a continuation', async () => {
+    renderView(
+      [
+        {
+          ...eventWithId('conf:overflow:2026-05-01'),
+          start: '2026-05-04T20:00:00',
+          end: '2026-05-07T08:00:00',
+        },
+      ],
+      { hourStart: 0, hourCount: 24 },
+    )
+    const chips = screen.getAllByRole('button', { name: /planning/i })
+    expect(chips).toHaveLength(4)
+    await userEvent.click(chips[0]!)
+    expect(screen.getByRole('dialog', { name: 'Planning' })).toBeInTheDocument()
+  })
+})
