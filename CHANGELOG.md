@@ -1,5 +1,12 @@
 # @cy/ui
 
+## 0.50.20
+
+### Patch Changes
+
+- 307f2c3: `WeekCalendarView` holds each middle-day continuation strip to 26px (was 12px), so split strips meet WCAG 2.5.8 target size through its spacing exception, and draws the "N events continue" summary wherever a day's strips can't each have that in half the column, at any width (two strips in a column under 104px, three under 156px; four or more as before). Strips no longer split the half-column cap into slices under the target size; a lone strip stays a strip, and in a narrow column it is now held to 26px capped at half the column (about 21.5px at 390px, was 12px), leaving less room for that day's other events.
+- 307f2c3: `WeekCalendarView` keys each drawn piece by its source as well as its id, so a consumer event whose id equals one the view generates (`x:overflow:2026-05-04` beside a multi-day `x`) no longer duplicates React keys, and hover-shrink shrinks only the hovered chip.
+
 ## 0.50.19
 
 ### Patch Changes
