@@ -204,11 +204,19 @@ describe('WeekCalendarView middle-day continuation strip (#381)', () => {
     expect(across(chipsIn(0, /conference/i)[0]!)).toEqual(STRIP)
   })
 
-  it('says it continues all day in the popover', async () => {
+  it('says it continues all day in the popover, with the whole event range (#427)', async () => {
     renderDay([CONFERENCE])
     await userEvent.click(chipsIn(0, /conference/i)[0]!)
     const dialog = screen.getByRole('dialog', { name: 'Conference' })
-    expect(within(dialog).getByText('continues all day')).toBeInTheDocument()
+    expect(within(dialog).getByText('Continues all day')).toBeInTheDocument()
+    expect(within(dialog).getByText('Mon 4, 20:00 – Thu 7, 08:00')).toBeInTheDocument()
+  })
+
+  it('takes a recurring instance range from its own instance (#427)', async () => {
+    renderDay([{ ...CONFERENCE, recurrenceDays: ['Mon'] }], '2026-05-12')
+    await userEvent.click(chipsIn(0, /conference/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Conference' })
+    expect(within(dialog).getByText('Mon 11, 20:00 – Thu 14, 08:00')).toBeInTheDocument()
   })
 
   it('keeps a first day that starts at midnight whole, as before', () => {

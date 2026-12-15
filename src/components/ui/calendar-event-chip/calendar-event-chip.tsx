@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
-import { ChipContinuesAllDayContext } from './continues-all-day'
+import { ChipContinuesAllDayContext, type ChipContinuation } from './continues-all-day'
 import { FORCED_COLORS_EDGE } from './forced-colors-edge'
 import { SELECTED_FORCED_COLORS, SELECTED_RING } from './selected-ring'
 import { ChipDrawnMinutesContext } from './drawn-minutes'
@@ -18,6 +18,7 @@ import {
   type PopoverPlacement,
 } from './popover-side'
 import { TimeInput } from '@/components/ui/time-input'
+import { SHORT_DAY_NAMES } from '@/components/ui/week-calendar-view/day-names'
 import { armClickGuard } from './click-guard'
 import { useReturnFocus } from './return-focus'
 
@@ -211,8 +212,10 @@ export interface CalendarEventChipProps {
 
 /** A touch held this long (ms) without moving toggles the chip's selection. */
 const LONG_PRESS_MS = 500
-/** A middle-day continuation's time text (#381), in the chip's name and its popover. */
+/** A middle-day continuation's time text (#381), in the chip's name. */
 const CONTINUES_ALL_DAY = 'continues all day'
+/** The same, as its own line in the popover, over the whole event's range (#427). */
+const CONTINUES_ALL_DAY_LINE = 'Continues all day'
 /** Finger travel (px) that cancels a pending long-press; the view's drag slop. */
 const LONG_PRESS_SLOP_PX = 3
 
@@ -268,25 +271,40 @@ function toDraft(ev: CalendarEvent): DraftEvent {
   }
 }
 
+/** A local 12-hour clock time without its period, e.g. "8:05". */
+function fmt12h(d: Date): string {
+  const h = d.getHours() % 12 || 12
+  const m = d.getMinutes().toString().padStart(2, '0')
+  return `${h}:${m}`
+}
+
+function period(d: Date): 'AM' | 'PM' {
+  return d.getHours() < 12 ? 'AM' : 'PM'
+}
+
 function formatTimeRange(start: string, end: string, use24h = false): string {
   const s = new Date(start)
   const e = new Date(end)
   if (use24h) {
     return `${fmt24h(s)}–${fmt24h(e)}`
   }
-  const sH = s.getHours()
-  const eH = e.getHours()
-  const sPeriod = sH < 12 ? 'AM' : 'PM'
-  const ePeriod = eH < 12 ? 'AM' : 'PM'
-  const fmt = (d: Date): string => {
-    const h = d.getHours() % 12 || 12
-    const m = d.getMinutes().toString().padStart(2, '0')
-    return `${h}:${m}`
-  }
+  const sPeriod = period(s)
+  const ePeriod = period(e)
   if (sPeriod === ePeriod) {
-    return `${fmt(s)}–${fmt(e)} ${sPeriod}`
+    return `${fmt12h(s)}–${fmt12h(e)} ${sPeriod}`
   }
-  return `${fmt(s)} ${sPeriod}–${fmt(e)} ${ePeriod}`
+  return `${fmt12h(s)} ${sPeriod}–${fmt12h(e)} ${ePeriod}`
+}
+
+/**
+ * The whole event's range on a middle-day continuation's popover (#427): each end's local weekday,
+ * date and clock time, e.g. "Mon 4, 8:00 PM – Thu 7, 8:00 AM". The date keeps an event of a week or
+ * more from reading as starting and ending on the same weekday.
+ */
+function formatContinuationRange(whole: ChipContinuation, use24h: boolean): string {
+  const end = (d: Date): string =>
+    `${SHORT_DAY_NAMES[d.getDay()]} ${d.getDate()}, ${use24h ? fmt24h(d) : `${fmt12h(d)} ${period(d)}`}`
+  return `${end(new Date(whole.start))} – ${end(new Date(whole.end))}`
 }
 
 function ClockIcon(): React.JSX.Element {
@@ -722,7 +740,8 @@ export function CalendarEventChip({
 
   // A multi-day event's middle day (#381) runs midnight to midnight: it says it continues all
   // day, in the name and the popover, instead of a range that reads as zero length.
-  const continuesAllDay = React.useContext(ChipContinuesAllDayContext)
+  const continuation = React.useContext(ChipContinuesAllDayContext)
+  const continuesAllDay = continuation !== null
   const timeRange = continuesAllDay
     ? CONTINUES_ALL_DAY
     : formatTimeRange(event.start, event.end, use24h)
@@ -1086,7 +1105,14 @@ export function CalendarEventChip({
               <div className="space-y-2 px-3 py-2">
                 <div className="flex items-start gap-2 text-muted-foreground">
                   <ClockIcon />
-                  <p className="text-xs">{timeRange}</p>
+                  {continuation === null ? (
+                    <p className="text-xs">{timeRange}</p>
+                  ) : (
+                    <div className="text-xs">
+                      <p>{CONTINUES_ALL_DAY_LINE}</p>
+                      <p>{formatContinuationRange(continuation, use24h)}</p>
+                    </div>
+                  )}
                 </div>
                 {showStreak && (
                   // On the chip the streak rides the time line, which a one-line chip often

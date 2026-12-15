@@ -6,6 +6,7 @@ import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import { CONTINUATION_SUMMARY_AT, layoutDayColumn } from './day-column-layout'
 import { ContinuationSummary } from './continuation-summary'
+import { SHORT_DAY_NAMES } from './day-names'
 import { selectedEdgeCls } from './selected-edge'
 import {
   drawnSpan,
@@ -25,7 +26,10 @@ import {
   type LockedChangeContext,
 } from '@/components/ui/calendar-event-chip'
 import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
-import { ChipContinuesAllDayContext } from '@/components/ui/calendar-event-chip/continues-all-day'
+import {
+  ChipContinuesAllDayContext,
+  type ChipContinuation,
+} from '@/components/ui/calendar-event-chip/continues-all-day'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import {
   EMOJI_TITLE_CLAIM_EM,
@@ -609,7 +613,6 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
   )
 }
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 // Drawn by a ::before in place of the 3-letter label when the header button's content is under
 // 2.4em wide (em of the button's own font, about 29px at text-xs; "Wed" is about 2.2em) (#416).
 // Empty alt text keeps it out of the accessible name, which stays the 3-letter label; two letters
@@ -631,13 +634,25 @@ function isMiddleContinuation(event: CalendarEvent): boolean {
   return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
 }
 
+// The whole event a continuation piece was split from (#427), as a range: the piece's id up to
+// `:overflow:` is that event's (a series instance's own, for a recurring one). `drawn` holds every
+// drawn event by id, which includes each split event itself.
+function continuationOf(
+  piece: CalendarEvent,
+  drawn: ReadonlyMap<string, CalendarEvent>,
+): ChipContinuation {
+  const whole = drawn.get(piece.id.split(':overflow:')[0]!)!
+  return { start: whole.start, end: whole.end }
+}
+
 // The #430 list's order for a day's middle-day pieces: each by its own event's start (every piece
-// starts at midnight), then title. `starts` holds each drawn event's start (ms) by id.
+// starts at midnight), then title.
 function continuationListOrder(
   pieces: readonly CalendarEvent[],
-  starts: ReadonlyMap<string, number>,
+  drawn: ReadonlyMap<string, CalendarEvent>,
 ): CalendarEvent[] {
-  const startOf = (piece: CalendarEvent): number => starts.get(piece.id.split(':overflow:')[0]!)!
+  const startOf = (piece: CalendarEvent): number =>
+    new Date(continuationOf(piece, drawn).start).getTime()
   return [...pieces].sort((a, b) => startOf(a) - startOf(b) || a.title.localeCompare(b.title))
 }
 
@@ -1180,11 +1195,9 @@ export function WeekCalendarView({
       ),
     [localEvents, days],
   )
-  // Each drawn event's start (ms) by id, for the #430 list's order.
-  const eventStarts = React.useMemo(
-    () => new Map(timedEvents.map((e) => [e.id, new Date(e.start).getTime()])),
-    [timedEvents],
-  )
+  // Each drawn event by id: a continuation's whole event, for the #430 list's order and the
+  // popover's range (#427).
+  const drawnEvents = React.useMemo(() => new Map(timedEvents.map((e) => [e.id, e])), [timedEvents])
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
   // A header expansion yields to the app: it clears when `expandedDate`, `dayCount` or
@@ -2007,7 +2020,7 @@ export function WeekCalendarView({
                 className="[@container(max-width:2.4em)]:before:content-[attr(data-short)_/_'']"
               >
                 <span className="[@container(max-width:2.4em)]:sr-only">
-                  {DAY_LABELS[day.getDay()]}
+                  {SHORT_DAY_NAMES[day.getDay()]}
                 </span>
               </div>{' '}
               <div
@@ -2127,7 +2140,7 @@ export function WeekCalendarView({
                     day={day}
                     events={continuationListOrder(
                       strips.map((slot) => slot.event),
-                      eventStarts,
+                      drawnEvents,
                     )}
                     style={getEventStyle(
                       strips[0]!,
@@ -2140,6 +2153,7 @@ export function WeekCalendarView({
                     atFrameEnd={!afterRowShown}
                     chipActions={chipActions}
                     focusDay={() => focusDayHeader(dayIdx)}
+                    continuationOf={(piece) => continuationOf(piece, drawnEvents)}
                   />
                 )}
                 {positioned.map((slot) => {
@@ -2301,7 +2315,10 @@ export function WeekCalendarView({
                     )
                   // A middle-day continuation says it continues all day (#381).
                   return isMiddleContinuation(evt) ? (
-                    <ChipContinuesAllDayContext.Provider key={evt.id} value>
+                    <ChipContinuesAllDayContext.Provider
+                      key={evt.id}
+                      value={continuationOf(evt, drawnEvents)}
+                    >
                       {clipped}
                     </ChipContinuesAllDayContext.Provider>
                   ) : (

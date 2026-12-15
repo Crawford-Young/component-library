@@ -1,5 +1,6 @@
 import * as React from 'react'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import type { ChipContinuation } from '@/components/ui/calendar-event-chip/continues-all-day'
 import { FORCED_COLORS_EDGE } from '@/components/ui/calendar-event-chip/forced-colors-edge'
 import {
   SELECTED_FORCED_COLORS,
@@ -27,6 +28,8 @@ export interface ContinuationSummaryProps {
   readonly atFrameEnd: boolean
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
   readonly focusDay: () => void
+  /** Each listed piece's whole event, for its popover's range (#427). */
+  readonly continuationOf: (piece: CalendarEvent) => ChipContinuation
 }
 
 /*
@@ -74,6 +77,7 @@ export function ContinuationSummary({
   atFrameEnd,
   chipActions,
   focusDay,
+  continuationOf,
 }: ContinuationSummaryProps): React.JSX.Element {
   const dayName = `${DAY_NAMES[day.getDay()]} ${day.getDate()}`
   const selected = events.filter((event) => chipActions(event).selected === true).length
@@ -120,7 +124,7 @@ export function ContinuationSummary({
         events={events}
         chipActions={chipActions}
         focusDay={focusDay}
-        continuesAllDay
+        continuationOf={continuationOf}
       />
     </div>
   )

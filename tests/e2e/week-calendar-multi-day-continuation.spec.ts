@@ -98,7 +98,7 @@ for (const width of WIDTHS) {
       }
       await trigger.click()
       await expect(page.getByRole('dialog', { name: 'Conference' })).toContainText(
-        'continues all day',
+        'Continues all day',
       )
     })
 

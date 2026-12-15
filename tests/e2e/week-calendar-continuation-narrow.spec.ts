@@ -100,7 +100,7 @@ test('a press in each strip opens that strip', async ({ page }) => {
   await openStory(page)
   for (const h of await sweepStrips(page)) {
     await page.mouse.click((h.ownLeft + h.ownRight) / 2, h.y)
-    await expect(page.getByRole('dialog', { name: h.title })).toContainText('continues all day')
+    await expect(page.getByRole('dialog', { name: h.title })).toContainText('Continues all day')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog', { name: h.title })).toBeHidden()
     // The close ends with focus back on this strip, which Radix's focus scope returns on a timer
