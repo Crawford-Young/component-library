@@ -189,3 +189,66 @@ describe('popoverPlacementFor: where the content fits whole (#449)', () => {
     })
   })
 })
+
+describe('popoverPlacementFor: inside a consumer scroll frame (#447)', () => {
+  /** `trigger`'s parent: a frame from `top` to `bottom` with `overflowY`, in the document. */
+  function inFrame(el: HTMLElement, top: number, bottom: number, overflowY = 'auto'): void {
+    const frame = document.createElement('div')
+    frame.style.overflowY = overflowY
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: top,
+      left: 0,
+      right: 390,
+      top,
+      bottom,
+      width: 390,
+      height: bottom - top,
+      toJSON: () => ({}),
+    })
+    frame.append(el)
+    document.body.append(frame)
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren()
+  })
+
+  it("opens over the trigger from the frame's top where the frame clips it above", () => {
+    // A 600px frame under a 160px header, scrolled: the strip starts above the frame (7) and runs
+    // past it; its visible part is the frame's 176..776, not the viewport's 8.
+    const el = phoneTrigger(7, 1351)
+    inFrame(el, 176, 776)
+    expect(popoverPlacementFor(el, WIDTH, OFFSET)).toEqual({
+      side: 'bottom',
+      sideOffset: 176 - 1351,
+    })
+    expect(popoverPlacementFor(el, WIDTH, OFFSET, 176).sideOffset).toBe(176 - 1351)
+  })
+
+  it('takes the room below only where the frame shows the trigger down to its bottom', () => {
+    // The viewport has room under the trigger (500), but the frame clips it at 400: below would
+    // open past the frame, away from the visible part. Above (150) is short of the least room.
+    const el = phoneTrigger(150, 500)
+    inFrame(el, 100, 400)
+    expect(popoverPlacementFor(el, WIDTH, OFFSET).sideOffset).toBe(150 - 500)
+    // Unclipped, as without a frame: below.
+    document.body.replaceChildren()
+    inFrame(el, 100, 600)
+    expect(popoverPlacementFor(el, WIDTH, OFFSET).sideOffset).toBe(OFFSET)
+  })
+
+  it('takes the room above only where the frame shows the trigger from its top', () => {
+    // Room above in the viewport (500), short below (144), but the frame starts at 520: the
+    // list Radix flips above would sit over the consumer's header, off the visible 520..700.
+    const el = phoneTrigger(500, 700)
+    inFrame(el, 520, 844)
+    expect(popoverPlacementFor(el, WIDTH, OFFSET).sideOffset).toBe(520 - 700)
+  })
+
+  it('ignores an ancestor that does not clip', () => {
+    const el = phoneTrigger(150, 500)
+    inFrame(el, 100, 400, 'visible')
+    expect(popoverPlacementFor(el, WIDTH, OFFSET).sideOffset).toBe(OFFSET)
+  })
+})

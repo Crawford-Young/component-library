@@ -20,6 +20,31 @@ export interface PopoverPlacement {
   readonly sideOffset: number
 }
 
+/** Computed `overflow-y` values that clip a box's content. */
+const CLIPPING_OVERFLOW = /auto|scroll|hidden|clip/
+
+/** A vertical span in viewport px. */
+interface Span {
+  readonly top: number
+  readonly bottom: number
+}
+
+/**
+ * The top and bottom of `el`'s visible part: its box clipped by every ancestor below `body` that
+ * clips its overflow (a consumer's scroll frame, #447), and by the viewport.
+ */
+function visibleSpan(el: HTMLElement, rect: DOMRect): Span {
+  let top = Math.max(rect.top, 0)
+  let bottom = Math.min(rect.bottom, window.innerHeight)
+  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+    if (!CLIPPING_OVERFLOW.test(getComputedStyle(a).overflowY)) continue
+    const frame = a.getBoundingClientRect()
+    top = Math.max(top, frame.top)
+    bottom = Math.min(bottom, frame.bottom)
+  }
+  return { top, bottom }
+}
+
 /**
  * Internal (not exported from the barrel): where a popover `widthPx` wide, `sideOffset` from its
  * trigger `el`, opens. Radix only flips `right` to `left`; neither fits beside a narrow trigger on
@@ -34,6 +59,12 @@ export interface PopoverPlacement {
  * where it holds the popover whole, else over the trigger where that does (#449): a side with
  * the least room but not the content opened a list shorter than its content. Where nothing holds
  * it whole, the least room decides, as without a height.
+ *
+ * The visible part is the trigger's box inside the viewport and every ancestor that clips its
+ * overflow (#447): below or above counts only where that edge of the trigger is visible, and the
+ * popover pulled over the trigger starts at the visible part's top, so a trigger a consumer's
+ * scroll frame clips gets the popover beside what the frame shows, not over the frame's
+ * surroundings.
  */
 export function popoverPlacementFor(
   el: HTMLElement,
@@ -46,16 +77,19 @@ export function popoverPlacementFor(
   if (window.innerWidth - rect.right >= needed || rect.left >= needed) {
     return { side: 'right', sideOffset }
   }
-  const below = window.innerHeight - rect.bottom
-  const overTop = Math.max(rect.top, POPOVER_COLLISION_PADDING_PX)
+  const visible = visibleSpan(el, rect)
+  // The room beyond each edge; none where something clips that edge.
+  const below = rect.bottom > visible.bottom ? 0 : window.innerHeight - rect.bottom
+  const above = rect.top < visible.top ? 0 : rect.top
+  const overTop = Math.max(visible.top, POPOVER_COLLISION_PADDING_PX)
   const over: PopoverPlacement = { side: 'bottom', sideOffset: overTop - rect.bottom }
   if (heightPx !== undefined) {
     const whole = heightPx + sideOffset + POPOVER_COLLISION_PADDING_PX
-    if (below >= whole || rect.top >= whole) return { side: 'bottom', sideOffset }
+    if (below >= whole || above >= whole) return { side: 'bottom', sideOffset }
     if (window.innerHeight - overTop - POPOVER_COLLISION_PADDING_PX >= heightPx) return over
   }
   const room = MIN_POPOVER_ROOM_PX + sideOffset + POPOVER_COLLISION_PADDING_PX
-  if (below >= room || rect.top >= room) {
+  if (below >= room || above >= room) {
     return { side: 'bottom', sideOffset }
   }
   return over

@@ -201,3 +201,96 @@ for (const w of PHONE_WINDOWS) {
     })
   }
 }
+
+/*
+ * #447: a consumer puts the calendar in a scroll frame shorter than the viewport (600px, under a
+ * 160px header of its own, or at the top). Scrolled, a window-tall strip runs past both of the
+ * frame's edges, so only the frame's height of it is visible. The popover opens next to that
+ * visible part, inside the viewport: not over the consumer's header, nor beyond the frame.
+ */
+const FRAME_PX = 600
+const FRAMES = [
+  { label: 'at the top', headerPx: 0 },
+  { label: 'under a 160px header', headerPx: 160 },
+] as const
+const FRAME_SCROLLS = [300, 700] as const
+
+interface FramedOpen {
+  readonly popover: {
+    readonly top: number
+    readonly bottom: number
+    readonly left: number
+    readonly right: number
+  }
+  readonly visible: { readonly top: number; readonly bottom: number }
+  readonly trigger: { readonly top: number; readonly bottom: number }
+  readonly vw: number
+  readonly vh: number
+}
+
+for (const f of FRAMES) {
+  for (const t of TRIGGERS) {
+    for (const scroll of FRAME_SCROLLS) {
+      test(`390px, full day in a ${FRAME_PX}px frame ${f.label}, scrolled ${scroll}px: ${t.label} opens next to the trigger's visible part (#447)`, async ({
+        page,
+      }) => {
+        await page.goto(
+          `/iframe.html?id=${t.story}&viewMode=story&globals=backgrounds.value:!hex(09090b)&args=hourStart:0;hourCount:24`,
+        )
+        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        // The consumer's frame: the story root, scrolling its own overflow.
+        await page.evaluate(
+          ([header, height, y]) => {
+            const root = document.querySelector<HTMLElement>('#storybook-root')!
+            Object.assign(root.style, {
+              marginTop: `${header}px`,
+              height: `${height}px`,
+              overflowY: 'auto',
+            })
+            root.scrollTop = y
+          },
+          [f.headerPx, FRAME_PX, scroll] as const,
+        )
+        const trigger = t.trigger(page)
+        const frameBox = (await page.locator('#storybook-root').boundingBox())!
+        const box = (await trigger.boundingBox())!
+        await page.mouse.click(
+          box.x + box.width / 2,
+          (Math.max(box.y, frameBox.y) + Math.min(box.y + box.height, frameBox.y + FRAME_PX)) / 2,
+        )
+        const d = page.getByRole('dialog', { name: t.dialog })
+        await expect(d).toHaveAttribute('data-state', 'open')
+        await d.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        const o: FramedOpen = await d.evaluate((el) => {
+          const p = el.getBoundingClientRect()
+          const frame = document.querySelector('#storybook-root')!.getBoundingClientRect()
+          const button = [...document.querySelectorAll<HTMLElement>('[data-chip-layer] button')]
+            .filter((b) => b.getAttribute('aria-expanded') === 'true')
+            .at(0)!
+          const r = button.getBoundingClientRect()
+          return {
+            popover: { top: p.top, bottom: p.bottom, left: p.left, right: p.right },
+            visible: {
+              top: Math.max(r.top, frame.top, 0),
+              bottom: Math.min(r.bottom, frame.bottom, window.innerHeight),
+            },
+            trigger: { top: r.top, bottom: r.bottom },
+            vw: window.innerWidth,
+            vh: window.innerHeight,
+          }
+        })
+        const at = JSON.stringify(o)
+        // A window-tall trigger: the frame clips it at both ends.
+        expect(o.trigger.top, at).toBeLessThan(frameBox.y)
+        expect(o.trigger.bottom, at).toBeGreaterThan(frameBox.y + FRAME_PX)
+        expect(o.popover.top, at).toBeGreaterThanOrEqual(0)
+        expect(o.popover.bottom, at).toBeLessThanOrEqual(o.vh)
+        expect(o.popover.left, at).toBeGreaterThanOrEqual(0)
+        expect(o.popover.right, at).toBeLessThanOrEqual(o.vw)
+        // Next to the visible part: from its top edge, inside it.
+        expect(o.popover.top, at).toBeGreaterThanOrEqual(o.visible.top - 1)
+        expect(o.popover.top, at).toBeLessThan(o.visible.bottom)
+      })
+    }
+  }
+}
