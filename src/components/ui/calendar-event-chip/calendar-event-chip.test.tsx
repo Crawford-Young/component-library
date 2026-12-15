@@ -2483,4 +2483,29 @@ describe('CalendarEventChip focus return (#452)', () => {
     await vi.waitFor(() => expect(trigger).toHaveFocus())
     expect(focus.mock.contexts).toContain(trigger)
   })
+
+  // #463: the hand-back runs on a timer after the popover unmounts. A press on another chip
+  // before it fires opens that chip's popover; taking focus back then landed outside it and
+  // dismissed it.
+  it('a press on another chip before the hand-back keeps that chip open and focused', async () => {
+    placeAt(ON_SCREEN)
+    render(
+      <>
+        <CalendarEventChip event={event} style={style} />
+        <CalendarEventChip event={{ ...event, id: 'e2', title: 'Retro' }} style={style} />
+      </>,
+    )
+    const first = screen.getByRole('button', { name: /team standup/i })
+    const second = screen.getByRole('button', { name: /retro/i })
+    await userEvent.click(first)
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // The second press lands in the same task as the close, before the hand-back's timer.
+    second.focus()
+    fireEvent.click(second)
+    expect(screen.getByRole('dialog', { name: 'Retro' })).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getByRole('dialog', { name: 'Retro' })).toBeInTheDocument()
+    expect(first).not.toHaveFocus()
+  })
 })

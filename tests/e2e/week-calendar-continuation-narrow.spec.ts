@@ -103,9 +103,9 @@ test('a press in each strip opens that strip', async ({ page }) => {
     await expect(page.getByRole('dialog', { name: h.title })).toContainText('Continues all day')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog', { name: h.title })).toBeHidden()
-    // The close ends with focus back on this strip, which Radix's focus scope returns on a timer
-    // after the dialog unmounts (#440): a press before it lands opens the next strip's dialog,
-    // then the late focus return, outside that dialog, dismisses it.
+    // The close ends with focus back on this strip, handed back on a timer after the dialog
+    // unmounts (#440, #452). A press before it lands keeps the next strip's dialog: the hand-back
+    // skips once focus has moved on (#463), where it used to land outside and dismiss it.
     await expect(page.locator('[data-chip-layer] button:focus')).toContainText(h.title)
   }
 })
