@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #431: a selected chip's ring is a box-shadow, which forced colours drop, so selection showed only
@@ -177,10 +178,7 @@ test('a selected chip reads apart from rest and from focus in forced colours', a
     reducedMotion: 'reduce',
   })
   const page = await ctx.newPage()
-  await page.goto(
-    `/iframe.html?id=${SELECTION}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, SELECTION, { background: '09090b' })
   const trigger = page.getByRole('button', { name: /^Design review/ })
   const root = trigger.locator('xpath=..')
 
@@ -225,10 +223,7 @@ test('a selected overlay chip draws its Highlight ring apart from focus in force
     reducedMotion: 'reduce',
   })
   const page = await ctx.newPage()
-  await page.goto(
-    `/iframe.html?id=${DENSE_DAY_SELECTED}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, DENSE_DAY_SELECTED, { background: '09090b' })
   const trigger = page.getByRole('button', { name: /^Team sync/ })
   const root = trigger.locator('xpath=..')
   await expect(trigger).toHaveAccessibleName(/, selected$/)
@@ -260,10 +255,7 @@ test('a selected overlay chip draws its Highlight ring apart from focus in force
 })
 
 test('normal colours: a selected chip keeps its ring and draws no outline', async ({ page }) => {
-  await page.goto(
-    `/iframe.html?id=${SELECTION}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, SELECTION, { background: '09090b' })
   const trigger = page.getByRole('button', { name: /^Design review/ })
   await trigger.click({ modifiers: ['ControlOrMeta'] })
   await expect(trigger).toHaveAccessibleName(/, selected$/)

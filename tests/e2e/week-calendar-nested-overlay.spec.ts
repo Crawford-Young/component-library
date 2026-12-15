@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { chipText, expectTitleFirst } from './chip-text'
+import { openStory } from './story'
 
 /*
  * #287: in the NestedOverlay story, chips drawn on top of a same-colour host (Monday default
@@ -33,9 +34,8 @@ const VIEWPORTS = [
 // The story's fixtures are local wall-clock times; pin the zone as playwright.config.ts does.
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, STORY, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -63,7 +63,7 @@ for (const { theme, hex, isDark } of THEMES) {
       test.use({ viewport })
 
       test('a chip drawn over its host has a 1px edge in the page background', async ({ page }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const background = await pageBackground(page)
         expect(background).toBe(isDark ? 'rgb(9, 9, 11)' : 'rgb(255, 255, 255)')
         for (const overlay of OVERLAYS) {
@@ -84,7 +84,7 @@ for (const { theme, hex, isDark } of THEMES) {
       })
 
       test('the title shows; the time is whole or gone, never cut', async ({ page }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         for (const chip of [...OVERLAYS, ...HOSTS]) {
           const shown = await chipText(page.getByRole('button', { name: chip }))
           expect(shown.textless, `${String(chip)}: text-less`).toBe(false)

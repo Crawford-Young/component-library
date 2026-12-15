@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #319: forced colours drop the today day-number's `bg-primary` disc, so a `CanvasText` border
@@ -29,8 +30,7 @@ async function open(page: Page, hex: string, forced: boolean): Promise<Locator> 
   if (forced) await page.emulateMedia({ forcedColors: 'active' })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(TODAY)
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, STORY, { background: hex })
   const today = page.locator('button[aria-current="date"]')
   await expect(today).toHaveCount(1)
   await today.scrollIntoViewIfNeeded()

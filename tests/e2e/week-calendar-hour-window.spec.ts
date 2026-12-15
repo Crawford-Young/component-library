@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #269: WeekCalendarView grows its hour window to hold every timed event on the shown days.
@@ -22,11 +23,8 @@ interface Box {
   readonly bottom: number
 }
 
-async function openStory(page: Page, hex: string): Promise<void> {
-  await page.goto(
-    `/iframe.html?id=data-weekcalendarview--outside-hour-window&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex: string): Promise<void> {
+  await openStory(page, 'data-weekcalendarview--outside-hour-window', { background: hex })
 }
 
 /** The chip's box and its day column's box (the chip layer fills the column). */
@@ -42,7 +40,7 @@ async function chipAndColumn(page: Page, name: RegExp): Promise<{ chip: Box; col
 
 for (const { theme, hex } of THEMES) {
   test(`every chip sits inside the grid at its real time (${theme})`, async ({ page }) => {
-    await openStory(page, hex)
+    await showStory(page, hex)
     const cases = [
       { name: /^Lake swim/, start: 6.5, end: 7.5 },
       { name: /^Crew sync/, start: 9, end: 10 },
@@ -64,7 +62,7 @@ for (const { theme, hex } of THEMES) {
 }
 
 test('the hour gutter starts at 6am and ends with the 7pm row', async ({ page }) => {
-  await openStory(page, '09090b')
+  await showStory(page, '09090b')
   const region = page.getByRole('region', { name: 'Week calendar' })
   await expect(region.getByText('6am', { exact: true })).toBeVisible()
   await expect(region.getByText('7pm', { exact: true })).toBeVisible()

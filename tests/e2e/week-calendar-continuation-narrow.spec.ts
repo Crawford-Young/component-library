@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import {
+  CONTINUATION_CAP,
+  STRIP_FLOOR_PX,
+} from '@/components/ui/week-calendar-view/day-column-layout'
 import { axeWithTargetSize, expectTargetSizeMeasured, targetSizePasses } from './target-size'
+import { openStory } from './story'
 
 /*
  * MultiDayContinuationNarrow: three multi-day events whose middle days meet on Tue 5 May, two on
@@ -15,19 +20,18 @@ const STORY = 'data-weekcalendarview--multi-day-continuation-narrow'
 const STRIP_TITLES = ['Conference', 'Retreat', 'Road trip'] as const
 const DESKTOP = { width: 1280, height: 844 } as const
 const NARROW = { width: 500, height: 844 } as const
-/** The view's strip floor (px, `STRIP_FLOOR_PX`). */
-const STRIP_FLOOR_PX = 26
-/** The least column width (px) where three strips fit at their floor in half the column. */
-const THREE_STRIPS_FIT_PX = 3 * STRIP_FLOOR_PX * 2
-/** The widest column (px) where two strips pass half of it at their floor. */
-const TWO_STRIPS_PASS_PX = 2 * STRIP_FLOOR_PX * 2
+/** The least column width (px) where `count` strips fit at their floor in the lane's cap. */
+const stripsFitPx = (count: number): number => (count * STRIP_FLOOR_PX) / CONTINUATION_CAP
 /** The x step (px) of the hit sweep across a strip. */
 const SWEEP_STEP_PX = 0.25
 /** The least width (px) of a strip's own area that a press reaches its button through. */
 const MIN_HIT_PX = 18
 /** Layout slack, px: a strip's left rounds to device px. */
 const SLACK_PX = 1
-const SUMMARIES = ['3 events continue on Tuesday 5', '2 events continue on Wednesday 6'] as const
+const SUMMARIES = [
+  { name: '3 events continue on Tuesday 5', count: 3 },
+  { name: '2 events continue on Wednesday 6', count: 2 },
+] as const
 /** The lone strips: Road trip on Monday 4, Retreat on Thursday 7. */
 const LONE_STRIPS = 2
 /** Tuesday's three strips, Wednesday's two and the two lone ones. */
@@ -43,9 +47,8 @@ const STRIP_MARK = 'data-e2e-continuation-strip'
 
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, hex = '09090b'): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex = '09090b'): Promise<void> {
+  await openStory(page, STORY, { background: hex })
 }
 
 interface StripHits {
@@ -83,6 +86,8 @@ function sweepStrips(page: Page): Promise<StripHits[]> {
           a.parentElement!.getBoundingClientRect().left -
           b.parentElement!.getBoundingClientRect().left,
       )
+      // The width the view lays the strips out in: the column's chip layer, inside its border.
+      const columnWidth = column.querySelector('[data-chip-layer]')!.getBoundingClientRect().width
       const boxes = buttons.map((b) => b.parentElement!.getBoundingClientRect())
       // A row in the visible middle of the strips, under the sticky header.
       const y = (Math.max(boxes[0]!.top, 0) + Math.min(boxes[0]!.bottom, window.innerHeight)) / 2
@@ -100,7 +105,7 @@ function sweepStrips(page: Page): Promise<StripHits[]> {
           hitPx: hits * step,
           midHit: reaches(button, (ownLeft + ownRight) / 2),
           y,
-          columnWidth: column.getBoundingClientRect().width,
+          columnWidth,
         }
       })
     },
@@ -125,11 +130,11 @@ test.describe('1280px', () => {
   test('three strips in a 171px column each take their floor and presses in their own area', async ({
     page,
   }) => {
-    await openStory(page)
+    await showStory(page)
     const hits = await sweepStrips(page)
     expect(hits.map((h) => h.title).sort()).toEqual([...STRIP_TITLES].sort())
     const { columnWidth } = hits[0]!
-    expect(columnWidth).toBeGreaterThanOrEqual(THREE_STRIPS_FIT_PX)
+    expect(columnWidth).toBeGreaterThanOrEqual(stripsFitPx(STRIP_TITLES.length))
     for (const h of hits) {
       expect(h.midHit, `${h.title}: a press mid own area reaches it (${JSON.stringify(h)})`).toBe(
         true,
@@ -148,7 +153,7 @@ test.describe('1280px', () => {
   })
 
   test('a press in each strip opens that strip', async ({ page }) => {
-    await openStory(page)
+    await showStory(page)
     for (const h of await sweepStrips(page)) {
       await page.mouse.click((h.ownLeft + h.ownRight) / 2, h.y)
       await expect(page.getByRole('dialog', { name: h.title })).toContainText('Continues all day')
@@ -163,7 +168,7 @@ test.describe('1280px', () => {
 
   for (const { theme, hex } of THEMES) {
     test(`every continuation strip passes axe target-size (${theme})`, async ({ page }) => {
-      await openStory(page, hex)
+      await showStory(page, hex)
       expect(await markStrips(page)).toBe(DESKTOP_STRIPS)
       const results = await axeWithTargetSize(page).include(`[${STRIP_MARK}]`).analyze()
       expect(results.violations).toEqual([])
@@ -179,22 +184,27 @@ test.describe('500px', () => {
   test('two and three middle days in a 60px column draw one summary each; a lone one stays a strip', async ({
     page,
   }) => {
-    await openStory(page)
-    for (const name of SUMMARIES) await expect(page.getByRole('button', { name })).toBeVisible()
+    await showStory(page)
+    for (const { name, count } of SUMMARIES) {
+      const summary = page.getByRole('button', { name })
+      await expect(summary).toBeVisible()
+      // The summary's own column is too narrow for its strips at their floor.
+      const columnWidth = await summary.evaluate(
+        (button) => button.closest('[data-chip-layer]')!.getBoundingClientRect().width,
+      )
+      expect(columnWidth, name).toBeLessThan(stripsFitPx(count))
+    }
     await expect(page.getByRole('button', { name: /continues all day/ })).toHaveCount(LONE_STRIPS)
-    const columnWidth = await page.evaluate(
-      () =>
-        document.querySelector('[data-drag-cell]')!.parentElement!.getBoundingClientRect().width,
-    )
-    expect(columnWidth).toBeLessThan(TWO_STRIPS_PASS_PX)
   })
 
   for (const { theme, hex } of THEMES) {
     test(`every continuation strip and summary passes axe target-size (${theme})`, async ({
       page,
     }) => {
-      await openStory(page, hex)
-      for (const name of SUMMARIES) await expect(page.getByRole('button', { name })).toBeVisible()
+      await showStory(page, hex)
+      for (const { name } of SUMMARIES) {
+        await expect(page.getByRole('button', { name })).toBeVisible()
+      }
       expect(await markStrips(page)).toBe(LONE_STRIPS)
       const results = await axeWithTargetSize(page)
         .include(`[${STRIP_MARK}]`)

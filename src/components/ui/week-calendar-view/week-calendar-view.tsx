@@ -4,7 +4,12 @@ import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
-import { layoutDayColumn, summarizesContinuations } from './day-column-layout'
+import {
+  layoutDayColumn,
+  STRIP_FLOOR_PX,
+  SUMMARY_FLOOR_PX,
+  summarizesContinuations,
+} from './day-column-layout'
 import { ContinuationSummary } from './continuation-summary'
 import { SHORT_DAY_NAMES } from '@/lib/day-names'
 import { selectedEdgeCls } from './selected-edge'
@@ -396,20 +401,6 @@ const CLAIM_SURROUND_PX = 6
  * unknown (SSR, a hidden calendar): the 10px chip text's 2.15em claim plus its surround.
  */
 const TITLE_FIT_PX = 28
-/**
- * The width (px) each middle-day continuation strip is held to (#423, #465): two strips' 24px
- * target circles, centred 26px apart, stay clear of each other (WCAG 2.5.8's spacing exception;
- * the trigger itself is 6px narrower). Strips that can't each have it in half the column draw as
- * one #430 summary instead, so split strips always do.
- */
-const STRIP_FLOOR_PX = 26
-/**
- * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
- * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
- * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size,
- * and not beside a whole-window event (accepted deviation, #464; README).
- */
-const SUMMARY_FLOOR_PX = 26
 
 /**
  * The narrowest overlap slot (px) whose chip still shows a title (#367): the claim in em of the

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #389 (browser coverage for #382): a weekly Fri 20:00 -> Mon 08:00 series, viewed in the week of
@@ -22,9 +23,8 @@ const themes = [
   { theme: 'light', hex: 'ffffff', isDark: false },
 ] as const
 
-async function openStory(page: Page, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, STORY, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -62,7 +62,7 @@ for (const { theme, hex, isDark } of themes) {
     test('draws the previous Friday instance on Sunday and Monday, and the next one on Friday and Saturday', async ({
       page,
     }) => {
-      await openStory(page, hex, isDark)
+      await showStory(page, hex, isDark)
       const cols = await readColumns(page)
       expect(cols).toHaveLength(COLUMNS)
       expect(cols.map((c) => c.length)).toEqual([1, 1, 0, 0, 0, 1, 1])

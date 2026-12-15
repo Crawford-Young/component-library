@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #309: on touch, a long press that selects a MonthCalendarView pill mounts the selection toolbar
@@ -38,10 +39,7 @@ async function longPress(page: Page, cdp: CDPSession, target: Locator): Promise<
 test('a long-pressed pill is still selected after the release, grid shifted or not #309', async ({
   page,
 }) => {
-  await page.goto(
-    `/iframe.html?id=${WITH_SELECTION}&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, WITH_SELECTION, { background: '09090b' })
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
   const cdp = await page.context().newCDPSession(page)
 

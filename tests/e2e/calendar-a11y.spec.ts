@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { AA_TEXT, contrast } from './contrast'
 import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
+import { openStory } from './story'
 
 // #222: calendar findings from a consumer's axe 4.14 / Lighthouse run. axe ships `target-size`
 // (WCAG 2.5.8) disabled, so these sweeps turn it on. Sizes are read back off real layout:
@@ -21,10 +22,9 @@ const themes = [
   { theme: 'light', hex: 'ffffff', isDark: false },
 ] as const
 
-async function openStory(page: Page, id: string, hex: string, isDark: boolean): Promise<void> {
+async function showStory(page: Page, id: string, hex: string, isDark: boolean): Promise<void> {
   await page.clock.setFixedTime(NOW)
-  await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, id, { background: hex })
   // Assert the theme actually applied before trusting any result.
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
@@ -80,7 +80,7 @@ for (const { theme, hex, isDark } of themes) {
     test('WeekCalendarView QuickActions has no axe violations, target-size on', async ({
       page,
     }) => {
-      await openStory(page, QUICK_ACTIONS, hex, isDark)
+      await showStory(page, QUICK_ACTIONS, hex, isDark)
       await expect(page.getByTestId('time-gutter-label')).toBeVisible()
 
       const idle = await axeWithTargetSize(page).include('#storybook-root').analyze()
@@ -99,7 +99,7 @@ for (const { theme, hex, isDark } of themes) {
     })
 
     test('chip cluster buttons are 24px targets around 12px icons', async ({ page }) => {
-      await openStory(page, QUICK_ACTIONS, hex, isDark)
+      await showStory(page, QUICK_ACTIONS, hex, isDark)
       const chip = page.getByRole('button', { name: /^Morning run/ })
       await chip.hover()
       await expect(page.getByRole('button', { name: 'Quick edit' }).first()).toHaveCSS(
@@ -124,7 +124,7 @@ for (const { theme, hex, isDark } of themes) {
     })
 
     test('current-time label reaches AA contrast', async ({ page }) => {
-      await openStory(page, QUICK_ACTIONS, hex, isDark)
+      await showStory(page, QUICK_ACTIONS, hex, isDark)
       const [fg, bg] = await page.getByTestId('time-gutter-label').evaluate((el) => {
         const s = getComputedStyle(el)
         const rgb = (v: string): number[] => (v.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number)
@@ -134,7 +134,7 @@ for (const { theme, hex, isDark } of themes) {
     })
 
     test('quick edit popover is named and its steppers are 24px targets', async ({ page }) => {
-      await openStory(page, QUICK_ACTIONS, hex, isDark)
+      await showStory(page, QUICK_ACTIONS, hex, isDark)
       await page.getByRole('button', { name: /^Morning run/ }).hover()
       await page.getByRole('button', { name: 'Quick edit' }).first().click()
       const dialog = page.getByRole('dialog', { name: 'Morning run' })
@@ -156,7 +156,7 @@ for (const { theme, hex, isDark } of themes) {
     })
 
     test('TimeInput form size steppers are 24px targets', async ({ page }) => {
-      await openStory(page, TIME_INPUT_MD, hex, isDark)
+      await showStory(page, TIME_INPUT_MD, hex, isDark)
       const steppers = await measureButtons(
         page.locator('#storybook-root button[aria-label*="crement"]'),
       )
@@ -185,7 +185,7 @@ for (const { theme, hex, isDark } of themes) {
 
     for (const title of PHONE_CHIPS) {
       test(`a tap anywhere on ${title} opens its popover`, async ({ page }) => {
-        await openStory(page, PHONE_WIDTH, hex, isDark)
+        await showStory(page, PHONE_WIDTH, hex, isDark)
         for (const name of ['Quick edit', 'Quick delete', 'Lock event']) {
           await expect(page.getByRole('button', { name })).toHaveCount(0)
         }
@@ -210,7 +210,7 @@ for (const { theme, hex, isDark } of themes) {
     }
 
     test('the popover lock and complete actions work and are 24px targets', async ({ page }) => {
-      await openStory(page, PHONE_WIDTH, hex, isDark)
+      await showStory(page, PHONE_WIDTH, hex, isDark)
       const trigger = page.getByRole('button', { name: /^Quick call/ })
       await trigger.tap()
       const dialog = page.getByRole('dialog', { name: 'Quick call' })
@@ -250,7 +250,7 @@ for (const width of [768, 1024]) {
 
     for (const title of ['Team standup', 'Morning run']) {
       test(`a tap anywhere on ${title} opens its popover`, async ({ page }) => {
-        await openStory(page, QUICK_ACTIONS, '09090b', true)
+        await showStory(page, QUICK_ACTIONS, '09090b', true)
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
         await expect(page.getByRole('button', { name: 'Lock event' })).toHaveCount(0)
         const box = (await page
@@ -289,7 +289,7 @@ for (const width of [390, 768]) {
     test.use({ viewport: { width, height: 1024 }, hasTouch: true, isMobile: true })
 
     test('a tap on the chip below a selected one lands on that chip', async ({ page }) => {
-      await openStory(page, DENSE_WEEK, '09090b', true)
+      await showStory(page, DENSE_WEEK, '09090b', true)
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
       const stretch = page.getByRole('button', { name: /^Stretch\s*6:30/ })
       const stretchRoot = stretch.locator('xpath=..')
@@ -341,7 +341,7 @@ for (const { theme, hex, isDark } of themes) {
       test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
 
       test('stays visible while hover and focus stick after a tap', async ({ page }) => {
-        await openStory(page, LOCKED_NO_TOGGLE, hex, isDark)
+        await showStory(page, LOCKED_NO_TOGGLE, hex, isDark)
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
         const trigger = page.getByRole('button', { name: FIXED_CHIP })
         const lock = restingLock(page)
@@ -366,7 +366,7 @@ for (const { theme, hex, isDark } of themes) {
       test('shows at rest and steps aside on hover and focus, replaced by no second lock', async ({
         page,
       }) => {
-        await openStory(page, LOCKED_NO_TOGGLE, hex, isDark)
+        await showStory(page, LOCKED_NO_TOGGLE, hex, isDark)
         expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches)).toBe(true)
         const trigger = page.getByRole('button', { name: FIXED_CHIP })
         const lock = restingLock(page)
@@ -444,7 +444,7 @@ for (const width of [1280, 1600]) {
     test.use({ viewport: { width, height: 900 } })
 
     test("a hovered chip's title and time belong to its own trigger", async ({ page }) => {
-      await openStory(page, DENSE_WEEK, '09090b', true)
+      await showStory(page, DENSE_WEEK, '09090b', true)
       const triggers = page.locator('[aria-haspopup="dialog"]')
       const count = await triggers.count()
       expect(count).toBeGreaterThan(0)
@@ -467,7 +467,7 @@ for (const width of [1280, 1600]) {
     test("a click on Mon 10:00 Water's time opens its popover and deletes nothing", async ({
       page,
     }) => {
-      await openStory(page, DENSE_WEEK, '09090b', true)
+      await showStory(page, DENSE_WEEK, '09090b', true)
       const waters = page.getByRole('button', { name: /^Water/ })
       const before = await waters.count()
       // Monday is the leftmost day carrying a 10:00 Water.
@@ -491,7 +491,7 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
   // every button is hidden at rest on an unlocked chip (complete and lock included); a locked chip
   // keeps only its lock showing.
   test('idle hit tests over the hidden cluster buttons land on the trigger', async ({ page }) => {
-    await openStory(page, QUICK_ACTIONS, '09090b', true)
+    await showStory(page, QUICK_ACTIONS, '09090b', true)
     for (const [title, hidden] of [
       ['Team standup', 4],
       ['Morning run', 4],
@@ -518,7 +518,7 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
     test(`the title of ${title} never runs under the cluster, idle or hovered`, async ({
       page,
     }) => {
-      await openStory(page, QUICK_ACTIONS, '09090b', true)
+      await showStory(page, QUICK_ACTIONS, '09090b', true)
       // Park the mouse away from every chip so "idle" really is idle.
       await page.mouse.move(0, 0)
       const trigger = page.getByRole('button', { name: new RegExp(`^${title}`) })
@@ -542,7 +542,7 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
   }
 
   test('a tall chip has its title at the top, not centred', async ({ page }) => {
-    await openStory(page, DENSE_DAY, '09090b', true)
+    await showStory(page, DENSE_DAY, '09090b', true)
     const root = page.getByRole('button', { name: /^Work\b/ }).locator('xpath=..')
     const { offset, height } = await root.evaluate((el) => {
       const box = el.getBoundingClientRect()
@@ -561,7 +561,7 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
   test('a chip with no explicit width sizes to its title and shows its cluster', async ({
     page,
   }) => {
-    await openStory(page, 'data-calendareventchip--no-explicit-width', '09090b', true)
+    await showStory(page, 'data-calendareventchip--no-explicit-width', '09090b', true)
     await page.mouse.move(0, 0)
     const trigger = page.getByRole('button', { name: /^Team standup/ })
     const root = trigger.locator('xpath=..')
@@ -584,7 +584,7 @@ test.describe('calendar chip cluster on a 1280px desktop #233', () => {
   })
 
   test('icons stay 12px on a completed, locked chip', async ({ page }) => {
-    await openStory(page, QUICK_ACTIONS, '09090b', true)
+    await showStory(page, QUICK_ACTIONS, '09090b', true)
     const trigger = page.getByRole('button', { name: /^Deep work/ })
     await trigger.hover()
     const boxes = await measureButtons(trigger.locator('xpath=..').locator(':scope > div button'))

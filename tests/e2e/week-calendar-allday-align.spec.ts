@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #348: a long, `truncate`d all-day title must not widen its column in the all-day row's own
@@ -9,8 +10,8 @@ import { expect, test, type Page } from '@playwright/test'
 const TOLERANCE_PX = 1
 const DAY_COUNT = 7
 const CLICKED_HEADER = /^Fri 8$/
-const STORY_URL =
-  '/iframe.html?id=data-weekcalendarview--expanded-date&viewMode=story&args=expandedDate:2000-01-01'
+const STORY = 'data-weekcalendarview--expanded-date'
+const STORY_ARGS = '&args=expandedDate:2000-01-01'
 
 interface Columns {
   readonly header: readonly number[]
@@ -18,9 +19,8 @@ interface Columns {
   readonly grid: number[]
 }
 
-async function openStory(page: Page): Promise<void> {
-  await page.goto(STORY_URL)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page): Promise<void> {
+  await openStory(page, STORY, { query: STORY_ARGS })
 }
 
 async function readLefts(page: Page): Promise<Columns> {
@@ -56,12 +56,12 @@ for (const width of [390, 1280]) {
     test('default template: header, all-day row and grid columns share left edges', async ({
       page,
     }) => {
-      await openStory(page)
+      await showStory(page)
       expectAligned(await readLefts(page))
     })
 
     test('after a header click: the three rows still share left edges', async ({ page }) => {
-      await openStory(page)
+      await showStory(page)
       await page.getByRole('button', { name: CLICKED_HEADER }).click()
       expectAligned(await readLefts(page))
     })

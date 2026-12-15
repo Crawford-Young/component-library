@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { chipText, expectTitleFirst } from './chip-text'
+import { openStory } from './story'
 
 /*
  * #344: a one-line chip's streak rides its time line, which wraps away whenever the whole title
@@ -35,9 +36,8 @@ const THEMES = [
 
 test.use({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 900 } })
 
-async function openStory(page: Page, id: string, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${id}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, id: string, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, id, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -46,7 +46,7 @@ async function openStory(page: Page, id: string, hex: string, isDark: boolean): 
 for (const { theme, hex, isDark } of THEMES) {
   test.describe(`short chips (${theme})`, () => {
     test('#344: a streak that wraps away on the chip shows in its popover', async ({ page }) => {
-      await openStory(page, SHORT_STREAK, hex, isDark)
+      await showStory(page, SHORT_STREAK, hex, isDark)
       const [narrow, wide] = [0, 1].map((i) => page.locator(TRIGGERS).nth(i))
       // The fixture: at 120px the time and its streak's flame wrap away, at 240px they show.
       await expect(narrow!.locator('svg')).not.toBeInViewport()
@@ -65,7 +65,7 @@ for (const { theme, hex, isDark } of THEMES) {
     })
 
     test('#345: a short chip with no definite width sizes to its title', async ({ page }) => {
-      await openStory(page, SHORT_STREAK, hex, isDark)
+      await showStory(page, SHORT_STREAK, hex, isDark)
       const chip = page.getByTestId('shrink-to-fit').locator('> div')
       const title = chip.getByText('Water the garden')
       const titleWidth = await title.evaluate((el) => el.scrollWidth)
@@ -76,7 +76,7 @@ for (const { theme, hex, isDark } of THEMES) {
     test('#345: at hourHeight 100 every short chip shows its time whole, on line two where it wraps', async ({
       page,
     }) => {
-      await openStory(page, LARGE_HOUR, hex, isDark)
+      await showStory(page, LARGE_HOUR, hex, isDark)
       const triggers = page.locator(TRIGGERS)
       let second = 0
       const swept = new Set<string>()
@@ -100,7 +100,7 @@ for (const { theme, hex, isDark } of THEMES) {
     test('#345: on a chip with room for more lines the time sits right under the title', async ({
       page,
     }) => {
-      await openStory(page, LARGE_HOUR, hex, isDark)
+      await showStory(page, LARGE_HOUR, hex, isDark)
       const gaps = await page.evaluate((sel) => {
         const out: { name: string; gap: number }[] = []
         for (const b of document.querySelectorAll<HTMLElement>(sel)) {
@@ -122,7 +122,7 @@ for (const { theme, hex, isDark } of THEMES) {
     test('#345: on line two a time wider than the chip is hidden, never cut', async ({ page }) => {
       for (const width of [390, 1280]) {
         await page.setViewportSize({ width, height: 900 })
-        await openStory(page, LARGE_HOUR, hex, isDark)
+        await showStory(page, LARGE_HOUR, hex, isDark)
         const triggers = page.locator(TRIGGERS)
         for (let i = 0; i < (await triggers.count()); i++) {
           const shown = await chipText(triggers.nth(i))
@@ -145,7 +145,7 @@ for (const { theme, hex, isDark } of THEMES) {
     }) => {
       await page.setViewportSize({ width: 390, height: 900 })
       // LargeHourHeight's Saturday Standup / Sync pair, back at the default hourHeight (56).
-      await openStory(page, `${LARGE_HOUR}&args=hourHeight:${DEFAULT_HOUR_HEIGHT}`, hex, isDark)
+      await showStory(page, `${LARGE_HOUR}&args=hourHeight:${DEFAULT_HOUR_HEIGHT}`, hex, isDark)
       const pair = page.getByRole('button', { name: /^(Standup|Sync)/ })
       await expect(pair).toHaveCount(2)
       for (let i = 0; i < 2; i++) {
@@ -159,7 +159,7 @@ for (const { theme, hex, isDark } of THEMES) {
     })
 
     test('#345: at the default hourHeight a 15-minute chip stays one line', async ({ page }) => {
-      await openStory(page, DENSE_WEEK, hex, isDark)
+      await showStory(page, DENSE_WEEK, hex, isDark)
       const triggers = page.locator(TRIGGERS)
       let quarters = 0
       for (let i = 0; i < (await triggers.count()); i++) {

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #293: forced colours (Windows High Contrast) drop box-shadows, so a focus ring drawn as one
@@ -10,9 +11,8 @@ import { tabOnto } from './chip-focus-ring'
 
 test.use({ forcedColors: 'active', timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, story: string): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(09090b)`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, story: string): Promise<void> {
+  await openStory(page, story, { background: '09090b' })
 }
 
 function outlineStyle(el: Locator): Promise<string> {
@@ -20,7 +20,7 @@ function outlineStyle(el: Locator): Promise<string> {
 }
 
 test('a focused Button keeps an outline', async ({ page }) => {
-  await openStory(page, 'inputs-button--default')
+  await showStory(page, 'inputs-button--default')
   const button = page.getByRole('button', { name: 'Button' })
   expect(await outlineStyle(button), 'at rest').toBe('none')
   await tabOnto(page, button)
@@ -30,7 +30,7 @@ test('a focused Button keeps an outline', async ({ page }) => {
 test('a focused chip outlines its root, inside its edge and clear of the title', async ({
   page,
 }) => {
-  await openStory(page, 'data-calendareventchip--focus-ring')
+  await showStory(page, 'data-calendareventchip--focus-ring')
   const trigger = page.getByRole('button', { name: /^Default colour/ })
   const root = trigger.locator('xpath=..')
   expect(await outlineStyle(root), 'at rest').toBe('none')
@@ -71,7 +71,7 @@ const NARROW_MIN_PX = 8
 test('a focused narrow chip keeps its visible title inside the outline (#311)', async ({
   page,
 }) => {
-  await openStory(page, 'data-calendareventchip--narrow-titles')
+  await showStory(page, 'data-calendareventchip--narrow-titles')
   const triggers = page.locator('[class*="[container-type:inline-size]"] > button')
   const count = await triggers.count()
   expect(count).toBeGreaterThan(0)
@@ -126,7 +126,7 @@ test('a focused narrow chip keeps its visible title inside the outline (#311)', 
 })
 
 test('a focused menu item has an outline, and its siblings none', async ({ page }) => {
-  await openStory(page, 'menus-dropdownmenu--default')
+  await showStory(page, 'menus-dropdownmenu--default')
   await tabOnto(page, page.getByRole('button', { name: 'Open menu' }))
   await page.keyboard.press('Enter')
   const items = page.getByRole('menu').getByRole('menuitem')
@@ -140,7 +140,7 @@ test('a focused menu item has an outline, and its siblings none', async ({ page 
  * `outline-none` (Tailwind 3 outlined every instance of the latter, focused or not).
  */
 test('a focused select item has an outline, and its siblings none', async ({ page }) => {
-  await openStory(page, 'inputs-select--default')
+  await showStory(page, 'inputs-select--default')
   await tabOnto(page, page.getByRole('combobox', { name: 'Select a fruit' }))
   await page.keyboard.press('Enter')
   const options = page.getByRole('option')
@@ -150,7 +150,7 @@ test('a focused select item has an outline, and its siblings none', async ({ pag
 })
 
 test('the selected command item has an outline, and its siblings none', async ({ page }) => {
-  await openStory(page, 'menus-command--default')
+  await showStory(page, 'menus-command--default')
   const input = page.getByRole('combobox')
   await input.focus()
   const options = page.getByRole('option')
@@ -162,7 +162,7 @@ test('the selected command item has an outline, and its siblings none', async ({
 })
 
 test('a focused command input outlines its row, inside the clipping root', async ({ page }) => {
-  await openStory(page, 'menus-command--default')
+  await showStory(page, 'menus-command--default')
   const input = page.getByRole('combobox')
   const row = input.locator('xpath=..')
   expect(await outlineStyle(row), 'at rest').toBe('none')
@@ -174,7 +174,7 @@ test('a focused command input outlines its row, inside the clipping root', async
 })
 
 test('a focused data-table sort button keeps an outline', async ({ page }) => {
-  await openStory(page, 'data-datatable--default')
+  await showStory(page, 'data-datatable--default')
   const sort = page.getByRole('columnheader').getByRole('button').first()
   expect(await outlineStyle(sort), 'at rest').toBe('none')
   await tabOnto(page, sort)
@@ -182,7 +182,7 @@ test('a focused data-table sort button keeps an outline', async ({ page }) => {
 })
 
 test('a focused badge keeps an outline', async ({ page }) => {
-  await openStory(page, 'display-badge--default')
+  await showStory(page, 'display-badge--default')
   const badge = page.getByText('New', { exact: true })
   expect(await outlineStyle(badge), 'at rest').toBe('none')
   // A badge takes focus only where a consumer makes it focusable; its `focus:` styles then apply.
@@ -210,7 +210,7 @@ function outlinedCount(root: Locator): Promise<number> {
 }
 
 test('open popover content draws no outline while a child holds focus (#318)', async ({ page }) => {
-  await openStory(page, 'menus-combobox--default')
+  await showStory(page, 'menus-combobox--default')
   await tabOnto(page, page.getByRole('button', { name: 'Select framework…' }))
   await page.keyboard.press('Enter')
   const content = page.getByRole('dialog')
@@ -222,7 +222,7 @@ test('open popover content draws no outline while a child holds focus (#318)', a
 test('keyboard-focused popover content draws exactly one outline, its own (#318)', async ({
   page,
 }) => {
-  await openStory(page, 'overlays-popover--default')
+  await showStory(page, 'overlays-popover--default')
   await tabOnto(page, page.getByRole('button', { name: 'Open popover' }))
   await page.keyboard.press('Enter')
   const content = page.getByRole('dialog')
@@ -233,7 +233,7 @@ test('keyboard-focused popover content draws exactly one outline, its own (#318)
 })
 
 test('pointer-opened popover content draws no outline (#318)', async ({ page }) => {
-  await openStory(page, 'overlays-popover--default')
+  await showStory(page, 'overlays-popover--default')
   await page.getByRole('button', { name: 'Open popover' }).click()
   const content = page.getByRole('dialog')
   // Focused by script after a click: not `:focus-visible`, as in normal mode, so no ring.
@@ -242,7 +242,7 @@ test('pointer-opened popover content draws no outline (#318)', async ({ page }) 
 })
 
 test('open hover-card content draws no outline (#318)', async ({ page }) => {
-  await openStory(page, 'overlays-hovercard--default')
+  await showStory(page, 'overlays-hovercard--default')
   await page.getByText('@crawfordyoung').hover()
   const content = page.locator('[data-radix-popper-content-wrapper] > *')
   await expect(content).toHaveAttribute('data-state', 'open')
@@ -265,7 +265,7 @@ test('open hover-card content draws no outline (#318)', async ({ page }) => {
 test('MiniMonth selected, in-range and marked days keep a distinct cue (#342)', async ({
   page,
 }) => {
-  await openStory(page, 'inputs-minimonth--default')
+  await showStory(page, 'inputs-minimonth--default')
   const cues = await page.evaluate(() => {
     const read = (sel: string) => {
       const el = document.querySelector<HTMLElement>(sel)!

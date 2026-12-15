@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #357: since #348 (`minmax(0, 1fr)` tracks) a day column can shrink below its header label, and
@@ -25,10 +26,9 @@ for (const width of WIDTHS) {
         test(`day-header labels stay inside their button: ${story} (${theme.name})`, async ({
           page,
         }) => {
-          await page.goto(
-            `/iframe.html?id=data-weekcalendarview--${story}&viewMode=story&globals=backgrounds.value:${theme.value}`,
-          )
-          await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+          await openStory(page, `data-weekcalendarview--${story}`, {
+            query: `&globals=backgrounds.value:${theme.value}`,
+          })
           const { checked, spills } = await page.evaluate(
             ({ sel, tol }) => {
               const out: string[] = []
@@ -60,8 +60,7 @@ for (const width of WIDTHS) {
     }
 
     test(`visible day labels fit their button, short when narrow: ${width}px`, async ({ page }) => {
-      await page.goto('/iframe.html?id=data-weekcalendarview--phone-width&viewMode=story')
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, 'data-weekcalendarview--phone-width')
       const rows = await page.evaluate((sel) => {
         const out: { text: string; fits: boolean; srOnly: string }[] = []
         for (const btn of document.querySelectorAll<HTMLElement>(sel)) {
@@ -108,10 +107,9 @@ for (const width of WIDTHS) {
 
     for (const theme of THEMES) {
       test(`axe clean with short labels: ${width}px (${theme.name})`, async ({ page }) => {
-        await page.goto(
-          `/iframe.html?id=data-weekcalendarview--phone-width&viewMode=story&globals=backgrounds.value:${theme.value}`,
-        )
-        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        await openStory(page, 'data-weekcalendarview--phone-width', {
+          query: `&globals=backgrounds.value:${theme.value}`,
+        })
         const results = await new AxeBuilder({ page })
           .include(HEADER)
           .withRules(['color-contrast', 'button-name'])

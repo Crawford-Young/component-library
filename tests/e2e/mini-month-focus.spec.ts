@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { AA_NON_TEXT, contrast } from './contrast'
 import { tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #340: a MiniMonth day's keyboard focus indicator reaches 3:1 in both themes. The plain
@@ -76,10 +77,7 @@ function paintOf(el: Locator): Promise<Paint> {
 async function open(page: Page, hex: string, isDark: boolean): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(TODAY)
-  await page.goto(
-    `/iframe.html?id=inputs-minimonth--default&viewMode=story&globals=backgrounds.value:!hex(${hex})`,
-  )
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, 'inputs-minimonth--default', { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)

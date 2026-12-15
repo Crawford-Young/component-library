@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
+import { openStory } from './story'
 
 /*
  * #371: under `fixedWindow`, events wholly outside the window are not drawn; a marker at the edge
@@ -18,9 +19,8 @@ const THEMES = [
   { theme: 'light', hex: 'ffffff', isDark: false },
 ] as const
 
-async function openStory(page: Page, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, STORY, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -47,7 +47,7 @@ for (const { theme, hex, isDark } of THEMES) {
     test('marker list and a listed chip popover are axe-clean, target-size on', async ({
       page,
     }) => {
-      await openStory(page, hex, isDark)
+      await showStory(page, hex, isDark)
       const markers = await axeWithTargetSize(page).include('#storybook-root').analyze()
       expect(markers.violations).toEqual([])
       expectTargetSizeMeasured(markers)
@@ -61,7 +61,7 @@ for (const { theme, hex, isDark } of THEMES) {
     test('Escape closes the chip popover first, then the list, focus back on each opener', async ({
       page,
     }) => {
-      await openStory(page, hex, isDark)
+      await showStory(page, hex, isDark)
       const marker = page.getByRole('button', { name: MONDAY_BEFORE })
       // By keyboard: the marker is a button in the tab order.
       await marker.focus()
@@ -87,7 +87,7 @@ for (const { theme, hex, isDark } of THEMES) {
     test('edits and deletes hidden events through the list; focus never falls to the page', async ({
       page,
     }) => {
-      await openStory(page, hex, isDark)
+      await showStory(page, hex, isDark)
       let list = await openList(page)
       const stretch = await openChip(page, list, 'Stretch')
       await stretch.getByRole('button', { name: 'Edit' }).click()
@@ -112,7 +112,7 @@ for (const { theme, hex, isDark } of THEMES) {
 
     test('at 390px the marker shows the moon and count, its name unchanged', async ({ page }) => {
       await page.setViewportSize(PHONE)
-      await openStory(page, hex, isDark)
+      await showStory(page, hex, isDark)
       const marker = page.getByRole('button', { name: MONDAY_BEFORE })
       const words = marker.getByText('while asleep')
       await expect(words).toHaveCSS('position', 'absolute')
@@ -144,8 +144,7 @@ test('a column with room for the words shows them, fully, in both wordings', asy
     { id: STORY, words: 'while asleep' },
     { id: 'data-weekcalendarview--fixed-window', words: 'outside hours' },
   ]) {
-    await page.goto(`/iframe.html?id=${id}&viewMode=story`)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, id)
     const marker = page.getByRole('button', { name: /before \d+am on Monday 4/ })
     await expect(marker.getByText(words)).toHaveCSS('position', 'static')
     expect(await marker.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)

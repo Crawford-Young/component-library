@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { TEXT_INSET_PX, chipText, claimPx, expectTitleFirst, type ChipText } from './chip-text'
+import { openStory } from './story'
 
 /*
  * #297: a chip shows its title wherever its claim (a first glyph and an ellipsis: 2.15em, 2.4em for
@@ -25,9 +26,8 @@ const ORDER: readonly State[] = ['textless', 'text']
 
 test.use({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 900 } })
 
-async function openStory(page: Page): Promise<void> {
-  await page.goto(`/iframe.html?id=${NARROW_TITLES}&viewMode=story`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page): Promise<void> {
+  await openStory(page, NARROW_TITLES)
 }
 
 /** Each row's widest chip (one per event), the one the sweep resizes. */
@@ -113,7 +113,7 @@ for (const { name: mode, forcedColors } of COLOR_MODES) {
       test(`NarrowTitles at ${fontPx}px text: every width shows the title or no text, never a cut glyph`, async ({
         page,
       }) => {
-        await openStory(page)
+        await showStory(page)
         const chips = await rowChips(page)
         expect(chips.length).toBe(5)
         for (const trigger of chips) {
@@ -154,7 +154,7 @@ for (const fontPx of FONT_SIZES_PX) {
   test(`NarrowTitles at ${fontPx}px text: a locked chip's lock gives way wherever its title shows, with no cut glyph, at the text-less seam`, async ({
     page,
   }) => {
-    await openStory(page)
+    await showStory(page)
     let locked = 0
     for (const trigger of await rowChips(page)) {
       await resize(trigger, fontPx, MAX_WIDTH_EM * fontPx)

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { axeWithTargetSize, expectTargetSizeMeasured, targetSizePasses } from './target-size'
+import { openStory } from './story'
 
 /*
  * #430: five multi-day events whose middle days meet on Tue 5 May. Past three, the day column draws
@@ -29,9 +30,8 @@ const THEMES = [
 
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(page: Page, hex = '09090b', story = STORY): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, hex = '09090b', story = STORY): Promise<void> {
+  await openStory(page, story, { background: hex })
 }
 
 interface Hit {
@@ -70,7 +70,7 @@ test('at 390px, n=5: one strip a press reaches, list, event popover, focus back'
   page,
 }) => {
   await page.setViewportSize(PHONE)
-  await openStory(page)
+  await showStory(page)
   const tue = page.locator('[data-chip-layer]').nth(2)
   await expect(tue.getByRole('button', { name: /continues all day/ })).toHaveCount(0)
   const summary = page.getByRole('button', { name: SUMMARY })
@@ -106,7 +106,7 @@ test('at 390px, n=5: one strip a press reaches, list, event popover, focus back'
 
 test('at 1280px the summary takes the quarter a lone strip gets', async ({ page }) => {
   await page.setViewportSize(DESKTOP)
-  await openStory(page)
+  await showStory(page)
   const hit = await hitTest(page, SUMMARY)
   expect(hit.centreHit).toBe(true)
   expect(Math.abs(hit.width - (hit.columnWidth * QUARTER - INSET_PX))).toBeLessThan(SLACK_PX)
@@ -117,7 +117,7 @@ for (const { theme, hex } of THEMES) {
     page,
   }) => {
     await page.setViewportSize(PHONE)
-    await openStory(page, hex)
+    await showStory(page, hex)
     // Tuesday's summary only, found by its button's accessible name and marked for axe. Not
     // Wednesday's two-event one (#441): it sits 2px from Hackathon's end piece, which runs the
     // whole window, and at about 19px wide misses the spacing exception by about 0.25px. Accepted
@@ -198,7 +198,7 @@ for (const viewport of [PHONE, DESKTOP]) {
     page,
   }) => {
     await page.setViewportSize(viewport)
-    await openStory(page, '09090b', MANY_DAYS)
+    await showStory(page, '09090b', MANY_DAYS)
     for (const { day, n } of SUMMARIZED) {
       const r = await openListOn(page, day, n)
       const at = `${day}: ${JSON.stringify(r)}`
@@ -213,7 +213,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 }
 
 test('a summary shows the selection ring while an event it lists is selected', async ({ page }) => {
-  await openStory(page, '09090b', MANY_DAYS)
+  await showStory(page, '09090b', MANY_DAYS)
   const root = (name: RegExp) => page.getByRole('button', { name }).locator('xpath=..')
   const tue = root(/^5 events continue on Tuesday 5, 1 selected$/)
   const thu = root(/^4 events continue on Thursday 7$/)
@@ -253,7 +253,7 @@ function contrast(a: string, b: string): number {
 
 for (const { theme, hex } of THEMES) {
   test(`the summary's edge stands 3:1 apart from the grid (${theme})`, async ({ page }) => {
-    await openStory(page, hex)
+    await showStory(page, hex)
     const colours = await page.locator('[data-continuation-summary]').evaluate((el) => {
       // The grid surface: the first painted background behind the strip's chip layer.
       let under: Element | null = el.parentElement

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #328: a screenshot's own requests and stylesheet errors stay out of the capture, while the
@@ -36,8 +37,7 @@ test('a screenshot keeps its own requests and errors out, and the app’s in', a
       body: `@font-face { font-family: Brand; src: url(${FONT}); }`,
     }),
   )
-  await page.goto(`/iframe.html?id=${STORY}&viewMode=story`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, STORY)
 
   const context = await page.evaluate(
     async ({ modulePath, backdrop, sheet, credentialImage, appRequest }) => {

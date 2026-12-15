@@ -21,6 +21,21 @@ export const CONTINUATION_CAP = 1 / 2
 export const CONTINUATION_SUMMARY_AT = 4
 
 /**
+ * The width (px) each middle-day continuation strip is held to (#423, #465): two strips' 24px
+ * target circles, centred 26px apart, stay clear of each other (WCAG 2.5.8's spacing exception;
+ * the trigger itself is 6px narrower). Strips that can't each have it in half the column draw as
+ * one #430 summary instead, so split strips always do.
+ */
+export const STRIP_FLOOR_PX = 26
+/**
+ * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
+ * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
+ * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size,
+ * and not beside a chip the same day (accepted deviation, #464; README).
+ */
+export const SUMMARY_FLOOR_PX = 26
+
+/**
  * Whether a day column draws its `count` middle-day continuations as one summary strip (#430):
  * from `CONTINUATION_SUMMARY_AT` on, or from two on wherever `count` strips held to `stripFloor`
  * (a fraction of the whole column; 0 where unmeasured) don't fit in the lane's cap (#465). With

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 // #210: overlays (and disclosures) must not animate when the viewer asks for reduced motion. Their open/close
 // keyframes used to win over `motion-reduce:animate-none` on specificity (a data-attribute
@@ -125,8 +126,7 @@ for (const overlay of overlays) {
   test(`${overlay.name} opens and closes without animating under reduced motion`, async ({
     page,
   }) => {
-    await page.goto(`/iframe.html?id=${overlay.id}&viewMode=story`)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, overlay.id)
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(
       true,
     )
@@ -145,8 +145,7 @@ for (const variant of ['checked', 'indeterminate'] as const) {
   test(`Checkbox (${variant}) renders mark immediately with stroke-dashoffset 0px under reduced motion`, async ({
     page,
   }) => {
-    await page.goto(`/iframe.html?id=inputs-checkbox--${variant}&viewMode=story`)
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, `inputs-checkbox--${variant}`)
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(
       true,
     )
@@ -165,8 +164,7 @@ test.describe('with no reduced-motion preference', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 
   test('Popover still plays its open animation', async ({ page }) => {
-    await page.goto('/iframe.html?id=overlays-popover--default&viewMode=story')
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, 'overlays-popover--default')
     await clickFirstButton(page)
     await expect(page.locator('[role="dialog"]')).toBeVisible()
     await expect

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './chip-focus-ring'
+import { openStory } from './story'
 
 /*
  * #288: a keyboard-focused calendar chip shows its focus ring on all four sides. The chip root
@@ -21,9 +22,8 @@ const THEMES = [
 // Story fixtures are local wall-clock times; pin the zone as playwright.config.ts does.
 test.use({ timezoneId: 'America/New_York', deviceScaleFactor: 2 })
 
-async function openStory(page: Page, story: string, hex: string, isDark: boolean): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+async function showStory(page: Page, story: string, hex: string, isDark: boolean): Promise<void> {
+  await openStory(page, story, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -48,7 +48,7 @@ for (const { theme, hex, isDark } of THEMES) {
   for (const { label, story, name } of CHIP_CASES) {
     test(`focused chip shows its ring on all four sides: ${label} (${theme})`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 900 })
-      await openStory(page, story, hex, isDark)
+      await showStory(page, story, hex, isDark)
       const { trigger, chip } = chipOf(page, name)
       await chip.scrollIntoViewIfNeeded()
 
@@ -62,7 +62,7 @@ for (const { theme, hex, isDark } of THEMES) {
   }
 
   test(`a focused cluster button shows its ring on all four sides (${theme})`, async ({ page }) => {
-    await openStory(page, CHIP_STORY, hex, isDark)
+    await showStory(page, CHIP_STORY, hex, isDark)
     const quickEdit = page
       .getByRole('button', { name: /^Default colour/ })
       .locator('xpath=..')
@@ -74,13 +74,13 @@ for (const { theme, hex, isDark } of THEMES) {
   test(`an overlay chip keeps its edge and a selected chip its ring while focused (${theme})`, async ({
     page,
   }) => {
-    await openStory(page, NESTED, hex, isDark)
+    await showStory(page, NESTED, hex, isDark)
     const overlay = chipOf(page, /^Reading hour/)
     await tabOnto(page, overlay.trigger)
     await expect(overlay.chip).toHaveCSS('outline-style', 'solid')
     await expect(overlay.chip).toHaveCSS('outline-width', '1px')
 
-    await openStory(page, SELECTION, hex, isDark)
+    await showStory(page, SELECTION, hex, isDark)
     const selected = chipOf(page, /^Standup/)
     await tabOnto(page, selected.trigger)
     await page.keyboard.press('Control+Enter')
@@ -97,7 +97,7 @@ for (const { theme, hex, isDark } of THEMES) {
   })
 
   test(`without :has() the trigger draws the ring itself (#294, ${theme})`, async ({ page }) => {
-    await openStory(page, CHIP_STORY, hex, isDark)
+    await showStory(page, CHIP_STORY, hex, isDark)
     await withoutHas(page)
     const { trigger } = chipOf(page, /^Default colour/)
     await tabOnto(page, trigger)
@@ -106,7 +106,7 @@ for (const { theme, hex, isDark } of THEMES) {
 }
 
 test('the cluster button in the chip corner takes the root radius (#294)', async ({ page }) => {
-  await openStory(page, CHIP_STORY, '09090b', true)
+  await showStory(page, CHIP_STORY, '09090b', true)
   const [last, root] = await page
     .getByRole('button', { name: /^Default colour/ })
     .locator('xpath=..')

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openStory } from './story'
 
 /*
  * #445: at a 390px phone neither side of a narrow trigger has room for a popover, so it opens
@@ -102,10 +103,7 @@ for (const w of WINDOWS) {
       test(`390px, ${w.label}, scrolled ${scroll}px: ${t.label} opens on screen`, async ({
         page,
       }) => {
-        await page.goto(
-          `/iframe.html?id=${t.story}&viewMode=story&globals=backgrounds.value:!hex(09090b)&args=${w.args}`,
-        )
-        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        await openStory(page, t.story, { background: '09090b', query: `&args=${w.args}` })
         await page.evaluate((y) => window.scrollTo(0, y), scroll)
         const o = await openAt(page, t.trigger(page), t.dialog)
         const at = JSON.stringify(o)
@@ -137,10 +135,7 @@ for (const c of FIT_CASES) {
     page,
   }) => {
     const t = TRIGGERS[1]
-    await page.goto(
-      `/iframe.html?id=${t.story}&viewMode=story&globals=backgrounds.value:!hex(09090b)${c.args}`,
-    )
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, t.story, { background: '09090b', query: c.args })
     const o = await openAt(page, t.trigger(page), t.dialog)
     const at = JSON.stringify(o)
     expect(o.vh, at).toBe(PHONE.height)
@@ -179,10 +174,7 @@ for (const w of PHONE_WINDOWS) {
     test(`390px, ${w.label}, scrolled ${scroll}px: each day's list shows ${PHONE_VISIBLE_ITEMS}+ events unscrolled (#444)`, async ({
       page,
     }) => {
-      await page.goto(
-        `/iframe.html?id=${MANY_DAYS}&viewMode=story&globals=backgrounds.value:!hex(09090b)${w.args}`,
-      )
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, MANY_DAYS, { background: '09090b', query: w.args })
       for (const l of MANY_DAYS_LISTS) {
         await page.evaluate((y) => window.scrollTo(0, y), scroll)
         const trigger = page.getByRole('button', { name: `${l.n} events continue on ${l.day}` })
@@ -235,10 +227,10 @@ for (const f of FRAMES) {
       test(`390px, full day in a ${FRAME_PX}px frame ${f.label}, scrolled ${scroll}px: ${t.label} opens next to the trigger's visible part (#447)`, async ({
         page,
       }) => {
-        await page.goto(
-          `/iframe.html?id=${t.story}&viewMode=story&globals=backgrounds.value:!hex(09090b)&args=hourStart:0;hourCount:24`,
-        )
-        await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+        await openStory(page, t.story, {
+          background: '09090b',
+          query: '&args=hourStart:0;hourCount:24',
+        })
         // The consumer's frame: the story root, scrolling its own overflow.
         await page.evaluate(
           ([header, height, y]) => {
@@ -313,10 +305,7 @@ const NON_CLIPPING = [
 
 for (const c of NON_CLIPPING) {
   test(`390px, a short chip in ${c.label}: its popover opens below it (#447)`, async ({ page }) => {
-    await page.goto(
-      `/iframe.html?id=data-weekcalendarview--default&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
-    )
-    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await openStory(page, 'data-weekcalendarview--default', { background: '09090b' })
     await page.evaluate(
       ([setup, scroll]) => {
         const root = document.querySelector<HTMLElement>('#storybook-root')!
@@ -385,10 +374,7 @@ for (const c of CLOSE_CASES) {
     test(`390px, ${c.label}, scrolled ${c.scroll}px: Escape on ${t.label} keeps the page where it is (#452)`, async ({
       page,
     }) => {
-      await page.goto(
-        `/iframe.html?id=${t.story}&viewMode=story&globals=backgrounds.value:!hex(09090b)&args=${c.args}`,
-      )
-      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      await openStory(page, t.story, { background: '09090b', query: `&args=${c.args}` })
       await page.evaluate((y) => window.scrollTo(0, y), c.scroll)
       const trigger = t.trigger(page)
       const box = (await trigger.boundingBox())!

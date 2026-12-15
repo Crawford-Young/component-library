@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { chipText } from './chip-text'
+import { openStory } from './story'
 
 /*
  * #362: in a 390px phone's 7-day grid (a 310px frame, ~37px columns) two events starting together
@@ -30,14 +31,13 @@ const THEMES = [
 // The story's fixtures are local wall-clock times; pin the zone as playwright.config.ts does.
 test.use({ timezoneId: 'America/New_York' })
 
-async function openStory(
+async function showStory(
   page: Page,
   hex: string,
   isDark: boolean,
   story: string = STORY,
 ): Promise<void> {
-  await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=backgrounds.value:!hex(${hex})`)
-  await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+  await openStory(page, story, { background: hex })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
@@ -72,7 +72,7 @@ for (const { theme, hex, isDark } of THEMES) {
       test.use({ viewport: { width: 390, height: 844 } })
 
       test('cascades the pair so a title shows', async ({ page }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const shown = await Promise.all(['Gym', 'Run'].map((t) => chipText(trigger(page, t))))
         const titled = shown.filter((s) => !s.textless && s.titleWidth > 0 && s.firstCharShown)
         expect(titled.map((s) => s.title)).not.toEqual([])
@@ -89,7 +89,7 @@ for (const { theme, hex, isDark } of THEMES) {
       })
 
       test('both chips stay clickable and focusable', async ({ page }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const run = await chipBox(page, 'Run')
         // Gym's trigger (inside its chip's side padding) is reachable left of Run, where nothing
         // covers it.
@@ -111,7 +111,7 @@ for (const { theme, hex, isDark } of THEMES) {
       })
 
       test('expanding the day header splits the pair again', async ({ page }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const before = [await chipBox(page, 'Gym'), await chipBox(page, 'Run')]
         expect(before[0]!.width).toBeGreaterThan(before[1]!.width + SLACK_PX)
         await page.getByRole('button', { name: /^Mon/, pressed: false }).click()
@@ -129,7 +129,7 @@ for (const { theme, hex, isDark } of THEMES) {
       })
 
       test('has no axe violations', async ({ page }) => {
-        await openStory(page, hex, isDark)
+        await showStory(page, hex, isDark)
         const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
         expect(results.violations).toEqual([])
       })
@@ -140,7 +140,7 @@ for (const { theme, hex, isDark } of THEMES) {
 
       for (const framePx of WIDE_FRAMES_PX) {
         test(`keeps the halves split at ${framePx}px`, async ({ page }) => {
-          await openStory(page, hex, isDark)
+          await showStory(page, hex, isDark)
           await page
             .locator(FRAME)
             .evaluate((el, px) => ((el as HTMLElement).style.width = `${px}px`), framePx)
@@ -164,7 +164,7 @@ for (const { theme, hex, isDark } of THEMES) {
       test.use({ viewport: { width: 1400, height: 900 } })
 
       test('cascades three, every title showing', async ({ page }) => {
-        await openStory(page, hex, isDark, GROUPS_STORY)
+        await showStory(page, hex, isDark, GROUPS_STORY)
         // ~77px columns: three at 28px a title need 84, so the group cascades rather than
         // splitting into strips (the first keeps the column, the rest are drawn over it).
         await setFrame(page, GROUPS_FRAME, THREE_FRAME_PX)
@@ -189,7 +189,7 @@ for (const { theme, hex, isDark } of THEMES) {
       test('cascades four, the top one showing its title and every one reachable', async ({
         page,
       }) => {
-        await openStory(page, hex, isDark, GROUPS_STORY)
+        await showStory(page, hex, isDark, GROUPS_STORY)
         const titles = ['Swim', 'Bike', 'Read', 'Cook']
         const boxes = await Promise.all(titles.map((t) => chipBox(page, t)))
         // Not quarters: the first keeps the column and the rest are drawn over it.
@@ -215,7 +215,7 @@ for (const { theme, hex, isDark } of THEMES) {
       test('cascades an emoji-first pair where halves are under its 30px claim', async ({
         page,
       }) => {
-        await openStory(page, hex, isDark, GROUPS_STORY)
+        await showStory(page, hex, isDark, GROUPS_STORY)
         await setFrame(page, GROUPS_FRAME, EMOJI_FRAME_PX)
         // Halves of this column are under 30px but over 28px: a fixed 28px floor would split the
         // pair and leave the emoji chip text-less.
@@ -231,7 +231,7 @@ for (const { theme, hex, isDark } of THEMES) {
       })
 
       test('has no axe violations', async ({ page }) => {
-        await openStory(page, hex, isDark, GROUPS_STORY)
+        await showStory(page, hex, isDark, GROUPS_STORY)
         const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
         expect(results.violations).toEqual([])
       })
