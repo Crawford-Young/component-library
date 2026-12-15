@@ -189,3 +189,55 @@ describe('WeekCalendarView consumer id ending like a series instance (#460)', ()
     expect(onSelect).toHaveBeenCalledWith([id])
   })
 })
+
+describe('WeekCalendarView consumer id ending like an instance of a one-off event (#460)', () => {
+  const id = 'team:recur:2026-05-04'
+  // A real `team` that is no series: `team:recur:<date>` cannot be one of its instances.
+  const team: CalendarEvent = {
+    id: 'team',
+    title: 'Team',
+    start: '2026-05-05T09:00:00',
+    end: '2026-05-05T10:00:00',
+  }
+
+  it('drags, deletes and selects as itself beside a non-recurring base id', async () => {
+    const onMove = vi.fn()
+    const onDelete = vi.fn()
+    const onSelect = vi.fn()
+    renderView([team, eventWithId(id)], {
+      onEventMove: onMove,
+      onEventDelete: onDelete,
+      onSelectedEventIdsChange: onSelect,
+    })
+    const chip = screen.getByRole('button', { name: /planning/i })
+    fireEvent.click(chip, { ctrlKey: true })
+    expect(onSelect).toHaveBeenLastCalledWith([id])
+    drag(chip)
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id }))
+    await userEvent.click(screen.getByRole('button', { name: /planning/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+    // The move above already took it to its new time in the uncontrolled view.
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id }))
+  })
+
+  it('still resolves to a recurring base: its own instance acts on the series', () => {
+    const onSelect = vi.fn()
+    renderView(
+      [
+        {
+          ...team,
+          start: '2026-05-04T09:00:00',
+          end: '2026-05-04T10:00:00',
+          recurrenceDays: ['Mon', 'Tue'],
+        },
+      ],
+      {
+        onSelectedEventIdsChange: onSelect,
+      },
+    )
+    // Tuesday's chip is the generated instance `team:recur:2026-05-05`.
+    const chips = screen.getAllByRole('button', { name: /team/i })
+    fireEvent.click(chips[1]!, { ctrlKey: true })
+    expect(onSelect).toHaveBeenLastCalledWith(['team'])
+  })
+})

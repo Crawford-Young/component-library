@@ -685,13 +685,14 @@ interface PieceSource {
   readonly originalId: string
 }
 
-// The consumer event a drawn piece acts on (#460): its series' or split event's own id, as
-// `getBaseId` reads it, where `ids` holds that; else the id a continuation was split from; else
+// The consumer event a drawn piece acts on (#460): its series' own id, as `getBaseId` reads it,
+// where `series` holds that (a recurring event, the only kind `expandRecurringEvents` writes
+// `:recur:` pieces for); else the id a continuation was split from, where `ids` holds that; else
 // the piece's own id. So a consumer id that only ends like a generated piece, with no event under
-// the stripped id, is its own event, as `continuationOf` falls back to the piece.
-function resolveBaseId(id: string, ids: ReadonlySet<string>): string {
+// the stripped id or only a one-off one, is its own event, as `continuationOf` falls back to it.
+function resolveBaseId(id: string, ids: ReadonlySet<string>, series: ReadonlySet<string>): string {
   const base = getBaseId(id)
-  if (ids.has(base)) return base
+  if (series.has(base)) return base
   const source = overflowSourceId(id)
   return ids.has(source) ? source : id
 }
@@ -1500,6 +1501,16 @@ export function WeekCalendarView({
   })
   const { ids: selectedIds, clear: clearSelection, toggle: toggleSelection } = selection
   const localEventIds = React.useMemo(() => new Set(localEvents.map((e) => e.id)), [localEvents])
+  // The ids of the events that expand into `:recur:` instances (#460).
+  const seriesIds = React.useMemo(
+    () =>
+      new Set(
+        localEvents
+          .filter((e) => e.recurrenceDays !== undefined && e.recurrenceDays.length > 0)
+          .map((e) => e.id),
+      ),
+    [localEvents],
+  )
   const selectedEvents = selectedIds
     .map((id) => localEvents.find((e) => e.id === id))
     .filter((e): e is CalendarEvent => e !== undefined)
@@ -1538,7 +1549,7 @@ export function WeekCalendarView({
   // event exists, and the id of the consumer event it resolves to (#460).
   function pieceSource(evt: CalendarEvent): PieceSource {
     const isOverflow = isOverflowEvent(evt.id)
-    const originalId = resolveBaseId(evt.id, localEventIds)
+    const originalId = resolveBaseId(evt.id, localEventIds, seriesIds)
     return { isOverflow, isRecur: !isOverflow && originalId !== evt.id, originalId }
   }
 
