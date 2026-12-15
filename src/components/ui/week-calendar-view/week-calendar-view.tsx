@@ -427,10 +427,10 @@ const UNMEASURED: ColumnFloors = { title: 0, strip: 0, summary: 0 }
 /**
  * Each day column's floors. The title fit follows the column's first chip's computed font size,
  * and takes the emoji claim where any of the day's titles starts with an emoji. The width is the
- * column's fractional content width from `observed` (the ResizeObserver's `contentBoxSize`, the
- * box a chip's percentages resolve against), else its integer `clientWidth` until the observer
- * reports it: that rounds up as well as down, and a 52.6px column read as 53 drew the summary's
- * 24px target 23.8px wide (#476).
+ * column's fractional content width from `observed` (the ResizeObserver's `contentRect`, the box a
+ * chip's percentages resolve against; Safari 13.1-15.3 have no `contentBoxSize`), else its integer
+ * `clientWidth` until the observer reports it: that rounds up as well as down, and a 52.6px column
+ * read as 53 drew the summary's 24px target 23.8px wide (#476).
  */
 function columnFloorShares(
   columns: readonly (HTMLDivElement | null)[],
@@ -1785,7 +1785,7 @@ export function WeekCalendarView({
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) observed.set(entry.target, entry.contentBoxSize[0]!.inlineSize)
+      for (const entry of entries) observed.set(entry.target, entry.contentRect.width)
       measure()
     })
     for (const column of columns.slice(0, dayCount)) observer.observe(column!)

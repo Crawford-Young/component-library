@@ -1,16 +1,16 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
-import { SUMMARY_FLOOR_PX } from './day-column-layout'
+import { CONTINUATION_SHARE, SUMMARY_FLOOR_PX } from './day-column-layout'
 import { WeekCalendarView } from './week-calendar-view'
 
 /*
  * #476: the continuation summary's floor is a share of the column's width, and percentages resolve
  * against the column's fractional width. The integer `clientWidth` rounds up as well as down: a
  * 52.563px column read as 53 drew the 26px floor 25.78px wide, its target 23.78px (measured in a
- * 457px week). The view takes the width from its ResizeObserver's `contentBoxSize` instead, which
- * is fractional, excludes the border and ignores transforms; `clientWidth` stands in until the
- * observer reports a column.
+ * 457px week). The view takes the width from its ResizeObserver's `contentRect` instead, which is
+ * fractional, excludes the border and ignores transforms (and, unlike `contentBoxSize`, Safari
+ * 13.1-15.3 have it); `clientWidth` stands in until the observer reports a column.
  */
 
 /** Five events whose middle days meet on Tuesday 5 May 2026: one "5 events continue" summary. */
@@ -59,13 +59,16 @@ function summaryWidth(): number {
   return Number.parseFloat(/calc\(([\d.]+)%/.exec(root.style.width)![1]!)
 }
 
-/** The observer reporting every observed column at `inlineSize` px of content. */
-function report(inlineSize: number): void {
+/**
+ * The observer reporting every observed column at `width` px of content, as `contentRect` only:
+ * Safari 13.1-15.3 have no `contentBoxSize`.
+ */
+function report(width: number): void {
   const entries = observed.map(
     (target) =>
       ({
         target,
-        contentBoxSize: [{ inlineSize, blockSize: 0 }],
+        contentRect: { width, height: 0 },
       }) as unknown as ResizeObserverEntry,
   )
   act(() => resizeCallback!(entries, {} as ResizeObserver))
@@ -89,6 +92,6 @@ describe('WeekCalendarView continuation summary floor (#476)', () => {
   it('leaves a column the observer reports at no width unmeasured, at the quarter', () => {
     render(<WeekCalendarView defaultWeekStart="2026-05-03" events={[...FIVE]} />)
     report(0)
-    expect(summaryWidth()).toBeCloseTo(25, 6)
+    expect(summaryWidth()).toBeCloseTo(CONTINUATION_SHARE * 100, 6)
   })
 })

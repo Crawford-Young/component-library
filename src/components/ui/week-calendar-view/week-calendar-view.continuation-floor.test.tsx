@@ -75,11 +75,11 @@ describe('WeekCalendarView continuation strip floor (#423, #465)', () => {
 
   it('keeps split strips a 24px circle apart however clientWidth rounds the column (#471)', () => {
     // Until its ResizeObserver reports the fractional width (#476), the view reads the column's
-    // integer `clientWidth`, as here. Its pixel-snapped edges sit under 1px
-    // from the true ones, so a column that reads `read` px is wider than `read - 1`, and the
-    // shares it lays out (floors over `read`) draw in that true width. The narrowest read that
-    // still splits `count` strips is where their floors just fit the cap; there each strip's true
-    // width is the least of any read, and it still keeps the next strip's centre past 24px.
+    // integer `clientWidth`, as here. Its pixel-snapped edges sit under 1px from the true ones,
+    // so a column that reads `read` px is wider than `read - 1`, and the shares it lays out
+    // (floors over `read`) draw in that true width. The narrowest read that still splits `count`
+    // strips is where their floors just fit the cap; there each strip's true width is the least of
+    // any read, and it still keeps the next strip's centre past 24px.
     for (const [count, day] of [
       [3, TUE],
       [2, WED],

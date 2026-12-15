@@ -6,13 +6,14 @@ import { openStory } from './story'
  * share of its column, and percentages resolve against the column's fractional width. Taken over
  * the integer `clientWidth`, which rounds up as well as down, the target drew as narrow as 23.78px
  * (a 457px week, a 52.56px column read as 53). Over the ResizeObserver's fractional width it draws
- * 24px, less at most one 1/64px layout unit where the share's float rounds down. These viewports
- * hold every column between 52 and 62px, where the floor sets the summary's width: past half the
- * column the cap would, and under a quarter the quarter would.
+ * 24px, less at most one 1/64px layout unit where the share's float rounds down. The floor sets the
+ * summary's width in columns of 52 to 104px of content (53 to 105px with the border): under 52px
+ * half the column, the cap, is narrower, and past 104px the quarter is wider. These viewports run
+ * from a 52px column of content to a 107px one.
  */
 
 const STORY = 'data-weekcalendarview--multi-day-continuation-many'
-const VIEWPORTS = { from: 453, to: 520 } as const
+const VIEWPORTS = { from: 453, to: 840 } as const
 const HEIGHT_PX = 900
 /** WCAG 2.5.8's least target, less Blink's layout unit, which a share's float rounding loses. */
 const TARGET_PX = 24
