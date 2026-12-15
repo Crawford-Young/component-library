@@ -221,6 +221,34 @@ describe('today highlight', () => {
     vi.useRealTimers()
   })
 
+  it('lets a recurrence-target today show only the recurrence-target fill', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-04T10:00:00'))
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[
+          {
+            id: 'r1',
+            title: 'Imported sync',
+            start: '2026-05-04T09:00:00',
+            end: '2026-05-04T10:00:00',
+          },
+        ]}
+        onEventMove={vi.fn()}
+        onEventEdit={vi.fn()}
+      />,
+    )
+    const chip = screen.getByRole('button', { name: /imported sync/i })
+    fireEvent.pointerDown(chip, { pointerId: 1, clientX: 100, clientY: 200, shiftKey: true })
+    const monHeader = screen.getByRole('button', { name: /Mon 4/i })
+    expect(monHeader.className).toContain('bg-primary/10')
+    expect(monHeader.className).toContain('ring-primary/30')
+    expect(monHeader.className).not.toContain('bg-border')
+    expect(monHeader.className).not.toContain('bg-item-hover')
+    vi.useRealTimers()
+  })
+
   it('does not apply today highlight to other day headers', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-04T10:00:00'))

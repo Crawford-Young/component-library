@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { eventColorVariants, type CalendarEventColor } from '@/components/ui/calendar-event-chip'
 import { TimeInput } from '@/components/ui/time-input'
+import { SHORT_DAY_NAMES } from '@/lib/day-names'
 import {
   Select,
   SelectContent,
@@ -30,8 +31,6 @@ const ALL_COLORS: readonly CalendarEventColor[] = [
   'pink',
   'fuchsia',
 ]
-
-const DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
 /** Sentinel `Select` item value for the "No activity" default choice. Radix `Select.Item`
  * forbids an empty-string value (reserved to mean "clear the selection"), so a distinct
@@ -462,7 +461,7 @@ export function EventCreateForm({
       {dayCount > 1 && (
         <p className="text-[10px] text-muted-foreground">
           Creates {dayCount} events:{' '}
-          {coveredDays.map((day) => `${DAY_ABBR[day.getDay()]} ${day.getDate()}`).join(', ')}
+          {coveredDays.map((day) => `${SHORT_DAY_NAMES[day.getDay()]} ${day.getDate()}`).join(', ')}
         </p>
       )}
 

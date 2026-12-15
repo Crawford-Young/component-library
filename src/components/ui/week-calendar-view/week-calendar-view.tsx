@@ -6,7 +6,7 @@ import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
 import { CONTINUATION_SUMMARY_AT, layoutDayColumn } from './day-column-layout'
 import { ContinuationSummary } from './continuation-summary'
-import { SHORT_DAY_NAMES } from './day-names'
+import { SHORT_DAY_NAMES } from '@/lib/day-names'
 import { selectedEdgeCls } from './selected-edge'
 import {
   drawnSpan,
@@ -616,11 +616,9 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
 // Drawn by a ::before in place of the 3-letter label when the header button's content is under
 // 2.4em wide (em of the button's own font, about 29px at text-xs; "Wed" is about 2.2em) (#416).
 // Empty alt text keeps it out of the accessible name, which stays the 3-letter label; two letters
-// keep Tue/Thu and Sat/Sun apart. Under 1.6em (the widest pair, "We", measures 1.5em; a 200px
-// viewport leaves 1.33em) not even that fits, so the short label is not drawn and only the date shows (#420).
+// keep Tue/Thu and Sat/Sun apart. Under 1.75em (the widest pair, "We" at weight 500, measures
+// 1.55em in DejaVu Sans, so wider UI fonts still fit; a 200px viewport leaves 1.33em) not even that fits, so the short label is not drawn and only the date shows (#420).
 const SHORT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-const DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-
 function isRecurrenceInstance(id: string): boolean {
   return id.includes(':recur:')
 }
@@ -635,14 +633,16 @@ function isMiddleContinuation(event: CalendarEvent): boolean {
   return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
 }
 
-// The whole event a continuation piece was split from (#427), as a range: the piece's id up to
-// `:overflow:` is that event's (a series instance's own, for a recurring one). `drawn` holds every
-// drawn event by id, which includes each split event itself.
+// The whole event a continuation piece was split from (#427), as a range: the piece's id up to its
+// LAST `:overflow:` (the suffix ends in a date, so an id that itself holds `:overflow:` still
+// resolves) is that event's (a series instance's own, for a recurring one). `drawn` holds every
+// drawn event by id, which includes each split event itself; an event that is no piece (its own
+// id holds `:overflow:`) finds nothing there and is its own whole.
 function continuationOf(
   piece: CalendarEvent,
   drawn: ReadonlyMap<string, CalendarEvent>,
 ): ChipContinuation {
-  const whole = drawn.get(piece.id.split(':overflow:')[0]!)!
+  const whole = drawn.get(piece.id.slice(0, piece.id.lastIndexOf(':overflow:'))) ?? piece
   return { start: whole.start, end: whole.end }
 }
 
@@ -669,7 +669,10 @@ function getRecurDayIndices(event: CalendarEvent, days: Date[]): number[] {
   if (!event.recurrenceDays || event.recurrenceDays.length === 0) return []
   const start = new Date(event.start)
   return days.reduce<number[]>((acc, day, idx) => {
-    if (event.recurrenceDays!.includes(DAY_ABBR[day.getDay()]) && localDayDiff(start, day) >= 0)
+    if (
+      event.recurrenceDays!.includes(SHORT_DAY_NAMES[day.getDay()]) &&
+      localDayDiff(start, day) >= 0
+    )
       acc.push(idx)
     return acc
   }, [])
@@ -701,7 +704,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
     const hasSeriesDays = !!event.recurrenceDays && event.recurrenceDays.length > 0
     if (
       !hasSeriesDays ||
-      event.recurrenceDays!.includes(DAY_ABBR[new Date(event.start).getDay()])
+      event.recurrenceDays!.includes(SHORT_DAY_NAMES[new Date(event.start).getDay()])
     ) {
       result.push(event)
     }
@@ -715,7 +718,7 @@ function expandRecurringEvents(events: readonly CalendarEvent[], days: Date[]): 
     const endHour = end.getHours()
     const endMinute = end.getMinutes()
     for (const day of instanceDays(days, endDayOffset)) {
-      const dayAbbr = DAY_ABBR[day.getDay()]
+      const dayAbbr = SHORT_DAY_NAMES[day.getDay()]
       if (!event.recurrenceDays.includes(dayAbbr)) continue
       const dateStr = formatDateISO(day)
       if (dateStr === originalStartDate) continue
@@ -1931,7 +1934,7 @@ export function WeekCalendarView({
       const effectiveMax = origDayIdx !== -1 ? Math.max(dragMax, origDayIdx) : dragMax
       const draggedDays = Array.from(
         { length: effectiveMax - effectiveMin + 1 },
-        (_, i) => DAY_ABBR[days[effectiveMin + i].getDay()],
+        (_, i) => SHORT_DAY_NAMES[days[effectiveMin + i].getDay()],
       )
       const existing = dragMode.event.recurrenceDays ?? []
       const recurrenceDays = [...new Set([...existing, ...draggedDays])]
@@ -2018,7 +2021,7 @@ export function WeekCalendarView({
             >
               <div
                 data-short={SHORT_DAY_LABELS[day.getDay()]}
-                className="[@container(min-width:1.6em)_and_(max-width:2.4em)]:before:content-[attr(data-short)_/_'']"
+                className="[@container(min-width:1.75em)_and_(max-width:2.4em)]:before:content-[attr(data-short)_/_'']"
               >
                 <span className="[@container(max-width:2.4em)]:sr-only">
                   {SHORT_DAY_NAMES[day.getDay()]}

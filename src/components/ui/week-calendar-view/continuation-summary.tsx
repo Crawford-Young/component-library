@@ -9,7 +9,7 @@ import {
 import { CHILD_FOCUS_BANDS, FOCUS_BANDS, HAS_HANDOFF } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { ChipListPopover, type ListedChipProps } from './chip-list-popover'
-import { DAY_NAMES } from './day-names'
+import { DAY_NAMES } from '@/lib/day-names'
 import { selectedEdgeCls } from './selected-edge'
 
 export interface ContinuationSummaryProps {

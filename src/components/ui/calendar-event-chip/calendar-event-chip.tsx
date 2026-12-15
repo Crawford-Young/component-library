@@ -18,7 +18,7 @@ import {
   type PopoverPlacement,
 } from './popover-side'
 import { TimeInput } from '@/components/ui/time-input'
-import { SHORT_DAY_NAMES } from '@/components/ui/week-calendar-view/day-names'
+import { SHORT_DAY_NAMES } from '@/lib/day-names'
 import { armClickGuard } from './click-guard'
 import { useReturnFocus } from './return-focus'
 
