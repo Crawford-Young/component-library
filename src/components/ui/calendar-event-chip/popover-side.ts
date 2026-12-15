@@ -23,6 +23,9 @@ export interface PopoverPlacement {
 /** Computed `overflow-y` values that clip a box's content. */
 const CLIPPING_OVERFLOW = /auto|scroll|hidden|clip/
 
+/** Computed `position` values that make a box an absolute descendant's containing block. */
+const POSITIONED = /^(relative|absolute|fixed|sticky)$/
+
 /** A vertical span in viewport px. */
 interface Span {
   readonly top: number
@@ -30,19 +33,38 @@ interface Span {
 }
 
 /**
- * The top and bottom of `el`'s visible part: its box clipped by every ancestor below `body` that
- * clips its overflow (a consumer's scroll frame, #447), and by the viewport.
+ * The top and bottom of `el`'s visible part: its box clipped by the viewport and by every
+ * ancestor below `body` that clips its overflow and clips `el` (a consumer's scroll frame, #447).
+ * An ancestor's overflow clips only boxes whose containing-block chain runs through it, so the
+ * walk skips a `display: contents` box (no box to clip by), skips an absolute box's ancestors
+ * short of its positioned containing block, and stops past a fixed box (its containing block is
+ * the viewport; a transformed ancestor making one is not read). Where the clipped part would be
+ * empty, as an unread containing block can make it, it is the viewport's part alone: the trigger
+ * was just pressed, so something of it shows.
  */
 function visibleSpan(el: HTMLElement, rect: DOMRect): Span {
-  let top = Math.max(rect.top, 0)
-  let bottom = Math.min(rect.bottom, window.innerHeight)
-  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
-    if (!CLIPPING_OVERFLOW.test(getComputedStyle(a).overflowY)) continue
+  const viewport: Span = {
+    top: Math.max(rect.top, 0),
+    bottom: Math.min(rect.bottom, window.innerHeight),
+  }
+  let { top, bottom } = viewport
+  // The position of the last box on `el`'s containing-block chain.
+  let position = getComputedStyle(el).position
+  for (
+    let a = el.parentElement;
+    a && a !== document.body && position !== 'fixed';
+    a = a.parentElement
+  ) {
+    const style = getComputedStyle(a)
+    if (style.display === 'contents') continue
+    if (position === 'absolute' && !POSITIONED.test(style.position)) continue
+    position = style.position
+    if (!CLIPPING_OVERFLOW.test(style.overflowY)) continue
     const frame = a.getBoundingClientRect()
     top = Math.max(top, frame.top)
     bottom = Math.min(bottom, frame.bottom)
   }
-  return { top, bottom }
+  return bottom > top ? { top, bottom } : viewport
 }
 
 /**
@@ -60,11 +82,13 @@ function visibleSpan(el: HTMLElement, rect: DOMRect): Span {
  * the least room but not the content opened a list shorter than its content. Where nothing holds
  * it whole, the least room decides, as without a height.
  *
- * The visible part is the trigger's box inside the viewport and every ancestor that clips its
- * overflow (#447): below or above counts only where that edge of the trigger is visible, and the
- * popover pulled over the trigger starts at the visible part's top, so a trigger a consumer's
- * scroll frame clips gets the popover beside what the frame shows, not over the frame's
- * surroundings.
+ * The visible part is the trigger's box inside the viewport and every ancestor that clips it
+ * (#447): below or above counts only where that edge of the trigger is visible, and the popover
+ * pulled over the trigger starts at the visible part's top, so a trigger a consumer's scroll frame
+ * clips at both ends gets the popover over what the frame shows. The room above and below is
+ * still measured to the viewport, not the frame: a popover opening below or above (Radix's flip)
+ * a trigger whose edge the frame shows can cover the consumer's content past the frame, such as
+ * a header above it.
  */
 export function popoverPlacementFor(
   el: HTMLElement,

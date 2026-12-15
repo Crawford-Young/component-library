@@ -294,3 +294,75 @@ for (const f of FRAMES) {
     }
   }
 }
+
+/*
+ * #447: only an ancestor that clips the trigger counts. A box with overflow hidden does not clip a
+ * fixed panel inside it (the panel's containing block is the viewport), nor an absolute panel
+ * whose containing block is outside it; a `display: contents` wrapper has no box at all. Counted,
+ * each left the trigger an empty visible part, and a short chip with room below opened its popover
+ * over itself. The consumer's panel scrolls 60px, as a page might.
+ */
+const SHORT_CHIP = /^Team standup/
+const PANEL_SCROLL_PX = 60
+const NON_CLIPPING = [
+  { label: 'a fixed panel inside a 40px overflow: hidden box', setup: 'fixed' },
+  { label: 'an absolute panel whose overflow: hidden parent is not positioned', setup: 'absolute' },
+  { label: 'a display: contents wrapper with overflow: hidden', setup: 'contents' },
+] as const
+
+for (const c of NON_CLIPPING) {
+  test(`390px, a short chip in ${c.label}: its popover opens below it (#447)`, async ({ page }) => {
+    await page.goto(
+      `/iframe.html?id=data-weekcalendarview--default&viewMode=story&globals=backgrounds.value:!hex(09090b)`,
+    )
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    await page.evaluate(
+      ([setup, scroll]) => {
+        const root = document.querySelector<HTMLElement>('#storybook-root')!
+        if (setup === 'contents') {
+          const wrapper = document.createElement('div')
+          Object.assign(wrapper.style, { display: 'contents', overflow: 'hidden' })
+          root.before(wrapper)
+          wrapper.append(root)
+          window.scrollTo(0, scroll)
+          return
+        }
+        const positioned = document.createElement('div')
+        positioned.style.position = 'relative'
+        const clip = document.createElement('div')
+        Object.assign(clip.style, { overflow: 'hidden', height: '40px' })
+        const panel = document.createElement('div')
+        Object.assign(panel.style, {
+          position: setup,
+          top: '0',
+          left: '0',
+          right: '0',
+          height: `${window.innerHeight}px`,
+          overflowY: 'auto',
+        })
+        root.before(positioned)
+        positioned.append(clip)
+        clip.append(panel)
+        panel.append(root)
+        panel.scrollTop = scroll
+      },
+      [c.setup, PANEL_SCROLL_PX] as const,
+    )
+    const trigger = page.locator('[data-chip-layer] button').filter({ hasText: SHORT_CHIP }).first()
+    const box = (await trigger.boundingBox())!
+    expect(box.y, JSON.stringify(box)).toBeGreaterThanOrEqual(0)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    const d = page.getByRole('dialog').first()
+    await expect(d).toHaveAttribute('data-state', 'open')
+    await d.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    const popover = await d.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return { top: r.top, bottom: r.bottom, side: el.getAttribute('data-side') }
+    })
+    const at = JSON.stringify({ trigger: [box.y, box.y + box.height], popover })
+    // Below the whole chip, not pulled up over it.
+    expect(popover.side, at).toBe('bottom')
+    expect(popover.top, at).toBeGreaterThanOrEqual(box.y + box.height - 1)
+    expect(popover.bottom, at).toBeLessThanOrEqual(PHONE.height)
+  })
+}

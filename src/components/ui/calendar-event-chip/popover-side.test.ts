@@ -252,3 +252,96 @@ describe('popoverPlacementFor: inside a consumer scroll frame (#447)', () => {
     expect(popoverPlacementFor(el, WIDTH, OFFSET).sideOffset).toBe(OFFSET)
   })
 })
+
+describe('popoverPlacementFor: ancestors that do not clip the trigger (#447)', () => {
+  /** An ancestor of the trigger: its inline style and its box's top and bottom. */
+  interface Box {
+    readonly style: Partial<Record<'position' | 'display' | 'overflowY', string>>
+    readonly top: number
+    readonly bottom: number
+  }
+
+  /** Nests `el` in `boxes`, outermost first, in the document. */
+  function nest(el: HTMLElement, ...boxes: readonly Box[]): void {
+    let parent: HTMLElement = document.body
+    for (const { style, top, bottom } of boxes) {
+      const box = document.createElement('div')
+      Object.assign(box.style, style)
+      vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: top,
+        left: 0,
+        right: 390,
+        top,
+        bottom,
+        width: 390,
+        height: bottom - top,
+        toJSON: () => ({}),
+      })
+      parent.append(box)
+      parent = box
+    }
+    parent.append(el)
+  }
+
+  /** A 40px box that clips its overflow, as a consumer's collapsed panel might. */
+  const SMALL_CLIP: Box = { style: { overflowY: 'hidden' }, top: 0, bottom: 40 }
+  /** A viewport-tall scroll panel. */
+  const PANEL: Box = { style: { overflowY: 'auto' }, top: 0, bottom: VH }
+
+  afterEach(() => {
+    document.body.replaceChildren()
+  })
+
+  it('stops at a fixed ancestor: a box around it does not clip what it holds', () => {
+    // A short chip near the panel's top: below has the room, so it opens there.
+    const el = phoneTrigger(115, 143)
+    nest(el, SMALL_CLIP, { ...PANEL, style: { ...PANEL.style, position: 'fixed' } })
+    expect(popoverPlacementFor(el, WIDTH, OFFSET)).toEqual({ side: 'bottom', sideOffset: OFFSET })
+  })
+
+  it("still clips by the fixed ancestor's own overflow", () => {
+    // The panel ends at 400, cutting the trigger's bottom; the box around it does not count.
+    const el = phoneTrigger(150, 500)
+    nest(el, SMALL_CLIP, { style: { position: 'fixed', overflowY: 'auto' }, top: 100, bottom: 400 })
+    expect(popoverPlacementFor(el, WIDTH, OFFSET).sideOffset).toBe(150 - 500)
+  })
+
+  it("skips an absolute box's ancestors up to its containing block", () => {
+    // The clipping box is static, so the absolute panel's containing block is the relative box
+    // around it: the clipping box does not clip the panel.
+    const el = phoneTrigger(143, 171)
+    nest(el, { style: { position: 'relative' }, top: 0, bottom: 40 }, SMALL_CLIP, {
+      style: { position: 'absolute', overflowY: 'auto' },
+      top: 16,
+      bottom: 860,
+    })
+    expect(popoverPlacementFor(el, WIDTH, OFFSET)).toEqual({ side: 'bottom', sideOffset: OFFSET })
+  })
+
+  it("clips by an absolute box's containing block", () => {
+    // The relative box is the panel's containing block and clips at 400.
+    const el = phoneTrigger(150, 500)
+    nest(
+      el,
+      { style: { position: 'relative', overflowY: 'hidden' }, top: 100, bottom: 400 },
+      { style: { overflowY: 'visible' }, top: 100, bottom: 400 },
+      { style: { position: 'absolute' }, top: 100, bottom: 900 },
+    )
+    expect(popoverPlacementFor(el, WIDTH, OFFSET).sideOffset).toBe(150 - 500)
+  })
+
+  it('skips a display: contents wrapper, which has no box to clip by', () => {
+    const el = phoneTrigger(143, 171)
+    nest(el, { style: { display: 'contents', overflowY: 'hidden' }, top: 0, bottom: 0 })
+    expect(popoverPlacementFor(el, WIDTH, OFFSET)).toEqual({ side: 'bottom', sideOffset: OFFSET })
+  })
+
+  it('falls back to the viewport where the clipped part would be empty', () => {
+    // A frame whose box misses the trigger (a transformed containing block, say): the trigger is
+    // on screen and pressed, so the frame cannot be hiding all of it.
+    const el = phoneTrigger(143, 171)
+    nest(el, SMALL_CLIP)
+    expect(popoverPlacementFor(el, WIDTH, OFFSET)).toEqual({ side: 'bottom', sideOffset: OFFSET })
+  })
+})
