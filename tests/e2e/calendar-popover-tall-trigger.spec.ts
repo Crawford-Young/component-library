@@ -150,3 +150,54 @@ for (const c of FIT_CASES) {
     expect(o.height, at).toBeGreaterThanOrEqual(o.scrollHeight)
   })
 }
+
+/*
+ * #444: on a phone the list opened above a strip running the whole day column, about 135px tall,
+ * so five listed events had to scroll. Each day's list in MultiDayContinuationManyDays (five on
+ * Tue and Wed, four after), in the story's window and the default and full-day ones, wherever the
+ * page is scrolled, shows at least four events whole without scrolling it.
+ */
+const MANY_DAYS = 'data-weekcalendarview--multi-day-continuation-many-days'
+/** The least listed events a phone shows whole without scrolling the list. */
+const PHONE_VISIBLE_ITEMS = 4
+const MANY_DAYS_LISTS = [
+  { day: 'Tuesday 5', n: 5 },
+  { day: 'Wednesday 6', n: 5 },
+  { day: 'Thursday 7', n: 4 },
+  { day: 'Friday 8', n: 4 },
+  { day: 'Saturday 9', n: 4 },
+] as const
+const PHONE_WINDOWS = [
+  { label: "the story's window (8, 10h)", args: '', scrolls: [0, 150] },
+  { label: 'the default window (8, 14h)', args: '&args=hourCount:14', scrolls: [0, 150, 400] },
+  { label: 'full day', args: '&args=hourStart:0;hourCount:24', scrolls: [0, 500, 1000] },
+] as const
+
+for (const w of PHONE_WINDOWS) {
+  for (const scroll of w.scrolls) {
+    test(`390px, ${w.label}, scrolled ${scroll}px: each day's list shows ${PHONE_VISIBLE_ITEMS}+ events unscrolled (#444)`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `/iframe.html?id=${MANY_DAYS}&viewMode=story&globals=backgrounds.value:!hex(09090b)${w.args}`,
+      )
+      await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+      for (const l of MANY_DAYS_LISTS) {
+        await page.evaluate((y) => window.scrollTo(0, y), scroll)
+        const trigger = page.getByRole('button', { name: `${l.n} events continue on ${l.day}` })
+        const dialog = `${l.day}, continuing all day`
+        const o = await openAt(page, trigger, dialog)
+        const list = page.getByRole('dialog', { name: dialog })
+        const at = `${l.day} ${JSON.stringify(o)}`
+        expect(o.top, at).toBeGreaterThanOrEqual(0)
+        expect(o.bottom, at).toBeLessThanOrEqual(o.vh)
+        expect(await list.evaluate((el) => el.scrollTop), at).toBe(0)
+        expect(o.visibleItems, at).toBeGreaterThanOrEqual(Math.min(PHONE_VISIBLE_ITEMS, l.n))
+        await page.keyboard.press('Escape')
+        await expect(list).toBeHidden()
+        // The close ends with focus back on the summary (Radix returns it on a timer, #440).
+        await expect(trigger).toBeFocused()
+      }
+    })
+  }
+}
