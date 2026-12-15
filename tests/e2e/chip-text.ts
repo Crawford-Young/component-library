@@ -185,8 +185,13 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         titleBox.width - parseFloat(titleStyle.paddingLeft) - parseFloat(titleStyle.paddingRight)
       const ellipsisFits = !overflows || titleContent >= needed - slack
 
-      const timeEl = Array.from(button.querySelectorAll<HTMLElement>('span')).find((s) =>
-        /^\d{1,2}:\d{2}$/.test(s.textContent ?? ''),
+      // The time's box is the span whose own first text node is the start time (#341): a streak
+      // rides the same box after it as an element (its flame, count and sr-only phrase), so the
+      // box's whole text is not a bare time on a streak chip.
+      const timeEl = Array.from(button.querySelectorAll<HTMLElement>('span')).find(
+        (s) =>
+          s.firstChild?.nodeType === Node.TEXT_NODE &&
+          /^\d{1,2}:\d{2}$/.test(s.firstChild.textContent ?? ''),
       )
       let time: 'whole' | 'gone' | 'cut' | null = null
       if (timeEl !== undefined) {
@@ -206,10 +211,12 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         oneLine && timeEl!.getBoundingClientRect().top >= titleBox.bottom - slack
       if (oneLine) {
         const gap = parseFloat(getComputedStyle(row).columnGap) || 0
+        // The time box's own laid-out width: its text plus any streak, never the streak's sr-only
+        // phrase, which the box's text content holds but which takes no room.
         const needs =
           textWidth(title.textContent ?? '', titleStyle) +
           gap +
-          textWidth(timeEl!.textContent ?? '', getComputedStyle(timeEl!))
+          timeEl!.getBoundingClientRect().width
         timeRoomPx = contentBoxOf(row).width - needs
       }
 
