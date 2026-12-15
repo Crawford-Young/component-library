@@ -12,6 +12,16 @@ const SHOWN_AREA_PX2 = 1
 /** Stay clear of the wrap point itself when applying the room rule to a measured line. */
 const ROOM_MARGIN_PX = 0.5
 
+/** Where narrow text starts, inside each side of the chip: 4px padding less the 2px reach (#297). */
+export const TEXT_INSET_PX = 2
+/** A title's claim, in em of the chip text: a first letter and an ellipsis; an emoji is wider (#297). */
+const CLAIM_EM = { letter: 2.15, emoji: 2.4 } as const
+
+/** The claim of `title`'s first glyph at `fontPx` text, px: the least text area that shows it. */
+export function claimPx(title: string, fontPx: number): number {
+  return (/^\p{Extended_Pictographic}/u.test(title) ? CLAIM_EM.emoji : CLAIM_EM.letter) * fontPx
+}
+
 export interface ChipText {
   /** No text node in the trigger shows on screen: the chip is a colour block (#289). */
   readonly textless: boolean
@@ -19,6 +29,8 @@ export interface ChipText {
   readonly title: string
   /** Rendered width of the title box, px. */
   readonly titleWidth: number
+  /** The title's computed font size, px: what the em claims scale with. */
+  readonly fontPx: number
   /** The title's first character (a whole emoji sequence) lies inside the title box and chip. */
   readonly firstCharShown: boolean
   /** The title overflows its box but ends in an ellipsis, or it fits whole. */
@@ -226,6 +238,7 @@ export function chipText(trigger: Locator): Promise<ChipText> {
         textless,
         title: text.textContent ?? '',
         titleWidth: titleBox.width,
+        fontPx: parseFloat(titleStyle.fontSize),
         firstCharShown,
         titleEndsCleanly,
         truncated,

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chipText, expectTitleFirst } from './chip-text'
+import { TEXT_INSET_PX, chipText, claimPx, expectTitleFirst } from './chip-text'
 import { LINE_SHARE, SIDES, edgeLines, expectRingOnEverySide, tabOnto } from './chip-focus-ring'
 
 /*
@@ -26,9 +26,6 @@ const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
 const REMINDER_PX = { min: 26, max: 28 } as const
 /** At 390px a chip narrower than this is a sliver, too narrow for any letter. */
 const SLIVER_MAX_PX = 14
-/** The letter claim at 10px text, px, and the side inset the trigger's reach leaves each side. */
-const LETTER_CLAIM_PX = 21.5
-const TEXT_INSET_PX = 2
 /** Stay clear of the switch itself when applying the width rule to a measured box. */
 const NARROW_RULE_MARGIN_PX = 0.5
 /** DenseWeek events that start inside a locked Work block, so each is drawn over it (#268). */
@@ -162,7 +159,10 @@ for (const { theme, hex, isDark } of THEMES) {
       } else if (width < SLIVER_MAX_PX) {
         slivers++
         expect(shown.textless, `${at}: sliver text`).toBe(true)
-      } else if (width < LETTER_CLAIM_PX + 2 * TEXT_INSET_PX - NARROW_RULE_MARGIN_PX) {
+      } else if (
+        width <
+        claimPx(shown.title, shown.fontPx) + 2 * TEXT_INSET_PX - NARROW_RULE_MARGIN_PX
+      ) {
         // Every chip whose text area is under the claim is text-less, not just a fixed range.
         narrowBlanks++
         expect(shown.textless, `${at}: narrow chip text`).toBe(true)
