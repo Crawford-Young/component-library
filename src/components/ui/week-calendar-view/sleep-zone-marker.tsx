@@ -69,9 +69,11 @@ const WORDS_HIDE = {
 
 /**
  * Light `--item-hover` is `--muted` itself, the marker's resting fill, so light hovers to the next
- * step, `--border` (#442); dark keeps `--item-hover`.
+ * step, `--border` (#442); dark keeps `--item-hover`. Only where the pointer can hover, so a
+ * tapped marker does not keep the darker fill (Tailwind 3 emits `:hover` ungated).
  */
-const MARKER_HOVER = 'hover:bg-border dark:hover:bg-item-hover'
+const MARKER_HOVER =
+  '[@media(hover:hover)]:hover:bg-border dark:[@media(hover:hover)]:hover:bg-item-hover'
 
 interface MarkerProps {
   readonly side: HiddenSide
