@@ -131,3 +131,61 @@ describe('WeekCalendarView consumer id written in the generated form (#460)', ()
     expect(screen.getByRole('dialog', { name: 'Planning' })).toBeInTheDocument()
   })
 })
+
+// A consumer id that ends exactly like a series instance's, on an event with no series of its own:
+// no `team` event exists to resolve it to, so the view treats it as itself (#460 residual).
+describe('WeekCalendarView consumer id ending like a series instance (#460)', () => {
+  const id = 'team:recur:2026-05-04'
+
+  it('drags as an ordinary event, moving its own id', () => {
+    const onMove = vi.fn()
+    renderView([eventWithId(id)], { onEventMove: onMove })
+    drag(screen.getByRole('button', { name: /planning/i }))
+    expect(onMove).toHaveBeenCalledOnce()
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id }))
+  })
+
+  it('shift-drags into a recurrence select of itself', () => {
+    const onEdit = vi.fn()
+    renderView([eventWithId(id)], { onEventEdit: onEdit })
+    const chip = screen.getByRole('button', { name: /planning/i })
+    expect(() =>
+      fireEvent.pointerDown(chip, { pointerId: 1, clientX: 100, clientY: 100, shiftKey: true }),
+    ).not.toThrow()
+    expect(screen.getByText('Recur')).toBeInTheDocument()
+  })
+
+  it('edits under its own id on its own day', async () => {
+    const onEdit = vi.fn()
+    renderView([eventWithId(id)], { onEventEdit: onEdit })
+    await userEvent.click(screen.getByRole('button', { name: /planning/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^edit$/i }))
+    await userEvent.clear(screen.getByLabelText('Title'))
+    await userEvent.type(screen.getByLabelText('Title'), 'Renamed')
+    await userEvent.click(screen.getByRole('button', { name: /save/i }))
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id,
+        title: 'Renamed',
+        start: new Date(2026, 4, 4, 9).toISOString(),
+      }),
+    )
+  })
+
+  it('deletes, gated, as itself', async () => {
+    const onDelete = vi.fn()
+    const confirm = vi.fn(() => true)
+    const event = eventWithId(id)
+    renderView([event], { onEventDelete: onDelete, confirmLockedChange: confirm })
+    await userEvent.click(screen.getByRole('button', { name: /planning/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+    expect(onDelete).toHaveBeenCalledWith(event)
+  })
+
+  it('selects under its own id', async () => {
+    const onSelect = vi.fn()
+    renderView([eventWithId(id)], { onSelectedEventIdsChange: onSelect })
+    fireEvent.click(screen.getByRole('button', { name: /planning/i }), { ctrlKey: true })
+    expect(onSelect).toHaveBeenCalledWith([id])
+  })
+})

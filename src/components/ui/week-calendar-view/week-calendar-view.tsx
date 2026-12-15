@@ -626,10 +626,6 @@ const SHORT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const RECUR_SUFFIX = /:recur:\d{4,}-\d{2}-\d{2}$/
 const OVERFLOW_SUFFIX = /:overflow:\d{4,}-\d{2}-\d{2}$/
 
-function isRecurrenceInstance(id: string): boolean {
-  return RECUR_SUFFIX.test(id)
-}
-
 function isOverflowEvent(id: string): boolean {
   return OVERFLOW_SUFFIX.test(id)
 }
@@ -671,6 +667,27 @@ function continuationListOrder(
 // event id.
 function getBaseId(id: string): string {
   return overflowSourceId(id).replace(RECUR_SUFFIX, '')
+}
+
+/** What a drawn piece's chip acts on (#460). */
+interface PieceSource {
+  /** A later day's continuation, which has no actions of its own. */
+  readonly isOverflow: boolean
+  /** A series instance, whose actions act on its series event. */
+  readonly isRecur: boolean
+  /** The consumer event's id the piece resolves to. */
+  readonly originalId: string
+}
+
+// The consumer event a drawn piece acts on (#460): its series' or split event's own id, as
+// `getBaseId` reads it, where `ids` holds that; else the id a continuation was split from; else
+// the piece's own id. So a consumer id that only ends like a generated piece, with no event under
+// the stripped id, is its own event, as `continuationOf` falls back to the piece.
+function resolveBaseId(id: string, ids: ReadonlySet<string>): string {
+  const base = getBaseId(id)
+  if (ids.has(base)) return base
+  const source = overflowSourceId(id)
+  return ids.has(source) ? source : id
 }
 
 // The shown columns a series draws an instance in: its weekdays, never before its start day
@@ -1476,6 +1493,7 @@ export function WeekCalendarView({
     onChange: onSelectedEventIdsChange,
   })
   const { ids: selectedIds, clear: clearSelection, toggle: toggleSelection } = selection
+  const localEventIds = React.useMemo(() => new Set(localEvents.map((e) => e.id)), [localEvents])
   const selectedEvents = selectedIds
     .map((id) => localEvents.find((e) => e.id === id))
     .filter((e): e is CalendarEvent => e !== undefined)
@@ -1510,12 +1528,18 @@ export function WeekCalendarView({
       )
   }
 
+  // What a drawn piece acts on: whether it is a continuation, or a series instance whose series
+  // event exists, and the id of the consumer event it resolves to (#460).
+  function pieceSource(evt: CalendarEvent): PieceSource {
+    const isOverflow = isOverflowEvent(evt.id)
+    const originalId = resolveBaseId(evt.id, localEventIds)
+    return { isOverflow, isRecur: !isOverflow && originalId !== evt.id, originalId }
+  }
+
   // The chip props a grid chip and a listed hidden chip (#371) share: selection, and the popover's
   // actions, on a recurrence instance's base event and never on an overnight continuation.
   function chipActions(evt: CalendarEvent): ListedChipProps {
-    const isOverflow = isOverflowEvent(evt.id)
-    const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
-    const originalId = getBaseId(evt.id)
+    const { isOverflow, isRecur, originalId } = pieceSource(evt)
     return {
       use24h,
       selected: selection.isSelected(originalId),
@@ -2188,9 +2212,7 @@ export function WeekCalendarView({
                     drawn,
                     widthRatio,
                   )
-                  const isOverflow = isOverflowEvent(evt.id)
-                  const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
-                  const originalId = getBaseId(evt.id)
+                  const { isOverflow, isRecur, originalId } = pieceSource(evt)
                   const selected = selection.isSelected(originalId)
                   const ringCutRight =
                     selected &&
