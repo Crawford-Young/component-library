@@ -399,7 +399,8 @@ const TITLE_FIT_PX = 28
 const STRIP_FLOOR_PX = 12
 /**
  * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
- * target (WCAG 2.5.8) inside the 1px it keeps from each side.
+ * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
+ * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size.
  */
 const SUMMARY_FLOOR_PX = 26
 

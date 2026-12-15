@@ -119,3 +119,73 @@ describe('popoverPlacementFor: below a tall trigger (#445)', () => {
     ).toBe(ROOM - 1 - (VH - ROOM + 1))
   })
 })
+
+describe('popoverPlacementFor: where the content fits whole (#449)', () => {
+  // The continuation list's own height for five events, border included.
+  const LIST = 176
+  // A side holds the content whole with its offset and the collision padding.
+  const WHOLE = LIST + OFFSET + POPOVER_COLLISION_PADDING_PX
+
+  it('opens over a tall trigger whose sides have the least room but not the content', () => {
+    // 390x844, the strip from under the day headers (176) past the viewport: above has the
+    // least room (172) but not the list's; over the strip's visible part, it fits whole.
+    expect(popoverPlacementFor(phoneTrigger(176, 960), WIDTH, OFFSET, LIST)).toEqual({
+      side: 'bottom',
+      sideOffset: 176 - 960,
+    })
+  })
+
+  it('keeps the offset where below fits the content whole', () => {
+    expect(popoverPlacementFor(phoneTrigger(0, VH - WHOLE), WIDTH, OFFSET, LIST)).toEqual({
+      side: 'bottom',
+      sideOffset: OFFSET,
+    })
+  })
+
+  it('keeps the offset where above fits the content whole (Radix flips it up)', () => {
+    expect(popoverPlacementFor(phoneTrigger(WHOLE, VH), WIDTH, OFFSET, LIST)).toEqual({
+      side: 'bottom',
+      sideOffset: OFFSET,
+    })
+  })
+
+  it('opens over the trigger where each side is one px short of the content', () => {
+    expect(
+      popoverPlacementFor(phoneTrigger(WHOLE - 1, VH - WHOLE + 1), WIDTH, OFFSET, LIST).sideOffset,
+    ).toBe(WHOLE - 1 - (VH - WHOLE + 1))
+  })
+
+  it('opens over the trigger where its visible part holds the content exactly', () => {
+    // From the trigger's top (100) to the viewport's padding: 736px. Below has the least room
+    // (244) but not the content, so without the overlay it would open there, cut short.
+    const exact = VH - POPOVER_COLLISION_PADDING_PX - 100
+    expect(popoverPlacementFor(phoneTrigger(100, 600), WIDTH, OFFSET, exact).sideOffset).toBe(
+      100 - 600,
+    )
+    expect(popoverPlacementFor(phoneTrigger(100, 600), WIDTH, OFFSET, exact + 1).sideOffset).toBe(
+      OFFSET,
+    )
+  })
+
+  it('falls back to the least room where nothing fits the content whole', () => {
+    const tall = VH
+    // Below has the least room: the popover opens there, shorter than its content.
+    expect(popoverPlacementFor(phoneTrigger(100, 300), WIDTH, OFFSET, tall)).toEqual({
+      side: 'bottom',
+      sideOffset: OFFSET,
+    })
+    // Neither side has it: over the trigger, as #445.
+    expect(popoverPlacementFor(phoneTrigger(100, VH - 10), WIDTH, OFFSET, tall).sideOffset).toBe(
+      100 - (VH - 10),
+    )
+  })
+
+  it('still opens beside the trigger where a side has room for its width', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1280)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(VH)
+    expect(popoverPlacementFor(trigger(100, 120, 176, 960), WIDTH, OFFSET, LIST)).toEqual({
+      side: 'right',
+      sideOffset: OFFSET,
+    })
+  })
+})

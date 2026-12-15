@@ -54,7 +54,8 @@ export interface ChipListPopoverProps {
   /**
    * Where the list opens. `right` is beside the trigger where either side has room for it (Radix
    * flips it left), else below it, as the chip's own popover (#206), and over it where a trigger
-   * taller than the viewport leaves no room below or above it either (#445).
+   * taller than the viewport leaves no room below or above it either (#445). Below or above only
+   * where that side holds the whole list, else over the trigger where that does (#449).
    */
   readonly side: 'top' | 'bottom' | 'right'
   readonly events: readonly CalendarEvent[]
@@ -80,28 +81,35 @@ export function ChipListPopover({
 }: ChipListPopoverProps): React.JSX.Element {
   const headingId = React.useId()
   const triggerRef = React.useRef<HTMLButtonElement>(null)
-  const contentRef = React.useRef<HTMLDivElement>(null)
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
   const n = events.length
-  // A `right` list's placement, picked from the room around the trigger as it opens.
+  // A `right` list's placement, picked from the room around the trigger and the list's own
+  // height as the list mounts (#449), before it paints.
   const [placed, setPlaced] = React.useState<PopoverPlacement>(BESIDE)
+  const contentMounted = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      contentRef.current = el
+      if (el === null || side !== 'right') return
+      // Its content's height, whatever room it was last given, plus its border.
+      const heightPx = el.scrollHeight + el.offsetHeight - el.clientHeight
+      setPlaced(
+        popoverPlacementFor(triggerRef.current!, LIST_WIDTH_PX, LIST_SIDE_OFFSET_PX, heightPx),
+      )
+    },
+    [side],
+  )
   // A listed event deleted or moved away takes its chip, and the focus on it, away: the list
   // (still open, a focusable dialog) takes the focus back.
   React.useEffect(() => {
     if (focusLost()) contentRef.current?.focus()
   }, [n])
   return (
-    <Popover
-      onOpenChange={(open) => {
-        if (open && side === 'right') {
-          setPlaced(popoverPlacementFor(triggerRef.current!, LIST_WIDTH_PX, LIST_SIDE_OFFSET_PX))
-        }
-      }}
-    >
+    <Popover>
       <PopoverTrigger asChild ref={triggerRef}>
         {trigger}
       </PopoverTrigger>
       <PopoverContent
-        ref={contentRef}
+        ref={contentMounted}
         aria-labelledby={headingId}
         onCloseAutoFocus={(e) => {
           // The trigger left with its list open (its day's last listed event deleted or moved):

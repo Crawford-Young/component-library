@@ -24,7 +24,10 @@ const FIVE: readonly CalendarEvent[] = [
 const BY_START = ['Road trip', 'Hackathon', 'Retreat', 'Conference', 'Festival'] as const
 const SUMMARY = '5 events continue on Tuesday 5'
 const LIST = 'Tuesday 5, continuing all day'
-/** The view's summary floor: a 24px target inside the chip's 1px inset on each side. */
+/**
+ * The view's summary floor: a 24px target inside the chip's 1px inset on each side, up to the
+ * strip lane's cap (about 19px drawn at 390px, where 2.5.8 holds only by its spacing exception).
+ */
 const SUMMARY_FLOOR_PX = 26
 /** A one-hour event on Tuesday: no strip lists it. */
 const LUNCH: CalendarEvent = {

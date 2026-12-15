@@ -119,3 +119,34 @@ for (const w of WINDOWS) {
     }
   }
 }
+
+/*
+ * #449: the list's sides had the least room (160px) but not its own height (about 176px for five
+ * events), so it flipped above a strip from under the day headers, over them, showing four. Where
+ * no side holds it whole, opening over the strip's visible part does.
+ */
+const LISTED = 5
+const FIT_CASES = [
+  { label: 'the default window (8, 14h)', args: '&args=hourCount:14' },
+  { label: "the story's fixed window (8, 10h)", args: '' },
+] as const
+
+for (const c of FIT_CASES) {
+  test(`390x844, ${c.label}, not scrolled: the 5-item continuation list shows every item (#449)`, async ({
+    page,
+  }) => {
+    const t = TRIGGERS[1]
+    await page.goto(
+      `/iframe.html?id=${t.story}&viewMode=story&globals=backgrounds.value:!hex(09090b)${c.args}`,
+    )
+    await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
+    const o = await openAt(page, t.trigger(page), t.dialog)
+    const at = JSON.stringify(o)
+    expect(o.vh, at).toBe(PHONE.height)
+    expect(o.top, at).toBeGreaterThanOrEqual(0)
+    expect(o.bottom, at).toBeLessThanOrEqual(o.vh)
+    expect(o.visibleItems, at).toBe(LISTED)
+    // Whole: the list is as tall as its content, so it never scrolls.
+    expect(o.height, at).toBeGreaterThanOrEqual(o.scrollHeight)
+  })
+}
