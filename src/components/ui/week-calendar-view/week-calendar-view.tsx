@@ -426,15 +426,20 @@ const UNMEASURED: ColumnFloors = { title: 0, strip: 0, summary: 0 }
 
 /**
  * Each day column's floors. The title fit follows the column's first chip's computed font size,
- * and takes the emoji claim where any of the day's titles starts with an emoji.
+ * and takes the emoji claim where any of the day's titles starts with an emoji. The width is the
+ * column's fractional content width from `observed` (the ResizeObserver's `contentBoxSize`, the
+ * box a chip's percentages resolve against), else its integer `clientWidth` until the observer
+ * reports it: that rounds up as well as down, and a 52.6px column read as 53 drew the summary's
+ * 24px target 23.8px wide (#476).
  */
 function columnFloorShares(
   columns: readonly (HTMLDivElement | null)[],
   emojiDays: readonly boolean[],
+  observed: ReadonlyMap<Element, number>,
 ): ColumnFloors[] {
   return emojiDays.map((emojiFirst, i) => {
     const column = columns[i]!
-    const width = column.clientWidth
+    const width = observed.get(column) ?? column.clientWidth
     if (width <= 0) return UNMEASURED
     const chip = column.querySelector('[data-chip-layer]')?.firstElementChild
     const fontPx = chip ? Number.parseFloat(getComputedStyle(chip).fontSize) : Number.NaN
@@ -1765,9 +1770,11 @@ export function WeekCalendarView({
   const measureRef = React.useRef<(() => void) | null>(null)
   useIsomorphicLayoutEffect(() => {
     const columns = dayColRefs.current
+    // Each column's last observed content width (#476).
+    const observed = new Map<Element, number>()
     const measure = (): void => {
       const emojiDays = Array.from(emojiKeyRef.current, (c) => c === '1')
-      const next = columnFloorShares(columns, emojiDays)
+      const next = columnFloorShares(columns, emojiDays, observed)
       // An unchanged measure sets nothing, so the layouts below aren't redone.
       const prev = columnFloorsRef.current
       if (next.every((f, i) => sameFloors(f, prev[i] ?? UNMEASURED))) return
@@ -1777,7 +1784,10 @@ export function WeekCalendarView({
     measureRef.current = measure
     measure()
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) observed.set(entry.target, entry.contentBoxSize[0]!.inlineSize)
+      measure()
+    })
     for (const column of columns.slice(0, dayCount)) observer.observe(column!)
     return () => observer.disconnect()
   }, [dayCount, days])
