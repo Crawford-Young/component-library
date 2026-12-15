@@ -655,6 +655,28 @@ describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
     expect(redactSecrets(undecodable)).toBe(undecodable)
   })
 
+  it('reads + as a space in form-encoded JSON, so a multi-word value is redacted whole', () => {
+    expect(redactSecrets('state=%7B%22password%22%3A%22my+pass+phrase%22%7D')).toBe(
+      `state=${encodeURIComponent(`{"password":"${REDACTED}"}`)}`,
+    )
+    // A redacted form-encoded run keeps + for its remaining spaces.
+    expect(redactSecrets('q=%7B%22note%22%3A%22a+b%22%2C%22token%22%3A%22S+T%22%7D&x=1')).toBe(
+      `q=%7B%22note%22%3A%22a+b%22%2C%22token%22%3A%22${encodeURIComponent(REDACTED)}%22%7D&x=1`,
+    )
+    // Nothing to redact: kept exactly as written, + and %20 alike.
+    const plain = 'q=%22hello+world%22 and %22a%20b%22+%22c%22'
+    expect(redactSecrets(plain)).toBe(plain)
+  })
+
+  it('scans URL-encoded JSON right after a stray %', () => {
+    expect(redactSecrets('a%%7B%22token%22%3A%22S%22%7D')).toBe(
+      `a%${encodeURIComponent(`{"token":"${REDACTED}"}`)}`,
+    )
+    expect(redactSecrets('100% %22token%22%3A%22S%22')).toBe(
+      `100% ${encodeURIComponent(`"token":"${REDACTED}"`)}`,
+    )
+  })
+
   it('scans at most 150,000 characters and counts the rest as truncated', () => {
     const out = redactSecrets('word '.repeat(40_000))
     expect(out.endsWith('word … [truncated 50000 chars]')).toBe(true)
@@ -731,6 +753,10 @@ describe('redactSecrets — linear time', () => {
     ['url-encoded quotes', (n) => '%22a'.repeat(n / 4)],
     ['url-encoded quote runs', (n) => '%22 '.repeat(n / 4)],
     ['url-encoded credential JSON', (n) => '%7B%22token%22%3A%22c%22%7D'.repeat(n / 27)],
+    ['form-encoded quote runs', (n) => '%22+'.repeat(n / 4)],
+    ['form-encoded credential JSON', (n) => '%7B%22token%22%3A%22a+b%22%7D'.repeat(n / 29)],
+    ['url-encoded quotes after stray %', (n) => 'a%%22'.repeat(n / 5)],
+    ['stray % runs', (n) => '%'.repeat(n)],
     ['nested JSON with credentials', nestedCredentials],
   ])('%s takes time linear in its length', (_label, make) => {
     const small = fastestMs(make(SMALL))

@@ -17,8 +17,9 @@ const UNPARSEABLE_URL = '[unparseable url]'
 const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
-// the main thread inside every patched console.warn/error (tens of ms per MB), and at most 7,900
-// characters of it are kept, so a larger scan only costs time.
+// the main thread inside every patched console.warn/error, linear in its input: about 230 ms per
+// MB in the worst shape measured (`%22 ` repeated, each run decoded and redacted on its own), so
+// up to ~35 ms at this cap. At most 7,900 characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
 const MAX_TOKEN_LOOKBACK = 512
@@ -359,27 +360,34 @@ function redactPlainText(text: string): string {
   return out.replace(BASE64_RUN, (run) => (looksRandom(run) ? REDACTED : run))
 }
 
-// A run of percent-encoded and unreserved characters (group 2; group 1 is the character before
-// it, so a run is never rescanned). One holding an encoded quote may be URL-encoded JSON.
-const ENCODED_RUN = /(^|[^\w.~!*'()%-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()-])+)/g
+// A run of percent-encoded, unreserved and `+` characters (group 2; group 1 is the character
+// before it, a stray `%` included, so a run is never rescanned). One holding an encoded quote may
+// be URL-encoded JSON.
+const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
 const ENCODED_QUOTE = /%22/i
+const PLUS = /\+/g
+const ENCODED_SPACE = /%20/g
 
 /**
  * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
- * decoded, redacted once (never decoded again: nested encodings would cost quadratic time) and
- * re-encoded; a run with nothing to redact, or that does not decode, is kept as written.
+ * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
+ * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
+ * run with nothing to redact, or that does not decode, is kept as written.
  */
 function redactEncoded(text: string): string {
   return text.replace(ENCODED_RUN, (run, before: string, encoded: string) => {
     if (!ENCODED_QUOTE.test(encoded)) return run
+    const form = encoded.includes('+')
     let decoded: string
     try {
-      decoded = decodeURIComponent(encoded)
+      decoded = decodeURIComponent(form ? encoded.replace(PLUS, ' ') : encoded)
     } catch {
       return run
     }
     const clean = redactPlainText(decoded)
-    return clean === decoded ? run : `${before}${encodeURIComponent(clean)}`
+    if (clean === decoded) return run
+    const reencoded = encodeURIComponent(clean)
+    return `${before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
   })
 }
 

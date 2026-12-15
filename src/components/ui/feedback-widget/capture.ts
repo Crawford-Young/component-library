@@ -7,6 +7,8 @@ const DEFAULT_BODY_LIMIT = 2000
 // console line plus its `… [truncated N chars]` marker must stay under it.
 const MAX_BODY_LIMIT = 7900
 const MAX_METHOD_LENGTH = 64
+// Recorded for a method the app passed as a non-string: stringifying it would run its toString.
+const UNKNOWN_METHOD = '?'
 const HTTP_ERROR_STATUS = 400
 const NETWORK_ERROR = 'network error'
 
@@ -162,7 +164,14 @@ function isScreenshotLibraryFetch(
 ): boolean {
   if (init === SCREENSHOT_FETCH_INIT) return true
   if (init !== undefined || typeof input !== 'string') return false
-  for (const stylesheetUrls of screenshotWindows) if (stylesheetUrls().includes(input)) return true
+  for (const stylesheetUrls of screenshotWindows) {
+    try {
+      if (stylesheetUrls().includes(input)) return true
+    } catch {
+      // A resolver that throws can't say the request isn't html-to-image's: leave it out (#481).
+      return true
+    }
+  }
   return false
 }
 
@@ -190,26 +199,56 @@ function pushBounded<T>(buffer: T[], item: T, limit: number): void {
   if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
 }
 
-function describeFailure(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+function isObjectLike(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
 }
 
 /**
- * The URL (and a Request's method) fetch is called with. Native fetch stringifies any input that
- * is not a Request (`fetch(null)` requests `null` relative to the page), so a primitive is read
- * the same way; an object that is neither URL-like (`href`) nor Request-like (`url`) is left out
- * rather than have its `toString` run a second time.
+ * A rejection reason as text, without running app code: a primitive as `String` reads it (no
+ * `toString` is involved), an Error by its own string `name` and `message`, anything else by its
+ * type alone (`[object]`, `[function]`), never by its `toString` or `valueOf`.
+ */
+function describeFailure(error: unknown): string {
+  if (!isObjectLike(error)) return String(error)
+  try {
+    if (error instanceof Error) {
+      const { name, message } = error
+      if (typeof name === 'string' && typeof message === 'string') return `${name}: ${message}`
+    }
+  } catch {
+    // A revoked Proxy or a throwing getter: described by its type below.
+  }
+  return `[${typeof error}]`
+}
+
+/**
+ * A URL argument as the platform would stringify it, where that runs no app code: a primitive as
+ * is (`fetch(null)` requests `null` relative to the page), a URL-like object by its string
+ * `href`. Any other object (functions included) is `undefined`: its `toString` is app code.
+ */
+function urlOf(input: unknown): string | undefined {
+  if (!isObjectLike(input)) return String(input)
+  const { href } = input as { readonly href?: unknown }
+  return typeof href === 'string' ? href : undefined
+}
+
+/**
+ * The URL (and a Request's method) fetch is called with; an object that is neither URL-like
+ * (`href`) nor Request-like (`url`) is left out. Only properties are read: the capture never
+ * calls an input's `toString` or `valueOf`.
  */
 function fetchTarget(input: unknown): RequestTarget | undefined {
-  if (typeof input !== 'object' || input === null) return { url: String(input) }
-  const request = input as {
-    readonly href?: unknown
-    readonly url?: unknown
-    readonly method?: unknown
-  }
-  if (typeof request.href === 'string') return { url: request.href }
-  if (typeof request.url === 'string') return { url: request.url, method: request.method }
-  return undefined
+  const url = urlOf(input)
+  if (url !== undefined) return { url }
+  const request = input as { readonly url?: unknown; readonly method?: unknown }
+  return typeof request.url === 'string' ? { url: request.url, method: request.method } : undefined
+}
+
+/** The method as recorded: a string upper-cased and capped, anything else `?` (never coerced). */
+function methodName(method: unknown): string {
+  return typeof method === 'string'
+    ? truncate(method.toUpperCase(), MAX_METHOD_LENGTH)
+    : UNKNOWN_METHOD
 }
 
 export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): FeedbackCapture {
@@ -229,8 +268,8 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
   const scrub = (text: string): string => redactAndTruncate(text, bodyLimit)
 
   /**
-   * Records the request `read` describes, or nothing when it describes none or anything throws (a
-   * broken clock, an odd input): the request itself always goes out exactly as without capture.
+   * An entry for the request `read` describes, or nothing when it describes none or anything
+   * throws (a broken clock, an odd input): the request itself always goes out as without capture.
    */
   function startEntry(
     read: () => RequestTarget | undefined,
@@ -241,13 +280,12 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       if (!request) return undefined
       const started = now()
       const entry: MutableNetworkEntry = {
-        method: truncate(String(request.method ?? 'GET').toUpperCase(), MAX_METHOD_LENGTH),
+        method: methodName(request.method),
         path: redactUrl(request.url, base),
         status: null,
         durationMs: 0,
         startedAt: new Date(started).toISOString(),
       }
-      pushBounded(network, entry, limit)
       return { entry, started }
     } catch {
       return undefined
@@ -265,38 +303,61 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     }
   }
 
+  /**
+   * Status and, for an error, a background read of a clone's body. The inner fetch may be an app
+   * wrapper resolving with anything (`undefined`, a used body): only a numeric status is kept, and
+   * anything that throws leaves the entry as it is.
+   */
+  function recordResponse(pending: OpenEntry, response: unknown): void {
+    try {
+      const { status } = response as { readonly status?: unknown }
+      if (typeof status !== 'number') {
+        finishEntry(pending, null)
+        return
+      }
+      finishEntry(pending, status)
+      if (status >= HTTP_ERROR_STATUS) {
+        // Read a clone in the background: the caller gets its response unread and undelayed.
+        ;(response as Response)
+          .clone()
+          .text()
+          .then((body) => {
+            pending.entry.errorBody = scrub(body)
+          }, NOOP)
+      }
+    } catch {
+      // Best effort: the caller still gets exactly what the inner fetch resolved with.
+    }
+  }
+
   function patch(target: FeedbackCaptureTarget): () => void {
     const restorers: (() => void)[] = []
     const base = target.location?.href
 
     const originalFetch = target.fetch
     if (originalFetch) {
-      target.fetch = async (input, init) => {
-        if (isScreenshotLibraryFetch(input, init)) return originalFetch.call(target, input, init)
+      // Rest arguments, so the real fetch gets exactly the caller's arguments (count included).
+      target.fetch = async (...args: Parameters<typeof fetch>) => {
+        const [input, init] = args
+        if (isScreenshotLibraryFetch(input, init)) return originalFetch.apply(target, args)
         const pending = startEntry(() => {
           const request = fetchTarget(input)
-          return request && { url: request.url, method: init?.method ?? request.method }
+          if (!request) return undefined
+          // An init method that is present (even null) is the one fetch uses, as in WebIDL.
+          const method = init?.method === undefined ? (request.method ?? 'GET') : init.method
+          return { url: request.url, method }
         }, base)
-        if (!pending) return originalFetch.call(target, input, init)
-        const { entry } = pending
+        if (!pending) return originalFetch.apply(target, args)
+        pushBounded(network, pending.entry, limit)
         let response: Response
         try {
-          response = await originalFetch.call(target, input, init)
+          response = await originalFetch.apply(target, args)
         } catch (error) {
           finishEntry(pending, null)
-          entry.errorBody = scrub(describeFailure(error))
+          pending.entry.errorBody = scrub(describeFailure(error))
           throw error
         }
-        finishEntry(pending, response.status)
-        if (response.status >= HTTP_ERROR_STATUS) {
-          // Read a clone in the background: the caller gets its response unread and undelayed.
-          response
-            .clone()
-            .text()
-            .then((body) => {
-              entry.errorBody = scrub(body)
-            }, NOOP)
-        }
+        recordResponse(pending, response)
         return response
       }
       restorers.push(() => {
@@ -307,31 +368,43 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     const xhrProto = target.XMLHttpRequest?.prototype
     if (xhrProto) {
       const { open, send } = xhrProto
-      const opened = new WeakMap<FeedbackXhr, { readonly method: string; readonly url: string }>()
+      const opened = new WeakMap<FeedbackXhr, RequestTarget>()
+      // Native open runs first and alone decides what is sent: a throwing open changes nothing,
+      // so the last successful open's request is still the one a send makes.
       xhrProto.open = function (this: FeedbackXhr, ...args: unknown[]): void {
-        opened.set(this, { method: String(args[0]), url: String(args[1]) })
         open.apply(this, args)
+        const url = urlOf(args[1])
+        if (url === undefined) opened.delete(this)
+        else opened.set(this, { method: args[0], url })
       }
       xhrProto.send = function (this: FeedbackXhr, ...args: unknown[]): void {
         const pending = startEntry(() => opened.get(this), base)
-        if (pending) {
-          const { entry } = pending
-          this.addEventListener(
-            'loadend',
-            () => {
-              const status = this.status === 0 ? null : this.status
-              finishEntry(pending, status)
-              if (status === null) entry.errorBody = NETWORK_ERROR
-              else if (
-                status >= HTTP_ERROR_STATUS &&
-                (this.responseType === '' || this.responseType === 'text')
-              )
-                entry.errorBody = scrub(this.responseText)
-            },
-            { once: true },
-          )
+        if (!pending) {
+          send.apply(this, args)
+          return
         }
-        send.apply(this, args)
+        const { entry } = pending
+        // Listening before the native send: a synchronous request fires loadend inside it.
+        const onLoadEnd = (): void => {
+          const status = this.status === 0 ? null : this.status
+          finishEntry(pending, status)
+          if (status === null) entry.errorBody = NETWORK_ERROR
+          else if (
+            status >= HTTP_ERROR_STATUS &&
+            (this.responseType === '' || this.responseType === 'text')
+          )
+            entry.errorBody = scrub(this.responseText)
+        }
+        this.addEventListener('loadend', onLoadEnd, { once: true })
+        try {
+          send.apply(this, args)
+        } catch (error) {
+          // Left unrecorded: a second send or one before open made no request (a synchronous
+          // request that fails also throws here, and is the one request this drops).
+          this.removeEventListener('loadend', onLoadEnd)
+          throw error
+        }
+        pushBounded(network, entry, limit)
       }
       restorers.push(() => {
         xhrProto.open = open
