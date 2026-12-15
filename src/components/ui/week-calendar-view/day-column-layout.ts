@@ -14,6 +14,24 @@ export const CONTINUATION_CAP = 1 / 2
  * lists them (#430): past three, the split lane left each strip a few px or less.
  */
 export const CONTINUATION_SUMMARY_AT = 4
+/**
+ * In a phone-width column, from this many middle-day continuations on the column draws the
+ * summary (#441): there even two or three split strips are under the 24px target size.
+ */
+export const CONTINUATION_SUMMARY_AT_PHONE = 2
+
+/**
+ * Whether a day column draws its `count` middle-day continuations as one summary strip (#430):
+ * from `CONTINUATION_SUMMARY_AT` on, or from `CONTINUATION_SUMMARY_AT_PHONE` in a phone-width
+ * column (#441), one where the summary's own floor `summaryFloor` (a fraction of the whole column;
+ * 0 where unmeasured) passes the strip lane's cap. That is a column under twice the floor (52px
+ * for the view's 26px), as in a 390px phone's 7-day view; a 1-day phone view keeps its strips.
+ */
+export function summarizesContinuations(count: number, summaryFloor = 0): boolean {
+  const at =
+    summaryFloor > CONTINUATION_CAP ? CONTINUATION_SUMMARY_AT_PHONE : CONTINUATION_SUMMARY_AT
+  return count >= at
+}
 
 /**
  * One day column's layout with its multi-day events' middle-day continuations (#381) drawn as
@@ -32,9 +50,10 @@ export const CONTINUATION_SUMMARY_AT = 4
  * it is exactly `buildOverlapLayout`. A continuation runs midnight to midnight, so every `window`
  * holds it.
  *
- * From `CONTINUATION_SUMMARY_AT` strips on (#430) the column draws one summary strip for them all,
- * so every strip is placed in one lane: the width a lone strip gets (the quarter), grown to
- * `summaryFloor` (a fraction of the whole column) up to the same half.
+ * Where `summarizesContinuations` says so (#430: four strips on, or two on in a phone column,
+ * #441) the column draws one summary strip for them all, so every strip is placed in one lane:
+ * the width a lone strip gets (the quarter), grown to `summaryFloor` (a fraction of the whole
+ * column) up to the same half.
  */
 export function layoutDayColumn<T extends TimedEvent>(
   events: readonly T[],
@@ -46,7 +65,7 @@ export function layoutDayColumn<T extends TimedEvent>(
 ): PositionedEvent<T>[] {
   const strips = events.filter(isContinuation).sort((a, b) => a.id.localeCompare(b.id))
   if (strips.length === 0) return buildOverlapLayout(events, window, minWidth)
-  const summary = strips.length >= CONTINUATION_SUMMARY_AT
+  const summary = summarizesContinuations(strips.length, summaryFloor)
   const floor = summary ? summaryFloor : strips.length * stripFloor
   const lane = Math.min(Math.max(CONTINUATION_SHARE, floor), CONTINUATION_CAP)
   const rest = 1 - lane

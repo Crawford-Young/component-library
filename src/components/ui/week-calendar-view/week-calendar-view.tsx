@@ -4,7 +4,7 @@ import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
-import { CONTINUATION_SUMMARY_AT, layoutDayColumn } from './day-column-layout'
+import { layoutDayColumn, summarizesContinuations } from './day-column-layout'
 import { ContinuationSummary } from './continuation-summary'
 import { SHORT_DAY_NAMES } from '@/lib/day-names'
 import { selectedEdgeCls } from './selected-edge'
@@ -404,7 +404,9 @@ const STRIP_FLOOR_PX = 12
 /**
  * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
  * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
- * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size.
+ * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size,
+ * and not beside a whole-window event (accepted deviation, #464; README).
+ * That column is a phone one, where the summary stands in from two middle days on (#441).
  */
 const SUMMARY_FLOOR_PX = 26
 
@@ -579,7 +581,7 @@ function TimeGutterLabel({
 
 interface AllDayRowProps {
   readonly days: Date[]
-  readonly events: CalendarEvent[]
+  readonly events: readonly CalendarEvent[]
   readonly gridTemplateColumns: string
 }
 
@@ -619,48 +621,84 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
 // keep Tue/Thu and Sat/Sun apart. Under 1.75em (the widest pair, "We" at weight 500, measures
 // 1.55em in DejaVu Sans, so wider UI fonts still fit; a 200px viewport leaves 1.33em) not even that fits, so the short label is not drawn and only the date shows (#420).
 const SHORT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-function isRecurrenceInstance(id: string): boolean {
-  return id.includes(':recur:')
+// A piece that covers its whole day, drawn as a strip (#381): it starts at local midnight and
+// runs on to a later local day. A multi-day event's middle day, and also its first day where it
+// starts at 00:00, or any timed event covering 0-24 (#425).
+function coversWholeDay(event: CalendarEvent): boolean {
+  const start = new Date(event.start)
+  return (
+    localDayStart(start).getTime() === start.getTime() &&
+    localDayDiff(start, new Date(event.end)) > 0
+  )
 }
 
-function isOverflowEvent(id: string): boolean {
-  return id.includes(':overflow:')
+/** What a drawn piece's chip acts on (#460). */
+interface PieceSource {
+  /** A later day's continuation, which has no actions of its own. */
+  readonly isOverflow: boolean
+  /** A series instance, whose actions act on its series event. */
+  readonly isRecur: boolean
+  /** The id of the consumer event the piece was drawn for. */
+  readonly originalId: string
+  /** The whole event a continuation was split from (#427): else the piece itself. */
+  readonly whole: CalendarEvent
 }
 
-// A multi-day event's middle-day piece (#381): a continuation (which starts at local midnight)
-// that runs on to a later local day, so it covers its whole day.
-function isMiddleContinuation(event: CalendarEvent): boolean {
-  return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
+/** Every piece the view draws, and what each one is, keyed by the piece object itself (#460). */
+interface DrawnPieces {
+  readonly allDay: readonly CalendarEvent[]
+  readonly timed: readonly CalendarEvent[]
+  readonly sources: ReadonlyMap<CalendarEvent, PieceSource>
 }
 
-// The whole event a continuation piece was split from (#427), as a range: the piece's id up to its
-// LAST `:overflow:` (the suffix ends in a date, so an id that itself holds `:overflow:` still
-// resolves) is that event's (a series instance's own, for a recurring one). `drawn` holds every
-// drawn event by id, which includes each split event itself; an event that is no piece (its own
-// id holds `:overflow:`) finds nothing there and is its own whole.
+// The pieces drawn for `events` on `days`: all-day events and their series instances, and timed
+// ones split on every later day they cover. Each consumer event is expanded and split on its own,
+// so every piece is known by the object it is (the consumer's own, or one the view made from it),
+// never by its id: a consumer id may itself read like a generated one (`team:recur:2026-05-04`),
+// beside an event under the rest of it or not (#460). The order is the one expanding and
+// splitting the whole list at once gives.
+function drawPieces(events: readonly CalendarEvent[], days: Date[]): DrawnPieces {
+  const allDay: CalendarEvent[] = []
+  const timed: CalendarEvent[] = []
+  const sources = new Map<CalendarEvent, PieceSource>()
+  for (const event of events) {
+    const drawn = event.allDay ? allDay : timed
+    for (const instance of expandRecurringEvents([event], days)) {
+      const pieces = event.allDay ? [instance] : splitOvernightEvents([instance], days)
+      for (const piece of pieces) {
+        const isOverflow = piece !== instance
+        sources.set(piece, {
+          isOverflow,
+          isRecur: !isOverflow && instance !== event,
+          originalId: event.id,
+          whole: instance,
+        })
+      }
+      drawn.push(...pieces)
+    }
+  }
+  return { allDay, timed, sources }
+}
+
+// The whole event a drawn piece was split from (#427), as a range: the piece itself unless it is
+// a continuation.
 function continuationOf(
   piece: CalendarEvent,
-  drawn: ReadonlyMap<string, CalendarEvent>,
+  sources: ReadonlyMap<CalendarEvent, PieceSource>,
 ): ChipContinuation {
-  const whole = drawn.get(piece.id.slice(0, piece.id.lastIndexOf(':overflow:'))) ?? piece
+  const { whole } = sources.get(piece)!
   return { start: whole.start, end: whole.end }
 }
 
-// The #430 list's order for a day's middle-day pieces: each by its own event's start (every piece
+// The #430 list's order for a day's whole-day pieces: each by its own event's start (every piece
 // starts at midnight), then title.
 function continuationListOrder(
   pieces: readonly CalendarEvent[],
-  drawn: ReadonlyMap<string, CalendarEvent>,
+  sources: ReadonlyMap<CalendarEvent, PieceSource>,
 ): CalendarEvent[] {
   const startOf = (piece: CalendarEvent): number =>
-    new Date(continuationOf(piece, drawn).start).getTime()
+    new Date(continuationOf(piece, sources).start).getTime()
   return [...pieces].sort((a, b) => startOf(a) - startOf(b) || a.title.localeCompare(b.title))
-}
-
-// Strip all synthetic suffixes to get the original event id
-function getBaseId(id: string): string {
-  const withoutOverflow = id.includes(':overflow:') ? id.split(':overflow:')[0] : id
-  return withoutOverflow.includes(':recur:') ? withoutOverflow.split(':recur:')[0] : withoutOverflow
 }
 
 // The shown columns a series draws an instance in: its weekdays, never before its start day
@@ -1180,28 +1218,13 @@ export function WeekCalendarView({
 
   const [localEvents, setLocalEvents] = React.useState<readonly CalendarEvent[]>(() => events)
 
-  const allDayEvents = React.useMemo(
-    () =>
-      expandRecurringEvents(
-        localEvents.filter((e) => e.allDay),
-        days,
-      ),
-    [localEvents, days],
-  )
-  const timedEvents = React.useMemo(
-    () =>
-      splitOvernightEvents(
-        expandRecurringEvents(
-          localEvents.filter((e) => !e.allDay),
-          days,
-        ),
-        days,
-      ),
-    [localEvents, days],
-  )
-  // Each drawn event by id: a continuation's whole event, for the #430 list's order and the
-  // popover's range (#427).
-  const drawnEvents = React.useMemo(() => new Map(timedEvents.map((e) => [e.id, e])), [timedEvents])
+  // Each drawn piece's source (#460): what its chip acts on, and a continuation's whole event, for
+  // the #430 list's order and the popover's range (#427).
+  const {
+    allDay: allDayEvents,
+    timed: timedEvents,
+    sources: pieceSources,
+  } = React.useMemo(() => drawPieces(localEvents, days), [localEvents, days])
   const todayInWeek = React.useMemo(() => days.some((d) => isSameDay(d, today)), [days, today])
   const [expandedDayIndex, setExpandedDayIndex] = React.useState<number | null>(null)
   // A header expansion yields to the app: it clears when `expandedDate`, `dayCount` or
@@ -1500,12 +1523,16 @@ export function WeekCalendarView({
       )
   }
 
+  // What a drawn piece acts on: whether it is a continuation or a series instance, and the id of
+  // the consumer event it was drawn for (#460).
+  function pieceSource(evt: CalendarEvent): PieceSource {
+    return pieceSources.get(evt)!
+  }
+
   // The chip props a grid chip and a listed hidden chip (#371) share: selection, and the popover's
   // actions, on a recurrence instance's base event and never on an overnight continuation.
   function chipActions(evt: CalendarEvent): ListedChipProps {
-    const isOverflow = isOverflowEvent(evt.id)
-    const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
-    const originalId = getBaseId(evt.id)
+    const { isOverflow, isRecur, originalId } = pieceSource(evt)
     return {
       use24h,
       selected: selection.isSelected(originalId),
@@ -1740,14 +1767,14 @@ export function WeekCalendarView({
   // and the floor reads its font (#374 review). An unchanged measure costs one DOM read.
   useIsomorphicLayoutEffect(() => measureRef.current!(), [timedEvents, layoutWindow])
   // One overlap layout per day, redone only when the timed events, the days or the column widths
-  // change: hover, drag and selection re-render the grid far more often (#268). A middle-day
-  // continuation is a strip on the column's left beside the day's other events (#381).
+  // change: hover, drag and selection re-render the grid far more often (#268). A whole-day
+  // piece is a strip on the column's left beside the day's other events (#381, #425).
   const dayLayouts = React.useMemo(
     () =>
       days.map((day, i) =>
         layoutDayColumn(
           timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
-          isMiddleContinuation,
+          coversWholeDay,
           layoutWindow,
           columnFloors[i]?.title,
           columnFloors[i]?.strip,
@@ -1778,8 +1805,8 @@ export function WeekCalendarView({
     sleepEnd,
   })
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
-  // A middle-day continuation covers its whole day, so it never grows the window (#424): it is
-  // drawn cut to the window instead, below.
+  // A whole-day piece covers its whole day, so it never grows the window (#424): it is drawn cut
+  // to the window instead, below.
   const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
     () =>
       fixedWindow
@@ -1787,12 +1814,12 @@ export function WeekCalendarView({
         : extendHourWindow(
             { hourStart: baseHourStart, hourCount: baseHourCount },
             dayLayouts.flatMap((slots) =>
-              slots.map((slot) => slot.event).filter((e) => !isMiddleContinuation(e)),
+              slots.map((slot) => slot.event).filter((e) => !coversWholeDay(e)),
             ),
           ),
     [fixedWindow, baseHourStart, baseHourCount, dayLayouts],
   )
-  // The window a middle-day continuation is cut to: the grid's, fixed or grown (#424).
+  // The window a whole-day piece is cut to: the grid's, fixed or grown (#424).
   const continuationWindow = React.useMemo<MinuteWindow>(
     () => ({
       start: effectiveHourStart * MINUTES_PER_HOUR,
@@ -2093,13 +2120,16 @@ export function WeekCalendarView({
 
         {days.map((day, dayIdx) => {
           const dayIsToday = isSameDay(day, today)
-          // From four middle days on, one summary strip lists them (#430); the rest draw as chips.
-          const strips = dayLayouts[dayIdx]!.filter((slot) => isMiddleContinuation(slot.event))
-          const summarized = strips.length >= CONTINUATION_SUMMARY_AT
+          // From four whole-day pieces on (two in a phone column, #441), one summary strip lists
+          // them (#430); the rest draw as chips. A whole-day piece is a middle day, a first day
+          // from 00:00, or a 0-24 event (#425).
+          const strips = dayLayouts[dayIdx]!.filter((slot) => coversWholeDay(slot.event))
+          const summarized = summarizesContinuations(strips.length, columnFloors[dayIdx]?.summary)
           const positioned = summarized
-            ? dayLayouts[dayIdx]!.filter((slot) => !isMiddleContinuation(slot.event))
+            ? dayLayouts[dayIdx]!.filter((slot) => !coversWholeDay(slot.event))
             : dayLayouts[dayIdx]!
-          // Every middle day runs midnight to midnight, so the first's span is each one's.
+          // Every whole-day piece runs from midnight to the day's end or past it, so each is drawn
+          // as the whole window and the first's span is each one's.
           const summarySpan =
             summarized &&
             drawnSpan(
@@ -2144,7 +2174,7 @@ export function WeekCalendarView({
                     day={day}
                     events={continuationListOrder(
                       strips.map((slot) => slot.event),
-                      drawnEvents,
+                      pieceSources,
                     )}
                     style={getEventStyle(
                       strips[0]!,
@@ -2157,17 +2187,17 @@ export function WeekCalendarView({
                     atFrameEnd={!afterRowShown}
                     chipActions={chipActions}
                     focusDay={() => focusDayHeader(dayIdx)}
-                    continuationOf={(piece) => continuationOf(piece, drawnEvents)}
+                    continuationOf={(piece) => continuationOf(piece, pieceSources)}
                   />
                 )}
                 {positioned.map((slot) => {
                   const evt = slot.event
                   // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.
-                  // A middle-day continuation is cut to the grid's window (#424), as a fixed one cuts.
+                  // A whole-day piece is cut to the grid's window (#424), as a fixed one cuts.
                   const drawn = drawnSpan(
                     new Date(evt.start),
                     new Date(evt.end),
-                    isMiddleContinuation(evt) ? continuationWindow : layoutWindow,
+                    coversWholeDay(evt) ? continuationWindow : layoutWindow,
                   )!
                   const widthRatio =
                     edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1
@@ -2178,9 +2208,7 @@ export function WeekCalendarView({
                     drawn,
                     widthRatio,
                   )
-                  const isOverflow = isOverflowEvent(evt.id)
-                  const isRecur = !isOverflow && isRecurrenceInstance(evt.id)
-                  const originalId = getBaseId(evt.id)
+                  const { isOverflow, isRecur, originalId } = pieceSource(evt)
                   const selected = selection.isSelected(originalId)
                   const ringCutRight =
                     selected &&
@@ -2209,15 +2237,15 @@ export function WeekCalendarView({
                           'outline outline-1 outline-background forced-colors:outline-0',
                         edgeHoverEnabled &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
-                        // An edge cut by a fixed window (#338) or, on a middle-day continuation, by
-                        // the grid's window (#424) is square, with no resize strip.
+                        // An edge cut by a fixed window (#338) or, on a whole-day piece, by the
+                        // grid's window (#424) is square, with no resize strip.
                         drawn.cutStart && 'rounded-t-none [&_[data-resize=start]]:hidden',
                         drawn.cutEnd && 'rounded-b-none [&_[data-resize=end]]:hidden',
                         selectedEdgeCls(ringCutRight, ringCutBottom),
                       )}
                       onEdgeHover={
                         // A strip already leaves three quarters of the column free (#381).
-                        edgeHoverEnabled && !isMiddleContinuation(evt)
+                        edgeHoverEnabled && !coversWholeDay(evt)
                           ? (rect) => {
                               // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
                               if (
@@ -2317,11 +2345,12 @@ export function WeekCalendarView({
                     ) : (
                       chip
                     )
-                  // A middle-day continuation says it continues all day (#381).
-                  return isMiddleContinuation(evt) ? (
+                  // A whole-day piece (a middle day, a first day from 00:00, a 0-24 event) says
+                  // it continues all day (#381, #425).
+                  return coversWholeDay(evt) ? (
                     <ChipContinuesAllDayContext.Provider
                       key={evt.id}
-                      value={continuationOf(evt, drawnEvents)}
+                      value={continuationOf(evt, pieceSources)}
                     >
                       {clipped}
                     </ChipContinuesAllDayContext.Provider>

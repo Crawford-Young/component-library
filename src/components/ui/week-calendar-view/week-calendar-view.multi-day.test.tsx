@@ -226,19 +226,146 @@ describe('WeekCalendarView middle-day continuation strip (#381)', () => {
     expect(within(dialog).getByText('Mon 4, 20:00 – Thu 7, 08:00')).toBeInTheDocument()
   })
 
-  it("does not crash on a week view of an event whose own id contains ':overflow:'", async () => {
+  it("draws a week of an event whose own id contains ':overflow:' as any other (#460)", async () => {
     renderWeek([{ ...CONFERENCE, id: 'x:overflow:y' }])
     expect(screen.getAllByRole('button', { name: /conference/i })).toHaveLength(4)
-    await userEvent.click(chipsIn(MON, /conference/i)[0]!)
+    // Its first day is its own start chip, not a continuation.
+    expect(chipsIn(MON, /conference/i)[0]).not.toHaveAccessibleName(/continues all day/)
+    await userEvent.click(chipsIn(TUE, /conference/i)[0]!)
     const dialog = screen.getByRole('dialog', { name: 'Conference' })
     expect(within(dialog).getByText('Mon 4, 20:00 – Thu 7, 08:00')).toBeInTheDocument()
   })
+})
 
-  it('keeps a first day that starts at midnight whole, as before', () => {
-    renderDay([{ ...CONFERENCE, start: '2026-05-04T00:00:00', title: 'Hike' }], '2026-05-04')
-    const [first] = chipsIn(0, /hike/i)
-    expect(across(first!)).toEqual(FULL_WIDTH)
-    expect(first).not.toHaveAccessibleName(/continues all day/)
+describe('WeekCalendarView whole-day first piece (#425)', () => {
+  // Mon 4 May 00:00 to Wed 6 May 08:00: Monday's piece is the event itself, midnight to midnight.
+  const HIKE: CalendarEvent = {
+    id: 'hike',
+    title: 'Hike',
+    start: '2026-05-04T00:00:00',
+    end: '2026-05-06T08:00:00',
+  }
+  const WINDOW = { hourStart: 8, hourCount: 10 } as const
+
+  function renderDay(evts: CalendarEvent[], extra: Partial<WeekCalendarViewProps> = {}) {
+    return renderWeek(evts, {
+      dayCount: 1,
+      defaultWeekStart: '2026-05-04',
+      onEventCreate: vi.fn(),
+      ...extra,
+    })
+  }
+
+  it('draws the first day of a multi-day event that starts at midnight as a strip', () => {
+    renderWeek([HIKE])
+    const [mon] = chipsIn(MON, /hike/i)
+    expect(mon).toHaveAccessibleName(/^Hike ?, continues all day$/)
+    expect(across(mon!)).toEqual(STRIP)
+    expect(box(mon!)).toEqual({ top: 0, height: 100 })
+    // The middle day stays a strip and the end day keeps the whole column.
+    expect(across(chipsIn(TUE, /hike/i)[0]!)).toEqual(STRIP)
+    expect(across(chipsIn(WED, /hike/i)[0]!)).toEqual(FULL_WIDTH)
+  })
+
+  it('draws a timed event covering 00:00 to 24:00 as a strip', () => {
+    renderWeek([
+      { id: 'oncall', title: 'On call', start: '2026-05-05T00:00:00', end: '2026-05-06T00:00:00' },
+    ])
+    const chips = screen.getAllByRole('button', { name: /on call/i })
+    expect(chips).toHaveLength(1)
+    expect(chipsIn(TUE, /on call/i)[0]).toHaveAccessibleName(/, continues all day$/)
+    expect(across(chips[0]!)).toEqual(STRIP)
+  })
+
+  it('keeps a first day that starts after midnight whole', () => {
+    renderWeek([{ ...HIKE, start: '2026-05-04T00:15:00' }])
+    const [mon] = chipsIn(MON, /hike/i)
+    expect(across(mon!)).toEqual(FULL_WIDTH)
+    expect(mon).not.toHaveAccessibleName(/continues all day/)
+  })
+
+  it('keeps a same-day event from midnight whole', () => {
+    renderWeek([{ ...HIKE, end: '2026-05-04T23:45:00' }])
+    expect(across(chipsIn(MON, /hike/i)[0]!)).toEqual(FULL_WIDTH)
+  })
+
+  it('says it continues all day in the popover, with the whole range, and keeps its actions', async () => {
+    renderDay([HIKE], { onEventEdit: vi.fn(), onEventDelete: vi.fn() })
+    await userEvent.click(chipsIn(0, /hike/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Hike' })
+    expect(within(dialog).getByText('Continues all day')).toBeInTheDocument()
+    expect(within(dialog).getByText('Mon 4, 00:00 – Wed 6, 08:00')).toBeInTheDocument()
+    // The first piece is the event itself, so it still edits and deletes.
+    expect(within(dialog).getByRole('button', { name: /^edit$/i })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
+  })
+
+  it('still moves the whole event from the strip', () => {
+    const onMove = vi.fn()
+    renderDay([HIKE], { onEventMove: onMove })
+    const [strip] = chipsIn(0, /hike/i)
+    // 56px hours, so 14px slots: the press at 100px is slot 7 (01:45), 7 slots into the strip;
+    // the pointer at 160px is slot 11, so the strip's start lands 4 slots down, at 01:00.
+    fireEvent.pointerDown(strip!, { clientY: 100, clientX: 10 })
+    fireEvent.pointerMove(strip!, { clientY: 160, clientX: 10 })
+    expect(screen.getByTestId('ghost-event')).toBeInTheDocument()
+    fireEvent.pointerUp(strip!)
+    expect(onMove).toHaveBeenCalledOnce()
+    // The whole 56-hour event moves an hour later.
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'hike',
+        start: '2026-05-04T01:00:00',
+        end: '2026-05-06T09:00:00',
+      }),
+    )
+  })
+
+  it('never grows the hour window, the strip cut to it (#424)', () => {
+    renderDay([HIKE], WINDOW)
+    const grid = document.querySelector('[data-drag-cell]')!.parentElement!.parentElement!
+    const labels = Array.from(grid.firstElementChild!.querySelectorAll('[aria-hidden]')).map(
+      (el) => el.textContent,
+    )
+    expect(labels[0]).toBe('08:00')
+    expect(labels).toHaveLength(WINDOW.hourCount)
+    const [strip] = chipsIn(0, /hike/i)
+    expect(box(strip!)).toEqual({ top: 0, height: 100 })
+    expect(strip!.parentElement).toHaveClass('rounded-t-none', 'rounded-b-none')
+  })
+
+  it('gives a strip whose own id is written as a piece its own range (#460)', async () => {
+    renderDay([{ ...HIKE, id: 'trip:overflow:2026-05-04' }])
+    await userEvent.click(chipsIn(0, /hike/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Hike' })
+    expect(within(dialog).getByText('Mon 4, 00:00 – Wed 6, 08:00')).toBeInTheDocument()
+  })
+
+  it('gives such a strip its own range beside an event under the stripped id (#460)', async () => {
+    const trip: CalendarEvent = {
+      id: 'trip',
+      title: 'Trip',
+      start: '2026-05-01T20:00:00',
+      end: '2026-05-02T06:00:00',
+    }
+    renderDay([trip, { ...HIKE, id: 'trip:overflow:2026-05-04' }])
+    await userEvent.click(chipsIn(0, /hike/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Hike' })
+    expect(within(dialog).getByText('Mon 4, 00:00 – Wed 6, 08:00')).toBeInTheDocument()
+  })
+
+  it('draws a recurring instance that starts at midnight as a strip', () => {
+    renderDay([{ ...HIKE, recurrenceDays: ['Mon'] }], { defaultWeekStart: '2026-05-11' })
+    const [instance] = chipsIn(0, /hike/i)
+    expect(instance).toHaveAccessibleName(/, continues all day$/)
+    expect(across(instance!)).toEqual(STRIP)
+  })
+
+  it('counts first pieces in the continuation summary (#430)', () => {
+    renderWeek(['a', 'b', 'c', 'd'].map((id) => ({ ...HIKE, id, title: `Trip ${id}` })))
+    expect(
+      within(dayColumns()[MON]!).getByRole('button', { name: '4 events continue on Monday 4' }),
+    ).toBeInTheDocument()
   })
 })
 

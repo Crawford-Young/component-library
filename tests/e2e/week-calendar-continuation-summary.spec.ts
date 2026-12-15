@@ -120,8 +120,17 @@ for (const { theme, hex } of THEMES) {
     await openStory(page, hex)
     const axe = (): AxeBuilder =>
       new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } })
-    // The summary only: #423's two-strip lanes on other days are under 24px at this width.
-    const strip = await axe().include('[data-continuation-summary]').analyze()
+    // Tuesday's summary only, found by its button's accessible name and marked for axe. Not
+    // Wednesday's two-event one (#441): it sits 2px from Hackathon's end piece, which runs the
+    // whole window, and at about 19px wide misses the spacing exception by about 0.25px. Accepted
+    // by the owner as a documented deviation (#464, README "Known accessibility deviations").
+    await page
+      .getByRole('button', { name: SUMMARY })
+      .evaluate((button) =>
+        button.closest('[data-continuation-summary]')!.setAttribute('data-axe-scope', ''),
+      )
+    const strip = await axe().include('[data-axe-scope]').analyze()
+    expect(strip.passes.map((rule) => rule.id)).toContain('target-size')
     expect(strip.violations).toEqual([])
     await page.getByRole('button', { name: SUMMARY }).click()
     const list = page.getByRole('dialog', { name: LIST })

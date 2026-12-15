@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chipText, expectTitleFirst, type ChipText } from './chip-text'
+import { TEXT_INSET_PX, chipText, claimPx, expectTitleFirst, type ChipText } from './chip-text'
 
 /*
  * #297: a chip shows its title wherever its claim (a first glyph and an ellipsis: 2.15em, 2.4em for
@@ -19,10 +19,6 @@ const MIN_WIDTH_PX = 8
 /** Past the widest claim, in em of the chip text: a locked emoji's 2.4em + 1rem + padding. */
 const MAX_WIDTH_EM = 6
 const FONT_SIZES_PX = [10, 14] as const
-/** Where narrow text starts, inside each side of the chip: 4px padding less the 2px reach. */
-const TEXT_INSET_PX = 2
-/** The claim, in em: a first letter and an ellipsis; an emoji is wider. */
-const CLAIM_EM = { letter: 2.15, emoji: 2.4 } as const
 
 type State = 'textless' | 'text'
 const ORDER: readonly State[] = ['textless', 'text']
@@ -141,10 +137,7 @@ for (const { name: mode, forcedColors } of COLOR_MODES) {
             last = ORDER.indexOf(state)
             // A colour block only where the text area can't hold the claim (0.47.2 blanked more).
             if (state === 'textless') {
-              const claim =
-                (/^\p{Extended_Pictographic}/u.test(shown.title)
-                  ? CLAIM_EM.emoji
-                  : CLAIM_EM.letter) * fontPx
+              const claim = claimPx(shown.title, shown.fontPx)
               expect(width - 2 * TEXT_INSET_PX, `${at}: blank with room`).toBeLessThan(claim)
             }
             // Text-less or not, the name stays the whole title and time at every width.
@@ -168,10 +161,8 @@ for (const fontPx of FONT_SIZES_PX) {
       if (!/, locked$/.test(await accessibleName(trigger))) continue
       locked++
       const start = await titleStartsAt(trigger, fontPx)
-      const claim =
-        (/^\p{Extended_Pictographic}/u.test((await chipText(trigger)).title)
-          ? CLAIM_EM.emoji
-          : CLAIM_EM.letter) * fontPx
+      const atSwitch = await chipText(trigger)
+      const claim = claimPx(atSwitch.title, atSwitch.fontPx)
       expect(
         Math.abs(start - (claim + 2 * TEXT_INSET_PX)),
         `switch ${start.toFixed(3)}px vs claim ${claim}px + ${2 * TEXT_INSET_PX}px`,

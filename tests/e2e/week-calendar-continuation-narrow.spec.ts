@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /*
- * #423: three multi-day events whose middle days meet on Tue 5 May, in the 7-day view at a 390px
- * phone (day columns about 43px). The strips each have an area of their own, which no other strip
- * or event draws over, and a press there reaches that strip's own button. Before the fix they split
- * the left quarter (about 3.6px each) and the chip's 8px padding floor drew each over the last, so
- * only the top strip took presses.
+ * #423: three multi-day events whose middle days meet on Tue 5 May, in the 7-day view at 500px
+ * (day columns about 60px, where three 12px strip floors pass the lane's half-column cap). The
+ * strips each have an area of their own, which no other strip or event draws over, and a press
+ * there reaches that strip's own button. Before the fix they split the left quarter and the chip's
+ * 8px padding floor drew each over the last, so only the top strip took presses. At a 390px phone
+ * the column draws one summary strip instead (#441, week-calendar-continuation-phone.spec.ts).
  */
 
 const STORY = 'data-weekcalendarview--multi-day-continuation-narrow'
@@ -14,8 +15,13 @@ const STRIP_TITLES = ['Conference', 'Retreat', 'Road trip'] as const
 const SWEEP_STEP_PX = 0.25
 /** The least width (px) of a strip's own area that a press reaches its button through. */
 const MIN_HIT_PX = 3
+/**
+ * The column widths (px) this case needs: under three 12px floors over the half-column cap, and
+ * at least twice the 26px summary floor, below which a phone column summarizes them (#441).
+ */
+const SPLIT_AT_CAP_PX = { min: 52, max: 72 } as const
 
-test.use({ timezoneId: 'America/New_York', viewport: { width: 390, height: 844 } })
+test.use({ timezoneId: 'America/New_York', viewport: { width: 500, height: 844 } })
 
 async function openStory(page: Page): Promise<void> {
   await page.goto(`/iframe.html?id=${STORY}&viewMode=story&globals=backgrounds.value:!hex(09090b)`)
@@ -82,10 +88,13 @@ function sweepStrips(page: Page): Promise<StripHits[]> {
   )
 }
 
-test('each of three strips in a 43px column takes presses in its own area', async ({ page }) => {
+test('each of three strips in a 60px column takes presses in its own area', async ({ page }) => {
   await openStory(page)
   const hits = await sweepStrips(page)
   expect(hits.map((h) => h.title).sort()).toEqual([...STRIP_TITLES].sort())
+  const { columnWidth } = hits[0]!
+  expect(columnWidth).toBeGreaterThanOrEqual(SPLIT_AT_CAP_PX.min)
+  expect(columnWidth).toBeLessThan(SPLIT_AT_CAP_PX.max)
   for (const h of hits) {
     expect(h.midHit, `${h.title}: a press mid own area reaches it (${JSON.stringify(h)})`).toBe(
       true,
@@ -103,9 +112,9 @@ test('a press in each strip opens that strip', async ({ page }) => {
     await expect(page.getByRole('dialog', { name: h.title })).toContainText('Continues all day')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog', { name: h.title })).toBeHidden()
-    // The close ends with focus back on this strip, which Radix's focus scope returns on a timer
-    // after the dialog unmounts (#440): a press before it lands opens the next strip's dialog,
-    // then the late focus return, outside that dialog, dismisses it.
+    // The close ends with focus back on this strip, handed back on a timer after the dialog
+    // unmounts (#440, #452). A press before it lands keeps the next strip's dialog: the hand-back
+    // skips once focus has moved on (#463), where it used to land outside and dismiss it.
     await expect(page.locator('[data-chip-layer] button:focus')).toContainText(h.title)
   }
 })

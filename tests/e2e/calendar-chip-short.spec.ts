@@ -23,6 +23,8 @@ const LINE_GAP_TOLERANCE_PX = 1.5
 const DEFAULT_HOUR_HEIGHT = 56
 /** A 28-minute chip at the default hourHeight, px. */
 const PAIR_HEIGHT_PX = (28 / 60) * DEFAULT_HOUR_HEIGHT
+/** LargeHourHeight's 20-minute chip, whose time line carries a 4-day streak. */
+const STREAK_TITLE = 'Review the quarterly roadmap'
 /** Chip widths swept on line two, px: around the time's own width. */
 const SWEEP_PX = { min: 14, max: 80 } as const
 
@@ -49,6 +51,12 @@ for (const { theme, hex, isDark } of THEMES) {
       // The fixture: at 120px the time and its streak's flame wrap away, at 240px they show.
       await expect(narrow!.locator('svg')).not.toBeInViewport()
       await expect(wide!.locator('svg')).toBeInViewport()
+      // #341: the probe reads a time that carries a streak, so the title-first rule covers it.
+      const [narrowShown, wideShown] = await Promise.all([chipText(narrow!), chipText(wide!)])
+      expect(narrowShown.time, 'narrow streak chip').toBe('gone')
+      expect(wideShown.time, 'wide streak chip').toBe('whole')
+      expectTitleFirst(narrowShown, 'narrow streak chip')
+      expectTitleFirst(wideShown, 'wide streak chip')
 
       await narrow!.click()
       const dialog = page.getByRole('dialog', { name: 'Water the garden' })
@@ -71,6 +79,7 @@ for (const { theme, hex, isDark } of THEMES) {
       await openStory(page, LARGE_HOUR, hex, isDark)
       const triggers = page.locator(TRIGGERS)
       let second = 0
+      const swept = new Set<string>()
       for (let i = 0; i < (await triggers.count()); i++) {
         const shown = await chipText(triggers.nth(i))
         if (!shown.oneLine) continue
@@ -78,12 +87,13 @@ for (const { theme, hex, isDark } of THEMES) {
         expect(shown.time, at).toBe('whole')
         expectTitleFirst(shown, at)
         if (shown.timeOnSecondLine) second++
+        swept.add(shown.title)
       }
-      // The 15- and 25-minute chips and the 28-minute Standup; "Nap" keeps its time beside it.
-      expect(second, 'chips with the time on line two').toBeGreaterThanOrEqual(3)
-      // The 20-minute chip's time line carries its streak (so `chipText` reads no bare time):
-      // the flame shows on line two.
-      const roadmap = page.getByRole('button', { name: /^Review the quarterly roadmap/ })
+      // The 15-, 20- and 25-minute chips and the 28-minute Standup; "Nap" keeps its time beside it.
+      expect(second, 'chips with the time on line two').toBeGreaterThanOrEqual(4)
+      // #341: the 20-minute chip's time line carries its streak, and the sweep covers it.
+      expect(swept, 'the streak chip is swept').toContain(STREAK_TITLE)
+      const roadmap = page.getByRole('button', { name: new RegExp(`^${STREAK_TITLE}`) })
       await expect(roadmap.locator('svg')).toBeInViewport()
     })
 

@@ -53,7 +53,8 @@ describe('WeekCalendarView continuation strip floor (#423)', () => {
   })
 
   it('splits half the column evenly where the floors pass it', () => {
-    columnPx = 44
+    // 60px: three 12px floors pass the half; a phone column (#441) draws the summary instead.
+    columnPx = 60
     for (const w of stripWidths()) expect(w).toBeCloseTo(100 / 2 / 3, 6)
   })
 })

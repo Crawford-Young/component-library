@@ -23,12 +23,13 @@ const TRIGGERS = [
   {
     label: 'a middle-day strip chip popover',
     story: 'data-weekcalendarview--multi-day-continuation-narrow',
-    dialog: 'Conference',
+    // Retreat's Thursday strip: its Tuesday and Wednesday ones are summarized at 390px (#441).
+    dialog: 'Retreat',
     listed: false,
     trigger: (page: Page): Locator =>
       page
         .locator('[data-chip-layer] button')
-        .filter({ hasText: /^Conference/ })
+        .filter({ hasText: /^Retreat/ })
         .filter({ hasText: 'continues all day' })
         .first(),
   },

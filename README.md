@@ -435,6 +435,14 @@ export async function POST(req: Request): Promise<Response> {
 }
 ```
 
+## Known accessibility deviations
+
+| Component          | Case                                                                                                                                     | Rule                                                                                                                                                                                                                                 | Ruling                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `WeekCalendarView` | At phone width (day column under 52px), an "N events continue" summary strip directly beside an event drawn across the whole hour window | axe `target-size` (WCAG 2.5.8 spacing exception): axe reports a 19px safe clickable diameter against 24px (the 19.5px-wide summary's 24px circle reaches about 0.25px into the neighbour); a 43px column can't hold two 24px targets | Accepted by the owner 2026-12-15 ([#464](https://github.com/Crawford-Young/component-library/issues/464)); no layout change |
+
+The e2e `target-size` checks exclude exactly this case (`tests/e2e/week-calendar-continuation-summary.spec.ts`).
+
 ## Dark mode
 
 All components are designed dark-mode-first. Wrap your app with a `ThemeProvider` (e.g. `next-themes`) and add `class="dark"` to `<html>`. The Tailwind preset uses `darkMode: 'class'`.
