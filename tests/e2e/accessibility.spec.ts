@@ -509,7 +509,7 @@ const narrowChipStories = [
     name: 'WeekCalendarView MultiDayContinuation',
     id: 'data-weekcalendarview--multi-day-continuation',
   },
-  // #423: three middle-day strips in a ~43px day column, each with its own slice.
+  // #441: a ~43px day column's two and three middle days as summaries, lone strips beside.
   {
     name: 'WeekCalendarView MultiDayContinuationNarrow',
     id: 'data-weekcalendarview--multi-day-continuation-narrow',

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { axeWithTargetSize, expectTargetSizeMeasured, targetSizePasses } from './target-size'
 
 /*
  * #430: five multi-day events whose middle days meet on Tue 5 May. Past three, the day column draws
@@ -118,8 +118,6 @@ for (const { theme, hex } of THEMES) {
   }) => {
     await page.setViewportSize(PHONE)
     await openStory(page, hex)
-    const axe = (): AxeBuilder =>
-      new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } })
     // Tuesday's summary only, found by its button's accessible name and marked for axe. Not
     // Wednesday's two-event one (#441): it sits 2px from Hackathon's end piece, which runs the
     // whole window, and at about 19px wide misses the spacing exception by about 0.25px. Accepted
@@ -129,14 +127,18 @@ for (const { theme, hex } of THEMES) {
       .evaluate((button) =>
         button.closest('[data-continuation-summary]')!.setAttribute('data-axe-scope', ''),
       )
-    const strip = await axe().include('[data-axe-scope]').analyze()
-    expect(strip.passes.map((rule) => rule.id)).toContain('target-size')
+    const strip = await axeWithTargetSize(page).include('[data-axe-scope]').analyze()
     expect(strip.violations).toEqual([])
+    expectTargetSizeMeasured(strip)
+    // The summary's one button was the target measured.
+    expect(targetSizePasses(strip)).toBe(1)
     await page.getByRole('button', { name: SUMMARY }).click()
     const list = page.getByRole('dialog', { name: LIST })
     await list.getByRole('button', { name: /^Retreat/ }).click()
     await expect(page.getByRole('dialog', { name: 'Retreat' })).toBeVisible()
-    expect((await axe().include('[role="dialog"]').analyze()).violations).toEqual([])
+    const dialogs = await axeWithTargetSize(page).include('[role="dialog"]').analyze()
+    expect(dialogs.violations).toEqual([])
+    expectTargetSizeMeasured(dialogs)
   })
 }
 

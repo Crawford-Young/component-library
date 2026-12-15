@@ -397,16 +397,17 @@ const CLAIM_SURROUND_PX = 6
  */
 const TITLE_FIT_PX = 28
 /**
- * The width (px) each middle-day continuation strip is held to while the strip lane is under its
- * cap (#423): a 10px chip whose trigger takes 6px, inside the 2px it keeps from each side.
+ * The width (px) each middle-day continuation strip is held to (#423, #465): two strips' 24px
+ * target circles, centred 26px apart, stay clear of each other (WCAG 2.5.8's spacing exception;
+ * the trigger itself is 6px narrower). Strips that can't each have it in half the column draw as
+ * one #430 summary instead, so split strips always do.
  */
-const STRIP_FLOOR_PX = 12
+const STRIP_FLOOR_PX = 26
 /**
  * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
  * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
  * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size,
  * and not beside a whole-window event (accepted deviation, #464; README).
- * That column is a phone one, where the summary stands in from two middle days on (#441).
  */
 const SUMMARY_FLOOR_PX = 26
 
@@ -424,7 +425,7 @@ function titleFitPx(fontPx: number, emojiFirst: boolean): number {
 interface ColumnFloors {
   /** An overlap slot's title fit (#362). */
   readonly title: number
-  /** A middle-day continuation strip's width (#423). */
+  /** A middle-day continuation strip's width (#423, #465). */
   readonly strip: number
   /** The continuation summary's width (#430). */
   readonly summary: number
@@ -462,7 +463,8 @@ function sameFloors(a: ColumnFloors, b: ColumnFloors): boolean {
 
 /** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
 interface ShrunkChip {
-  readonly id: string
+  /** The chip's piece key (#466), not its event id, which a consumer id may share. */
+  readonly key: string
   readonly rect: DOMRect
 }
 
@@ -583,9 +585,16 @@ interface AllDayRowProps {
   readonly days: Date[]
   readonly events: readonly CalendarEvent[]
   readonly gridTemplateColumns: string
+  /** Each drawn piece's key (#466): a consumer id may equal a generated one. */
+  readonly pieceKey: (piece: CalendarEvent) => string
 }
 
-function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React.ReactElement {
+function AllDayRow({
+  days,
+  events,
+  gridTemplateColumns,
+  pieceKey,
+}: AllDayRowProps): React.ReactElement {
   return (
     <div className="grid border-b" style={{ gridTemplateColumns }}>
       <div className="border-r px-1 py-1 text-[10px] text-muted-foreground">All day</div>
@@ -599,7 +608,7 @@ function AllDayRow({ days, events, gridTemplateColumns }: AllDayRowProps): React
               const label = evt.title || '(No title)'
               return (
                 <div
-                  key={evt.id}
+                  key={pieceKey(evt)}
                   className={cn('mb-0.5 truncate', eventColorVariants({ color: evt.color }))}
                   style={customColorStyle(evt.colorHex)}
                   aria-label={label}
@@ -642,6 +651,11 @@ interface PieceSource {
   readonly originalId: string
   /** The whole event a continuation was split from (#427): else the piece itself. */
   readonly whole: CalendarEvent
+  /**
+   * The piece's React key and hover-shrink identity (#466): unique where a consumer id equals a
+   * generated one, and stable across renders, as `drawnPieceKey` builds it.
+   */
+  readonly key: string
 }
 
 /** Every piece the view draws, and what each one is, keyed by the piece object itself (#460). */
@@ -672,6 +686,7 @@ function drawPieces(events: readonly CalendarEvent[], days: Date[]): DrawnPieces
           isRecur: !isOverflow && instance !== event,
           originalId: event.id,
           whole: instance,
+          key: drawnPieceKey(piece, event.id),
         })
       }
       drawn.push(...pieces)
@@ -688,6 +703,14 @@ function continuationOf(
 ): ChipContinuation {
   const { whole } = sources.get(piece)!
   return { start: whole.start, end: whole.end }
+}
+
+// A drawn piece's key (#466): its id, prefixed by the length of the consumer id it was drawn for.
+// A generated id is that consumer id plus a suffix, so the pair names one piece even where a
+// consumer id equals a generated one (`x:overflow:2026-05-04` beside a multi-day `x`), and it is
+// rebuilt the same on every render, so a chip keeps its state when the pieces are remade.
+function drawnPieceKey(piece: CalendarEvent, originalId: string): string {
+  return `${originalId.length}:${piece.id}`
 }
 
 // The #430 list's order for a day's whole-day pieces: each by its own event's start (every piece
@@ -1529,6 +1552,11 @@ export function WeekCalendarView({
     return pieceSources.get(evt)!
   }
 
+  // A drawn piece's key (#466), for every list that renders pieces.
+  function keyOf(evt: CalendarEvent): string {
+    return pieceSource(evt).key
+  }
+
   // The chip props a grid chip and a listed hidden chip (#371) share: selection, and the popover's
   // actions, on a recurrence instance's base event and never on an overnight continuation.
   function chipActions(evt: CalendarEvent): ListedChipProps {
@@ -1721,8 +1749,8 @@ export function WeekCalendarView({
         : undefined,
     [fixedWindow, baseHourStart, baseHourCount],
   )
-  // Each column's title-fit (#362) and strip-floor (#423) shares, measured before paint and again
-  // on every resize. Until a column has a width (SSR, a hidden calendar) both are 0.
+  // Each column's title-fit (#362), strip-floor (#423) and summary (#430) shares, measured before
+  // paint and again on every resize. Until a column has a width (SSR, a hidden calendar) all are 0.
   const [columnFloors, setColumnFloors] = React.useState<readonly ColumnFloors[]>([])
   // The floors last set, compared before setting: a state updater from a layout effect still costs
   // a render to bail out, and the re-measure below runs on every event change.
@@ -2070,7 +2098,12 @@ export function WeekCalendarView({
 
       {/* All-day row */}
       {allDayEvents.length > 0 && (
-        <AllDayRow days={days} events={allDayEvents} gridTemplateColumns={gridTemplateColumns} />
+        <AllDayRow
+          days={days}
+          events={allDayEvents}
+          gridTemplateColumns={gridTemplateColumns}
+          pieceKey={keyOf}
+        />
       )}
 
       {hiddenByDay && (
@@ -2082,6 +2115,7 @@ export function WeekCalendarView({
           asleep={hiddenSides.before}
           gridTemplateColumns={gridTemplateColumns}
           chipActions={chipActions}
+          pieceKey={keyOf}
           focusDay={focusDayHeader}
         />
       )}
@@ -2120,11 +2154,11 @@ export function WeekCalendarView({
 
         {days.map((day, dayIdx) => {
           const dayIsToday = isSameDay(day, today)
-          // From four whole-day pieces on (two in a phone column, #441), one summary strip lists
-          // them (#430); the rest draw as chips. A whole-day piece is a middle day, a first day
-          // from 00:00, or a 0-24 event (#425).
+          // From four whole-day pieces on, or two whose strip floors pass half the column (#465),
+          // one summary strip lists them (#430); the rest draw as chips. A whole-day piece is a
+          // middle day, a first day from 00:00, or a 0-24 event (#425).
           const strips = dayLayouts[dayIdx]!.filter((slot) => coversWholeDay(slot.event))
-          const summarized = summarizesContinuations(strips.length, columnFloors[dayIdx]?.summary)
+          const summarized = summarizesContinuations(strips.length, columnFloors[dayIdx]?.strip)
           const positioned = summarized
             ? dayLayouts[dayIdx]!.filter((slot) => !coversWholeDay(slot.event))
             : dayLayouts[dayIdx]!
@@ -2186,12 +2220,14 @@ export function WeekCalendarView({
                     cutEnd={summarySpan.cutEnd}
                     atFrameEnd={!afterRowShown}
                     chipActions={chipActions}
+                    pieceKey={keyOf}
                     focusDay={() => focusDayHeader(dayIdx)}
                     continuationOf={(piece) => continuationOf(piece, pieceSources)}
                   />
                 )}
                 {positioned.map((slot) => {
                   const evt = slot.event
+                  const { isOverflow, isRecur, originalId, key } = pieceSource(evt)
                   // Drawn as `buildOverlapLayout` laid it out, so never null: layout left those out.
                   // A whole-day piece is cut to the grid's window (#424), as a fixed one cuts.
                   const drawn = drawnSpan(
@@ -2200,7 +2236,7 @@ export function WeekCalendarView({
                     coversWholeDay(evt) ? continuationWindow : layoutWindow,
                   )!
                   const widthRatio =
-                    edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1
+                    edgeHoverEnabled && shrunk?.key === key ? HOVER_SHRINK_RATIO : 1
                   const evtStyle = getEventStyle(
                     slot,
                     effectiveHourStart,
@@ -2208,7 +2244,6 @@ export function WeekCalendarView({
                     drawn,
                     widthRatio,
                   )
-                  const { isOverflow, isRecur, originalId } = pieceSource(evt)
                   const selected = selection.isSelected(originalId)
                   const ringCutRight =
                     selected &&
@@ -2220,7 +2255,7 @@ export function WeekCalendarView({
                     selected && !afterRowShown && drawn.end >= continuationWindow.end
                   const chip = (
                     <CalendarEventChip
-                      key={evt.id}
+                      key={key}
                       event={evt}
                       style={evtStyle}
                       className={cn(
@@ -2251,10 +2286,10 @@ export function WeekCalendarView({
                               if (
                                 dragMode.type === 'idle' &&
                                 pendingDragRef.current === null &&
-                                shrunk?.id !== evt.id
+                                shrunk?.key !== key
                               ) {
                                 setShrunk({
-                                  id: evt.id,
+                                  key,
                                   rect: layoutBox(
                                     dayColRefs.current[dayIdx]!.getBoundingClientRect(),
                                     slot,
@@ -2336,10 +2371,7 @@ export function WeekCalendarView({
                   // A chip clipped by a fixed window lays out by the span drawn (#350).
                   const clipped =
                     drawn.cutStart || drawn.cutEnd ? (
-                      <ChipDrawnMinutesContext.Provider
-                        key={evt.id}
-                        value={drawn.end - drawn.start}
-                      >
+                      <ChipDrawnMinutesContext.Provider key={key} value={drawn.end - drawn.start}>
                         {chip}
                       </ChipDrawnMinutesContext.Provider>
                     ) : (
@@ -2349,7 +2381,7 @@ export function WeekCalendarView({
                   // it continues all day (#381, #425).
                   return coversWholeDay(evt) ? (
                     <ChipContinuesAllDayContext.Provider
-                      key={evt.id}
+                      key={key}
                       value={continuationOf(evt, pieceSources)}
                     >
                       {clipped}
@@ -2515,6 +2547,7 @@ export function WeekCalendarView({
           asleep={hiddenSides.after}
           gridTemplateColumns={gridTemplateColumns}
           chipActions={chipActions}
+          pieceKey={keyOf}
           focusDay={focusDayHeader}
         />
       )}

@@ -27,6 +27,8 @@ export interface ContinuationSummaryProps {
    */
   readonly atFrameEnd: boolean
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
+  /** Each listed piece's key (#466). */
+  readonly pieceKey: (event: CalendarEvent) => string
   readonly focusDay: () => void
   /** Each listed piece's whole event, for its popover's range (#427). */
   readonly continuationOf: (piece: CalendarEvent) => ChipContinuation
@@ -76,6 +78,7 @@ export function ContinuationSummary({
   cutEnd,
   atFrameEnd,
   chipActions,
+  pieceKey,
   focusDay,
   continuationOf,
 }: ContinuationSummaryProps): React.JSX.Element {
@@ -123,6 +126,7 @@ export function ContinuationSummary({
         side="right"
         events={events}
         chipActions={chipActions}
+        pieceKey={pieceKey}
         focusDay={focusDay}
         continuationOf={continuationOf}
       />

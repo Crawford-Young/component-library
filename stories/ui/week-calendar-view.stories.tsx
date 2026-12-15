@@ -1873,7 +1873,7 @@ export const MultiDayContinuationNarrow: Story = {
     docs: {
       description: {
         story:
-          "Three multi-day events whose middle days meet on Tue 5 May, in the week view (#423). In a 500px viewport a day column is about 60px, so the three strips can't each have their 12px floor inside the strip lane's half-column cap: they split the half evenly, each keeping a slice of its own that a press reaches. In a wider column each strip takes its floor (the lane grows past the left quarter up to half the column), and two strips in a normal column keep the quarter. At phone width (a 390px viewport, columns about 43px, too narrow for the 24px summary in half of one) Tuesday's three and Wednesday's two draw as one \"N events continue\" strip instead (#441); Monday's and Thursday's lone strips stay strips.",
+          "Three multi-day events whose middle days meet on Tue 5 May, in the week view (#423, #465). Each continuation strip is held to 26px, so two strips' 24px target circles stay clear of each other, and the strip lane grows past the left quarter for them, up to half the column. At 1280px (columns about 171px) Tuesday's three and Wednesday's two strips each take their 26px. Where a day's strips can't each have it in half the column (two under 104px, three under 156px: a 500px viewport's 60px columns, a 390px phone's 43px) they draw as one \"N events continue\" strip instead (#430, #441): at 500px and 390px Tuesday's three and Wednesday's two do. Monday's and Thursday's lone strips stay strips at every width.",
       },
     },
   },
@@ -1921,7 +1921,7 @@ export const MultiDayContinuationMany: Story = {
     docs: {
       description: {
         story:
-          'Five multi-day events whose middle days meet on Tue 5 May, in the week view (#430). Past three, split strips would leave each a few px, so the day column draws one "5 events continue" strip in the strip lane, at the quarter a lone strip gets, grown to a 24px target where the column allows, up to half of it (19.5px drawn in a 390px phone column). It opens a list of the events as chips; each opens its usual popover. Wednesday has two middle days, drawn as strips, except at phone width, where from two on they draw as one "2 events continue" strip too (#441).',
+          'Five multi-day events whose middle days meet on Tue 5 May, in the week view (#430). From four on, split strips would leave each a few px, so the day column draws one "5 events continue" strip in the strip lane, at the quarter a lone strip gets, grown to a 24px target where the column allows, up to half of it (19.5px drawn in a 390px phone column). It opens a list of the events as chips; each opens its usual popover. Wednesday has two middle days, drawn as a 26px strip each at 1280px; in a column under 104px, too narrow for both in half of it (a 500px or 390px viewport), they draw as one "2 events continue" strip too (#441, #465).',
       },
     },
   },

@@ -3,7 +3,6 @@ import {
   CONTINUATION_CAP,
   CONTINUATION_SHARE,
   CONTINUATION_SUMMARY_AT,
-  CONTINUATION_SUMMARY_AT_PHONE,
   layoutDayColumn,
   summarizesContinuations,
 } from './day-column-layout'
@@ -172,45 +171,91 @@ describe('layoutDayColumn (#381)', () => {
       expect(x.zIndex).toBe(4)
     })
 
-    it('caps the lane at half the column, each strip keeping its own even slice', () => {
-      // A 60px column and a 12px floor: three strips need 36px, more than half of it.
-      const floor = 12 / 60
-      const layout = layoutDayColumn(
-        [...three, at('x', '10:00', '11:00')],
-        isStrip,
-        undefined,
-        0,
-        floor,
-      )
-      expect(CONTINUATION_CAP).toBe(1 / 2)
-      const placed = strips(layout)
-      const slice = CONTINUATION_CAP / 3
-      placed.forEach((p, i) => {
-        expect(p.left).toBeCloseTo(i * slice, 9)
-        expect(p.width).toBeCloseTo(slice, 9)
-      })
-      // No strip covers another: each one's own slice ends where the next begins.
-      for (let i = 1; i < placed.length; i++) {
-        expect(placed[i]!.left).toBeGreaterThanOrEqual(
-          placed[i - 1]!.left + placed[i - 1]!.width - EPS,
-        )
-      }
-      const x = layout.find((p) => p.event.id === 'x')!
-      expect(x.left).toBeCloseTo(CONTINUATION_CAP, 9)
-      expect(x.width).toBeCloseTo(1 - CONTINUATION_CAP, 9)
-    })
-
     it('scales the title-fit floor to the rest the grown lane leaves', () => {
-      // Three strips at 0.2 want 0.6 of the column: held to the half.
-      const floor = 0.2
+      // Three strips at 0.15 take 0.45 of the column, inside the half.
+      const floor = 0.15
       const pair = [at('p', '09:00', '10:00'), at('q', '09:00', '10:00')]
       const layout = layoutDayColumn([...three, ...pair], isStrip, undefined, 0.3, floor)
-      const rest = 1 - CONTINUATION_CAP
+      const rest = 1 - 3 * floor
       const alone = buildOverlapLayout(pair, undefined, 0.3 / rest)
       for (const p of alone) {
         const q = layout.find((x) => x.event.id === p.event.id)!
-        expect(q.left).toBeCloseTo(CONTINUATION_CAP + p.left * rest, 9)
+        expect(q.left).toBeCloseTo(3 * floor + p.left * rest, 9)
         expect(q.width).toBeCloseTo(p.width * rest, 9)
+      }
+    })
+  })
+
+  describe('strips that pass the cap draw the summary (#465)', () => {
+    /** The view's strip floor (px): a press's 24px circle clear of the next strip's. */
+    const FLOOR_PX = 26
+    const many = (n: number): TestEvent[] =>
+      Array.from({ length: n }, (_, i) => strip(`strip-${String.fromCharCode(97 + i)}`))
+    const strips = (layout: ReturnType<typeof layoutDayColumn<TestEvent>>) =>
+      layout.filter((p) => isStrip(p.event))
+    const layout = (n: number, columnPx: number) =>
+      layoutDayColumn(
+        [...many(n), at('x', '10:00', '11:00')],
+        isStrip,
+        undefined,
+        0,
+        FLOOR_PX / columnPx,
+        FLOOR_PX / columnPx,
+      )
+    const place = (n: number, columnPx: number) => strips(layout(n, columnPx))
+    const summarized = (placed: ReturnType<typeof place>) =>
+      placed.every((p) => p.left === 0 && p.zIndex === 1)
+
+    it('summarizes two and three strips in a 500px week column (about 60px)', () => {
+      for (const n of [2, 3]) {
+        const placed = place(n, 60)
+        expect(placed).toHaveLength(n)
+        expect(summarized(placed), `${n} strips`).toBe(true)
+        // The summary's own floor, inside the half.
+        for (const p of placed) expect(p.width).toBeCloseTo(FLOOR_PX / 60, 9)
+      }
+    })
+
+    it('keeps two strips at their floor in a 104px column, and summarizes three', () => {
+      const two = place(2, 104)
+      expect(summarized(two)).toBe(false)
+      two.forEach((p, i) => {
+        expect(p.left).toBeCloseTo((i * FLOOR_PX) / 104, 9)
+        expect(p.width).toBeCloseTo(FLOOR_PX / 104, 9)
+      })
+      expect(summarized(place(3, 104))).toBe(true)
+      // One px narrower and two strips pass the half too.
+      expect(summarized(place(2, 103))).toBe(true)
+    })
+
+    it('keeps two and three strips, each at least its floor, in 160px and 1280px week columns', () => {
+      // A 1280px week view's day column is about 171px.
+      for (const columnPx of [160, 171]) {
+        for (const n of [2, 3]) {
+          const placed = place(n, columnPx)
+          expect(summarized(placed), `${n} strips at ${columnPx}px`).toBe(false)
+          const lane = Math.max(CONTINUATION_SHARE, (n * FLOOR_PX) / columnPx)
+          expect(lane).toBeLessThanOrEqual(CONTINUATION_CAP)
+          placed.forEach((p, i) => {
+            expect(p.left).toBeCloseTo((i * lane) / n, 9)
+            expect(p.width).toBeCloseTo(lane / n, 9)
+            expect(p.width * columnPx).toBeGreaterThanOrEqual(FLOOR_PX - EPS)
+            expect(p.zIndex).toBe(i + 1)
+          })
+          const x = layout(n, columnPx).find((p) => p.event.id === 'x')!
+          expect(x.left).toBeCloseTo(lane, 9)
+        }
+      }
+    })
+
+    it('keeps a lone strip a strip in any column, held to the half', () => {
+      for (const columnPx of [43, 60, 171]) {
+        const [lone] = place(1, columnPx)
+        expect(lone!.zIndex).toBe(1)
+        expect(lone!.width).toBeCloseTo(
+          Math.min(Math.max(CONTINUATION_SHARE, FLOOR_PX / columnPx), CONTINUATION_CAP),
+          9,
+        )
       }
     })
   })
@@ -260,12 +305,11 @@ describe('layoutDayColumn (#381)', () => {
       for (const p of capped) expect(p.width).toBeCloseTo(CONTINUATION_CAP, 9)
     })
 
-    it('summarizes from two strips on in a phone column, where the summary floor passes the cap (#441)', () => {
-      expect(CONTINUATION_SUMMARY_AT_PHONE).toBe(2)
-      // A 43px phone column: the 26px summary floor is more than half of it.
+    it('summarizes two and three strips in a phone column, holding the summary to the half', () => {
+      // A 43px phone column: two 26px strip floors pass the half, and so does the summary's.
       const phone = 26 / 43
       for (const n of [2, 3]) {
-        const placed = strips(layoutDayColumn(many(n), isStrip, undefined, 0, 12 / 43, phone))
+        const placed = strips(layoutDayColumn(many(n), isStrip, undefined, 0, phone, phone))
         expect(placed).toHaveLength(n)
         for (const p of placed) {
           expect(p.left).toBe(0)
@@ -273,18 +317,6 @@ describe('layoutDayColumn (#381)', () => {
           expect(p.zIndex).toBe(1)
         }
       }
-      // A lone strip stays a strip.
-      const [lone] = strips(layoutDayColumn(many(1), isStrip, undefined, 0, 12 / 43, phone))
-      expect(lone!.width).toBeCloseTo(12 / 43, 9)
-    })
-
-    it('keeps three strips split where the summary floor fits in the cap', () => {
-      // A 60px column: 26px is under half of it, and three 12px floors pass the half.
-      const placed = strips(layoutDayColumn(many(3), isStrip, undefined, 0, 12 / 60, 26 / 60))
-      placed.forEach((p, i) => {
-        expect(p.left).toBeCloseTo((i * CONTINUATION_CAP) / 3, 9)
-        expect(p.width).toBeCloseTo(CONTINUATION_CAP / 3, 9)
-      })
     })
 
     it('leaves three strips to the split lane, the summary floor unused', () => {
@@ -296,20 +328,25 @@ describe('layoutDayColumn (#381)', () => {
     })
   })
 
-  describe('summarizesContinuations (#430, #441)', () => {
-    it('summarizes from four on in any column', () => {
+  describe('summarizesContinuations (#430, #465)', () => {
+    it('summarizes from four on in any column, measured or not', () => {
       expect(summarizesContinuations(3)).toBe(false)
       expect(summarizesContinuations(4)).toBe(true)
-      expect(summarizesContinuations(3, 0.4)).toBe(false)
-      expect(summarizesContinuations(4, 0.4)).toBe(true)
+      expect(summarizesContinuations(3, 0.1)).toBe(false)
+      expect(summarizesContinuations(4, 0.01)).toBe(true)
     })
 
-    it('summarizes from two on where the summary floor passes the cap', () => {
+    it('summarizes two or three where their strip floors pass the cap', () => {
+      expect(summarizesContinuations(2, 0.26)).toBe(true)
+      expect(summarizesContinuations(3, 0.17)).toBe(true)
+      // At the cap they still fit.
+      expect(summarizesContinuations(2, CONTINUATION_CAP / 2)).toBe(false)
+      expect(summarizesContinuations(3, 0.16)).toBe(false)
+    })
+
+    it('never summarizes a lone strip, however narrow its column', () => {
       expect(summarizesContinuations(1, 0.6)).toBe(false)
-      expect(summarizesContinuations(2, 0.6)).toBe(true)
-      expect(summarizesContinuations(3, 0.6)).toBe(true)
-      // At the cap the summary still fits: not a phone column.
-      expect(summarizesContinuations(2, CONTINUATION_CAP)).toBe(false)
+      expect(summarizesContinuations(1, 2)).toBe(false)
     })
   })
 

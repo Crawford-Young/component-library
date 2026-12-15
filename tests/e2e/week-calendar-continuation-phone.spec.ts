@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { axeWithTargetSize, expectTargetSizeMeasured, targetSizePasses } from './target-size'
 
 /*
  * #441: at a 390px phone (7-day columns about 43px) two or three middle-day continuation strips
@@ -44,21 +44,20 @@ test('two and three middle days draw one summary strip each; a lone one stays a 
 })
 
 for (const { theme, hex } of THEMES) {
-  test(`the 2- and 3-strip phone columns are axe-clean, target-size on (${theme})`, async ({
-    page,
-  }) => {
+  test(`the 2- and 3-event phone summaries pass axe target-size (${theme})`, async ({ page }) => {
     await openStory(page, hex)
-    await expect(page.getByRole('button', { name: SUMMARIES[0].name })).toBeVisible()
-    // Each column holding a summary, with its other chips (Tuesday's Lunch).
-    const results = await new AxeBuilder({ page })
-      .options({ rules: { 'target-size': { enabled: true } } })
-      .include('[data-chip-layer]:has([data-continuation-summary])')
-      .analyze()
+    for (const { name } of SUMMARIES) {
+      await expect(page.getByRole('button', { name })).toBeVisible()
+    }
+    // The summaries only. The 15.5px chips beside them (Tuesday's Lunch, Wednesday's Road trip end
+    // piece) sit 4px off a 19.5px summary: each chip's 24px circle reaches 0.25px into it, and
+    // the summary's circle meets theirs. A 43px column can't hold two 24px targets: the #464
+    // geometry, accepted there beside a whole-window event. axe can't size those chips (overflow
+    // content) and files them as incomplete, so a column-wide scope passed without checking them.
+    const results = await axeWithTargetSize(page).include('[data-continuation-summary]').analyze()
     expect(results.violations).toEqual([])
-    expect(results.passes.map((rule) => rule.id)).toContain('target-size')
-    // The two columns were the ones checked.
-    await expect(page.locator('[data-chip-layer]:has([data-continuation-summary])')).toHaveCount(
-      SUMMARIES.length,
-    )
+    expectTargetSizeMeasured(results)
+    // Both summary buttons were measured: 24px of safe space each.
+    expect(targetSizePasses(results)).toBe(SUMMARIES.length)
   })
 }

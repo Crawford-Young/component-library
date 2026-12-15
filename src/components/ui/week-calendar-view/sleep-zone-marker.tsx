@@ -82,6 +82,8 @@ interface MarkerProps {
   readonly asleep: boolean
   readonly events: readonly CalendarEvent[]
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
+  /** Each listed piece's key (#466). */
+  readonly pieceKey: (event: CalendarEvent) => string
   /** Focuses this marker's day header, where focus goes when the marker leaves with its list open. */
   readonly focusDay: () => void
 }
@@ -93,6 +95,7 @@ function SleepZoneMarker({
   asleep,
   events,
   chipActions,
+  pieceKey,
   focusDay,
 }: MarkerProps): React.JSX.Element {
   const n = events.length
@@ -128,6 +131,7 @@ function SleepZoneMarker({
       side={side === 'before' ? 'bottom' : 'top'}
       events={events}
       chipActions={chipActions}
+      pieceKey={pieceKey}
       focusDay={focusDay}
     />
   )
@@ -143,6 +147,8 @@ export interface SleepZoneRowProps {
   readonly asleep: boolean
   readonly gridTemplateColumns: string
   readonly chipActions: (event: CalendarEvent) => ListedChipProps
+  /** Each listed piece's key (#466). */
+  readonly pieceKey: (event: CalendarEvent) => string
   /** Focuses the header of the day at this column index. */
   readonly focusDay: (dayIndex: number) => void
 }
@@ -160,6 +166,7 @@ export function SleepZoneRow({
   asleep,
   gridTemplateColumns,
   chipActions,
+  pieceKey,
   focusDay,
 }: SleepZoneRowProps): React.JSX.Element | null {
   if (hidden.every((h) => h[side].length === 0)) return null
@@ -182,6 +189,7 @@ export function SleepZoneRow({
                 asleep={asleep}
                 events={events}
                 chipActions={chipActions}
+                pieceKey={pieceKey}
                 focusDay={() => focusDay(i)}
               />
             )}
