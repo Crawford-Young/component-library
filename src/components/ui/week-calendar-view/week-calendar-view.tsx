@@ -397,16 +397,17 @@ const CLAIM_SURROUND_PX = 6
  */
 const TITLE_FIT_PX = 28
 /**
- * The width (px) each middle-day continuation strip is held to while the strip lane is under its
- * cap (#423): a 10px chip whose trigger takes 6px, inside the 2px it keeps from each side.
+ * The width (px) each middle-day continuation strip is held to (#423, #465): two strips' 24px
+ * target circles, centred 26px apart, stay clear of each other (WCAG 2.5.8's spacing exception;
+ * the trigger itself is 6px narrower). Strips that can't each have it in half the column draw as
+ * one #430 summary instead, so split strips always do.
  */
-const STRIP_FLOOR_PX = 12
+const STRIP_FLOOR_PX = 26
 /**
  * The width (px) the #430 continuation summary is held to, up to the strip lane's cap: a 24px
  * target inside the 1px it keeps from each side. Where the cap binds first (a 390px phone, about
  * 19px drawn), the summary meets WCAG 2.5.8 only through its spacing exception, not its size,
  * and not beside a whole-window event (accepted deviation, #464; README).
- * That column is a phone one, where the summary stands in from two middle days on (#441).
  */
 const SUMMARY_FLOOR_PX = 26
 
@@ -424,7 +425,7 @@ function titleFitPx(fontPx: number, emojiFirst: boolean): number {
 interface ColumnFloors {
   /** An overlap slot's title fit (#362). */
   readonly title: number
-  /** A middle-day continuation strip's width (#423). */
+  /** A middle-day continuation strip's width (#423, #465). */
   readonly strip: number
   /** The continuation summary's width (#430). */
   readonly summary: number
@@ -1748,8 +1749,8 @@ export function WeekCalendarView({
         : undefined,
     [fixedWindow, baseHourStart, baseHourCount],
   )
-  // Each column's title-fit (#362) and strip-floor (#423) shares, measured before paint and again
-  // on every resize. Until a column has a width (SSR, a hidden calendar) both are 0.
+  // Each column's title-fit (#362), strip-floor (#423) and summary (#430) shares, measured before
+  // paint and again on every resize. Until a column has a width (SSR, a hidden calendar) all are 0.
   const [columnFloors, setColumnFloors] = React.useState<readonly ColumnFloors[]>([])
   // The floors last set, compared before setting: a state updater from a layout effect still costs
   // a render to bail out, and the re-measure below runs on every event change.
@@ -2153,11 +2154,11 @@ export function WeekCalendarView({
 
         {days.map((day, dayIdx) => {
           const dayIsToday = isSameDay(day, today)
-          // From four whole-day pieces on (two in a phone column, #441), one summary strip lists
-          // them (#430); the rest draw as chips. A whole-day piece is a middle day, a first day
-          // from 00:00, or a 0-24 event (#425).
+          // From four whole-day pieces on, or two whose strip floors pass half the column (#465),
+          // one summary strip lists them (#430); the rest draw as chips. A whole-day piece is a
+          // middle day, a first day from 00:00, or a 0-24 event (#425).
           const strips = dayLayouts[dayIdx]!.filter((slot) => coversWholeDay(slot.event))
-          const summarized = summarizesContinuations(strips.length, columnFloors[dayIdx]?.summary)
+          const summarized = summarizesContinuations(strips.length, columnFloors[dayIdx]?.strip)
           const positioned = summarized
             ? dayLayouts[dayIdx]!.filter((slot) => !coversWholeDay(slot.event))
             : dayLayouts[dayIdx]!
