@@ -311,6 +311,20 @@ for (const { theme, hex, hoverFill } of THEMES) {
           (i) => isLine(shot, 'bottom', i, ring!),
         )
         expect(lines.length, JSON.stringify(lines)).toBeGreaterThanOrEqual(TWO_PX_MIN_LINES)
+        if (focused && forcedColors === 'none') {
+          // #454: the focus bands show over the hover fill, on the sides clear of the inside ring
+          // line: 1px of `--ring` at the edge, then 2px of the text colour inside it.
+          const [text] = await resolve(page, ['rgb(var(--foreground))'])
+          const bands = Array.from({ length: FOCUS_BANDS_PX * SCALE }, (_, i) => i)
+          for (const side of ['left', 'right'] as const) {
+            const ringLines = bands.filter((i) => isLine(shot, side, i, ring!))
+            const textLines = bands.filter((i) => isLine(shot, side, i, text!))
+            const detail = JSON.stringify({ side, ringLines, textLines })
+            expect(ringLines.length, detail).toBeGreaterThan(0)
+            expect(textLines.length, detail).toBeGreaterThanOrEqual(TWO_PX_MIN_LINES)
+            expect(Math.max(...ringLines), detail).toBeLessThan(Math.min(...textLines))
+          }
+        }
         await close()
       })
     }
