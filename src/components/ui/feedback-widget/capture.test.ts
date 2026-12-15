@@ -568,6 +568,45 @@ describe('createFeedbackCapture — the patches pass requests through, never coe
     ])
   })
 
+  it('leaves an XHR unrecorded, never throwing, when its URL href getter throws', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    const url = {
+      get href(): string {
+        throw new Error('href getter from the app')
+      },
+      toString: () => '/real',
+    }
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/stale')
+    expect(() => xhr.open('GET', url)).not.toThrow()
+    xhr.send()
+    xhr.finish(200)
+
+    expect(xhr.calls.map((call) => call[0])).toEqual(['open', 'open', 'send'])
+    expect(c.snapshot().network).toEqual([])
+  })
+
+  it('reads a fetch init method getter once', async () => {
+    const h = makeHarness()
+    h.fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
+    const c = capture(h)
+    c.install()
+    const read = vi.fn(() => 'post')
+    const init = {
+      get method(): string {
+        return read()
+      },
+    }
+
+    await h.target.fetch!('/m', init as RequestInit)
+
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(c.snapshot().network.map((e) => e.method)).toEqual(['POST'])
+  })
+
   it('records one entry when send is called twice, as the native second send throws', () => {
     const h = makeHarness()
     const c = capture(h)

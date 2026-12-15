@@ -344,7 +344,8 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           const request = fetchTarget(input)
           if (!request) return undefined
           // An init method that is present (even null) is the one fetch uses, as in WebIDL.
-          const method = init?.method === undefined ? (request.method ?? 'GET') : init.method
+          const initMethod = init?.method
+          const method = initMethod === undefined ? (request.method ?? 'GET') : initMethod
           return { url: request.url, method }
         }, base)
         if (!pending) return originalFetch.apply(target, args)
@@ -373,7 +374,13 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       // so the last successful open's request is still the one a send makes.
       xhrProto.open = function (this: FeedbackXhr, ...args: unknown[]): void {
         open.apply(this, args)
-        const url = urlOf(args[1])
+        // Native open already ran, so an unreadable URL (a throwing href getter) must not throw.
+        let url: string | undefined
+        try {
+          url = urlOf(args[1])
+        } catch {
+          url = undefined
+        }
         if (url === undefined) opened.delete(this)
         else opened.set(this, { method: args[0], url })
       }
