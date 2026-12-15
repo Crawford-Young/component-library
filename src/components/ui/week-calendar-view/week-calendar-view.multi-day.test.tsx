@@ -235,12 +235,112 @@ describe('WeekCalendarView middle-day continuation strip (#381)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Conference' })
     expect(within(dialog).getByText('Mon 4, 20:00 – Thu 7, 08:00')).toBeInTheDocument()
   })
+})
 
-  it('keeps a first day that starts at midnight whole, as before', () => {
-    renderDay([{ ...CONFERENCE, start: '2026-05-04T00:00:00', title: 'Hike' }], '2026-05-04')
-    const [first] = chipsIn(0, /hike/i)
-    expect(across(first!)).toEqual(FULL_WIDTH)
-    expect(first).not.toHaveAccessibleName(/continues all day/)
+describe('WeekCalendarView whole-day first piece (#425)', () => {
+  // Mon 4 May 00:00 to Wed 6 May 08:00: Monday's piece is the event itself, midnight to midnight.
+  const HIKE: CalendarEvent = {
+    id: 'hike',
+    title: 'Hike',
+    start: '2026-05-04T00:00:00',
+    end: '2026-05-06T08:00:00',
+  }
+  const WINDOW = { hourStart: 8, hourCount: 10 } as const
+
+  function renderDay(evts: CalendarEvent[], extra: Partial<WeekCalendarViewProps> = {}) {
+    return renderWeek(evts, {
+      dayCount: 1,
+      defaultWeekStart: '2026-05-04',
+      onEventCreate: vi.fn(),
+      ...extra,
+    })
+  }
+
+  it('draws the first day of a multi-day event that starts at midnight as a strip', () => {
+    renderWeek([HIKE])
+    const [mon] = chipsIn(MON, /hike/i)
+    expect(mon).toHaveAccessibleName(/^Hike ?, continues all day$/)
+    expect(across(mon!)).toEqual(STRIP)
+    expect(box(mon!)).toEqual({ top: 0, height: 100 })
+    // The middle day stays a strip and the end day keeps the whole column.
+    expect(across(chipsIn(TUE, /hike/i)[0]!)).toEqual(STRIP)
+    expect(across(chipsIn(WED, /hike/i)[0]!)).toEqual(FULL_WIDTH)
+  })
+
+  it('draws a timed event covering 00:00 to 24:00 as a strip', () => {
+    renderWeek([
+      { id: 'oncall', title: 'On call', start: '2026-05-05T00:00:00', end: '2026-05-06T00:00:00' },
+    ])
+    const chips = screen.getAllByRole('button', { name: /on call/i })
+    expect(chips).toHaveLength(1)
+    expect(chipsIn(TUE, /on call/i)[0]).toHaveAccessibleName(/, continues all day$/)
+    expect(across(chips[0]!)).toEqual(STRIP)
+  })
+
+  it('keeps a first day that starts after midnight whole', () => {
+    renderWeek([{ ...HIKE, start: '2026-05-04T00:15:00' }])
+    const [mon] = chipsIn(MON, /hike/i)
+    expect(across(mon!)).toEqual(FULL_WIDTH)
+    expect(mon).not.toHaveAccessibleName(/continues all day/)
+  })
+
+  it('keeps a same-day event from midnight whole', () => {
+    renderWeek([{ ...HIKE, end: '2026-05-04T23:45:00' }])
+    expect(across(chipsIn(MON, /hike/i)[0]!)).toEqual(FULL_WIDTH)
+  })
+
+  it('says it continues all day in the popover, with the whole range, and keeps its actions', async () => {
+    renderDay([HIKE], { onEventEdit: vi.fn(), onEventDelete: vi.fn() })
+    await userEvent.click(chipsIn(0, /hike/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Hike' })
+    expect(within(dialog).getByText('Continues all day')).toBeInTheDocument()
+    expect(within(dialog).getByText('Mon 4, 00:00 – Wed 6, 08:00')).toBeInTheDocument()
+    // The first piece is the event itself, so it still edits and deletes.
+    expect(within(dialog).getByRole('button', { name: /^edit$/i })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
+  })
+
+  it('still moves the whole event from the strip', () => {
+    renderDay([HIKE], { onEventMove: vi.fn() })
+    const [strip] = chipsIn(0, /hike/i)
+    fireEvent.pointerDown(strip!, { clientY: 100, clientX: 10 })
+    fireEvent.pointerMove(strip!, { clientY: 160, clientX: 10 })
+    expect(screen.getByTestId('ghost-event')).toBeInTheDocument()
+    fireEvent.pointerUp(strip!)
+  })
+
+  it('never grows the hour window, the strip cut to it (#424)', () => {
+    renderDay([HIKE], WINDOW)
+    const grid = document.querySelector('[data-drag-cell]')!.parentElement!.parentElement!
+    const labels = Array.from(grid.firstElementChild!.querySelectorAll('[aria-hidden]')).map(
+      (el) => el.textContent,
+    )
+    expect(labels[0]).toBe('08:00')
+    expect(labels).toHaveLength(WINDOW.hourCount)
+    const [strip] = chipsIn(0, /hike/i)
+    expect(box(strip!)).toEqual({ top: 0, height: 100 })
+    expect(strip!.parentElement).toHaveClass('rounded-t-none', 'rounded-b-none')
+  })
+
+  it('gives a strip whose own id is written as a piece its own range (#460)', async () => {
+    renderDay([{ ...HIKE, id: 'trip:overflow:2026-05-04' }])
+    await userEvent.click(chipsIn(0, /hike/i)[0]!)
+    const dialog = screen.getByRole('dialog', { name: 'Hike' })
+    expect(within(dialog).getByText('Mon 4, 00:00 – Wed 6, 08:00')).toBeInTheDocument()
+  })
+
+  it('draws a recurring instance that starts at midnight as a strip', () => {
+    renderDay([{ ...HIKE, recurrenceDays: ['Mon'] }], { defaultWeekStart: '2026-05-11' })
+    const [instance] = chipsIn(0, /hike/i)
+    expect(instance).toHaveAccessibleName(/, continues all day$/)
+    expect(across(instance!)).toEqual(STRIP)
+  })
+
+  it('counts first pieces in the continuation summary (#430)', () => {
+    renderWeek(['a', 'b', 'c', 'd'].map((id) => ({ ...HIKE, id, title: `Trip ${id}` })))
+    expect(
+      within(dayColumns()[MON]!).getByRole('button', { name: '4 events continue on Monday 4' }),
+    ).toBeInTheDocument()
   })
 })
 

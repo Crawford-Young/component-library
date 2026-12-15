@@ -636,10 +636,15 @@ function overflowSourceId(id: string): string {
   return id.replace(OVERFLOW_SUFFIX, '')
 }
 
-// A multi-day event's middle-day piece (#381): a continuation (which starts at local midnight)
-// that runs on to a later local day, so it covers its whole day.
-function isMiddleContinuation(event: CalendarEvent): boolean {
-  return isOverflowEvent(event.id) && localDayDiff(new Date(event.start), new Date(event.end)) > 0
+// A piece that covers its whole day, drawn as a strip (#381): it starts at local midnight and
+// runs on to a later local day. A multi-day event's middle day, and also its first day where it
+// starts at 00:00, or any timed event covering 0-24 (#425).
+function coversWholeDay(event: CalendarEvent): boolean {
+  const start = new Date(event.start)
+  return (
+    localDayStart(start).getTime() === start.getTime() &&
+    localDayDiff(start, new Date(event.end)) > 0
+  )
 }
 
 // The whole event a continuation piece was split from (#427), as a range. `drawn` holds every
@@ -1782,7 +1787,7 @@ export function WeekCalendarView({
       days.map((day, i) =>
         layoutDayColumn(
           timedEvents.filter((e) => isSameDay(new Date(e.start), day)),
-          isMiddleContinuation,
+          coversWholeDay,
           layoutWindow,
           columnFloors[i]?.title,
           columnFloors[i]?.strip,
@@ -1822,7 +1827,7 @@ export function WeekCalendarView({
         : extendHourWindow(
             { hourStart: baseHourStart, hourCount: baseHourCount },
             dayLayouts.flatMap((slots) =>
-              slots.map((slot) => slot.event).filter((e) => !isMiddleContinuation(e)),
+              slots.map((slot) => slot.event).filter((e) => !coversWholeDay(e)),
             ),
           ),
     [fixedWindow, baseHourStart, baseHourCount, dayLayouts],
@@ -2130,10 +2135,10 @@ export function WeekCalendarView({
           const dayIsToday = isSameDay(day, today)
           // From four middle days on (two in a phone column, #441), one summary strip lists them
           // (#430); the rest draw as chips.
-          const strips = dayLayouts[dayIdx]!.filter((slot) => isMiddleContinuation(slot.event))
+          const strips = dayLayouts[dayIdx]!.filter((slot) => coversWholeDay(slot.event))
           const summarized = summarizesContinuations(strips.length, columnFloors[dayIdx]?.summary)
           const positioned = summarized
-            ? dayLayouts[dayIdx]!.filter((slot) => !isMiddleContinuation(slot.event))
+            ? dayLayouts[dayIdx]!.filter((slot) => !coversWholeDay(slot.event))
             : dayLayouts[dayIdx]!
           // Every middle day runs midnight to midnight, so the first's span is each one's.
           const summarySpan =
@@ -2203,7 +2208,7 @@ export function WeekCalendarView({
                   const drawn = drawnSpan(
                     new Date(evt.start),
                     new Date(evt.end),
-                    isMiddleContinuation(evt) ? continuationWindow : layoutWindow,
+                    coversWholeDay(evt) ? continuationWindow : layoutWindow,
                   )!
                   const widthRatio =
                     edgeHoverEnabled && shrunk?.id === evt.id ? HOVER_SHRINK_RATIO : 1
@@ -2251,7 +2256,7 @@ export function WeekCalendarView({
                       )}
                       onEdgeHover={
                         // A strip already leaves three quarters of the column free (#381).
-                        edgeHoverEnabled && !isMiddleContinuation(evt)
+                        edgeHoverEnabled && !coversWholeDay(evt)
                           ? (rect) => {
                               // A repeat enter keeps the first (unshrunk) rect: the shrunk chip's own box is smaller.
                               if (
@@ -2352,7 +2357,7 @@ export function WeekCalendarView({
                       chip
                     )
                   // A middle-day continuation says it continues all day (#381).
-                  return isMiddleContinuation(evt) ? (
+                  return coversWholeDay(evt) ? (
                     <ChipContinuesAllDayContext.Provider
                       key={evt.id}
                       value={continuationOf(evt, drawnEvents)}

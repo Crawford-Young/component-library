@@ -1832,6 +1832,42 @@ export const MultiDayContinuation: Story = {
   },
 }
 
+export const MultiDayFromMidnight: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A Hike from Mon 4 May 00:00 to Wed 6 May 08:00, in the day view of its first day (#425). A first day that starts at midnight covers the whole day, so it draws as a middle day does (#381): a strip down the left quarter named "Hike, continues all day", whose popover gives the whole range, and the rest of the column stays free to create in. It is the event itself, so its popover still edits and deletes it. Any timed event covering 00:00 to 24:00 draws the same way. The grid keeps the 8am to 6pm window asked for, the strip cut square to it.',
+      },
+    },
+  },
+  args: {
+    dayCount: 1,
+    defaultWeekStart: '2026-05-04',
+    hourStart: 8,
+    hourCount: 10,
+    onEventCreate: () => {},
+    onEventEdit: () => {},
+    onEventDelete: () => {},
+    events: [
+      {
+        id: 'mfm1',
+        title: 'Hike',
+        start: '2026-05-04T00:00:00',
+        end: '2026-05-06T08:00:00',
+        color: 'green',
+      },
+      {
+        id: 'mfm2',
+        title: 'Lunch',
+        start: '2026-05-04T12:00:00',
+        end: '2026-05-04T13:00:00',
+        color: 'blue',
+      },
+    ],
+  },
+}
+
 export const MultiDayContinuationNarrow: Story = {
   parameters: {
     docs: {

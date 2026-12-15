@@ -213,6 +213,11 @@ const stories = [
     name: 'WeekCalendarView MultiDayContinuation',
     id: 'data-weekcalendarview--multi-day-continuation',
   },
+  // #425: a first day from midnight as a strip (light entry below).
+  {
+    name: 'WeekCalendarView MultiDayFromMidnight',
+    id: 'data-weekcalendarview--multi-day-from-midnight',
+  },
   // #423: three middle-day strips sharing a day column (390px entries below).
   {
     name: 'WeekCalendarView MultiDayContinuationNarrow',
@@ -441,6 +446,11 @@ const lightToneStories = [
   {
     name: 'WeekCalendarView MultiDayContinuation',
     id: 'data-weekcalendarview--multi-day-continuation',
+  },
+  // #425: the first-day strip, light theme.
+  {
+    name: 'WeekCalendarView MultiDayFromMidnight',
+    id: 'data-weekcalendarview--multi-day-from-midnight',
   },
   // #430: five middle days on one day column, one "5 events continue" strip.
   {
