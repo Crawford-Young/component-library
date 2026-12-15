@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
-import { openStory } from './story'
+import { openStory, STORY_TIMEOUT_MS } from './story'
 
 /*
  * #356: the toolbar row (CalendarNavBar) overflowed a 390px viewport (the ExpandedDate story by
@@ -162,8 +162,10 @@ test.describe('shrink-to-fit parents (#361)', () => {
   test('WeekCalendarView in an inline-block parent is no narrower than on main', async ({
     page,
   }) => {
-    await page.goto('/iframe.html?id=data-weekcalendarview--day-view&viewMode=story')
-    await page.waitForSelector('#storybook-root:not([hidden]) [role="region"]', { timeout: 15_000 })
+    await openStory(page, 'data-weekcalendarview--day-view')
+    await page.waitForSelector('#storybook-root:not([hidden]) [role="region"]', {
+      timeout: STORY_TIMEOUT_MS,
+    })
     const width = await page.evaluate(() => {
       const region = document.querySelector('[role="region"]')
       if (!(region instanceof HTMLElement)) throw new Error('region not found')

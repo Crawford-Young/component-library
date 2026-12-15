@@ -296,17 +296,17 @@ describe('layoutDayColumn (#381)', () => {
     })
 
     it('grows the summary lane to its target floor, up to half the column', () => {
-      // A 26px floor in a 90px column: past the quarter (22.5px), inside the half.
-      const grown = strips(layoutDayColumn(many(5), isStrip, undefined, 0, 0, 26 / 90))
-      for (const p of grown) expect(p.width).toBeCloseTo(26 / 90, 9)
+      // The strip floor in a 90px column: past the quarter (22.5px), inside the half.
+      const grown = strips(layoutDayColumn(many(5), isStrip, undefined, 0, 0, STRIP_FLOOR_PX / 90))
+      for (const p of grown) expect(p.width).toBeCloseTo(STRIP_FLOOR_PX / 90, 9)
       // A 44px phone column: the floor passes the half, so the half.
-      const capped = strips(layoutDayColumn(many(5), isStrip, undefined, 0, 0, 26 / 44))
+      const capped = strips(layoutDayColumn(many(5), isStrip, undefined, 0, 0, STRIP_FLOOR_PX / 44))
       for (const p of capped) expect(p.width).toBeCloseTo(CONTINUATION_CAP, 9)
     })
 
     it('summarizes two and three strips in a phone column, holding the summary to the half', () => {
-      // A 43px phone column: two 26px strip floors pass the half, and so does the summary's.
-      const phone = 26 / 43
+      // A 43px phone column: two strip floors pass the half, and so does the summary's.
+      const phone = STRIP_FLOOR_PX / 43
       for (const n of [2, 3]) {
         const placed = strips(layoutDayColumn(many(n), isStrip, undefined, 0, phone, phone))
         expect(placed).toHaveLength(n)

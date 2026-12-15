@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test'
  */
 
 /** The story root, shown, with something rendered in it. */
-export const STORY_READY = '#storybook-root:not([hidden]) > *'
+const STORY_READY = '#storybook-root:not([hidden]) > *'
 /** How long (ms) a story gets to render. */
 export const STORY_TIMEOUT_MS = 15_000
 
