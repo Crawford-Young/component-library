@@ -19,6 +19,7 @@ import {
 } from './popover-side'
 import { TimeInput } from '@/components/ui/time-input'
 import { armClickGuard } from './click-guard'
+import { useReturnFocus } from './return-focus'
 
 export type CalendarEventColor =
   | 'default'
@@ -605,6 +606,8 @@ export function CalendarEventChip({
   const [open, setOpen] = React.useState(false)
   const [placement, setPlacement] = React.useState<PopoverPlacement>(BESIDE)
   const rootRef = React.useRef<HTMLDivElement>(null)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const returnFocus = useReturnFocus(triggerRef)
   const [isEditing, setIsEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
   const longPressRef = React.useRef<PendingLongPress | null>(null)
@@ -800,6 +803,7 @@ export function CalendarEventChip({
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             className={cn(
               // A column from the top, so a tall chip's title sits at its top, not centred.
@@ -968,6 +972,8 @@ export function CalendarEventChip({
           align="start"
           sideOffset={placement.sideOffset}
           collisionPadding={POPOVER_COLLISION_PADDING_PX}
+          onInteractOutside={returnFocus.onInteractOutside}
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         >
           {isEditing ? (
             <form

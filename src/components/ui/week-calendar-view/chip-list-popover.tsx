@@ -10,6 +10,7 @@ import {
   popoverPlacementFor,
   type PopoverPlacement,
 } from '@/components/ui/calendar-event-chip/popover-side'
+import { useReturnFocus } from '@/components/ui/calendar-event-chip/return-focus'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /** The chip props a grid chip and a listed chip share: selection and popover actions. */
@@ -82,6 +83,7 @@ export function ChipListPopover({
   const headingId = React.useId()
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
+  const returnFocus = useReturnFocus(triggerRef)
   const n = events.length
   // A `right` list's placement, picked from the room around the trigger and the list's own
   // height as the list mounts (#449), before it paints.
@@ -111,13 +113,12 @@ export function ChipListPopover({
       <PopoverContent
         ref={contentMounted}
         aria-labelledby={headingId}
+        onInteractOutside={returnFocus.onInteractOutside}
         onCloseAutoFocus={(e) => {
+          returnFocus.onCloseAutoFocus(e)
           // The trigger left with its list open (its day's last listed event deleted or moved):
           // there is no trigger to return to, so the day's header takes the focus.
-          if (triggerRef.current === null && focusLost()) {
-            e.preventDefault()
-            focusDay()
-          }
+          if (triggerRef.current === null && focusLost()) focusDay()
         }}
         side={side === 'right' ? placed.side : side}
         sideOffset={side === 'right' ? placed.sideOffset : LIST_SIDE_OFFSET_PX}

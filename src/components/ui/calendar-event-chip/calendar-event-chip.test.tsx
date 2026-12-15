@@ -2399,3 +2399,39 @@ describe('text-less narrow chips (#289)', () => {
     expect(indicator).toHaveClass(`${below(6)}:!hidden`)
   })
 })
+
+describe('CalendarEventChip focus return (#452)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('Escape hands focus back to the trigger without scrolling the page (#452)', async () => {
+    render(<CalendarEventChip event={event} style={style} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    await userEvent.click(trigger)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await vi.waitFor(() => expect(trigger).toHaveFocus())
+    expect(focus.mock.contexts).toContain(trigger)
+    for (const args of focus.mock.calls) expect(args).toEqual([{ preventScroll: true }])
+  })
+
+  it('a click outside closes the popover and leaves focus where it went (#452)', async () => {
+    render(
+      <>
+        <CalendarEventChip event={event} style={style} />
+        <button type="button">Elsewhere</button>
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    await userEvent.click(trigger)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
+    await userEvent.click(elsewhere)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(focus.mock.contexts).not.toContain(trigger)
+    expect(elsewhere).toHaveFocus()
+  })
+})
