@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
 
 /*
  * #371: under `fixedWindow`, events wholly outside the window are not drawn; a marker at the edge
@@ -26,10 +26,6 @@ async function openStory(page: Page, hex: string, isDark: boolean): Promise<void
     .toBe(isDark)
 }
 
-function axeWithTargetSize(page: Page): AxeBuilder {
-  return new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } })
-}
-
 /** The marker's list, opened from the marker. */
 async function openList(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: MONDAY_BEFORE }).click()
@@ -54,10 +50,12 @@ for (const { theme, hex, isDark } of THEMES) {
       await openStory(page, hex, isDark)
       const markers = await axeWithTargetSize(page).include('#storybook-root').analyze()
       expect(markers.violations).toEqual([])
+      expectTargetSizeMeasured(markers)
       const list = await openList(page)
       await openChip(page, list, 'Dawn swim')
       const dialogs = await axeWithTargetSize(page).include('[role="dialog"]').analyze()
       expect(dialogs.violations).toEqual([])
+      expectTargetSizeMeasured(dialogs)
     })
 
     test('Escape closes the chip popover first, then the list, focus back on each opener', async ({
@@ -125,6 +123,7 @@ for (const { theme, hex, isDark } of THEMES) {
       expect(fits).toBe(true)
       const markers = await axeWithTargetSize(page).include('#storybook-root').analyze()
       expect(markers.violations).toEqual([])
+      expectTargetSizeMeasured(markers)
 
       const list = await openList(page)
       const listBox = (await list.boundingBox())!

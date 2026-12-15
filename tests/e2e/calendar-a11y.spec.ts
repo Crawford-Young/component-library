@@ -1,6 +1,6 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { AA_TEXT, contrast } from './contrast'
+import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
 
 // #222: calendar findings from a consumer's axe 4.14 / Lighthouse run. axe ships `target-size`
 // (WCAG 2.5.8) disabled, so these sweeps turn it on. Sizes are read back off real layout:
@@ -29,10 +29,6 @@ async function openStory(page: Page, id: string, hex: string, isDark: boolean): 
   await expect
     .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
     .toBe(isDark)
-}
-
-function axeWithTargetSize(page: Page): AxeBuilder {
-  return new AxeBuilder({ page }).options({ rules: { 'target-size': { enabled: true } } })
 }
 
 interface TargetBox {
@@ -89,6 +85,7 @@ for (const { theme, hex, isDark } of themes) {
 
       const idle = await axeWithTargetSize(page).include('#storybook-root').analyze()
       expect(idle.violations).toEqual([])
+      expectTargetSizeMeasured(idle)
 
       // Hover reveals quick edit / delete; sweep again with all four buttons showing.
       await page.getByRole('button', { name: /^Morning run/ }).hover()
@@ -98,6 +95,7 @@ for (const { theme, hex, isDark } of themes) {
       )
       const hovered = await axeWithTargetSize(page).include('#storybook-root').analyze()
       expect(hovered.violations).toEqual([])
+      expectTargetSizeMeasured(hovered)
     })
 
     test('chip cluster buttons are 24px targets around 12px icons', async ({ page }) => {
@@ -154,6 +152,7 @@ for (const { theme, hex, isDark } of themes) {
 
       const results = await axeWithTargetSize(page).include('[role="dialog"]').analyze()
       expect(results.violations).toEqual([])
+      expectTargetSizeMeasured(results)
     })
 
     test('TimeInput form size steppers are 24px targets', async ({ page }) => {
@@ -168,6 +167,7 @@ for (const { theme, hex, isDark } of themes) {
       }
       const results = await axeWithTargetSize(page).include('#storybook-root').analyze()
       expect(results.violations).toEqual([])
+      expectTargetSizeMeasured(results)
     })
   })
 }
@@ -231,6 +231,7 @@ for (const { theme, hex, isDark } of themes) {
 
       const results = await axeWithTargetSize(page).include('[role="dialog"]').analyze()
       expect(results.violations).toEqual([])
+      expectTargetSizeMeasured(results)
 
       await dialog.getByRole('button', { name: 'Lock event' }).tap()
       await expect(dialog.getByRole('button', { name: 'Unlock event' })).toBeVisible()

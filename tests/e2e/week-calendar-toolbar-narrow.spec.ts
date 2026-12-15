@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
 
 /*
  * #356: the toolbar row (CalendarNavBar) overflowed a 390px viewport (the ExpandedDate story by
@@ -112,11 +112,9 @@ for (const { width, fullMonth, oneRow } of WIDTHS) {
           `/iframe.html?id=data-weekcalendarview--default&viewMode=story&globals=backgrounds.value:${theme.value}`,
         )
         await page.waitForSelector('#storybook-root:not([hidden]) > *', { timeout: 15_000 })
-        const results = await new AxeBuilder({ page })
-          .include(TOOLBAR)
-          .options({ rules: { 'target-size': { enabled: true } } })
-          .analyze()
+        const results = await axeWithTargetSize(page).include(TOOLBAR).analyze()
         expect(results.violations).toEqual([])
+        expectTargetSizeMeasured(results)
       })
     }
   })
