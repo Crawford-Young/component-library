@@ -284,11 +284,10 @@ function escapedValueEnd(tag: string, start: number, quote: string, floor: numbe
 }
 
 /**
- * The text of each `value` / `content` attribute in `tag` opened by an escaped double quote
- * becomes `[redacted]`, and, when an escaped credential name at `level` names the tag, so does
- * each opened by a single quote (escaped or not; the plain pass reads those of a plainly named
- * tag). A double quote with no escape level (none, or an even backslash run) is the JSON string's
- * own end, so that value is left alone.
+ * The text of each `value` / `content` attribute in `tag`, named by an escaped credential name at
+ * `level`, becomes `[redacted]` when it opens with a single quote (escaped or not) or with a double
+ * quote at `level` or deeper. A double quote below `level` (or with no escape level: none, or an
+ * even backslash run) is the end of a JSON string around the markup, so that value is left alone.
  */
 function redactEscapedValues(tag: string, level: number): string {
   // A single-quoted value never runs past a quote that closes the JSON string around the markup.
@@ -302,7 +301,9 @@ function redactEscapedValues(tag: string, level: number): string {
     attr = HTML_ESCAPED_VALUE_ATTR.exec(tag)
   ) {
     const [attribute, escape, quote] = attr
-    if (quote === QUOTE ? quoteLevel(escape.length) === 0 : level === NOT_NAMED) continue
+    // A double quote below the name's level (or with none) is a JSON string's own end.
+    const valueLevel = quoteLevel(escape.length)
+    if (quote === QUOTE && (valueLevel === 0 || valueLevel < level)) continue
     const open = attr.index + attribute.length
     const end = escapedValueEnd(tag, open, quote, floor)
     if (end < 0) continue
@@ -314,17 +315,14 @@ function redactEscapedValues(tag: string, level: number): string {
 }
 
 /**
- * Escaped-quote values of a tag named as a credential by a plain-quoted or an escaped-quoted
- * `name`, `type` or `id`, and single-quoted ones of a tag named by an escaped one. A single-quoted
- * value stops at a double quote below the deepest escaped credential name's level (at least 1).
+ * Escaped-quote and single-quoted values of a tag named as a credential by an escaped-quoted
+ * `name`, `type` or `id` (the plain pass reads plainly named tags). A single-quoted value stops at
+ * a double quote below the deepest escaped credential name's level (at least 1).
  */
 function redactEscapedHtml(text: string): string {
   return text.replace(HTML_TAG, (tag) => {
     const level = escapedNameLevel(tag)
-    const named =
-      level !== NOT_NAMED ||
-      [...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))
-    return named ? redactEscapedValues(tag, level) : tag
+    return level === NOT_NAMED ? tag : redactEscapedValues(tag, level)
   })
 }
 

@@ -662,6 +662,36 @@ describe('redactSecrets — prose and HTML', () => {
     for (const text of cases) expect(redactSecrets(text), text).toBe(text)
   })
 
+  it('leaves a value= at the end of a nested JSON string alone (#480)', () => {
+    const nest = (html: string, levels: number): string => {
+      let text = JSON.stringify({ x: html, y: 'Z' })
+      for (let i = 1; i < levels; i += 1) text = JSON.stringify({ a: text })
+      return text
+    }
+    for (const html of [
+      '<input name="password" value=',
+      '<meta name="csrf-token" content=',
+      '<input name="password" value= ',
+    ]) {
+      for (const levels of [2, 3]) {
+        const text = nest(html, levels)
+        expect(redactSecrets(text), text).toBe(text)
+      }
+    }
+    // A value at the markup's own level is still read, two levels down.
+    const deep = nest(`<input name="password" value="${S}">`, 2)
+    expect(redactSecrets(deep)).toBe(nest(`<input name="password" value="${REDACTED}">`, 2))
+  })
+
+  it('leaves escaped values of a tag named only by a plain quote as main does (#480)', () => {
+    const text = JSON.stringify({
+      a: JSON.stringify({ x: "<input name='password' value=", y: 'Z' }),
+    })
+    expect(redactSecrets(text)).toBe(text)
+    const raw = `<input name="password" value=\\"abc value="${S}">`
+    expect(redactSecrets(raw)).toBe(`<input name="password" value=\\"abc value="${REDACTED}">`)
+  })
+
   it('stops a single-quoted value at a quote closing the JSON string around it (#480)', () => {
     const text = `{"html":"<input name=\\"password\\" value='${S}","next":"y'"}`
     const out = redactSecrets(text)
