@@ -747,6 +747,258 @@ describe('createFeedbackCapture — XHR', () => {
     expect(aborted.calls.map((call) => call[0])).toEqual(['open', 'send', 'abort'])
     expect(reopened.calls.map((call) => call[0])).toEqual(['open', 'send', 'open'])
   })
+
+  /**
+   * A fresh XHR class whose send fires `loadstart` inside it, as a native asynchronous send does
+   * (fresh per test, so one test's prototype patches never reach another's).
+   */
+  function loadstartXhr(): typeof FakeXhr {
+    return class LoadstartXhr extends FakeXhr {
+      send(...args: unknown[]): void {
+        super.send(...args)
+        this.dispatchEvent(new Event('loadstart'))
+      }
+    }
+  }
+
+  /** Runs `listener` on the XHR's first loadstart only (a nested send fires another). */
+  function onFirstLoadstart(xhr: FakeXhr, listener: () => void): void {
+    let ran = false
+    xhr.addEventListener('loadstart', () => {
+      if (ran) return
+      ran = true
+      listener()
+    })
+  }
+
+  it('closes a request re-opened from loadstart and records the new one (#490)', () => {
+    const h = makeHarness()
+    const LoadstartXhr = loadstartXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: LoadstartXhr } })
+    c.install()
+
+    // Re-opened and sent again inside the outer send's loadstart.
+    const nested = new LoadstartXhr()
+    onFirstLoadstart(nested, () => {
+      h.clock.t += 2
+      nested.open('GET', '/ls2')
+      nested.send()
+    })
+    nested.open('GET', '/ls1')
+    nested.send()
+    h.clock.t += 5
+    nested.finish(500, 'second failed', 'text')
+    // Re-opened inside loadstart, sent once the outer send returned.
+    const later = new LoadstartXhr()
+    onFirstLoadstart(later, () => later.open('GET', '/later2'))
+    later.open('GET', '/later1')
+    later.send()
+    later.send()
+    later.finish(404, 'missing', 'text')
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody, e.durationMs])).toEqual([
+      ['/ls1', null, 'network error', 2],
+      ['/ls2', 500, 'second failed', 5],
+      ['/later1', null, 'network error', 0],
+      ['/later2', 404, 'missing', 0],
+    ])
+  })
+
+  it('keeps the oldest entry in a full buffer when a send throws (#490 review)', () => {
+    const h = makeHarness()
+    const c = capture(h, { limit: 1 })
+    c.install()
+
+    const kept = new h.Xhr()
+    kept.open('GET', '/r/kept')
+    kept.send()
+    kept.finish(200)
+    // A second send on a finished XHR throws, as the native one does; its entry must not have
+    // pushed the kept one out.
+    expect(() => kept.send()).toThrow("The object's state must be OPENED.")
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/r/kept', 200]])
+  })
+
+  it('leaves the nested request current when a send throws after loadstart (#490)', () => {
+    const h = makeHarness()
+    class ThrowAfterLoadstartXhr extends loadstartXhr() {
+      sends = 0
+      /** The first (outer) send throws once its loadstart listeners have run. */
+      send(...args: unknown[]): void {
+        const outer = this.sends === 0
+        this.sends += 1
+        super.send(...args)
+        if (outer) throw new DOMException('send failed after loadstart')
+      }
+    }
+    // A limit of 1: the nested request's entry evicts the outer one before the outer send throws.
+    const c = capture(
+      { ...h, target: { ...h.target, XMLHttpRequest: ThrowAfterLoadstartXhr } },
+      { limit: 1 },
+    )
+    c.install()
+
+    const xhr = new ThrowAfterLoadstartXhr()
+    onFirstLoadstart(xhr, () => {
+      xhr.open('GET', '/nested')
+      xhr.send()
+    })
+    xhr.open('GET', '/outer')
+    expect(() => xhr.send()).toThrow('send failed after loadstart')
+    xhr.finish(500, 'nested failed', 'text')
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/nested', 500, 'nested failed'],
+    ])
+  })
+
+  it('keeps the newest evicted entry when a send throws after a nested send (#490 review)', () => {
+    const h = makeHarness()
+    class ThrowAfterLoadstartXhr extends loadstartXhr() {
+      sends = 0
+      /** The outer send throws once its loadstart listeners have run. */
+      send(...args: unknown[]): void {
+        const outer = this.sends === 0
+        this.sends += 1
+        super.send(...args)
+        if (outer) throw new DOMException('send failed after loadstart')
+      }
+    }
+    const c = capture(
+      { ...h, target: { ...h.target, XMLHttpRequest: ThrowAfterLoadstartXhr } },
+      { limit: 2 },
+    )
+    c.install()
+    for (const path of ['/x0', '/x1']) {
+      const done = new ThrowAfterLoadstartXhr()
+      done.sends = 1
+      done.open('GET', path)
+      done.send()
+      done.finish(200)
+    }
+
+    const xhr = new ThrowAfterLoadstartXhr()
+    onFirstLoadstart(xhr, () => {
+      xhr.open('GET', '/nested')
+      xhr.send()
+    })
+    xhr.open('GET', '/outer')
+    expect(() => xhr.send()).toThrow('send failed after loadstart')
+    xhr.finish(201)
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([
+      ['/x1', 200],
+      ['/nested', 201],
+    ])
+  })
+
+  it('never brings back a cleared entry when a send throws (#490 review)', () => {
+    const h = makeHarness()
+    const c = capture(h, { limit: 2 })
+    c.install()
+    for (const path of ['/a', '/b', '/c']) {
+      const done = new h.Xhr()
+      done.open('GET', path)
+      done.send()
+      done.finish(200)
+    }
+    c.clear()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/after-clear')
+    xhr.send()
+    expect(() => xhr.send()).toThrow("The object's state must be OPENED.")
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/after-clear', null]])
+  })
+
+  it('records a request sent through a patch an app kept after release (#486 review)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    const release = c.install()
+    const { open, send } = h.Xhr.prototype
+    release()
+
+    const xhr = new h.Xhr()
+    open.call(xhr, 'GET', '/later')
+    send.call(xhr)
+    xhr.finish(503)
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/later', 503]])
+  })
+
+  it('closes a request re-opened by a native open saved before install (#486)', () => {
+    const h = makeHarness()
+    const nativeOpen = h.Xhr.prototype.open
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/first')
+    xhr.send()
+    h.clock.t += 3
+    nativeOpen.call(xhr, 'GET', '/second')
+    xhr.send()
+    h.clock.t += 5
+    xhr.finish(500, 'second failed', 'text')
+
+    // The second request's URL is unknown to the capture; its outcome is still its own.
+    expect(c.snapshot().network.map((e) => [e.status, e.errorBody, e.durationMs])).toEqual([
+      [null, 'network error', 3],
+      [500, 'second failed', 5],
+    ])
+  })
+
+  it('closes a request a native open superseded when the next send ends inside it (#486)', () => {
+    const h = makeHarness()
+    /** Sends synchronously once `syncStatus` is set: loadend fires inside the native send. */
+    class SyncXhr extends FakeXhr {
+      syncStatus: number | undefined
+      send(...args: unknown[]): void {
+        super.send(...args)
+        if (this.syncStatus !== undefined) this.finish(this.syncStatus, 'sync failed', 'text')
+      }
+    }
+    const nativeOpen = SyncXhr.prototype.open
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: SyncXhr } })
+    c.install()
+
+    const xhr = new SyncXhr()
+    xhr.open('GET', '/first')
+    xhr.send()
+    h.clock.t += 3
+    nativeOpen.call(xhr, 'GET', '/sync')
+    xhr.syncStatus = 500
+    xhr.send()
+
+    expect(c.snapshot().network.map((e) => [e.status, e.errorBody, e.durationMs])).toEqual([
+      [null, 'network error', 3],
+      [500, 'sync failed', 0],
+    ])
+  })
+
+  it('detaches every request in flight on release, so none finishes after a reinstall (#486)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    const release = c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/before')
+    xhr.send()
+    release()
+
+    c.install()
+    xhr.open('GET', '/after')
+    xhr.send()
+    h.clock.t += 5
+    xhr.finish(500, 'after failed', 'text')
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody, e.durationMs])).toEqual([
+      ['/before', null, undefined, 0],
+      ['/after', 500, 'after failed', 5],
+    ])
+  })
 })
 
 describe('createFeedbackCapture — the patches pass requests through, never coercing app values', () => {
@@ -1271,6 +1523,131 @@ describe('createFeedbackCapture — install / uninstall', () => {
     h.target.console.error('after')
     expect(c.snapshot().network).toEqual([])
     expect(c.snapshot().console).toEqual([])
+  })
+
+  const XHR_METHODS = ['open', 'send', 'abort'] as const
+
+  it('leaves each XHR method’s own property as it was before install (#491)', () => {
+    // Inherited: the harness class has no own open, send or abort.
+    const h = makeHarness()
+    const inherited = capture(h).install()
+    expect(
+      XHR_METHODS.every((name) => Object.prototype.hasOwnProperty.call(h.Xhr.prototype, name)),
+    ).toBe(true)
+    inherited()
+    for (const name of XHR_METHODS) {
+      expect(Object.getOwnPropertyDescriptor(h.Xhr.prototype, name), name).toBeUndefined()
+      expect(h.Xhr.prototype[name], name).toBe(FakeXhr.prototype[name])
+    }
+
+    // Own: put back as they were, descriptor for descriptor.
+    const h2 = makeHarness()
+    class OwnXhr extends FakeXhr {}
+    for (const name of XHR_METHODS) {
+      Object.defineProperty(OwnXhr.prototype, name, {
+        value: FakeXhr.prototype[name],
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
+    }
+    const before = XHR_METHODS.map((name) =>
+      Object.getOwnPropertyDescriptor(OwnXhr.prototype, name),
+    )
+    const own = capture({ ...h2, target: { ...h2.target, XMLHttpRequest: OwnXhr } }).install()
+    own()
+    expect(
+      XHR_METHODS.map((name) => Object.getOwnPropertyDescriptor(OwnXhr.prototype, name)),
+    ).toEqual(before)
+  })
+
+  it('restores an inherited accessor abort through its setter, adding no own property (#491)', () => {
+    const h = makeHarness()
+    const nativeAbort = FakeXhr.prototype.abort
+    let current = nativeAbort
+    const assigned: unknown[] = []
+    class AccessorBaseXhr extends FakeXhr {}
+    Object.defineProperty(AccessorBaseXhr.prototype, 'abort', {
+      get: () => current,
+      set(value: typeof nativeAbort) {
+        assigned.push(value)
+        current = value
+      },
+      configurable: true,
+    })
+    class InheritingXhr extends AccessorBaseXhr {}
+    const release = capture({
+      ...h,
+      target: { ...h.target, XMLHttpRequest: InheritingXhr },
+    }).install()
+    release()
+
+    expect(Object.getOwnPropertyDescriptor(InheritingXhr.prototype, 'abort')).toBeUndefined()
+    expect(assigned).toHaveLength(2)
+    expect(assigned[1]).toBe(nativeAbort)
+    expect(current).toBe(nativeAbort)
+  })
+
+  it('assigns an inherited method back when its own copy cannot be deleted (#491 review)', () => {
+    // Sealed after install: the copies the patch created can no longer be deleted.
+    const h = makeHarness()
+    const c = capture(h)
+    const release = c.install()
+    Object.seal(h.Xhr.prototype)
+    expect(() => release()).not.toThrow()
+    expect(c.isInstalled()).toBe(false)
+    for (const name of XHR_METHODS)
+      expect(h.Xhr.prototype[name], name).toBe(FakeXhr.prototype[name])
+
+    // A Proxy whose deleteProperty trap reports failure.
+    const h2 = makeHarness()
+    const proto = new Proxy(h2.Xhr.prototype, { deleteProperty: () => false })
+    const c2 = capture({ ...h2, target: { ...h2.target, XMLHttpRequest: { prototype: proto } } })
+    const release2 = c2.install()
+    expect(proto.open).not.toBe(FakeXhr.prototype.open)
+    expect(() => release2()).not.toThrow()
+    for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
+  })
+
+  it('assigns back an inherited method whose delete trap reports a delete it did not make (#491)', () => {
+    const h = makeHarness()
+    const proto = new Proxy(h.Xhr.prototype, { deleteProperty: () => true })
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: { prototype: proto } } })
+    const release = c.install()
+    expect(proto.open).not.toBe(FakeXhr.prototype.open)
+    release()
+    for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
+  })
+
+  it('assigns back an inherited method whose delete trap throws (#491)', () => {
+    const h = makeHarness()
+    const proto = new Proxy(h.Xhr.prototype, {
+      deleteProperty(): never {
+        throw new Error('deleteProperty trap from the app')
+      },
+    })
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: { prototype: proto } } })
+    const release = c.install()
+    expect(() => release()).not.toThrow()
+    for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
+  })
+
+  it('assigns back, as before, a method on a prototype whose own-property check throws (#491)', () => {
+    const h = makeHarness()
+    const proto = new Proxy(h.Xhr.prototype, {
+      getOwnPropertyDescriptor(): never {
+        throw new Error('getOwnPropertyDescriptor trap from the app')
+      },
+      set(object, key, value): boolean {
+        return Reflect.set(object, key, value)
+      },
+    })
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: { prototype: proto } } })
+
+    const release = c.install()
+    expect(proto.open).not.toBe(FakeXhr.prototype.open)
+    expect(() => release()).not.toThrow()
+    for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
   })
 
   it('works on a target without fetch or XMLHttpRequest', () => {

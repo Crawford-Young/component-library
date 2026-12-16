@@ -31,13 +31,22 @@ interface XhrState extends FeedbackXhr {
   readonly readyState?: unknown
 }
 
-/** A sent XHR's capture, closed once: by its loadend, or by a re-open of the XHR. */
+/**
+ * A sent XHR's capture, closed once: by its loadend, by a re-open of the XHR, or by the release
+ * of the patch that made it.
+ */
 interface SentXhr {
   /** Records the outcome the XHR reports now (status, error body). */
   readonly settle: () => void
   /** Records a request a re-open cancelled. */
   readonly cancel: () => void
+  /** Stops listening: the native send threw, so the request is never recorded. */
+  readonly drop: () => void
+  /** Records the entry once the native send returned, before any request a listener sent inside it. */
+  readonly commit: () => void
 }
+
+type XhrMethodName = 'open' | 'send' | 'abort'
 
 interface FeedbackXhrPrototype {
   open(this: FeedbackXhr, ...args: unknown[]): void
@@ -216,9 +225,14 @@ export function openScreenshotWindow(stylesheetUrls: () => readonly string[]): (
   }
 }
 
+/** Drops the oldest items past `limit`. */
+function trimBuffer<T>(buffer: T[], limit: number): void {
+  if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
+}
+
 function pushBounded<T>(buffer: T[], item: T, limit: number): void {
   buffer.push(item)
-  if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
+  trimBuffer(buffer, limit)
 }
 
 function isObjectLike(value: unknown): value is object {
@@ -286,11 +300,65 @@ function settleIfDone(xhr: FeedbackXhr, request: SentXhr): void {
   }
 }
 
+/**
+ * Whether `name` is the prototype's own property, so an undo knows whether to put it back or to
+ * delete the copy its patch created. A check that throws (a Proxy trap) counts as own: the undo
+ * then assigns the original back, as it always did.
+ */
+function ownsMethod(proto: object, name: XhrMethodName): boolean {
+  try {
+    return Object.prototype.hasOwnProperty.call(proto, name)
+  } catch {
+    return true
+  }
+}
+
+/** Deletes `name`, reporting false where the delete fails or throws (a Proxy trap). */
+function deletesMethod(proto: object, name: XhrMethodName): boolean {
+  try {
+    return Reflect.deleteProperty(proto, name)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The undo for patching `name`, read before the patch: an own method is assigned back; an
+ * inherited one has the own copy the patch created deleted, so the prototype is as it was (#491).
+ * One the patch replaced through an inherited setter (no own copy), or whose copy can't be deleted
+ * (a prototype sealed since, a Proxy refusing it or throwing), is assigned back, as it always was.
+ */
+function methodRestorer(
+  proto: AbortableXhrPrototype,
+  name: XhrMethodName,
+  original: AbortableXhrPrototype[XhrMethodName],
+): () => void {
+  const wasOwn = ownsMethod(proto, name)
+  return () => {
+    // Checked again after the delete: a Proxy may report a delete it did not make.
+    if (
+      !wasOwn &&
+      ownsMethod(proto, name) &&
+      deletesMethod(proto, name) &&
+      !ownsMethod(proto, name)
+    )
+      return
+    ;(proto as Record<XhrMethodName, unknown>)[name] = original
+  }
+}
+
 export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): FeedbackCapture {
   const limit = options.limit ?? DEFAULT_LIMIT
   const bodyLimit = Math.min(options.bodyLimit ?? DEFAULT_BODY_LIMIT, MAX_BODY_LIMIT)
   const now = options.now ?? Date.now
   const network: MutableNetworkEntry[] = []
+  // Network entries pushed so far: an XHR entry recorded once its native send returns goes in
+  // ahead of the entries pushed while that send ran (a nested send from loadstart).
+  let pushes = 0
+  const pushNetwork = (entry: MutableNetworkEntry): void => {
+    pushes += 1
+    pushBounded(network, entry, limit)
+  }
   const consoleEntries: FeedbackConsoleEntry[] = []
   let holds = 0
   let restore: () => void = NOOP
@@ -384,7 +452,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           return { url: request.url, method }
         }, base)
         if (!pending) return originalFetch.apply(target, args)
-        pushBounded(network, pending.entry, limit)
+        pushNetwork(pending.entry)
         let response: Response
         try {
           response = await originalFetch.apply(target, args)
@@ -412,7 +480,81 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         abort = undefined
       }
       const opened = new WeakMap<FeedbackXhr, RequestTarget>()
+      // The request each XHR sent last, registered before the native send runs.
       const sent = new WeakMap<FeedbackXhr, SentXhr>()
+      // Retired by this patch's undo: a request tracked before it never finishes its entry, even
+      // after a reinstall (#486). A flag, not a set of requests, so a loadend that never reaches
+      // this patch's listener (stopImmediatePropagation) can't keep its XHR alive; a fresh one
+      // after each undo, so a request through a patch still reachable after release is recorded.
+      let epoch = { retired: false }
+
+      /** Starts recording the request `xhr` is about to send; nothing when its open is unknown. */
+      function track(xhr: FeedbackXhr): SentXhr | undefined {
+        const pending = startEntry(() => opened.get(xhr), base)
+        if (!pending) return undefined
+        const { entry } = pending
+        const tracked = epoch
+        const mark = pushes
+        let closed = false
+        /** Stops listening; false when the entry was already closed. */
+        const close = (): boolean => {
+          if (closed) return false
+          closed = true
+          // Best effort: a listener left in place finds the entry closed and does nothing, and a
+          // native call that already ran must never throw because of it.
+          try {
+            xhr.removeEventListener('loadend', settle)
+          } catch {
+            // Kept listening; `closed` already stops it.
+          }
+          return true
+        }
+        const cancel = (): void => {
+          if (!close()) return
+          finishEntry(pending, null)
+          entry.errorBody = NETWORK_ERROR
+        }
+        const settle = (): void => {
+          if (tracked.retired) {
+            close()
+            return
+          }
+          // A newer request was sent after an open the patch never saw (a native open saved
+          // before install): that open cancelled this one, and this loadend is the newer one's.
+          if (sent.get(xhr) !== request) {
+            cancel()
+            return
+          }
+          // A genuine loadend arrives at DONE, or at UNSENT after an abort() once DONE. Chromium
+          // delivers a request's loadend after a re-send from its onload, at OPENED: that one
+          // belongs to the request already settled.
+          if ((xhr as XhrState).readyState === XHR_OPENED || !close()) return
+          const status = xhr.status === 0 ? null : xhr.status
+          finishEntry(pending, status)
+          if (status === null) entry.errorBody = NETWORK_ERROR
+          else if (
+            status >= HTTP_ERROR_STATUS &&
+            (xhr.responseType === '' || xhr.responseType === 'text')
+          )
+            entry.errorBody = scrub(xhr.responseText)
+        }
+        const drop = (): void => {
+          close()
+        }
+        const commit = (): void => {
+          pushes += 1
+          // Ahead of the entries pushed while the native send ran, as many as are still held.
+          network.splice(Math.max(0, network.length - (pushes - 1 - mark)), 0, entry)
+          trimBuffer(network, limit)
+        }
+        const request: SentXhr = { settle, cancel, drop, commit }
+        // Listening before the native send: a synchronous request fires loadend inside it. Its
+        // entry goes into the buffer once the send returns: one that throws records nothing.
+        xhr.addEventListener('loadend', settle)
+        return request
+      }
+
+      const undoOpen = methodRestorer(xhrProto, 'open', open)
       // Native open runs first and alone decides what is sent: a throwing open changes nothing,
       // so the last successful open's request is still the one a send makes.
       xhrProto.open = function (this: FeedbackXhr, ...args: unknown[]): void {
@@ -436,65 +578,38 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         if (url === undefined) opened.delete(this)
         else opened.set(this, { method: args[0], url })
       }
-      restorers.push(() => {
-        xhrProto.open = open
-      })
+      restorers.push(undoOpen)
+      const undoSend = methodRestorer(xhrProto, 'send', send)
       xhrProto.send = function (this: FeedbackXhr, ...args: unknown[]): void {
-        const pending = startEntry(() => opened.get(this), base)
-        if (!pending) {
-          send.apply(this, args)
-          return
-        }
-        const { entry } = pending
-        let closed = false
-        /** Stops listening; false when the entry was already closed. */
-        const close = (): boolean => {
-          if (closed) return false
-          closed = true
-          // Best effort: a listener left in place finds the entry closed and does nothing, and a
-          // native call that already ran must never throw because of it.
-          try {
-            this.removeEventListener('loadend', settle)
-          } catch {
-            // Kept listening; `closed` already stops it.
-          }
-          return true
-        }
-        const settle = (): void => {
-          // A genuine loadend arrives at DONE, or at UNSENT after an abort() once DONE. Chromium
-          // delivers a request's loadend after a re-send from its onload, at OPENED: that one
-          // belongs to the request already settled.
-          if ((this as XhrState).readyState === XHR_OPENED || !close()) return
-          const status = this.status === 0 ? null : this.status
-          finishEntry(pending, status)
-          if (status === null) entry.errorBody = NETWORK_ERROR
-          else if (
-            status >= HTTP_ERROR_STATUS &&
-            (this.responseType === '' || this.responseType === 'text')
-          )
-            entry.errorBody = scrub(this.responseText)
-        }
-        const cancel = (): void => {
-          if (!close()) return
-          finishEntry(pending, null)
-          entry.errorBody = NETWORK_ERROR
-        }
-        // Listening before the native send: a synchronous request fires loadend inside it.
-        this.addEventListener('loadend', settle)
+        // Registered before the native send, which fires loadstart (and a synchronous request's
+        // loadend) inside it: a re-open or a nested send from a listener there finds this
+        // request, not the previous one (#490).
+        const previous = sent.get(this)
+        const request = track(this)
+        if (request) sent.set(this, request)
+        else sent.delete(this)
         try {
           send.apply(this, args)
         } catch (error) {
           // Left unrecorded: a second send or one before open made no request (a synchronous
           // request that fails also throws here, and is the one request this drops). The
-          // request already in flight, if any, stays the one a re-open closes.
-          close()
+          // request already in flight, if any, stays the one a re-open closes, unless a listener
+          // inside the native send already sent a newer one.
+          request?.drop()
+          if (sent.get(this) === request) {
+            if (previous) sent.set(this, previous)
+            else sent.delete(this)
+          }
           throw error
         }
-        pushBounded(network, entry, limit)
-        sent.set(this, { settle, cancel })
+        // A send succeeds only on an XHR opened again since `previous` was sent: by an open the
+        // patch never saw if `previous` is still open, which cancelled it (#486).
+        previous?.cancel()
+        request?.commit()
       }
-      restorers.push(() => {
-        xhrProto.send = send
+      restorers.push(undoSend, () => {
+        epoch.retired = true
+        epoch = { retired: false }
       })
       if (abort) {
         // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:
@@ -505,13 +620,12 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           if (request) settleIfDone(this, request)
           return abort.apply(this, args)
         }
+        const undoAbort = methodRestorer(xhrProto, 'abort', abort)
         // An accessor abort with a setter is replaced through it; a read-only one (no setter, or
         // not writable) keeps its own, and the other patches still work.
         try {
           xhrProto.abort = patched
-          restorers.push(() => {
-            xhrProto.abort = abort
-          })
+          restorers.push(undoAbort)
         } catch {
           // Left unpatched: a request aborted once DONE is read only by a loadend, if one follows.
         }
