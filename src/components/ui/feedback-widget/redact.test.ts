@@ -662,14 +662,35 @@ describe('redactSecrets — HTML values that never close or sit in JSON (#487, #
   })
 
   it('keeps a double-quoted value that starts like JSON after a closing quote', () => {
-    // Its opening quote may be the JSON string's closing one, so it is left as written.
-    const html = `<input name="password" value=",${S}">`
-    expect(redactSecrets(html)).toBe(html)
+    // With a single-quoted name the tag may sit in a JSON string, and the value's opening quote
+    // may be that string's closing one, so it is left as written.
+    for (const start of [',', ':', '}', ']', ' ,']) {
+      const html = `<input name='password' value="${start}${S}">`
+      expect(redactSecrets(html), html).toBe(html)
+    }
   })
 
-  it('redacts a single-quoted value only up to a double quote inside it', () => {
-    expect(redactSecrets(`<input name="password" value='${S}"tail'>`)).toBe(
-      `<input name="password" value='${REDACTED}"tail'>`,
+  it('redacts such a value whole when the credential name is in double quotes', () => {
+    // Unescaped double quotes around the name would be JSON delimiters: no JSON string is around.
+    for (const start of [',', ':', '}', ']', ' ,']) {
+      expect(redactSecrets(`<input type="password" value="${start}${S}">`), start).toBe(
+        `<input type="password" value="${REDACTED}">`,
+      )
+    }
+  })
+
+  it('redacts a single-quoted value only up to a double quote when the tag may be in JSON', () => {
+    expect(redactSecrets(`<input name='password' value='${S}"tail'>`)).toBe(
+      `<input name='password' value='${REDACTED}"tail'>`,
+    )
+  })
+
+  it('redacts a single-quoted value whole when the credential name is in double quotes', () => {
+    expect(redactSecrets(`<input type="password" value='ab"cd${S}'>`)).toBe(
+      `<input type="password" value='${REDACTED}'>`,
+    )
+    expect(redactSecrets(`<input name="password" value='ab"cd${S}`)).toBe(
+      `<input name="password" value='${REDACTED}`,
     )
   })
 
@@ -869,6 +890,11 @@ describe('redactSecrets — linear time', () => {
     ['JSON gaps after value=', (n) => `<a name='token' ${'value=","n":1,"'.repeat(n / 15)}`],
     ['JSON gaps in many tags', (n) => `[${`"<a name='token' value=",`.repeat(n / 25)}`],
     ['spaces after value=', (n) => `<a name='token' value="${' '.repeat(n)}`],
+    [
+      'quotes in single-quoted values, bare tag',
+      (n) => `<a name="token" ${'value=\'"'.repeat(n / 8)}`,
+    ],
+    ['JSON-like starts, bare tag', (n) => `<a name="token" ${'value=",a" '.repeat(n / 11)}`],
     ['escaped quoted prose values', (n) => 'token: \\"'.repeat(n / 9)],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],

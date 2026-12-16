@@ -1091,6 +1091,37 @@ describe('createFeedbackCapture — XHR', () => {
     ])
   })
 
+  it('keeps the open when another XHR is opened inside a throwing native send (#496 review)', () => {
+    const h = makeHarness()
+    class OpensOtherXhr extends FakeXhr {
+      other: FakeXhr | undefined
+      /** Opens another XHR through the (patched) prototype, then throws before any request. */
+      send(...args: unknown[]): void {
+        const { other } = this
+        if (other === undefined) {
+          super.send(...args)
+          return
+        }
+        this.other = undefined
+        other.open('GET', '/b')
+        throw new DOMException('send failed')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: OpensOtherXhr } })
+    c.install()
+
+    const a = new OpensOtherXhr()
+    a.open('POST', '/a')
+    a.other = new OpensOtherXhr()
+    expect(() => a.send()).toThrow('send failed')
+    a.send()
+    a.finish(201)
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path, e.status])).toEqual([
+      ['POST', '/a', 201],
+    ])
+  })
+
   it('rethrows the native send error when the ready state cannot be read (#496)', () => {
     const h = makeHarness()
     const Xhr = throwingSendXhr()

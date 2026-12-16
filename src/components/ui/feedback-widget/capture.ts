@@ -492,8 +492,8 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       // later send after an open the patch never saw (a native open saved before install) then
       // records nothing instead of this open's method and URL (#496).
       const opened = new WeakMap<FeedbackXhr, RequestTarget>()
-      // Successful opens through the patch, so a send can tell whether one ran inside it.
-      let opens = 0
+      // Successful opens of each XHR through the patch, so a send can tell whether one ran inside it.
+      const opens = new WeakMap<FeedbackXhr, number>()
       // The request each XHR sent last, registered before the native send runs.
       const sent = new WeakMap<FeedbackXhr, SentXhr>()
       // Retired by this patch's undo: a request tracked before it never finishes its entry, even
@@ -577,7 +577,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // keeps its outcome: it is read now, since native open resets the status.
         if (request) settleIfDone(this, request)
         open.apply(this, args)
-        opens += 1
+        opens.set(this, (opens.get(this) ?? 0) + 1)
         // A successful open ends a request in flight without firing loadend (XHR spec), as
         // abort() would but silently: it is recorded the way an abort's status 0 is, a network
         // error, and its loadend listener is removed so the next request can't finish it.
@@ -606,7 +606,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // This send uses up the open, before the native send, so an open from a listener inside
         // it is kept for the next send.
         const target = opened.get(this)
-        const opensBefore = opens
+        const opensBefore = opens.get(this)
         opened.delete(this)
         try {
           send.apply(this, args)
@@ -620,9 +620,11 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
             if (previous) sent.set(this, previous)
             else sent.delete(this)
           }
-          // A send that threw before starting a request (still OPENED, no open through the patch
-          // inside it) left the open for the next send.
-          if (target && opens === opensBefore && isOpened(this)) opened.set(this, target)
+          // A send that threw before starting a request (still OPENED, no open of this XHR
+          // through the patch inside it) left the open for the next send.
+          if (target && opens.get(this) === opensBefore && isOpened(this)) {
+            opened.set(this, target)
+          }
           throw error
         }
         // A send succeeds only on an XHR opened again since `previous` was sent: by an open the
