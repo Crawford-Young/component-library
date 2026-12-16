@@ -1198,6 +1198,34 @@ describe('redactSecrets — URL-encoded runs after a JSON escape stay valid JSON
   })
 })
 
+describe('redactSecrets — long JSON numbers stay valid JSON (#520)', () => {
+  // 35 digits: a hex run of 32 or more characters.
+  const DIGITS = '12345678901234567890123456789012345'
+
+  it("hides a long number as a JSON string (the issue's document)", () => {
+    expect(redactSecrets(`[${DIGITS}]`)).toBe(`["${REDACTED}"]`)
+  })
+
+  it.each([`-${DIGITS}`, `1.${DIGITS}`, `${DIGITS}E+5`, `-1.5e${DIGITS}`, `${DIGITS}.25e-7`])(
+    'hides the whole number %s, sign, fraction and exponent too',
+    (number) => {
+      expect(redactSecrets(`{"n": ${number}, "m": 7}`)).toBe(`{"n": "${REDACTED}", "m": 7}`)
+    },
+  )
+
+  it('keeps short numbers and other scalars, and still redacts runs in strings', () => {
+    const doc = `[1234567890123456789012345678901, true, null, "id ${DIGITS} end", -${DIGITS}]`
+    expect(redactSecrets(doc)).toBe(
+      `[1234567890123456789012345678901, true, null, "id ${REDACTED} end", "${REDACTED}"]`,
+    )
+  })
+
+  it('keeps the reading of text that is not one JSON document', () => {
+    expect(redactSecrets(`[-${DIGITS}E+5] tail`)).toBe(`[-${REDACTED}+5] tail`)
+    expect(redactSecrets(`id -1.${DIGITS}`)).toBe(`id -1.${REDACTED}`)
+  })
+})
+
 // One copy below is about this many characters once stringified twice.
 const NESTED_COPY_LENGTH = 32
 
@@ -1327,6 +1355,8 @@ describe('redactSecrets — linear time', () => {
     ['valid JSON: bracketed credential values', (n) => `[${'{"basid":[1,2]},'.repeat(n / 16)}1]`],
     ['valid JSON: header lines', (n) => `[${'"cookie: a",\n'.repeat(n / 13)}1]`],
     ['valid JSON: tokens after a header', (n) => `["cookie: a"${',"b",1'.repeat(n / 6)}]`],
+    ['valid JSON: long numbers', (n) => `[${`-1.${'2'.repeat(32)}E+5,`.repeat(n / 40)}1]`],
+    ['valid JSON: one long number', (n) => `[${'1'.repeat(n)}]`],
     ['backslash runs before short words', (n) => '\\\\\\\\nAb1'.repeat(n / 8)],
     ['a backslash run before a short word', (n) => `${'\\'.repeat(n)}Ab1`],
     ['a backslash run before a hex run', (n) => `${'\\'.repeat(n)}f${'0'.repeat(40)}`],

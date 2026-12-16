@@ -621,6 +621,9 @@ function redactRun(match: string, slashes: string, json: boolean): string {
  * when the captured text was JSON (`captured`) too: an earlier pass that replaces the invalid part
  * of a document leaves JSON whose backslashes were literal as captured, so the letter after one
  * still starts the token. Whether `text` is JSON is read once per pass, so the pass stays linear.
+ * In a JSON document a number holding a run is replaced whole, as `"[redacted]"`: a run is only
+ * part of a number (`-`, `1.`, `E+5` around it), and those parts left beside the marker would not
+ * be JSON (#520). Runs in strings are replaced as before.
  */
 function redactRuns(
   text: string,
@@ -629,9 +632,16 @@ function redactRuns(
   captured: boolean,
 ): string {
   const json = captured && isJson(text)
-  return text.replace(pattern, (match, slashes: string) =>
-    secret(match.slice(slashes.length)) ? redactRun(match, slashes, json) : match,
-  )
+  const replace = (input: string): string =>
+    input.replace(pattern, (match, slashes: string) =>
+      secret(match.slice(slashes.length)) ? redactRun(match, slashes, json) : match,
+    )
+  if (!json) return replace(text)
+  const numbers = jsonTokens(text).filter((token) => {
+    const scalar = text.slice(token.start, token.end)
+    return text.charAt(token.start) !== QUOTE && replace(scalar) !== scalar
+  })
+  return replace(replaceValues(text, numbers))
 }
 
 // Characters a secret token can contain; a cut never stops inside a run of them if it can help.
