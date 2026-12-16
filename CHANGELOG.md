@@ -1,5 +1,13 @@
 # @cy/ui
 
+## 0.50.28
+
+### Patch Changes
+
+- 75d44a8: `FeedbackWidget` capture: releasing it removes the `loadstart` / `readystatechange` watchers of XHRs opened but never sent, so nothing is left on them (#505). On an engine without `WeakRef` they stay, as before.
+- 75d44a8: Feedback capture: two redaction passes no longer turn valid JSON into invalid JSON. A credential JSON key ending in an escaped backslash (`{"password\\":"x"}`) now gets `"[redacted]"` instead of a value with stray backslashes (#509). Where the captured text parses as JSON (for URL-encoded JSON, its decoded text) and is still JSON when the hex or base64 pass reaches it, a long hex or random-looking run right after an odd run of backslashes ending in a `\n`, `\t`, `\r`, `\b` or `\f` escape keeps that whole run and letter (`"\n[redacted]"`, `"a\\\n[redacted]"`); an even run, or a run before any other letter, is removed with it, so no escape is left dangling (#514). Captured text that is not JSON keeps no such escape, even where earlier redaction passes leave JSON behind: a backslash there is literal, so the backslashes and the letter after them are removed with the run, as that letter starts the secret. Which runs are redacted is unchanged. The output hides every character it hid before except that kept escape letter and the JSON quotes, backslashes, brackets, commas, colons and whitespace kept so the JSON stays valid.
+- a90812e: Feedback capture: three more redaction passes keep valid JSON valid, and an XHR open used up during `addEventListener` is no longer recorded. In a JSON document a credential header line (`cookie`, `set-cookie`, `authorization`, `proxy-authorization`, `x-api-key`) closes its string right after `name: [redacted]` and every later string or scalar on that line becomes `"[redacted]"`, instead of cutting the document off at the line end (#518). A URL-encoded run that starts on the letter of a JSON escape (`"\nn…%22"`) keeps a one-letter escape (`\n`, `\t`, `\r`, `\b`, `\f`) before the re-encoded run, and drops the backslash of a `\u` escape whose digits the redaction took (#519). A JSON number holding a hex run of 32 or more digits is replaced whole, sign, fraction and exponent included, by `"[redacted]"` instead of leaving `-`, `1.` or `E+5` beside a bare marker (#520). Text that is not one JSON document reads as before, and nothing hidden before is shown. `FeedbackWidget` capture records an XHR open before adding its watchers, so an app that fires a watcher, re-opens or releases from inside `addEventListener` no longer leaves the used open's URL to be logged by a later send (#521).
+
 ## 0.50.27
 
 ### Patch Changes
