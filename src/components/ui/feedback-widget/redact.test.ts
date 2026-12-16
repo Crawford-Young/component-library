@@ -1051,10 +1051,12 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
       `["\\n${REDACTED}","\\r${REDACTED}"]`,
     )
     expect(redactSecrets(`\\r${HEX}+aBc9= end`)).toBe(`${REDACTED} end`)
-    // A tail ends where a base64 run would: at `=` padding or any other character.
-    expect(redactSecrets(`["\\t${HEX}=x","\\n${HEX}-a.b"]`)).toBe(
-      `["\\t${REDACTED}=x","\\n${REDACTED}.b"]`,
+    // A tail ends where a base64 run would: after up to two `=` (taken with or without a tail,
+    // as a base64 run takes them) or at any other character.
+    expect(redactSecrets(`["\\t${HEX}=x","\\n${HEX}-a.b","\\r${HEX}-ab==x"]`)).toBe(
+      `["\\t${REDACTED}x","\\n${REDACTED}.b","\\r${REDACTED}x"]`,
     )
+    expect(redactSecrets(`{"a":"\\n${HEX.toUpperCase()}=x"}`)).toBe(`{"a":"\\n${REDACTED}x"}`)
   })
 
   // Outside JSON a backslash is literal, so the letter after it starts the token and goes with it.
