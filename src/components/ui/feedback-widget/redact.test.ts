@@ -841,6 +841,146 @@ describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
   })
 })
 
+describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', () => {
+  const S = 'S3CRETVALUE'
+  const quoted = `"${REDACTED}"`
+
+  it('keeps the prose reading of a JSON document when its output is still valid JSON', () => {
+    // A single-quoted value read as prose runs on to its closing quote, across JSON strings.
+    expect(redactSecrets(`{"secret '":"a","${S}'":1}`)).toBe(`{"secret ${REDACTED}":1}`)
+    expect(redactSecrets(`{"a":"password: 'ab${S}","b":"x'"}`)).toBe(
+      `{"a":"password: ${REDACTED}"}`,
+    )
+    expect(redactSecrets(`["token: [1,","${S}]"]`)).toBe(`["token: ${REDACTED}"]`)
+    expect(redactSecrets(`{"a":"token: [${S}","b":"]"}`)).toBe(`{"a":"token: ${REDACTED}"}`)
+  })
+
+  it('hides every JSON string or scalar the prose reading hid when its output is invalid', () => {
+    // The prose reading runs `'":"S…'` across the key's closing quote and breaks the document;
+    // each string it touched is replaced whole, keys too, so the document stays valid.
+    expect(redactSecrets(`{"secret '":"${S}'"}`)).toBe(`{${quoted}:${quoted}}`)
+    const doc = `{"secretvalue='":":secretxapikey<name='password' <input tokensigname=\\"password\\" abc","${S}basid{":"]true}:=>' is "}`
+    expect(redactSecrets(doc)).toBe(`{${quoted}:${quoted},${quoted}:${quoted}}`)
+    // A scalar it touched goes too; tokens before and after what it touched stay.
+    expect(redactSecrets(`{"n":1,"token: '":12345,"a":"'","b":2}`)).toBe(
+      `{"n":1,${quoted}:${quoted},${quoted}:${quoted},"b":2}`,
+    )
+    // A credential word ending a JSON string: the quoted value runs into the next string.
+    expect(redactSecrets(`{"a":"name='password' :","b":1}`)).toBe(`{"a":${quoted},${quoted}:1}`)
+    expect(redactSecrets(`{"msg":"invalid token ","code":401}`)).toBe(
+      `{"msg":${quoted},${quoted}:401}`,
+    )
+    expect(redactSecrets(`{"a":["token:"],"b":[1, "x"]}`)).toBe(
+      `{"a":[${quoted}],${quoted}:[1, "x"]}`,
+    )
+    expect(redactSecrets('"password: "')).toBe(quoted)
+    expect(redactSecrets(`{"my basid:":"${S}","n":1}`)).toBe(`{${quoted}:${quoted},"n":1}`)
+    expect(redactSecrets('["password is ",12345]')).toBe(`[${quoted},${quoted}]`)
+    // A single-quoted or bracketed value runs on past the closing quote of its JSON string.
+    for (const open of ["'ab", '[', '{']) {
+      expect(redactSecrets(`{"a":"token: ${open}${S}","b":"x"}`)).toBe(
+        `{"a":${quoted},${quoted}:${quoted}}`,
+      )
+    }
+  })
+
+  it('redacts a credential JSON value whole where the prose reading broke the document', () => {
+    expect(redactSecrets(`{"basid": ["${S}",{"a":"]"}],"n":1}`)).toBe(`{"basid": ${quoted},"n":1}`)
+    expect(redactSecrets('{"xapikey":12345}')).toBe(`{"xapikey":${quoted}}`)
+    expect(redactSecrets(`{"basid":"${S}","n":1}`)).toBe(`{"basid":${quoted},"n":1}`)
+    expect(redactSecrets(`{"basid":"a\\"${S}"}`)).toBe(`{"basid":${quoted}}`)
+    expect(redactSecrets(`["token:" , {"a":"${S}"}]`)).toBe(`[${quoted} , ${quoted}]`)
+    expect(redactSecrets(`["token:",\n  [1, "${S}"]]`)).toBe(`[${quoted},\n  ${quoted}]`)
+  })
+
+  it('leaves what neither reading touches, and earlier redactions, as they are', () => {
+    // As on main, a prose value never starts on the next line.
+    expect(redactSecrets(`{"basid":\n "${S}"}`)).toBe(`{"basid":\n "${S}"}`)
+    expect(redactSecrets(`{"basid":\n "${S}","t":{"a":"token: ","b":1}}`)).toBe(
+      `{"basid":\n "${S}","t":{"a":${quoted},${quoted}:1}}`,
+    )
+    expect(redactSecrets(JSON.stringify({ '"token': S }))).toBe(`{"\\"token":${quoted}}`)
+    const done = `{"basid":${quoted}}`
+    expect(redactSecrets(done)).toBe(done)
+    // Not JSON: read exactly as main reads prose, so the quoted value is a bare `[redacted]`.
+    expect(redactSecrets(`"basid": 'a b ${S}' end`)).toBe(`"basid": ${REDACTED} end`)
+  })
+
+  it('still reads quoted and bracketed prose values outside JSON as before', () => {
+    expect(redactSecrets(`password: 'ab"cd ${S}' end`)).toBe(`password: ${REDACTED} end`)
+    expect(redactSecrets(`password: 'ab", ${S}' end`)).toBe(`password: ${REDACTED} end`)
+    expect(redactSecrets(`token: ["a","${S}"] end`)).toBe(`token: ${REDACTED} end`)
+    expect(redactSecrets(`token: {"a": "", "b": "${S}"} end`)).toBe(`token: ${REDACTED} end`)
+    expect(redactSecrets(`token: "${S}" end`)).toBe(`token: ${REDACTED} end`)
+  })
+
+  it('keeps every generated valid JSON document valid, hiding every marker main hides', () => {
+    // Fixed-seed documents built from credential words, markup and JSON punctuation, also nested
+    // one level as a JSON string. No raw backslash: a key ending in one is a JSON-pass shape. No
+    // newline: the letters after its `\n` escape join a base64 run (a later pass, as on main).
+    // Main's output: a leading `#` makes the text no JSON document, so it is read as main reads
+    // it, byte for byte (checked against main on 400,000 generated documents of a similar shape).
+    const pieces = [
+      "name='password' ",
+      'value=',
+      "'",
+      '"',
+      'abc',
+      ' ',
+      ',',
+      ':',
+      '}',
+      '{',
+      '[',
+      ']',
+      '=',
+      ' is ',
+      'token',
+      'password',
+      'basid',
+      'xapikey',
+      S,
+      '1',
+      'true',
+    ]
+    let seed = 499
+    const rand = (n: number): number => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
+      return Math.floor((seed / 0x7fffffff) * n)
+    }
+    const piece = (): string =>
+      Array.from({ length: 1 + rand(8) }, () => pieces[rand(pieces.length)]).join('')
+    const value = (depth: number): unknown => {
+      // The document itself is an array or object.
+      const kind = depth === 0 ? 3 + rand(2) : rand(depth > 2 ? 3 : 5)
+      if (kind === 0) return piece()
+      if (kind === 1) return rand(100)
+      if (kind === 2) return rand(2) === 0 ? null : true
+      if (kind === 3) return [value(depth + 1), value(depth + 1)]
+      return { [piece()]: value(depth + 1), [piece()]: value(depth + 1) }
+    }
+    const markers = (text: string): number => text.split(S).length - 1
+    const broken: string[] = []
+    const leaked: string[] = []
+    const docs = new Set<string>()
+    for (let doc = 0; doc < 5000; doc += 1) {
+      const json = JSON.stringify(value(0))
+      const text = rand(3) === 0 ? JSON.stringify({ log: json }) : json
+      docs.add(text)
+      const out = redactSecrets(text)
+      try {
+        JSON.parse(out)
+      } catch {
+        broken.push(text)
+      }
+      if (markers(out) > markers(redactSecrets(`#${text}`))) leaked.push(text)
+    }
+    expect(broken.slice(0, 3)).toEqual([])
+    expect(leaked.slice(0, 3)).toEqual([])
+    expect(docs.size).toBeGreaterThan(4800)
+  })
+})
+
 // One copy below is about this many characters once stringified twice.
 const NESTED_COPY_LENGTH = 32
 
@@ -862,6 +1002,9 @@ describe('redactSecrets — linear time', () => {
   const MAX_GROWTH = 24
   const FLOOR_MS = 20
   const SAMPLES = 5
+
+  /** An odd whole repeat count near `count`, for shapes whose result flips on its parity. */
+  const odd = (count: number): number => 2 * Math.floor(count / 2) + 1
 
   /** Fastest of SAMPLES timed runs, after one warm-up. */
   function fastestMs(input: string): number {
@@ -939,6 +1082,32 @@ describe('redactSecrets — linear time', () => {
       (n) => `[${`"<a name='token' x=",1,"value='b",`.repeat(n / 30)}`,
     ],
     ['escaped quoted prose values', (n) => 'token: \\"'.repeat(n / 9)],
+    ['credential words closing JSON keys', (n) => `{${'"token ":1,'.repeat(n / 11)}`],
+    ['credential words closing array elements', (n) => `[${'"token ",'.repeat(n / 9)}`],
+    ['credential word then a long JSON gap', (n) => `["token "${',1'.repeat(n / 2)}`],
+    ['prose-only credential keys', (n) => `{${'"basid":1,'.repeat(n / 10)}`],
+    ['quotes in a single-quoted prose value', (n) => `token: '${'a"'.repeat(n / 2)}`],
+    ['JSON gaps in a single-quoted prose value', (n) => `token: '${'",1'.repeat(n / 3)}`],
+    ['quotes in a bracketed prose value', (n) => `token: [${'"a",'.repeat(n / 4)}`],
+    ['JSON gaps in a bracketed prose value', (n) => `token: [${'",1,'.repeat(n / 4)}`],
+    ['single-quoted prose values in JSON strings', (n) => `[${`"token: 'a",`.repeat(n / 12)}`],
+    // A JSON document is read as prose, then parsed; one that reading leaves invalid is read again
+    // in its JSON strings. Whether the prose reading breaks these depends on the parity of the
+    // repeat count (the last repeat pairs its quote with the closing one), so each takes an odd
+    // count and every shape takes that second reading at both sizes.
+    ['valid JSON: prose values in strings', (n) => `[${`"token: 'a",`.repeat(odd(n / 12))}1]`],
+    [
+      'valid JSON: credential words ending strings',
+      (n) => `[${'"token:",1,'.repeat(odd(n / 11))}1]`,
+    ],
+    ['valid JSON: prose-only credential keys', (n) => `{${'"basid":1,'.repeat(n / 10)}"a":1}`],
+    ['valid JSON: a long gap after a credential word', (n) => `["token:"${',1'.repeat(n / 2)}]`],
+    // The prose reading merges each key with its value, so every string goes whole.
+    [
+      'valid JSON: keys merged with their values',
+      (n) => `{${`"basid '":"x'",`.repeat(n / 16)}"a":1}`,
+    ],
+    ['valid JSON: bracketed credential values', (n) => `[${'{"basid":[1,2]},'.repeat(n / 16)}1]`],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],
     ['url-encoded quotes', (n) => '%22a'.repeat(n / 4)],
