@@ -426,7 +426,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           return true
         }
         const settle = (): void => {
-          if (!close()) return
+          // Every genuine loadend arrives at DONE. Chromium delivers a request's loadend after a
+          // re-send from its onload, at OPENED: that one belongs to the request already settled.
+          if ((this as XhrState).readyState !== XHR_DONE || !close()) return
           const status = this.status === 0 ? null : this.status
           finishEntry(pending, status)
           if (status === null) entry.errorBody = NETWORK_ERROR
@@ -442,7 +444,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           entry.errorBody = NETWORK_ERROR
         }
         // Listening before the native send: a synchronous request fires loadend inside it.
-        this.addEventListener('loadend', settle, { once: true })
+        this.addEventListener('loadend', settle)
         try {
           send.apply(this, args)
         } catch (error) {

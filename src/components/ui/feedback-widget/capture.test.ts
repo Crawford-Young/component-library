@@ -388,6 +388,30 @@ describe('createFeedbackCapture — XHR', () => {
       ['/retry', 200, undefined],
     ])
   })
+
+  it('ignores the stale loadend Chromium fires after a re-send from onload (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/first')
+    xhr.send()
+    // `load` fires at DONE with the first response; the app retries from its onload.
+    xhr.status = 200
+    xhr.readyState = XHR_DONE
+    xhr.open('GET', '/retry')
+    xhr.send()
+    // Chromium then delivers the first request's loadend, at OPENED with status 0 ...
+    xhr.dispatchEvent(new Event('loadend'))
+    // ... and the retry's own loadend at DONE.
+    xhr.finish(500, 'retry failed', 'text')
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/first', 200, undefined],
+      ['/retry', 500, 'retry failed'],
+    ])
+  })
 })
 
 describe('createFeedbackCapture — the patches pass requests through, never coercing app values', () => {

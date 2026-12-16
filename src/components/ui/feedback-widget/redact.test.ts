@@ -602,6 +602,26 @@ describe('redactSecrets — prose and HTML', () => {
     const plain = JSON.stringify({ html: '<input name="email" value="bo@example.com">' })
     expect(redactSecrets(plain)).toBe(plain)
   })
+
+  it('stops a value cut off inside a JSON string before that string’s own quote (#480)', () => {
+    const open = '<input name="password" value="'
+    const clean = `${open}${REDACTED}"`
+    const once = redactSecrets(JSON.stringify({ a: `${open}${S}`, b: 'x' }))
+    expect(once).toBe(JSON.stringify({ a: clean, b: 'x' }))
+    expect(JSON.parse(once)).toEqual({ a: clean, b: 'x' })
+    const twice = redactSecrets(
+      JSON.stringify({ body: JSON.stringify({ a: `${open}${S}` }), b: 1 }),
+    )
+    expect(twice).toBe(JSON.stringify({ body: JSON.stringify({ a: clean }), b: 1 }))
+    expect(JSON.parse(JSON.parse(twice).body)).toEqual({ a: clean })
+    // A single-quoted value that never closes doesn't stop the tag's later values.
+    expect(redactSecrets(`<input name="password" value='a content="${S}">`)).toContain(
+      `content="${REDACTED}">`,
+    )
+    // A value ending in a backslash still closes at its own quote.
+    const backslash = redactSecrets(JSON.stringify({ a: `${open}${S}\\">` }))
+    expect(JSON.parse(backslash)).toEqual({ a: `${open}${REDACTED}">` })
+  })
 })
 
 describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
@@ -759,8 +779,8 @@ describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
       expect(redactSecrets(`${json}${bytes}`), bytes).toBe(`${clean}${bytes}`)
       expect(redactSecrets(`${bytes}${json}`), bytes).toBe(`${bytes}${clean}`)
     }
-    // A redacted run is re-encoded with upper-case hex, undecodable bytes included.
-    expect(redactSecrets(`${json}%ff%c3%a9`)).toBe(`${clean}%FF%C3%A9`)
+    // Lower-case hex outside the redacted value stays lower-case, undecodable bytes included.
+    expect(redactSecrets(`${json}%ff%c3%a9`)).toBe(`${clean}%ff%c3%a9`)
     // Nothing to redact: kept exactly as written.
     const kept = '%22page%22%3A2%ff%E0%A4'
     expect(redactSecrets(kept)).toBe(kept)
@@ -777,6 +797,49 @@ describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
     // A credential value split by a raw character is redacted whole.
     expect(redactSecrets('%7B%22password%22:%22pa/ss=word%22%7D')).toBe(
       encodeURI(`{"password":"${REDACTED}"}`),
+    )
+  })
+
+  it('redacts a credential holding an encoded delimiter beside an encoded quote whole (#483)', () => {
+    const cases = [
+      [
+        'GET /cb?state=%7B%22page%22%3A2%7D&code=ab%26cd',
+        'GET /cb?state=%7B%22page%22%3A2%7D&code=',
+      ],
+      [
+        'GET /cb?state=%7B%22page%22%3A2%7D&api_key=ab%27cd',
+        'GET /cb?state=%7B%22page%22%3A2%7D&api_key=',
+      ],
+      ['POST /x body=%7B%22a%22%3A1%7D&token=s3cr%23et', 'POST /x body=%7B%22a%22%3A1%7D&token='],
+      ['GET /login?q=%22x%22&password=hun%26ter2', 'GET /login?q=%22x%22&password='],
+      ['GET /login?q=%22x%22&password=ab%27cd', 'GET /login?q=%22x%22&password='],
+      ['GET /login?q=%22x%22;password=hun%3Bter2', 'GET /login?q=%22x%22;password='],
+    ] as const
+    for (const [input, kept] of cases)
+      expect(redactSecrets(input), input).toBe(`${kept}${REDACTED}`)
+    expect(redactSecrets('GET /login?q=%22x%22&password=hun%23ter2#frag')).toBe(
+      `GET /login?q=%22x%22&password=${REDACTED}#frag`,
+    )
+  })
+
+  it('keeps every character outside a redacted span exactly as written (#483)', () => {
+    // Encoded & and = inside a kept JSON value are no new query pair.
+    expect(
+      redactSecrets('GET /cb?state=%7B%22token%22%3A%22S%22%2C%22next%22%3A%22a%26b%3Dc%22%7D&x=1'),
+    ).toBe(
+      `GET /cb?state=%7B%22token%22%3A%22${encodeURIComponent(REDACTED)}%22%2C%22next%22%3A%22a%26b%3Dc%22%7D&x=1`,
+    )
+    // An encoded / in a path segment stays encoded.
+    expect(redactSecrets('GET /files/a%2Fb/%22q%22?token=abc')).toBe(
+      `GET /files/a%2Fb/%22q%22?token=${REDACTED}`,
+    )
+    // A run writing the same character raw in one place and encoded in another keeps both.
+    expect(redactSecrets('%7B%22token%22:%22S%22,%22t%22%3A%221%3A2%2C3%22%7d')).toBe(
+      `%7B%22token%22:%22${encodeURIComponent(REDACTED)}%22,%22t%22%3A%221%3A2%2C3%22%7d`,
+    )
+    // Form-encoded: + and %20 stay as written.
+    expect(redactSecrets('q=%7B%22a%22%3A%22x+y%20z%22%2C%22token%22%3A%22S%22%7D')).toBe(
+      `q=%7B%22a%22%3A%22x+y%20z%22%2C%22token%22%3A%22${encodeURIComponent(REDACTED)}%22%7D`,
     )
   })
 
@@ -879,6 +942,19 @@ describe('redactSecrets — linear time', () => {
     ['raw and encoded reserved characters', (n) => '%22%3A:/%2F'.repeat(n / 11)],
     ['query pairs in one run', (n) => 'a=%22&'.repeat(n / 6)],
     ['form-encoded pairs in one run', (n) => 'token=%22a+b%22&'.repeat(n / 16)],
+    [
+      'encoded delimiters in credentials beside quotes',
+      (n) => 'q=%22x%22&password=hun%26ter2;code=a%27b%23c&'.repeat(n / 46),
+    ],
+    [
+      'encoded delimiters in kept JSON',
+      (n) => '%22token%22%3A%22a%22%2C%22n%22%3A%22a%26b%3Dc%2Fd%22,'.repeat(n / 51),
+    ],
+    ['one long redacted value', (n) => `%7B%22token%22%3A%22${'%26a'.repeat(n / 3)}`],
+    [
+      'long kept runs between redactions',
+      (n) => `${'%26a'.repeat(n / 6)}%22token%22:%22S%22${'b'.repeat(n / 2)}`,
+    ],
     ['nested JSON with credentials', nestedCredentials],
   ])('%s takes time linear in its length', (_label, make) => {
     const small = fastestMs(make(SMALL))
