@@ -1,5 +1,11 @@
 # @cy/ui
 
+## 0.50.23
+
+### Patch Changes
+
+- cf9838d: Feedback capture: an XHR re-opened while its request is still in flight no longer leaves the old request's `loadend` listener attached, which made the next request's status overwrite the old entry. The cancelled request is recorded as a network error (status `null`), the way an `abort()` is, since native `open()` ends it without a `loadend`; a request that had already finished when a load listener re-opened its XHR keeps its own status. The stale `loadend` Chromium fires after a re-send from `onload` (at `OPENED`, status 0) is skipped, so it no longer records the retry as a network error and drops its real status. `XMLHttpRequest.prototype.abort` is now patched, to settle a request already at `DONE` before the native `abort` resets it: one aborted from `onload` or `readystatechange` keeps the status it finished with (and an error's text body), and its listener is removed. The patched `abort` passes its `this` and arguments to the native one unchanged. An accessor `abort` with a setter is replaced through that setter; one that is read-only (a non-writable value or a getter without a setter) or whose getter throws is left alone, and the other patches still install. When `open` or `send` can't be replaced (a frozen prototype), install still throws, as before, but first undoes the patches it already applied, even when one of those undos throws (an app's `abort` setter): every undo runs and the install's own error is the one thrown. Releasing the last hold likewise runs every undo and then rethrows the first error (#482).
+
 ## 0.50.22
 
 ### Patch Changes
