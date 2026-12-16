@@ -726,28 +726,87 @@ function redactEncoded(text: string): string {
   })
 }
 
-// A 32+ hex run right after a `\n`, `\t` or `\r` escape, written as a backslash or as `%5C` (groups:
-// the backslash run, the letter). Every pass above leaves one: the letter is a word character, so
-// the hex pass finds no boundary, and lowercase hex never looks random. Each pattern starts only at
-// the beginning of a backslash run, so no run is rescanned. The letter is lowercase only: `\N` in
-// `C:\data\N…` is no escape.
-const ESCAPED_HEX = /(?<!\\)(\\+)([nrt])[0-9a-fA-F]{32,}\b/g
-const URL_ESCAPED_HEX = /(?<!%5[Cc])((?:%5[Cc])+)([nrt])[0-9a-fA-F]{32,}\b/g
+// A 32+ hex run right after a `\n`, `\t` or `\r` escape or a `\u` escape's four digits (#533),
+// written as a backslash or as `%5C` (groups 1 and 2: the backslash run, the escape), or a quote
+// and its backslash run (no group). Every pass above leaves such a run: the escape ends in a word
+// character, so the hex pass finds no boundary, and lowercase hex never looks random. Each
+// pattern starts only at the beginning of a backslash run, so no run is rescanned. The letter is
+// lowercase only: `\N` in `C:\data\N…` is no escape.
+const ESCAPED_HEX = /(?<!\\)(?:\\*"|(\\+)([nrt]|u[0-9a-fA-F]{4})[0-9a-fA-F]{32,}\b)/g
+const URL_ESCAPED_HEX =
+  /(?<!%5[Cc])(?:(?:%5[Cc])*%22|((?:%5[Cc])+)([nrt]|u[0-9a-fA-F]{4})[0-9a-fA-F]{32,}\b)/g
+// A run that could be part of a JSON number one level down: digits with at most one exponent `e`.
+const NUMBER_PART = /^[0-9]*(?:[eE][0-9]*)?$/
 // The length of `%5C`.
 const ENCODED_BACKSLASH_LENGTH = 3
+const HEX_RADIX = 16
+// A word character or a backslash: what an escape one JSON level down is written in.
+const ESCAPE_PART = /[\w\\]/
+// One JSON level down every backslash is written twice: an escape there is a run of 2 (mod 4).
+const NESTED_RUN = 4
+const NESTED_ESCAPE = 2
 
-/** Hides each `pattern` run's hex digits where its last backslash (`width` long) is an escape. */
-function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: string): string {
-  return text.replace(pattern, (run, slashes: string, letter: string) =>
-    (slashes.length / width) % 2 === 1 ? `${slashes}${letter}${marker}` : run,
+/**
+ * Whether `escape` is a `\u` escape for a word character or a backslash (`\u0061`, `\u005c`),
+ * which may be part of an escape one JSON level down (`\u005c\u006e` is `\n` there, `\\\u0075`
+ * the `u` of a `\u` escape): hiding the run after it would break that level, so it stays.
+ */
+function partOfEscape(escape: string): boolean {
+  return (
+    escape.length > 1 && ESCAPE_PART.test(String.fromCharCode(parseInt(escape.slice(1), HEX_RADIX)))
   )
 }
 
 /**
- * Hides the hex digits of each run after an escape, keeping the escape (`\n[redacted]`, or
- * `%5Cn%5Bredacted%5D` in URL-encoded text): the last backslash is an escape only after an even
- * run of them. A final pass over the finished output, it only rewrites hex digits still visible
- * there, so it never shows anything the passes before it hid (#527).
+ * Whether a backslash `run` before a hex run ends in an escape: after an odd run, an escape in
+ * the text itself; after a run of 2 (mod 4) in a string opened by an escaped quote (`quote`, the
+ * backslashes before the last quote, is odd), an escape in a JSON string inside a JSON string
+ * (#539). Outside such a string a run of 2 is a literal backslash (`C:\\n…`, a Windows path), and
+ * deeper levels are not read.
+ */
+function endsInEscape(run: number, quote: number): boolean {
+  return run % 2 === 1 || (quote % 2 === 1 && run % NESTED_RUN === NESTED_ESCAPE)
+}
+
+/**
+ * Whether the `hex` run after `escape` (its backslash run `run` long, already an escape) stays
+ * because it could be part of a JSON number one level down (`NUMBER_PART`; `\u003a1234…` is
+ * `:1234…` there): only after a `\u` escape or a nested one (an even run), never after a
+ * top-level `\n`, `\t` or `\r`, whose run the previous release hid, digits or not (#527).
+ */
+function keptAsNumber(escape: string, run: number, hex: string): boolean {
+  return (escape.length > 1 || run % 2 === 0) && NUMBER_PART.test(hex)
+}
+
+/**
+ * Hides each `pattern` run's hex digits where its backslashes (each `width` long) end in an
+ * escape, keeping the escape, unless it is a `\u` escape for part of an escape one level down
+ * (`partOfEscape`) or the run could be a JSON number there (`keptAsNumber`): then the run stays.
+ * A quote match (a backslash run and a quote, each `width` long, no group set) only records its
+ * backslash run, so the pass stays one linear scan.
+ */
+function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: string): string {
+  let quote = 0
+  return text.replace(pattern, (match, slashes: string | undefined, escape: string | undefined) => {
+    if (slashes === undefined || escape === undefined) {
+      quote = match.length / width - 1
+      return match
+    }
+    const run = slashes.length / width
+    const hex = match.slice(slashes.length + escape.length)
+    return endsInEscape(run, quote) && !partOfEscape(escape) && !keptAsNumber(escape, run, hex)
+      ? `${slashes}${escape}${marker}`
+      : match
+  })
+}
+
+/**
+ * Hides the hex digits of each run after an escape, keeping the escape (`\n[redacted]`,
+ * `\u0020[redacted]`, or `%5Cn%5Bredacted%5D` in URL-encoded text): the last backslash is an
+ * escape only after an even run of them, or one JSON level down (`endsInEscape`); a run that could
+ * be a JSON number one level down after a `\u` or nested escape stays (`keptAsNumber`). A final
+ * pass over the finished output, it only rewrites hex digits still visible there, so it never
+ * shows anything the passes before it hid (#527).
  */
 function redactEscapedHex(text: string): string {
   const plain = hideEscapedHex(text, ESCAPED_HEX, 1, REDACTED)
