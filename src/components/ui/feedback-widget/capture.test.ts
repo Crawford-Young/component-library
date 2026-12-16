@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -12,6 +14,11 @@ import { REDACTED } from './redact'
 const XHR_UNSENT = 0
 const XHR_OPENED = 1
 const XHR_DONE = 4
+
+/** A WeakRef as these tests read it: the repo's lib stops at ES2020. */
+interface WeakTarget {
+  deref(): object | undefined
+}
 
 /** An XHR whose `open` / `send` throw and stringify as the native ones do. */
 class FakeXhr extends EventTarget {
@@ -1312,6 +1319,204 @@ describe('createFeedbackCapture — XHR', () => {
     xhr.finish(200)
 
     expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/b', 200]])
+  })
+
+  /** An XHR class whose live loadstart / readystatechange watcher count is readable. */
+  function watchedXhr(): { Xhr: typeof FakeXhr; watching: () => number[] } {
+    const active = new Map<string, Set<unknown>>()
+    const listeners = (type: string): Set<unknown> => {
+      const set = active.get(type) ?? new Set()
+      active.set(type, set)
+      return set
+    }
+    class WatchedXhr extends eventfulXhr() {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        listeners(type).add(listener)
+        super.addEventListener(type, listener)
+      }
+      removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        listeners(type).delete(listener)
+        super.removeEventListener(type, listener)
+      }
+    }
+    return {
+      Xhr: WatchedXhr,
+      watching: () => [listeners('loadstart').size, listeners('readystatechange').size],
+    }
+  }
+
+  it('unwatches opens never sent on release (#505)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const first = new Xhr()
+    const second = new Xhr()
+    first.open('GET', '/a')
+    second.open('GET', '/b')
+    second.send()
+    expect(watching()).toEqual([1, 1])
+
+    release()
+
+    expect(watching()).toEqual([0, 0])
+  })
+
+  it('still releases the other watchers when one removeEventListener throws (#505)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    class Throwing extends Xhr {
+      removeEventListener(): void {
+        throw new Error('removeEventListener from the app')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const bad = new Throwing()
+    bad.open('GET', '/a')
+    const good = new Xhr()
+    good.open('GET', '/b')
+
+    expect(() => release()).not.toThrow()
+    expect(watching()).toEqual([1, 1])
+  })
+
+  it('unwatches an open whose listener the app fires from addEventListener (#505)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    // What the dispatch would report: an error thrown by the capture's own listener.
+    const errors: unknown[] = []
+    class EagerXhr extends Xhr {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        super.addEventListener(type, listener)
+        if (type !== 'loadstart' || typeof listener !== 'function') return
+        try {
+          listener.call(this, new Event(type))
+        } catch (error) {
+          errors.push(error)
+        }
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+
+    new EagerXhr().open('GET', '/a')
+
+    expect(errors).toEqual([])
+    // Used up as it was watched: no listener is left for it, and release has none to remove.
+    expect(watching()).toEqual([0, 0])
+    expect(() => release()).not.toThrow()
+    expect(watching()).toEqual([0, 0])
+  })
+
+  it('does not keep an unsent open alive through its release registry (#505)', () => {
+    const h = makeHarness()
+    const { Xhr } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const real = (globalThis as { WeakRef?: unknown }).WeakRef
+    const refs: object[] = []
+    class SpyRef<T extends object> {
+      constructor(readonly value: T) {
+        refs.push(this)
+      }
+      deref(): T | undefined {
+        return this.value
+      }
+    }
+    vi.stubGlobal('WeakRef', SpyRef)
+    try {
+      new Xhr().open('GET', '/a')
+    } finally {
+      vi.stubGlobal('WeakRef', real)
+    }
+    // The registry holds the open through a WeakRef, never the XHR or its open directly.
+    expect(refs).toHaveLength(1)
+    release()
+  })
+
+  it('lets the engine collect an unsent open while capture is installed (#505)', async () => {
+    setFlagsFromString('--expose-gc')
+    const gc = runInNewContext('gc') as () => void
+    const Ref = (globalThis as unknown as { WeakRef: new (target: object) => WeakTarget }).WeakRef
+    const h = makeHarness()
+    const release = capture(h).install()
+    const kept = new h.Xhr()
+    kept.open('GET', '/kept')
+    const dropped = ((): WeakTarget => {
+      const xhr = new h.Xhr()
+      xhr.open('GET', '/dropped')
+      return new Ref(xhr)
+    })()
+    // A WeakRef keeps its target alive until the current job ends.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    gc()
+
+    // Nothing the capture holds (registry, open map, listeners) keeps the dropped XHR alive.
+    expect(dropped.deref()).toBeUndefined()
+    release()
+    expect(kept.readyState).toBe(XHR_OPENED)
+  })
+
+  it('prunes registry entries whose open was collected (#505)', () => {
+    const h = makeHarness()
+    const { Xhr } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const real = (globalThis as { WeakRef?: unknown }).WeakRef
+    let releasing = false
+    const dead = new Set<object>()
+    let deadReadOnRelease = 0
+    class DeadRef<T extends object> {
+      constructor(readonly value: T) {}
+      deref(): T | undefined {
+        if (!dead.has(this)) return this.value
+        if (releasing) deadReadOnRelease += 1
+        return undefined
+      }
+    }
+    const refs: DeadRef<object>[] = []
+    class TrackedRef<T extends object> extends DeadRef<T> {
+      constructor(value: T) {
+        super(value)
+        refs.push(this)
+      }
+    }
+    vi.stubGlobal('WeakRef', TrackedRef)
+    try {
+      for (let i = 0; i < 100; i += 1) new Xhr().open('GET', `/${i}`)
+      // Their XHRs are collected: the next opens past the threshold prune them.
+      for (const ref of refs) dead.add(ref)
+      for (let i = 0; i < 100; i += 1) new Xhr().open('GET', `/more${i}`)
+      releasing = true
+      release()
+    } finally {
+      vi.stubGlobal('WeakRef', real)
+    }
+
+    expect(refs).toHaveLength(200)
+    // Release reads only the entries still in the registry: none of the collected ones.
+    expect(deadReadOnRelease).toBe(0)
+  })
+
+  it('opens and records as before #505 on an engine without WeakRef', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    vi.stubGlobal('WeakRef', undefined)
+    const unsent = new Xhr()
+    const used = new Xhr()
+
+    expect(() => unsent.open('GET', '/a')).not.toThrow()
+    expect(unsent.readyState).toBe(XHR_OPENED)
+    used.open('GET', '/b')
+    used.send()
+    expect(c.snapshot().network.map((e) => e.path)).toEqual(['/b'])
+    expect(watching()).toEqual([1, 1])
+    // Unregistered, as on main: release cannot reach the unsent open's watchers.
+    expect(() => release()).not.toThrow()
+    expect(watching()).toEqual([1, 1])
   })
 
   it('records as before when the open listeners cannot be added (#500)', () => {
