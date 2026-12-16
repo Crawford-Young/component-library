@@ -577,6 +577,31 @@ describe('redactSecrets — prose and HTML', () => {
       `<input name="password" value='${REDACTED}'>`,
     )
   })
+
+  it('redacts a credential-named tag logged inside a JSON string, keeping the JSON valid (#480)', () => {
+    const tags = [
+      [`<input name="password" value="${S}">`, `<input name="password" value="${REDACTED}">`],
+      [
+        `<input type="hidden" name="csrf_token" value="a\\b${S}" />`,
+        `<input type="hidden" name="csrf_token" value="${REDACTED}" />`,
+      ],
+      [`<meta name="api-key" content="${S}">`, `<meta name="api-key" content="${REDACTED}">`],
+      [
+        `<input id="pw" type="password" value='${S}'>`,
+        `<input id="pw" type="password" value='${REDACTED}'>`,
+      ],
+    ] as const
+    for (const [tag, clean] of tags) {
+      const once = redactSecrets(JSON.stringify({ html: tag }))
+      expect(once).toBe(JSON.stringify({ html: clean }))
+      expect(JSON.parse(once)).toEqual({ html: clean })
+      const twice = redactSecrets(JSON.stringify({ body: JSON.stringify({ html: tag }) }))
+      expect(twice).toBe(JSON.stringify({ body: JSON.stringify({ html: clean }) }))
+      expect(JSON.parse(JSON.parse(twice).body)).toEqual({ html: clean })
+    }
+    const plain = JSON.stringify({ html: '<input name="email" value="bo@example.com">' })
+    expect(redactSecrets(plain)).toBe(plain)
+  })
 })
 
 describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
@@ -747,6 +772,13 @@ describe('redactSecrets — linear time', () => {
     ['html tags', (n) => '<input name="password" value="'.repeat(n / 30)],
     ['open tag', (n) => `<a ${'name="x" '.repeat(n / 10)}`],
     ['tag with > in its values', (n) => `<a name="token" ${'value="x>" '.repeat(n / 12)}`],
+    ['html tags in a JSON string', (n) => '<input name=\\"password\\" value=\\"'.repeat(n / 34)],
+    [
+      'escaped attribute quotes',
+      (n) => `<a name=\\"token\\" ${'value=\\"x\\\\\\" '.repeat(n / 14)}`,
+    ],
+    ['backslash run after =', (n) => `<a name=\\"token\\" value=${'\\'.repeat(n)}`],
+    ['escaped open tag', (n) => `<a ${'name=\\"x\\" '.repeat(n / 12)}`],
     ['escaped quoted prose values', (n) => 'token: \\"'.repeat(n / 9)],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],

@@ -217,19 +217,26 @@ function redactJson(text: string): string {
 // --- HTML: `<input name="password" value="…">` ------------------------------------------------
 
 // A start tag, read to the next `<`, since a quoted value can hold `>` (over-reaching only widens
-// a credential-named tag); matches never overlap, so nothing is rescanned.
+// a credential-named tag); matches never overlap, so nothing is rescanned. Markup logged inside a
+// JSON string has its double quotes escaped (`name=\"password\"`, `\\\"` a level deeper), so an
+// attribute's double quote may follow a backslash run.
 const HTML_TAG = /<[a-z][^<]*/gi
-const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}(["'])([^"'<>]{1,128})\1/gi
-const HTML_VALUE_ATTR = /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})("[^"<]*"|'[^'<]*')/gi
+const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}\\*(["'])([^"'<>\\]{1,128})\\*\1/gi
+// Groups: the attribute up to its value, the backslash run escaping a double quote, the value.
+// A double-quoted value runs to the next quote, which in a JSON string is the escaped one closing
+// it, so it ends with that quote's backslashes.
+const HTML_VALUE_ATTR = /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})(\\*)("[^"<]*"|'[^'<]*')/gi
 
 /** Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential. */
 function redactHtml(text: string): string {
   return text.replace(HTML_TAG, (tag) => {
     const named = [...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))
     if (!named) return tag
-    return tag.replace(HTML_VALUE_ATTR, (_attr, prefix: string, value: string) => {
+    return tag.replace(HTML_VALUE_ATTR, (_attr, prefix: string, escape: string, value: string) => {
+      // The value is rewritten whole, escape included, so a JSON string around it stays valid.
       const quote = value.charAt(0)
-      return `${prefix}${quote}${REDACTED}${quote}`
+      const close = quote === QUOTE ? escape : ''
+      return `${prefix}${escape}${quote}${REDACTED}${close}${quote}`
     })
   })
 }
