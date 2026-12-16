@@ -1,5 +1,11 @@
 # @cy/ui
 
+## 0.50.25
+
+### Patch Changes
+
+- b685915: Feedback capture: a credential-named HTML tag's `value` / `content` with no closing quote is now redacted to the end of its line (#487), and, in a tag whose credential name is single-quoted (so it may sit in a JSON string), a single-quoted value stops at a double quote, so markup inside a JSON string never takes the JSON's closing quote with it. In such a tag a double-quoted value that is empty, only whitespace, or starts like JSON after a string's closing quote (`value=","n":1}`) is left as written, so redaction keeps that JSON valid (#492). A tag whose credential name is double-quoted can't sit in a JSON string and is redacted as before. An XHR `send` now uses up the method and URL of the `open` before it: a request sent, after an earlier send, following an `open` the capture never saw (a native `open` saved before install) is sent unrecorded instead of under the previous open's method and URL, and a `send` that throws before a request starts keeps the open for the next one (#496).
+
 ## 0.50.24
 
 ### Patch Changes
