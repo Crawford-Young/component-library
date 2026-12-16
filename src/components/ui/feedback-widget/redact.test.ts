@@ -1270,6 +1270,62 @@ describe('redactSecrets — an escaped hex run one JSON level down (#539)', () =
   })
 })
 
+// One JSON level down a run of digits after an escape may be a number (`:` is `:` there,
+// `\t` whitespace): a marker in its place would break that level, so the final pass keeps any run
+// that could be part of a JSON number, digits with at most one `e`.
+describe('redactSecrets — an escaped run that could be a JSON number one level down', () => {
+  const DIGITS = '1234567890'.repeat(3) + '12'
+  const ENCODED = encodeURIComponent(REDACTED)
+  /** `text` and the JSON under its `a` string, each parsed: throws where either level breaks. */
+  const parseLevels = (text: string): unknown => [
+    JSON.parse(text),
+    JSON.parse((JSON.parse(text) as { readonly a: string }).a),
+  ]
+  const urlForm = (text: string): string => `q=${encodeURIComponent(text).replace(/%5C/g, '%5c')}`
+
+  it.each([
+    ['a space before a value', `{"a":"{\\"k\\":\\u0020${DIGITS}}"}`],
+    ['a colon', `{"a":"{\\"k\\"\\u003a${DIGITS}}"}`],
+    ['a comma', `{"a":"[1\\u002c${DIGITS}]"}`],
+    ['an opening bracket', `{"a":"\\u005b${DIGITS}]"}`],
+    ['a decimal point', `{"a":"[-0\\u002e${DIGITS}]"}`],
+    ['a minus sign', `{"a":"[\\u002d${DIGITS}]"}`],
+    ['an exponent sign', `{"a":"[1e\\u002b${DIGITS}]"}`],
+    ['a line feed', `{"a":"[\\u000a${DIGITS}]"}`],
+    ['a `\\t` escape (#527)', `{"a":"[\\t${DIGITS}]"}`],
+    ['a `\\n` escape (#527)', `{"a":"[\\n${DIGITS}]"}`],
+  ])('keeps a number after an escape for %s, so both levels stay valid', (_, text) => {
+    expect(parseLevels(text)).toBeDefined()
+    expect(redactSecrets(text)).toBe(text)
+    const encoded = urlForm(text)
+    expect(redactSecrets(encoded)).toBe(encoded)
+  })
+
+  it('keeps a number after a nested escape one JSON level down (#539)', () => {
+    const text = JSON.stringify({ a: JSON.stringify({ b: `\n${DIGITS}` }) })
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  it('keeps digits with one `e`, the way a number is written', () => {
+    const kept = [
+      `{"a":"[\\u00201234e${DIGITS}]"}`,
+      `{"a":"[\\u0020${DIGITS}e5]"}`,
+      `{"a":"[\\t${DIGITS}e]"}`,
+      `q=%5cu0020${DIGITS}`,
+      `q=%5cn1234e${DIGITS}`,
+    ]
+    for (const text of kept) expect(redactSecrets(text)).toBe(text)
+  })
+
+  it('hides a run with any other hex letter or a second `e`', () => {
+    for (const run of [`${DIGITS}a`, `f${DIGITS}`, `12e34e${DIGITS}`]) {
+      expect(redactSecrets(`{"a":"[\\u0020${run}]"}`)).toBe(`{"a":"[\\u0020${REDACTED}]"}`)
+      expect(redactSecrets(`{"a":"[\\t${run}]"}`)).toBe(`{"a":"[\\t${REDACTED}]"}`)
+      expect(redactSecrets(`q=%5cu0020${run}`)).toBe(`q=%5cu0020${ENCODED}`)
+    }
+  })
+})
+
 describe('redactSecrets — credential headers in JSON strings stay valid JSON (#518)', () => {
   const S = 'S3CRETVALUE'
   const quoted = `"${REDACTED}"`
