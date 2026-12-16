@@ -1074,6 +1074,11 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     // An encoded `+` is part of the decoded run already; a run with no `+` keeps its `%20` word.
     expect(redactSecrets(`a %22%5Cn${HEX}%2B-zKLlW b`)).toBe(`a %22${marker} b`)
     expect(redactSecrets(`a %22${HEX}%20zKLlW b`)).toBe(`a %22${marker}%20zKLlW b`)
+    // The tail goes only after every other pass has read it: a credential name in it still
+    // hides the value it names.
+    expect(redactSecrets(`x {"%22${HEX}+token": "plain value"}`)).toBe(
+      `x {"%22${marker}": "${REDACTED}"}`,
+    )
   })
 
   // Outside JSON a backslash is literal, so the letter after it starts the token and goes with it.
