@@ -598,8 +598,13 @@ const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
 // a pair inside a JSON string keeps the backslash that closes the string.
 const QUERY_PAIR = /(^|[^\w.[\]%-])([\w.[\]%-]+)=(?:[^&\s"'#;\\]|\\+(?![\\"]))+/g
 // Hex and base64 runs take the backslash run before them (group 1), matched only from its start
-// so a long run is never rescanned; the token run after it is matched as it was without it.
-const HEX_RUN = /(?<!\\)(\\*)\b[0-9a-f]{32,}\b/gi
+// so a long run is never rescanned; the token run after it is matched as it was without it. A hex
+// run also starts right after a backslash and an `n`, `t` or `r` (a JSON escape's letter: a word
+// character, so no `\b` before the run), which go with the match like the letter of `\b` / `\f`.
+// Such a run also takes a `+` / `-` tail as far as a base64 run reaches: before this pass found
+// it, the base64 pass hid letter, run and tail as one run, so the tail must not come out (#527).
+const HEX_RUN =
+  /(?<!\\)(\\*)(?:\b[0-9a-f]{32,}\b|(?<=\\)[nrt][0-9a-f]{32,}\b(?:[+-][\w+-]*={0,2})?)/gi
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
 const BASE64_RUN = /(?<!\\)(\\*)[A-Za-z0-9+_-]{32,}={0,2}/g

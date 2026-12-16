@@ -1009,13 +1009,17 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     },
   )
 
-  // A hex run needs a word boundary before it, so only the `\b` and `\f` escapes start one.
+  // A hex run starts right after any one-letter escape: `\b` and `\f` (hex letters, so the run
+  // takes them), and `\n`, `\t`, `\r` (word characters, but no hex: #527).
   it.each([
     ['\n', B64],
     ['\t', B64],
     ['\r', B64],
     ['\b', B64],
     ['\f', B64],
+    ['\n', HEX],
+    ['\t', HEX],
+    ['\r', HEX],
     ['\b', HEX],
     ['\f', HEX],
   ])('keeps the %j escape a redacted run %s starts right after', (escape, run) => {
@@ -1028,6 +1032,31 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     )
   })
 
+  it('redacts the hex run after a `\\n`, `\\t` or `\\r` escape in a key or value (#527)', () => {
+    expect(redactSecrets(`{"a":"\\n${HEX}"}`)).toBe(`{"a":"\\n${REDACTED}"}`)
+    expect(redactSecrets(`{"x\\t${HEX}":"y\\r${HEX}\\n"}`)).toBe(
+      `{"x\\t${REDACTED}":"y\\r${REDACTED}\\n"}`,
+    )
+    // Still a whole run: one followed by a word character, or too short, is kept.
+    expect(redactSecrets(`["\\n${HEX}g","\\t${HEX.slice(1)}"]`)).toBe(
+      `["\\n${HEX}g","\\t${HEX.slice(1)}"]`,
+    )
+  })
+
+  // Main hid such a run with its `+` / `-` tail as one base64 run, if random-looking; the hex
+  // match takes the tail too, so it never comes out beside the marker.
+  it('redacts the base64 tail of a hex run after a `\\n`, `\\t` or `\\r` escape (#527)', () => {
+    expect(redactSecrets(`{"a":"\\t${HEX}+abcapiKey"}`)).toBe(`{"a":"\\t${REDACTED}"}`)
+    expect(redactSecrets(`["\\n${HEX}-x_Y+z==","\\r${HEX}-tail"]`)).toBe(
+      `["\\n${REDACTED}","\\r${REDACTED}"]`,
+    )
+    expect(redactSecrets(`\\r${HEX}+aBc9= end`)).toBe(`${REDACTED} end`)
+    // A tail ends where a base64 run would: at `=` padding or any other character.
+    expect(redactSecrets(`["\\t${HEX}=x","\\n${HEX}-a.b"]`)).toBe(
+      `["\\t${REDACTED}=x","\\n${REDACTED}.b"]`,
+    )
+  })
+
   // Outside JSON a backslash is literal, so the letter after it starts the token and goes with it.
   it.each([
     ['n', B64],
@@ -1035,6 +1064,9 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     ['r', B64],
     ['b', B64],
     ['f', B64],
+    ['n', HEX],
+    ['t', HEX],
+    ['r', HEX],
     ['b', HEX],
     ['f', HEX],
   ])('hides the %s a run %s starts with after a backslash outside JSON', (letter, run) => {
@@ -1062,6 +1094,9 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     // the backslashes go with the run, so no level is left with a dangling escape.
     for (const n of [1, 2]) {
       expect(redactSecrets(nest([`\n${B64}`, `\f${HEX}`], n))).toBe(nest([REDACTED, REDACTED], n))
+      expect(redactSecrets(nest([`\t${HEX}`, `x\r${HEX}`], n))).toBe(
+        nest([REDACTED, `x${REDACTED}`], n),
+      )
     }
     expect(redactSecrets(JSON.stringify([`a\\${B64}`, `b\\\\${HEX}`]))).toBe(
       JSON.stringify([`a${REDACTED}`, `b${REDACTED}`]),
@@ -1079,8 +1114,8 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     expect(redactSecrets(`["\\n${'Ab1'.repeat(5)}","\\f${'ab'.repeat(8)}"]`)).toBe(
       `["\\n${'Ab1'.repeat(5)}","\\f${'ab'.repeat(8)}"]`,
     )
-    // Not random-looking: kept, backslashes and all.
-    expect(redactSecrets(`["\\n${'abc'.repeat(12)}"]`)).toBe(`["\\n${'abc'.repeat(12)}"]`)
+    // Not random-looking (and, with `z`, no hex run): kept, backslashes and all.
+    expect(redactSecrets(`["\\n${'abz'.repeat(12)}"]`)).toBe(`["\\n${'abz'.repeat(12)}"]`)
   })
 })
 
@@ -1385,6 +1420,9 @@ describe('redactSecrets — linear time', () => {
     ['a backslash run before a short word', (n) => `${'\\'.repeat(n)}Ab1`],
     ['a backslash run before a hex run', (n) => `${'\\'.repeat(n)}f${'0'.repeat(40)}`],
     ['escapes before base64 runs', (n) => `\\n${'Ab1'.repeat(11)}`.repeat(n / 35)],
+    ['escapes before hex runs', (n) => `\\t${'f'.repeat(40)}`.repeat(n / 42)],
+    ['an escape before a long hex run', (n) => `\\n${'f'.repeat(n)}g`],
+    ['escaped hex runs with a tail', (n) => `\\r${'f'.repeat(32)}-${'a'.repeat(n)}`],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],
     ['url-encoded quotes', (n) => '%22a'.repeat(n / 4)],
