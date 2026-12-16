@@ -804,6 +804,22 @@ describe('createFeedbackCapture — XHR', () => {
     ])
   })
 
+  it('keeps the oldest entry in a full buffer when a send throws (#490 review)', () => {
+    const h = makeHarness()
+    const c = capture(h, { limit: 1 })
+    c.install()
+
+    const kept = new h.Xhr()
+    kept.open('GET', '/r/kept')
+    kept.send()
+    kept.finish(200)
+    // A second send on a finished XHR throws, as the native one does; its entry must not have
+    // pushed the kept one out.
+    expect(() => kept.send()).toThrow("The object's state must be OPENED.")
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/r/kept', 200]])
+  })
+
   it('leaves the nested request current when a send throws after loadstart (#490)', () => {
     const h = makeHarness()
     class ThrowAfterLoadstartXhr extends loadstartXhr() {
@@ -1497,6 +1513,27 @@ describe('createFeedbackCapture — install / uninstall', () => {
     expect(assigned).toHaveLength(2)
     expect(assigned[1]).toBe(nativeAbort)
     expect(current).toBe(nativeAbort)
+  })
+
+  it('assigns an inherited method back when its own copy cannot be deleted (#491 review)', () => {
+    // Sealed after install: the copies the patch created can no longer be deleted.
+    const h = makeHarness()
+    const c = capture(h)
+    const release = c.install()
+    Object.seal(h.Xhr.prototype)
+    expect(() => release()).not.toThrow()
+    expect(c.isInstalled()).toBe(false)
+    for (const name of XHR_METHODS)
+      expect(h.Xhr.prototype[name], name).toBe(FakeXhr.prototype[name])
+
+    // A Proxy whose deleteProperty trap reports failure.
+    const h2 = makeHarness()
+    const proto = new Proxy(h2.Xhr.prototype, { deleteProperty: () => false })
+    const c2 = capture({ ...h2, target: { ...h2.target, XMLHttpRequest: { prototype: proto } } })
+    const release2 = c2.install()
+    expect(proto.open).not.toBe(FakeXhr.prototype.open)
+    expect(() => release2()).not.toThrow()
+    for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
   })
 
   it('assigns back, as before, a method on a prototype whose own-property check throws (#491)', () => {

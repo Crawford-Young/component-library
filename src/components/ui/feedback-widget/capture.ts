@@ -223,9 +223,14 @@ export function openScreenshotWindow(stylesheetUrls: () => readonly string[]): (
   }
 }
 
+/** Drops the oldest items past `limit`. */
+function trimBuffer<T>(buffer: T[], limit: number): void {
+  if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
+}
+
 function pushBounded<T>(buffer: T[], item: T, limit: number): void {
   buffer.push(item)
-  if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
+  trimBuffer(buffer, limit)
 }
 
 function isObjectLike(value: unknown): value is object {
@@ -309,7 +314,8 @@ function ownsMethod(proto: object, name: XhrMethodName): boolean {
 /**
  * The undo for patching `name`, read before the patch: an own method is assigned back; an
  * inherited one has the own copy the patch created deleted, so the prototype is as it was (#491).
- * One the patch replaced through an inherited setter (no own copy) is assigned back through it.
+ * One the patch replaced through an inherited setter (no own copy), or whose copy can't be deleted
+ * (a prototype sealed since, a Proxy refusing it), is assigned back, as it always was.
  */
 function methodRestorer(
   proto: AbortableXhrPrototype,
@@ -318,9 +324,8 @@ function methodRestorer(
 ): () => void {
   const wasOwn = ownsMethod(proto, name)
   return () => {
-    if (!wasOwn && ownsMethod(proto, name))
-      delete (proto as Partial<Record<XhrMethodName, unknown>>)[name]
-    else (proto as Record<XhrMethodName, unknown>)[name] = original
+    if (!wasOwn && ownsMethod(proto, name) && Reflect.deleteProperty(proto, name)) return
+    ;(proto as Record<XhrMethodName, unknown>)[name] = original
   }
 }
 
@@ -511,7 +516,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // Listening before the native send: a synchronous request fires loadend inside it.
         xhr.addEventListener('loadend', settle)
         listening.add(close)
-        pushBounded(network, entry, limit)
+        // Bounded only once the native send returns: one that throws drops this entry, and must
+        // not have pushed the oldest one out first.
+        network.push(entry)
         return request
       }
 
@@ -566,6 +573,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // A send succeeds only on an XHR opened again since `previous` was sent: by an open the
         // patch never saw if `previous` is still open, which cancelled it (#486).
         previous?.cancel()
+        trimBuffer(network, limit)
       }
       restorers.push(undoSend, () => {
         for (const close of listening) close()
