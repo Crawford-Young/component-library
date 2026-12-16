@@ -11,6 +11,8 @@ const MAX_METHOD_LENGTH = 64
 const UNKNOWN_METHOD = '?'
 const HTTP_ERROR_STATUS = 400
 const NETWORK_ERROR = 'network error'
+// XMLHttpRequest.OPENED: open() ran and no response is in yet.
+const XHR_OPENED = 1
 // XMLHttpRequest.DONE: the response is complete (or failed), and loadend is on its way.
 const XHR_DONE = 4
 
@@ -40,6 +42,11 @@ interface SentXhr {
 interface FeedbackXhrPrototype {
   open(this: FeedbackXhr, ...args: unknown[]): void
   send(this: FeedbackXhr, ...args: unknown[]): void
+}
+
+/** A prototype's `abort`, patched when present: it is read from the prototype at install. */
+interface AbortableXhrPrototype extends FeedbackXhrPrototype {
+  abort?: (this: FeedbackXhr, ...args: unknown[]) => void
 }
 
 /** The globals the capture patches and reads. Defaults to `window`; tests pass a fake. */
@@ -382,9 +389,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       })
     }
 
-    const xhrProto = target.XMLHttpRequest?.prototype
+    const xhrProto: AbortableXhrPrototype | undefined = target.XMLHttpRequest?.prototype
     if (xhrProto) {
-      const { open, send } = xhrProto
+      const { open, send, abort } = xhrProto
       const opened = new WeakMap<FeedbackXhr, RequestTarget>()
       const sent = new WeakMap<FeedbackXhr, SentXhr>()
       // Native open runs first and alone decides what is sent: a throwing open changes nothing,
@@ -426,9 +433,10 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           return true
         }
         const settle = (): void => {
-          // Every genuine loadend arrives at DONE. Chromium delivers a request's loadend after a
-          // re-send from its onload, at OPENED: that one belongs to the request already settled.
-          if ((this as XhrState).readyState !== XHR_DONE || !close()) return
+          // A genuine loadend arrives at DONE, or at UNSENT after an abort() once DONE. Chromium
+          // delivers a request's loadend after a re-send from its onload, at OPENED: that one
+          // belongs to the request already settled.
+          if ((this as XhrState).readyState === XHR_OPENED || !close()) return
           const status = this.status === 0 ? null : this.status
           finishEntry(pending, status)
           if (status === null) entry.errorBody = NETWORK_ERROR
@@ -457,9 +465,18 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         pushBounded(network, entry, limit)
         sent.set(this, { settle, cancel })
       }
+      if (abort) {
+        // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:
+        // a finished request is read first, as a re-open does. One in flight ends with a loadend.
+        xhrProto.abort = function (this: FeedbackXhr, ...args: unknown[]): void {
+          if ((this as XhrState).readyState === XHR_DONE) sent.get(this)?.settle()
+          abort.apply(this, args)
+        }
+      }
       restorers.push(() => {
         xhrProto.open = open
         xhrProto.send = send
+        if (abort) xhrProto.abort = abort
       })
     }
 

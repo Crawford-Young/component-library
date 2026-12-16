@@ -843,6 +843,22 @@ describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
     )
   })
 
+  it('redacts an encoded pair right after a raw name= in the same run (#483)', () => {
+    const encoded = encodeURIComponent(REDACTED)
+    for (const name of ['code', 'device_code', 'code_verifier', 'passcode']) {
+      // The run starts at `a`: decoded, `a=` must not take `code=SEKRIT1` as its value.
+      expect(redactSecrets(`log a=${name}%3DSEKRIT1%22`), name).toBe(
+        `log a=${name}%3D${encoded}%22`,
+      )
+      // A return URL carrying an OAuth callback query, nested under a raw `return_to=`.
+      const state = '%26state%3D%7B%22n%22%3A1%7D'
+      expect(
+        redactSecrets(`GET /login?return_to=%2Foauth%2Fcallback%3F${name}%3DAbc123${state}`),
+        name,
+      ).toBe(`GET /login?return_to=%2Foauth%2Fcallback%3F${name}%3D${encoded}${state}`)
+    }
+  })
+
   it('scans at most 150,000 characters and counts the rest as truncated', () => {
     const out = redactSecrets('word '.repeat(40_000))
     expect(out.endsWith('word … [truncated 50000 chars]')).toBe(true)
@@ -941,6 +957,8 @@ describe('redactSecrets — linear time', () => {
     ['encodeURI quote runs', (n) => '%22:'.repeat(n / 4)],
     ['raw and encoded reserved characters', (n) => '%22%3A:/%2F'.repeat(n / 11)],
     ['query pairs in one run', (n) => 'a=%22&'.repeat(n / 6)],
+    ['credential pairs after an encoded quote', (n) => `%22${'code=a&'.repeat(n / 7)}`],
+    ['encoded nested query pairs', (n) => `x=%22${'%3Fcode%3Da%26'.repeat(n / 14)}`],
     ['form-encoded pairs in one run', (n) => 'token=%22a+b%22&'.repeat(n / 16)],
     [
       'encoded delimiters in credentials beside quotes',

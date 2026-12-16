@@ -17,9 +17,11 @@ const UNPARSEABLE_URL = '[unparseable url]'
 const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
-// the main thread inside every patched console.warn/error, linear in its input: about 230 ms per
-// MB in the worst shape measured (`%22 ` repeated, each run decoded and redacted on its own), so
-// up to ~35 ms at this cap. At most 7,900 characters are kept, so a larger scan only costs time.
+// the main thread inside every patched console.warn/error, linear in its input: 45-60 ms at this
+// cap (Node 22, 2026-12) in the worst shapes measured, an encoded quote then `code=a&` repeated
+// and `x=%22` then `%3Fcode%3Da%26` repeated (one run decoded with a pair redacted every few
+// characters, the second twice, once per run class), so about 400 ms per MB. At most 7,900
+// characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
 const MAX_TOKEN_LOOKBACK = 512
@@ -500,11 +502,15 @@ function redactTracked(text: string): Tracked {
   return tracked
 }
 
-// A run of percent-encoded characters, the characters `encodeURIComponent` leaves raw, `+`, and
-// the reserved ones `encodeURI` leaves raw (`:`, `,`, `/`, `=` … split encodeURI-shaped JSON and
-// base64 values otherwise). Group 2 is the run; group 1 is the character before it, a stray `%`
-// included, so a run is never rescanned. One holding an encoded quote may be URL-encoded JSON.
-const ENCODED_RUN = /(^|[^\w.~!*'()+;,/?:@&=$#-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+;,/?:@&=$#-])+)/g
+// A run of percent-encoded characters, the characters `encodeURIComponent` leaves raw and `+`.
+// Group 2 is the run; group 1 is the character before it, a stray `%` included, so a run is never
+// rescanned. One holding an encoded quote may be URL-encoded JSON.
+const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
+// The same, also taking the reserved characters `encodeURI` leaves raw (`:`, `,`, `/`, `=` …
+// split encodeURI-shaped JSON and base64 values otherwise).
+const URI_RUN = /(^|[^\w.~!*'()+;,/?:@&=$#-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+;,/?:@&=$#-])+)/g
+// A raw reserved character: a URI run without one is a single encoded run, already redacted.
+const URI_RESERVED = /[;,/?:@&=$#]/
 const ENCODED_QUOTE = /%22/i
 const ENCODED_SPACE = /%20/g
 const PERCENT = '%'
@@ -617,22 +623,33 @@ function spliceRun(run: string, starts: readonly number[], clean: Tracked, form:
 }
 
 /**
- * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
+ * Each run of `pattern` in `text` that holds an encoded quote, and that `skip` does not pass over,
  * decoded (`+` as a space, as in a form body; a byte that is not UTF-8, like a stray `%FF` or an
  * `escape()` latin-1 `%E9`, decodes to a placeholder) and redacted once (never decoded again:
  * nested encodings would cost quadratic time). Only the redacted spans change: everything else
- * is kept byte for byte, so an encoded `&`, `=` or `/` never turns into a delimiter, and a
- * credential holding one keeps it encoded for the plain-text passes that follow.
+ * is kept byte for byte, so an encoded `&`, `=` or `/` never turns into a delimiter.
  */
-function redactEncoded(text: string): string {
-  return text.replace(ENCODED_RUN, (match, before: string, run: string) => {
-    if (!ENCODED_QUOTE.test(run)) return match
+function redactRuns(text: string, pattern: RegExp, skip: (run: string) => boolean): string {
+  return text.replace(pattern, (match, before: string, run: string) => {
+    if (!ENCODED_QUOTE.test(run) || skip(run)) return match
     const form = run.includes(PLUS)
     const { text: decoded, starts } = decodeRun(run, form)
     const clean = redactTracked(decoded)
     if (clean.text === decoded) return match
     return `${before}${spliceRun(run, starts, clean, form)}`
   })
+}
+
+/**
+ * URL-encoded JSON in free text (`state=%7B%22token%22…`), redacted in two rounds. First each
+ * encoded run, which starts after any raw `=` or `?`, so an encoded `code%3D…` right after a raw
+ * `a=` is read as its own pair; then each run that also takes `encodeURI`'s raw reserved
+ * characters, so encodeURI-shaped JSON (`%7B%22token%22:%22…`) is read whole. A URI run with no
+ * raw reserved character is one encoded run the first round already redacted, and is skipped.
+ */
+function redactEncoded(text: string): string {
+  const encoded = redactRuns(text, ENCODED_RUN, () => false)
+  return redactRuns(encoded, URI_RUN, (run) => !URI_RESERVED.test(run))
 }
 
 function redactText(text: string): string {

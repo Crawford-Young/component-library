@@ -9,6 +9,7 @@ import {
 } from './capture'
 import { REDACTED } from './redact'
 
+const XHR_UNSENT = 0
 const XHR_OPENED = 1
 const XHR_DONE = 4
 
@@ -38,6 +39,20 @@ class FakeXhr extends EventTarget {
     this.calls.push(['send', ...args])
     if (this.state !== 'opened') throw new DOMException("The object's state must be OPENED.")
     this.state = 'sent'
+  }
+
+  abort(): void {
+    this.calls.push(['abort'])
+    // Native abort ends a request in flight with a loadend at DONE (status 0), then resets the
+    // XHR to UNSENT; at DONE it only resets, firing nothing.
+    const inFlight = this.state === 'sent' && this.readyState !== XHR_DONE
+    this.state = 'unsent'
+    this.status = 0
+    if (inFlight) {
+      this.readyState = XHR_DONE
+      this.dispatchEvent(new Event('loadend'))
+    }
+    this.readyState = XHR_UNSENT
   }
 
   finish(status: number, body = '', responseType = ''): void {
@@ -411,6 +426,83 @@ describe('createFeedbackCapture — XHR', () => {
       ['/first', 200, undefined],
       ['/retry', 500, 'retry failed'],
     ])
+  })
+
+  it('keeps the response of a request aborted once DONE, from onload or readystatechange (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    const removed = vi.spyOn(h.Xhr.prototype, 'removeEventListener')
+
+    // From onload: Chromium then delivers the request's loadend at UNSENT, status 0.
+    const onload = new h.Xhr()
+    onload.open('GET', '/onload')
+    onload.send()
+    onload.status = 200
+    onload.readyState = XHR_DONE
+    onload.abort()
+    onload.dispatchEvent(new Event('loadend'))
+    // From readystatechange at DONE: no load or loadend follows at all.
+    const rsc = new h.Xhr()
+    rsc.open('GET', '/rsc')
+    rsc.send()
+    rsc.status = 503
+    rsc.responseText = 'busy'
+    rsc.readyState = XHR_DONE
+    rsc.abort()
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/onload', 200, undefined],
+      ['/rsc', 503, 'busy'],
+    ])
+    // Both loadend listeners are gone.
+    expect(removed.mock.calls.filter(([type]) => type === 'loadend')).toHaveLength(2)
+  })
+
+  it('settles on a loadend at UNSENT or DONE, skipping only one at OPENED (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    // A request in flight aborted: its loadend arrives at DONE with status 0.
+    const inFlight = new h.Xhr()
+    inFlight.open('GET', '/in-flight')
+    inFlight.send()
+    inFlight.abort()
+    // A native abort the patch never saw (a reference taken before install), from onload: the
+    // genuine loadend then arrives at UNSENT and settles the entry, status 0 as a network error.
+    const unseen = new h.Xhr()
+    unseen.open('GET', '/unseen')
+    unseen.send()
+    unseen.status = 200
+    unseen.readyState = XHR_DONE
+    FakeXhr.prototype.abort.call(unseen)
+    unseen.dispatchEvent(new Event('loadend'))
+    // Its listener is gone: a later loadend changes nothing.
+    unseen.finish(500, 'late', 'text')
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/in-flight', null, 'network error'],
+      ['/unseen', null, 'network error'],
+    ])
+  })
+
+  it('patches no abort on an XHR prototype without one', () => {
+    const h = makeHarness()
+    class NoAbortXhr extends FakeXhr {}
+    Object.defineProperty(NoAbortXhr.prototype, 'abort', { value: undefined, writable: true })
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: NoAbortXhr } })
+    const release = c.install()
+    expect(NoAbortXhr.prototype.abort).toBeUndefined()
+
+    const xhr = new NoAbortXhr()
+    xhr.open('GET', '/plain')
+    xhr.send()
+    xhr.finish(204)
+    release()
+
+    expect(NoAbortXhr.prototype.abort).toBeUndefined()
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/plain', 204]])
   })
 })
 
@@ -868,6 +960,7 @@ describe('createFeedbackCapture — install / uninstall', () => {
     const h = makeHarness()
     const originalOpen = h.Xhr.prototype.open
     const originalSend = h.Xhr.prototype.send
+    const originalAbort = h.Xhr.prototype.abort
     const c = capture(h)
 
     const releaseA = c.install()
@@ -888,6 +981,7 @@ describe('createFeedbackCapture — install / uninstall', () => {
     expect(h.target.console.warn).toBe(h.warnMock)
     expect(h.Xhr.prototype.open).toBe(originalOpen)
     expect(h.Xhr.prototype.send).toBe(originalSend)
+    expect(h.Xhr.prototype.abort).toBe(originalAbort)
 
     h.fetchMock.mockResolvedValue(new Response(null))
     await h.target.fetch!('/after')
