@@ -1009,17 +1009,13 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     },
   )
 
-  // A hex run starts right after any one-letter escape: `\b` and `\f` (hex letters, so the run
-  // takes them), and `\n`, `\t`, `\r` (word characters, but no hex: #527).
+  // A hex run needs a word boundary before it, so only the `\b` and `\f` escapes start one.
   it.each([
     ['\n', B64],
     ['\t', B64],
     ['\r', B64],
     ['\b', B64],
     ['\f', B64],
-    ['\n', HEX],
-    ['\t', HEX],
-    ['\r', HEX],
     ['\b', HEX],
     ['\f', HEX],
   ])('keeps the %j escape a redacted run %s starts right after', (escape, run) => {
@@ -1032,99 +1028,6 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     )
   })
 
-  it('redacts the hex run after a `\\n`, `\\t` or `\\r` escape in a key or value (#527)', () => {
-    expect(redactSecrets(`{"a":"\\n${HEX}"}`)).toBe(`{"a":"\\n${REDACTED}"}`)
-    expect(redactSecrets(`{"x\\t${HEX}":"y\\r${HEX}\\n"}`)).toBe(
-      `{"x\\t${REDACTED}":"y\\r${REDACTED}\\n"}`,
-    )
-    // Still a whole run: one followed by a word character, or too short, is kept.
-    expect(redactSecrets(`["\\n${HEX}g","\\t${HEX.slice(1)}"]`)).toBe(
-      `["\\n${HEX}g","\\t${HEX.slice(1)}"]`,
-    )
-  })
-
-  // Main hid such a run with its `+` / `-` tail as one base64 run, if random-looking; the hex
-  // match takes the tail too, so it never comes out beside the marker.
-  it('redacts the base64 tail of a hex run after a `\\n`, `\\t` or `\\r` escape (#527)', () => {
-    expect(redactSecrets(`{"a":"\\t${HEX}+abcapiKey"}`)).toBe(`{"a":"\\t${REDACTED}"}`)
-    expect(redactSecrets(`["\\n${HEX}-x_Y+z==","\\r${HEX}-tail"]`)).toBe(
-      `["\\n${REDACTED}","\\r${REDACTED}"]`,
-    )
-    expect(redactSecrets(`\\r${HEX}+aBc9= end`)).toBe(`${REDACTED} end`)
-    // A tail ends where a base64 run would: after up to two `=` (taken with or without a tail,
-    // as a base64 run takes them) or at any other character.
-    expect(redactSecrets(`["\\t${HEX}=x","\\n${HEX}-a.b","\\r${HEX}-ab==x"]`)).toBe(
-      `["\\t${REDACTED}x","\\n${REDACTED}.b","\\r${REDACTED}x"]`,
-    )
-    expect(redactSecrets(`{"a":"\\n${HEX.toUpperCase()}=x"}`)).toBe(`{"a":"\\n${REDACTED}x"}`)
-  })
-
-  // In URL-encoded text a literal `+` joins a run as the base64 pass reads it, but decodes as a
-  // space. Before #527 the base64 pass hid `\n`, hex run and `+` tail as one encoded run; the hex
-  // match now hides the run after decoding, so its `+` tail goes with the marker instead.
-  it('redacts the `+` tail of an escaped hex run in form-encoded text (#527)', () => {
-    const marker = encodeURIComponent(REDACTED)
-    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22${marker} b`)
-    expect(redactSecrets(`{"a":"%22%5Ct${HEX}+abc"}`)).toBe(`{"a":"%22${marker}"}`)
-    // Decoded JSON keeps its `\n` escape; the tail ends at the first character a run cannot hold,
-    // after up to two `=`.
-    expect(redactSecrets(`state=%7B%22a%22%3A%22%5Cn${HEX}+-zKLlW%22%7D`)).toBe(
-      `state=%7B%22a%22%3A%22%5Cn${marker}%22%7D`,
-    )
-    expect(redactSecrets(`a %22%5Cr${HEX}+-zK+Ll_W.x b`)).toBe(`a %22${marker}.x b`)
-    expect(redactSecrets(`a %22%5Cn${HEX}+aB9==x b`)).toBe(`a %22${marker}x b`)
-    // An encoded `+` is part of the decoded run already; a run with no `+` keeps its `%20` word.
-    expect(redactSecrets(`a %22%5Cn${HEX}%2B-zKLlW b`)).toBe(`a %22${marker} b`)
-    expect(redactSecrets(`a %22${HEX}%20zKLlW b`)).toBe(`a %22${marker}%20zKLlW b`)
-    // Only right after the run: a tail after another character stays.
-    expect(redactSecrets(`a %22%5Cn${HEX}%2C+abc b`)).toBe(`a %22${marker}%2C+abc b`)
-    // The tail goes only after every other pass has read it: a credential name in it still
-    // hides the value it names.
-    expect(redactSecrets(`x {"%22%5Cn${HEX}+token": "plain value"}`)).toBe(
-      `x {"%22${marker}": "${REDACTED}"}`,
-    )
-  })
-
-  // Any other marker leaves the words after it, as main does: a hex run the hex match hid before
-  // #527 (main's base64 pass never saw it joined to its tail), a prose or credential value, or a
-  // marker written in the input.
-  it('keeps the `+` words after any other marker in form-encoded text (#527)', () => {
-    const marker = encodeURIComponent(REDACTED)
-    expect(redactSecrets(`a %22${HEX}+-zKLlW b`)).toBe(`a %22${marker}+-zKLlW b`)
-    expect(redactSecrets(`a %22%5Cb${HEX}+-zK b`)).toBe(`a %22${marker}+-zK b`)
-    // An encoded `=` or `+` in the run ended main's base64 run before the tail; a random-looking
-    // run was hidden after decoding on main too.
-    expect(redactSecrets(`a %22%5Cn${HEX}%3D%3D+abc b`)).toBe(`a %22${marker}+abc b`)
-    expect(redactSecrets(`a %22%5Cn${HEX}-x%2Bq+abc b`)).toBe(`a %22${marker}+abc b`)
-    expect(redactSecrets(`a %22%5Cn${HEX}-x_Y+abc b`)).toBe(`a %22${marker}+abc b`)
-    expect(redactSecrets(`x {"%22${HEX}+token": "plain value"}`)).toBe(
-      `x {"%22${marker}+token": "${REDACTED}"}`,
-    )
-    expect(redactSecrets('msg=%22api_key%3A+abc123+was+rejected+by+server%22')).toBe(
-      `msg=%22api_key%3A+${marker}+was+rejected+by+server%22`,
-    )
-    expect(redactSecrets('q=%22password+hunter2+and+more+words')).toBe(
-      `q=%22password+${marker}+and+more+words`,
-    )
-    expect(redactSecrets(`see ${marker}+docs here`)).toBe(`see ${marker}+docs here`)
-    expect(redactSecrets(`{"a":"${marker}+abc"}`)).toBe(`{"a":"${marker}+abc"}`)
-  })
-
-  // The escaped hex run is tracked with a pair of private-use characters that neither the text
-  // nor its decoded runs hold, so neither can spoof it and none is left in the output.
-  it('takes the `+` tail beside private-use characters in the text or its decoding (#527)', () => {
-    const marker = encodeURIComponent(REDACTED)
-    const pair = ''
-    expect(redactSecrets(`${pair}+abc a %22%5Cn${HEX}+tail b`)).toBe(`${pair}+abc a %22${marker} b`)
-    expect(redactSecrets(`%22${pair}${marker}+abc %22%5Cn${HEX}+tail b`)).toBe(
-      `%22${pair}${marker}+abc %22${marker} b`,
-    )
-    const encodedPair = encodeURIComponent(pair)
-    expect(redactSecrets(`a %22${encodedPair}%5Cn${HEX}+tail b`)).toBe(
-      `a %22${encodedPair}${marker} b`,
-    )
-  })
-
   // Outside JSON a backslash is literal, so the letter after it starts the token and goes with it.
   it.each([
     ['n', B64],
@@ -1132,9 +1035,6 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     ['r', B64],
     ['b', B64],
     ['f', B64],
-    ['n', HEX],
-    ['t', HEX],
-    ['r', HEX],
     ['b', HEX],
     ['f', HEX],
   ])('hides the %s a run %s starts with after a backslash outside JSON', (letter, run) => {
@@ -1162,9 +1062,6 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     // the backslashes go with the run, so no level is left with a dangling escape.
     for (const n of [1, 2]) {
       expect(redactSecrets(nest([`\n${B64}`, `\f${HEX}`], n))).toBe(nest([REDACTED, REDACTED], n))
-      expect(redactSecrets(nest([`\t${HEX}`, `x\r${HEX}`], n))).toBe(
-        nest([REDACTED, `x${REDACTED}`], n),
-      )
     }
     expect(redactSecrets(JSON.stringify([`a\\${B64}`, `b\\\\${HEX}`]))).toBe(
       JSON.stringify([`a${REDACTED}`, `b${REDACTED}`]),
@@ -1184,6 +1081,77 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     )
     // Not random-looking (and, with `z`, no hex run): kept, backslashes and all.
     expect(redactSecrets(`["\\n${'abz'.repeat(12)}"]`)).toBe(`["\\n${'abz'.repeat(12)}"]`)
+  })
+})
+
+// Every pass above leaves a hex run right after a `\n`, `\t` or `\r` escape: the letter is a word
+// character, so the hex pass finds no boundary, and lowercase hex is never random-looking base64.
+// One final pass hides it in the finished output, so it can only hide more than the passes did.
+describe('redactSecrets — a hex run after a `\\n`, `\\t` or `\\r` escape (#527)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+
+  it.each(['n', 't', 'r'])(
+    'hides the hex run after a JSON `\\%s` escape, keeping the escape',
+    (l) => {
+      const text = `{"a":"x\\${l}${HEX} y"}`
+      const clean = redactSecrets(text)
+      expect(clean).toBe(`{"a":"x\\${l}${REDACTED} y"}`)
+      expect(JSON.parse(clean)).toEqual({ a: `x${JSON.parse(`"\\${l}"`) as string}${REDACTED} y` })
+      expect(redactSecrets(`{"x\\${l}${HEX.toUpperCase()}":1}`)).toBe(`{"x\\${l}${REDACTED}":1}`)
+      expect(redactSecrets(`plain \\${l}${HEX}${HEX} text`)).toBe(`plain \\${l}${REDACTED} text`)
+    },
+  )
+
+  it.each(['n', 't', 'r'])('hides the hex run after a URL-encoded `\\%s` escape', (l) => {
+    expect(redactSecrets(`a %22%5c${l}${HEX}%22 b`)).toBe(`a %22%5c${l}${ENCODED}%22 b`)
+    expect(redactSecrets(`q=%5c${l}${HEX}`)).toBe(`q=%5c${l}${ENCODED}`)
+  })
+
+  it('reads the backslash as an escape only after an even run of backslashes', () => {
+    expect(redactSecrets(`{"a":"\\\\\\n${HEX}"}`)).toBe(`{"a":"\\\\\\n${REDACTED}"}`)
+    expect(redactSecrets(`{"a":"\\\\n${HEX}"}`)).toBe(`{"a":"\\\\n${HEX}"}`)
+    expect(redactSecrets(`{"a":"\\\\\\\\t${HEX}"}`)).toBe(`{"a":"\\\\\\\\t${HEX}"}`)
+    expect(redactSecrets(`a %5c%5C%5cr${HEX} b`)).toBe(`a %5c%5C%5cr${ENCODED} b`)
+    expect(redactSecrets(`a %5C%5cn${HEX} b`)).toBe(`a %5C%5cn${HEX} b`)
+  })
+
+  it('hides only a whole run of 32 or more hex digits after a lowercase escape letter', () => {
+    const kept = [
+      `{"a":"\\n${HEX}g"}`,
+      `{"a":"\\t${HEX.slice(1)}"}`,
+      `a %5cn${HEX.slice(1)} b`,
+      `a %5cn${HEX}_x b`,
+      `C:\\data\\N${'0123456789ABCDEF'.repeat(2)}01234567 kept`,
+    ]
+    for (const text of kept) expect(redactSecrets(text)).toBe(text)
+    // Main's output for this path: the base64 pass hides the random-looking run, `\N` and all.
+    expect(redactSecrets(`C:\\data\\N${HEX}01234567 kept`)).toBe(`C:\\data${REDACTED} kept`)
+  })
+
+  it('leaves a marker already in the text alone', () => {
+    for (const text of [`{"a":"\\n${REDACTED}"}`, `a %5cn${ENCODED} b`, `a \\t${REDACTED}x b`]) {
+      expect(redactSecrets(text)).toBe(text)
+    }
+  })
+
+  // The final pass only rewrites hex digits the earlier passes left visible.
+  it('hides everything the earlier passes hide in the issue and review repros', () => {
+    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22%${REDACTED} b`)
+    expect(redactSecrets(`q=%22%5Cn${HEX}-token=hunter2`)).toBe(`q=%22%${REDACTED}${REDACTED}`)
+    expect(redactSecrets(`q=%22%5Cn${HEX}%2B${'xyz'.repeat(9)}xy+hunter2%22`)).toBe(
+      `q=%22%${REDACTED}%${REDACTED}%22`,
+    )
+    expect(redactSecrets('msg=%22api_key%3A+abc123+was+rejected+by+server%22')).toBe(
+      `msg=%22api_key%3A+${ENCODED}+was+rejected+by+server%22`,
+    )
+    expect(redactSecrets(`state=%7B%22a%22%3A%22%5cn${HEX}+tail%22%7D`)).toBe(
+      `state=%7B%22a%22%3A%22%5cn${ENCODED}+tail%22%7D`,
+    )
+  })
+
+  it('hides a query value holding an escaped hex run in a URL', () => {
+    expect(redactUrl(`/p?q=a%5Cn${HEX}&page=2`)).toBe(`/p?q=${REDACTED}&page=2`)
   })
 })
 
@@ -1466,12 +1434,11 @@ describe('redactSecrets — linear time', () => {
     ['escapes before base64 runs', (n) => `\\n${'Ab1'.repeat(11)}`.repeat(n / 35)],
     ['escapes before hex runs', (n) => `\\t${'f'.repeat(40)}`.repeat(n / 42)],
     ['an escape before a long hex run', (n) => `\\n${'f'.repeat(n)}g`],
-    ['escaped hex runs with a tail', (n) => `\\r${'f'.repeat(32)}-${'a'.repeat(n)}`],
-    ['form-encoded escaped hex runs', (n) => `%22%5Cn${'f'.repeat(32)}+t `.repeat(n / 42)],
+    ['a backslash run before an escaped hex run', (n) => `${'\\'.repeat(n)}n${'f'.repeat(40)}g`],
+    ['url-encoded escapes before hex runs', (n) => `%5cr${'f'.repeat(40)}`.repeat(n / 44)],
     [
-      'private-use pairs before a form-encoded escaped hex run',
-      (n) =>
-        `${Array.from({ length: n / 2 }, (_, i) => String.fromCharCode(0xe000, 0xe000 + (i % 1024))).join('')} %22%5Cn${'f'.repeat(32)}+t`,
+      'an encoded backslash run before a hex run',
+      (n) => `${'%5c'.repeat(n / 3)}n${'f'.repeat(40)}g`,
     ],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],

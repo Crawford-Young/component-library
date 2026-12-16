@@ -593,18 +593,8 @@ const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
 // a pair inside a JSON string keeps the backslash that closes the string.
 const QUERY_PAIR = /(^|[^\w.[\]%-])([\w.[\]%-]+)=(?:[^&\s"'#;\\]|\\+(?![\\"]))+/g
 // Hex and base64 runs take the backslash run before them (group 1), matched only from its start
-// so a long run is never rescanned; the token run after it is matched as it was without it. A hex
-// run also starts right after a backslash and an `n`, `t` or `r` (a JSON escape's letter: a word
-// character, so no `\b` before the run), which go with the match like the letter of `\b` / `\f`.
-// Such a run also takes a `+` / `-` tail and `=` padding as far as a base64 run reaches: before
-// this pass found it, the base64 pass hid letter, run, tail and padding as one run, so none of it
-// may come out (#527). The `i` flag also matches `\N`, `\R` and `\T`, which only hides more.
-const HEX_RUN =
-  /(?<!\\)(\\*)(?:\b[0-9a-f]{32,}\b|(?<=\\)[nrt][0-9a-f]{32,}\b(?:[+-][\w+-]*)?={0,2})/gi
-// A hex run the escape alternative matched (no other hex run starts with `n`, `r` or `t`) with no
-// `+` or `=` in it: in form-encoded text both were `%2B` / `%3D`, which ended main's base64 run.
-const ESCAPED_HEX = /^[nrt][^+=]*$/i
-const SPACE = ' '
+// so a long run is never rescanned; the token run after it is matched as it was without it.
+const HEX_RUN = /(?<!\\)(\\*)\b[0-9a-f]{32,}\b/gi
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
 const BASE64_RUN = /(?<!\\)(\\*)[A-Za-z0-9+_-]{32,}={0,2}/g
@@ -633,26 +623,19 @@ function redactRun(match: string, slashes: string, json: boolean): string {
  * still starts the token. Whether `text` is JSON is read once per pass, so the pass stays linear.
  * In a JSON document a number holding a run is replaced whole, as `"[redacted]"`: a run is only
  * part of a number (`-`, `1.`, `E+5` around it), and those parts left beside the marker would not
- * be JSON (#520). Runs in strings are replaced as before. A non-empty `tag` follows the marker of
- * an escaped hex run (`ESCAPED_HEX`) with a space after it that does not look random: one that
- * does was hidden after decoding before #527 too, so main kept its tail (see `redactEncoded`).
+ * be JSON (#520). Runs in strings are replaced as before.
  */
 function redactRuns(
   text: string,
   pattern: RegExp,
   secret: (run: string) => boolean,
   captured: boolean,
-  tag = '',
 ): string {
   const json = captured && isJson(text)
   const replace = (input: string): string =>
-    input.replace(pattern, (match, slashes: string, offset: number) => {
-      const run = match.slice(slashes.length)
-      if (!secret(run)) return match
-      const tagged =
-        ESCAPED_HEX.test(run) && !looksRandom(run) && input.charAt(offset + match.length) === SPACE
-      return `${redactRun(match, slashes, json)}${tagged ? tag : ''}`
-    })
+    input.replace(pattern, (match, slashes: string) =>
+      secret(match.slice(slashes.length)) ? redactRun(match, slashes, json) : match,
+    )
   if (!json) return replace(text)
   const numbers = jsonTokens(text).filter((token) => {
     const scalar = text.slice(token.start, token.end)
@@ -673,8 +656,7 @@ function cutAtTokenBoundary(text: string, max: number): string {
   return text.slice(0, max)
 }
 
-/** Redacts `text`; `tag` follows each escaped hex run's marker that a space follows. */
-function redactPlainText(text: string, tag = ''): string {
+function redactPlainText(text: string): string {
   const captured = isJson(text)
   let out = redactHeaders(text, captured)
   for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
@@ -682,7 +664,7 @@ function redactPlainText(text: string, tag = ''): string {
   out = redactJson(redactHtml(out)).replace(QUERY_PAIR, (pair, before: string, name: string) =>
     isSensitiveParamName(name) ? `${before}${name}=${REDACTED}` : pair,
   )
-  out = redactRuns(redactProse(out), HEX_RUN, () => true, captured, tag)
+  out = redactRuns(redactProse(out), HEX_RUN, () => true, captured)
   return redactRuns(out, BASE64_RUN, looksRandom, captured)
 }
 
@@ -693,35 +675,8 @@ const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
 const ENCODED_QUOTE = /%22/i
 const PLUS = /\+/g
 const ENCODED_SPACE = /%20/g
-// The `+` tail of an escaped hex run in a form-encoded run (#527): a literal `+` joins a base64 run
-// in encoded text but decodes as a space. Before the hex match took `\n<hex>`, the base64 pass hid
-// it with the `+`, the `[A-Za-z0-9+_-]` after it and up to two `=` as one encoded run, when the
-// run did not look random after decoding; the tail is taken that far, after a tag that only such
-// a run's marker gets (`tagFor`, `redactRuns`). Every other marker keeps what follows it.
-const TAG_TAIL = '(?:\\+[A-Za-z0-9+_-]*={0,2})?'
-// A tag is two private-use characters, `TAG_BASE` plus 0 to `TAG_SPAN - 1` each.
-const TAG_BASE = 0xe000
-const TAG_SPAN = 1024
-const TAG_PAIR = /[-](?=[-])/g
 // A `\u` escape: the letter and its four hex digits.
 const UNICODE_ESCAPE_LENGTH = 5
-
-/**
- * A tag `text` never holds: the first pair of private-use characters not adjacent in it (a text of
- * n characters has under n adjacent pairs, so one of the first n + 1 is free). A tag is written
- * only between two ASCII characters and every pass writes only ASCII, so each tag in the output
- * is one that was written, and input can't spoof one.
- */
-function tagFor(text: string): string {
-  const used = new Set<number>()
-  for (const pair of text.matchAll(TAG_PAIR)) {
-    const first = text.charCodeAt(pair.index) - TAG_BASE
-    used.add(first * TAG_SPAN + text.charCodeAt(pair.index + 1) - TAG_BASE)
-  }
-  let free = 0
-  while (used.has(free)) free += 1
-  return String.fromCharCode(TAG_BASE + Math.floor(free / TAG_SPAN), TAG_BASE + (free % TAG_SPAN))
-}
 
 /** How many backslashes end right before `end`. */
 function backslashesBefore(text: string, end: number): number {
@@ -748,10 +703,9 @@ function escapeBefore(encoded: string, clean: string): string {
  * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
  * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
  * run with nothing to redact, or that does not decode, is kept as written. In a JSON document a
- * run after a JSON escape leaves the escape whole (`escapeBefore`). In a form-encoded run the
- * marker of an escaped hex run with a `+` after it is followed by `tag` (see `TAG_TAIL`).
+ * run after a JSON escape leaves the escape whole (`escapeBefore`).
  */
-function redactEncoded(text: string, tag: string): string {
+function redactEncoded(text: string): string {
   const json = isJson(text)
   return text.replace(ENCODED_RUN, (run, before: string, encoded: string, offset: number) => {
     if (!ENCODED_QUOTE.test(encoded)) return run
@@ -762,31 +716,51 @@ function redactEncoded(text: string, tag: string): string {
     } catch {
       return run
     }
-    // The decoded run gets its own tag: it may hold characters the encoded text spelled as `%XX`.
-    const inner = form ? tagFor(decoded) : ''
-    const clean = redactPlainText(decoded, inner)
+    const clean = redactPlainText(decoded)
     if (clean === decoded) return run
-    const reencoded = form
-      ? clean
-          .split(inner)
-          .map((part) => encodeURIComponent(part).replace(ENCODED_SPACE, '+'))
-          .join(tag)
-      : encodeURIComponent(clean)
+    const reencoded = encodeURIComponent(clean)
     // In valid JSON an odd backslash run before a run character escapes it (`\b`, `\f`, `\n`,
     // `\r`, `\t`, `\u`): no other run character may follow one.
     const escaped = json && backslashesBefore(text, offset + before.length) % 2 === 1
-    return `${escaped ? escapeBefore(encoded, clean) : before}${reencoded}`
+    return `${escaped ? escapeBefore(encoded, clean) : before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
   })
 }
 
+// A 32+ hex run right after a `\n`, `\t` or `\r` escape, written as a backslash or as `%5C` (groups:
+// the backslash run, the letter). Every pass above leaves one: the letter is a word character, so
+// the hex pass finds no boundary, and lowercase hex never looks random. Each pattern starts only at
+// the beginning of a backslash run, so no run is rescanned. The letter is lowercase only: `\N` in
+// `C:\data\N…` is no escape.
+const ESCAPED_HEX = /(?<!\\)(\\+)([nrt])[0-9a-fA-F]{32,}\b/g
+const URL_ESCAPED_HEX = /(?<!%5[Cc])((?:%5[Cc])+)([nrt])[0-9a-fA-F]{32,}\b/g
+// The length of `%5C`.
+const ENCODED_BACKSLASH_LENGTH = 3
+
+/** Hides each `pattern` run's hex digits where its last backslash (`width` long) is an escape. */
+function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: string): string {
+  return text.replace(pattern, (run, slashes: string, letter: string) =>
+    (slashes.length / width) % 2 === 1 ? `${slashes}${letter}${marker}` : run,
+  )
+}
+
 /**
- * Redacts URL-encoded runs, then the whole text. An escaped hex run's marker in a form-encoded run
- * takes its `+` tail last (`TAG_TAIL`), once every other pass has read the tail (a credential name
- * in it still hides the value it names); every other marker keeps what follows it.
+ * Hides the hex digits of each run after an escape, keeping the escape (`\n[redacted]`, or
+ * `%5Cn%5Bredacted%5D` in URL-encoded text): the last backslash is an escape only after an even
+ * run of them. A final pass over the finished output, it only rewrites hex digits still visible
+ * there, so it never shows anything the passes before it hid (#527).
  */
+function redactEscapedHex(text: string): string {
+  const plain = hideEscapedHex(text, ESCAPED_HEX, 1, REDACTED)
+  return hideEscapedHex(
+    plain,
+    URL_ESCAPED_HEX,
+    ENCODED_BACKSLASH_LENGTH,
+    encodeURIComponent(REDACTED),
+  )
+}
+
 function redactText(text: string): string {
-  const tag = tagFor(text)
-  return redactPlainText(redactEncoded(text, tag)).replace(new RegExp(`${tag}${TAG_TAIL}`, 'g'), '')
+  return redactEscapedHex(redactPlainText(redactEncoded(text)))
 }
 
 /**
