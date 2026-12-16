@@ -605,7 +605,8 @@ describe('redactSecrets — prose and HTML', () => {
 
   it('stops a value cut off inside a JSON string before that string’s own quote (#480)', () => {
     const open = '<input name="password" value="'
-    const clean = `${open}${REDACTED}"`
+    // Only the value's text is replaced: no closing quote is added to the markup.
+    const clean = `${open}${REDACTED}`
     const once = redactSecrets(JSON.stringify({ a: `${open}${S}`, b: 'x' }))
     expect(once).toBe(JSON.stringify({ a: clean, b: 'x' }))
     expect(JSON.parse(once)).toEqual({ a: clean, b: 'x' })
@@ -622,9 +623,59 @@ describe('redactSecrets — prose and HTML', () => {
     expect(redactSecrets(`<input name=\\"password\\" value=\\'a content=\\"${S}\\">`)).toBe(
       `<input name=\\"password\\" value=\\'a content=\\"${REDACTED}\\">`,
     )
-    // A value ending in a backslash still closes at its own quote.
+    // A value ending in a backslash still closes at its own quote; the backslash stays.
     const backslash = redactSecrets(JSON.stringify({ a: `${open}${S}\\">` }))
-    expect(JSON.parse(backslash)).toEqual({ a: `${open}${REDACTED}">` })
+    expect(JSON.parse(backslash)).toEqual({ a: `${open}${REDACTED}\\">` })
+  })
+
+  it('reads escaped values only after every other pass, so it never hides what they redact (#480)', () => {
+    const secret = 'hunterzz'
+    // The escaped value's text is itself a JSON key, whose value the JSON pass redacts.
+    expect(redactSecrets(`<input name=\\"pwd\\" value=\\"secret\\": \\"${secret}\\"`)).toBe(
+      `<input name=\\"pwd\\" value=\\"${REDACTED}\\": \\"${REDACTED}\\"`,
+    )
+    expect(
+      redactSecrets(`log <meta name=\\"api_key\\" content=\\"token\\": \\"${secret}\\">`),
+    ).toBe(`log <meta name=\\"api_key\\" content=\\"${REDACTED}\\": \\"${REDACTED}\\">`)
+    // A deeper value cut off by a key one level up.
+    const deep = `{"h":"<input name=\\\\\\"pwd\\\\\\" value=\\\\\\"x, \\"token\\": \\"${secret}\\""}`
+    const out = redactSecrets(deep)
+    expect(out).toBe(
+      `{"h":"<input name=\\\\\\"pwd\\\\\\" value=\\\\\\"${REDACTED}\\"token\\": \\"${REDACTED}\\""}`,
+    )
+    expect(JSON.parse(out)).toEqual({
+      h: `<input name=\\"pwd\\" value=\\"${REDACTED}"token": "${REDACTED}"`,
+    })
+  })
+
+  it('leaves a value with no escaped quote on an escaped-named tag as main does (#480)', () => {
+    const cases = [
+      // An unescaped quote after value= is the JSON string's own end.
+      '{"html":"<input name=\\"password\\" value=","next":"x"}',
+      '{"html":"<meta name=\\"csrf-token\\" content=","n":1}',
+      // An even backslash run is an escaped backslash, then that same end.
+      '{"html":"<input name=\\"password\\" value=\\\\","next":"x"}',
+      '{"html":"<input name=\\"password\\" value=\\\\\\\\","next":"x"}',
+      // Plain quotes in raw text: the plain pass reads only plain-quoted names.
+      '<input name=\\"password\\" value="x">',
+    ]
+    for (const text of cases) expect(redactSecrets(text), text).toBe(text)
+  })
+
+  it('stops a single-quoted value at a quote closing the JSON string around it (#480)', () => {
+    const text = `{"html":"<input name=\\"password\\" value='${S}","next":"y'"}`
+    const out = redactSecrets(text)
+    expect(out).toBe(`{"html":"<input name=\\"password\\" value='${REDACTED}","next":"y'"}`)
+    expect(JSON.parse(out)).toEqual({
+      html: `<input name="password" value='${REDACTED}`,
+      next: "y'",
+    })
+    // One level down, the inner JSON string's quote stops it too.
+    const twice = JSON.stringify({
+      body: `{"html":"<input name=\\"password\\" value='${S}","next":"y'"}`,
+    })
+    const inner = JSON.parse(JSON.parse(redactSecrets(twice)).body)
+    expect(inner).toEqual({ html: `<input name="password" value='${REDACTED}`, next: "y'" })
   })
 
   it('reads a credential name holding a backslash, as main did (#480)', () => {

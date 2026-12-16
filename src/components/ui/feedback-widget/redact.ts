@@ -222,50 +222,77 @@ function redactJson(text: string): string {
 const HTML_TAG = /<[a-z][^<]*/gi
 const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}(["'])([^"'<>]{1,128})\1/gi
 const HTML_VALUE_ATTR = /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})("[^"<]*"|'[^'<]*')/gi
+
+/** Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential. */
+function redactHtml(text: string): string {
+  return text.replace(HTML_TAG, (tag) => {
+    const named = [...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))
+    if (!named) return tag
+    return tag.replace(HTML_VALUE_ATTR, (_attr, prefix: string, value: string) => {
+      const quote = value.charAt(0)
+      return `${prefix}${quote}${REDACTED}${quote}`
+    })
+  })
+}
+
+// --- HTML inside a JSON string: `<input name=\"password\" value=\"…\">` (#480) -----------------
+//
 // Markup logged inside a JSON string has its double quotes escaped (`name=\"password\"`, `\\\"` a
-// level deeper), so an attribute's opening quote may follow a backslash run. These read only that
-// escaped form, in a second pass after the two above, so they can never hide an attribute those
-// read. A closing escape run is read as part of a name (`password\`), which the name split drops.
+// level deeper), which the plain-quote pass above never reads. This pass runs last, on the text
+// every other pass has already redacted, so it can't hide anything they read, and it only ever
+// replaces a value's text with `[redacted]`: the escape runs and quotes around the value, and all
+// text outside it, stay as they are. A value never runs past a backslash run before a double quote
+// (it stops before the run), so what it replaces is whole escapes with no JSON quote among them,
+// and a JSON string around the markup still parses.
+
+// Groups: the backslash run, the quote, the name (a closing escape run is read as part of it,
+// `password\`, which the name split drops).
 const HTML_ESCAPED_NAME_ATTR =
-  /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}\\+(["'])([^"'<>]{1,128})\1/gi
-// Groups: the backslash run, the opening quote. The value is read by `doubleQuotedEnd` or
-// `singleQuotedEnd`.
-const HTML_ESCAPED_VALUE_ATTR = /\b(?:value|content)[ \t]{0,8}=[ \t]{0,8}(\\+)(["'])/gi
-const SINGLE_QUOTE = "'"
+  /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}(\\+)(["'])([^"'<>]{1,128})\2/gi
+// Groups: the backslash run (possibly empty), the opening quote. The value is read by
+// `escapedValueEnd`.
+const HTML_ESCAPED_VALUE_ATTR = /\b(?:value|content)[ \t]{0,8}=[ \t]{0,8}(\\*)(["'])/gi
+const NOT_NAMED = -1
 
 /**
- * End of the double-quoted value opening before `start` at escape `level`, or -1 when no quote
- * follows. Markup has no backslash escapes, so any quote of that level or deeper (a markup
- * backslash before it adds a level) closes it; a lower-level quote is the JSON string around the
- * markup closing first, so the value stops before that quote's backslashes.
+ * The deepest escape level of a credential `name`, `type` or `id` in escaped quotes in `tag`, or
+ * `NOT_NAMED` when it has none.
  */
-function doubleQuotedEnd(tag: string, start: number, level: number): number {
+function escapedNameLevel(tag: string): number {
+  let level = NOT_NAMED
+  for (const [, escape, , name] of tag.matchAll(HTML_ESCAPED_NAME_ATTR)) {
+    if (isCredentialName(name)) level = Math.max(level, quoteLevel(escape.length))
+  }
+  return level
+}
+
+/**
+ * End of the text of the value opening at `start` with `quote`, before the backslash run of the
+ * quote that ends it, or -1 when none does. Markup has no backslash escapes, so a double-quoted
+ * value ends at the next double quote of any level (the value's own, or the JSON string around
+ * the markup closing first). A single-quoted one ends at the next single quote, or at a double
+ * quote below escape level `floor` (a JSON string around the markup closing first).
+ */
+function escapedValueEnd(tag: string, start: number, quote: string, floor: number): number {
   let run = 0
   for (let i = start; i < tag.length; i += 1) {
     const char = tag.charAt(i)
-    if (char === QUOTE) return quoteLevel(run) >= level ? i + 1 : i - run
+    if (char === quote || (char === QUOTE && quoteLevel(run) < floor)) return i - run
     run = char === BACKSLASH ? run + 1 : 0
   }
   return -1
 }
 
-/** End of the single-quoted value opening before `start`, or -1 when it never closes. */
-function singleQuotedEnd(tag: string, start: number): number {
-  const close = tag.indexOf(SINGLE_QUOTE, start)
-  return close < 0 ? close : close + 1
-}
-
-/** True when `pattern` finds a credential `name`, `type` or `id` in `tag`. */
-function hasCredentialName(tag: string, pattern: RegExp): boolean {
-  return [...tag.matchAll(pattern)].some((attr) => isCredentialName(attr[2]))
-}
-
 /**
- * Escaped-quote `value` / `content` attributes of a credential-named tag. Each is rewritten whole,
- * escape and closing quote included, so a JSON string around it stays valid, even when that
- * string closed before the value did.
+ * The text of each `value` / `content` attribute in `tag` opened by an escaped double quote
+ * becomes `[redacted]`, and, when an escaped credential name at `level` names the tag, so does
+ * each opened by a single quote (escaped or not; the plain pass reads those of a plainly named
+ * tag). A double quote with no escape level (none, or an even backslash run) is the JSON string's
+ * own end, so that value is left alone.
  */
-function redactEscapedValues(tag: string): string {
+function redactEscapedValues(tag: string, level: number): string {
+  // A single-quoted value never runs past a quote that closes the JSON string around the markup.
+  const floor = Math.max(1, level)
   let out = ''
   let last = 0
   HTML_ESCAPED_VALUE_ATTR.lastIndex = 0
@@ -275,14 +302,11 @@ function redactEscapedValues(tag: string): string {
     attr = HTML_ESCAPED_VALUE_ATTR.exec(tag)
   ) {
     const [attribute, escape, quote] = attr
+    if (quote === QUOTE ? quoteLevel(escape.length) === 0 : level === NOT_NAMED) continue
     const open = attr.index + attribute.length
-    const end =
-      quote === QUOTE
-        ? doubleQuotedEnd(tag, open, quoteLevel(escape.length))
-        : singleQuotedEnd(tag, open)
+    const end = escapedValueEnd(tag, open, quote, floor)
     if (end < 0) continue
-    const close = quote === QUOTE ? escape : ''
-    out += `${tag.slice(last, open)}${REDACTED}${close}${quote}`
+    out += `${tag.slice(last, open)}${REDACTED}`
     last = end
     HTML_ESCAPED_VALUE_ATTR.lastIndex = end
   }
@@ -290,20 +314,17 @@ function redactEscapedValues(tag: string): string {
 }
 
 /**
- * Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential:
- * plain quotes first, then escaped ones. The escaped pass only ever replaces text with
- * `[redacted]`, so it never keeps anything the plain pass removes.
+ * Escaped-quote values of a tag named as a credential by a plain-quoted or an escaped-quoted
+ * `name`, `type` or `id`, and single-quoted ones of a tag named by an escaped one. A single-quoted
+ * value stops at a double quote below the deepest escaped credential name's level (at least 1).
  */
-function redactHtml(text: string): string {
+function redactEscapedHtml(text: string): string {
   return text.replace(HTML_TAG, (tag) => {
+    const level = escapedNameLevel(tag)
     const named =
-      hasCredentialName(tag, HTML_NAME_ATTR) || hasCredentialName(tag, HTML_ESCAPED_NAME_ATTR)
-    if (!named) return tag
-    const plain = tag.replace(HTML_VALUE_ATTR, (_attr, prefix: string, value: string) => {
-      const quote = value.charAt(0)
-      return `${prefix}${quote}${REDACTED}${quote}`
-    })
-    return redactEscapedValues(plain)
+      level !== NOT_NAMED ||
+      [...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))
+    return named ? redactEscapedValues(tag, level) : tag
   })
 }
 
@@ -465,7 +486,7 @@ function redactEncoded(text: string): string {
 }
 
 function redactText(text: string): string {
-  return redactPlainText(redactEncoded(text))
+  return redactEscapedHtml(redactPlainText(redactEncoded(text)))
 }
 
 /**

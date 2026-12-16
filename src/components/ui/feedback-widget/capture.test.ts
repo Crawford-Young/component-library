@@ -642,6 +642,66 @@ describe('createFeedbackCapture — XHR', () => {
     expect(target2.fetch).toBe(h2.fetchMock)
   })
 
+  /** An XHR class whose `abort` setter throws from its `throwOn`-th assignment on. */
+  function throwingAbortSetter(throwOn: number): typeof FakeXhr {
+    class SetterXhr extends FakeXhr {}
+    let current = FakeXhr.prototype.abort
+    let assignments = 0
+    Object.defineProperty(SetterXhr.prototype, 'abort', {
+      get: () => current,
+      set(value: typeof current) {
+        assignments += 1
+        if (assignments >= throwOn) throw new Error('abort setter from the app')
+        current = value
+      },
+      configurable: true,
+    })
+    return SetterXhr
+  }
+
+  it('undoes every other patch when one undo throws during a failed install (#482)', () => {
+    const h = makeHarness()
+    const SetterXhr = throwingAbortSetter(2)
+    const { open, send } = SetterXhr.prototype
+    const target = { ...h.target, XMLHttpRequest: SetterXhr }
+    Object.defineProperty(target.console, 'warn', { value: h.warnMock, writable: false })
+    const c = capture({ ...h, target })
+
+    // The install's own error wins over the rollback's.
+    expect(() => c.install()).toThrow(TypeError)
+    expect(c.isInstalled()).toBe(false)
+    expect(target.fetch).toBe(h.fetchMock)
+    expect(SetterXhr.prototype.open).toBe(open)
+    expect(SetterXhr.prototype.send).toBe(send)
+    // Restored after the throwing abort undo.
+    expect(target.console.error).toBe(h.errorMock)
+    expect(target.console.warn).toBe(h.warnMock)
+  })
+
+  it('undoes every other patch when one undo throws on release, then rethrows (#482)', () => {
+    const h = makeHarness()
+    const SetterXhr = throwingAbortSetter(2)
+    const { open, send } = SetterXhr.prototype
+    const target = { ...h.target, XMLHttpRequest: SetterXhr }
+    const c = capture({ ...h, target })
+
+    const release = c.install()
+    expect(() => release()).toThrow('abort setter from the app')
+    expect(c.isInstalled()).toBe(false)
+    expect(target.fetch).toBe(h.fetchMock)
+    expect(SetterXhr.prototype.open).toBe(open)
+    expect(SetterXhr.prototype.send).toBe(send)
+    expect(target.console.error).toBe(h.errorMock)
+    expect(target.console.warn).toBe(h.warnMock)
+
+    // A later install patches afresh (abort, whose setter now always throws, left alone).
+    const again = c.install()
+    expect(c.isInstalled()).toBe(true)
+    expect(target.console.error).not.toBe(h.errorMock)
+    expect(() => again()).not.toThrow()
+    expect(target.console.error).toBe(h.errorMock)
+  })
+
   it('never throws out of a re-open when removing its loadend listener throws (#482)', () => {
     const h = makeHarness()
     class NoRemoveXhr extends FakeXhr {

@@ -544,17 +544,30 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
 
   /**
    * Patches `target`, returning the undo. A patch that throws (a frozen prototype) first undoes
-   * the ones already applied, so a capture is either fully installed or not at all.
+   * the ones already applied, then rethrows its own error. Every undo runs even when one throws
+   * (an app setter); the undo then rethrows the first such error.
    */
   function patch(target: FeedbackCaptureTarget): () => void {
     const restorers: (() => void)[] = []
     const restoreAll = (): void => {
-      for (const undo of restorers) undo()
+      let failure: { readonly error: unknown } | undefined
+      for (const undo of restorers) {
+        try {
+          undo()
+        } catch (error) {
+          failure ??= { error }
+        }
+      }
+      if (failure) throw failure.error
     }
     try {
       applyPatches(target, restorers)
     } catch (error) {
-      restoreAll()
+      try {
+        restoreAll()
+      } catch {
+        // The install's own error is the one the caller sees.
+      }
       throw error
     }
     return restoreAll
@@ -573,8 +586,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         released = true
         holds -= 1
         if (holds === 0) {
-          restore()
+          const undo = restore
           restore = NOOP
+          undo()
         }
       }
     },
