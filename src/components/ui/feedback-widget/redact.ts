@@ -226,8 +226,7 @@ const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}(["'])([^"'<>]{1,
 // value never takes the JSON with it.
 const HTML_VALUE_ATTR =
   /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})(?:(")([^"<]*)("?)|(')([^'"<]*)('?))/gi
-// The same in a tag whose credential name is in unescaped double quotes: those quotes would be
-// JSON delimiters, so the tag is in no JSON string and its values run to their own closing quote.
+// The same in a tag shown to be in no JSON string, where values run to their own closing quote.
 const BARE_HTML_VALUE_ATTR =
   /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})(?:(")([^"<]*)("?)|(')([^'<]*)('?))/gi
 const LINE_BREAK = /[\r\n]/
@@ -235,6 +234,12 @@ const LINE_BREAK = /[\r\n]/
 // closing right after `value=`, not a value, so in a tag that may sit in a JSON string a
 // double-quoted value starting so is left as is.
 const AFTER_JSON_STRING = /[,:\]}]/
+// Any attribute in unescaped double quotes. In JSON a quote after `=` can only close a string, so
+// its value would be the gap before the next string.
+const DOUBLE_QUOTED_ATTR = /[\w-][ \t]{0,8}=[ \t]{0,8}"([^"]*)"/g
+// What can sit between a JSON string's closing quote and the next string's opening one. Numbers
+// are read loosely, as their characters, so the alternatives never overlap.
+const JSON_GAP = /^[ \t\r\n]*[,:\]}](?:[ \t\r\n,:[\]{}0-9.eE+-]|true|false|null)*$/
 
 /**
  * How much of an unclosed value to hide: up to its line end, less a backslash run right before
@@ -267,12 +272,20 @@ function redactHtmlValue(
   return `${quote}${REDACTED}${value.slice(end)}${close}`
 }
 
+/**
+ * Whether `tag` is in no JSON string: some attribute in unescaped double quotes holds more than a
+ * JSON gap (a double-quoted credential name always does), which no valid JSON allows.
+ */
+function isBareTag(tag: string): boolean {
+  for (const attr of tag.matchAll(DOUBLE_QUOTED_ATTR)) if (!JSON_GAP.test(attr[1])) return true
+  return false
+}
+
 /** Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential. */
 function redactHtml(text: string): string {
   return text.replace(HTML_TAG, (tag) => {
-    const names = [...tag.matchAll(HTML_NAME_ATTR)].filter((attr) => isCredentialName(attr[2]))
-    if (names.length === 0) return tag
-    const bare = names.some((attr) => attr[1] === QUOTE)
+    if (![...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))) return tag
+    const bare = isBareTag(tag)
     const pattern = bare ? BARE_HTML_VALUE_ATTR : HTML_VALUE_ATTR
     return tag.replace(pattern, (attr: string, prefix: string, ...groups: string[]) => {
       const [doubleOpen, doubleValue, doubleClose, singleOpen, singleValue, singleClose] = groups
