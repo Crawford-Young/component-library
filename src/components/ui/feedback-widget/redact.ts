@@ -367,33 +367,113 @@ function redactPlainText(text: string): string {
   return out.replace(BASE64_RUN, (run) => (looksRandom(run) ? REDACTED : run))
 }
 
-// A run of percent-encoded, unreserved and `+` characters (group 2; group 1 is the character
-// before it, a stray `%` included, so a run is never rescanned). One holding an encoded quote may
-// be URL-encoded JSON.
-const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
+// A run of percent-encoded characters, the characters `encodeURIComponent` leaves raw, `+`, and
+// the reserved ones `encodeURI` leaves raw (`:`, `,`, `/`, `=` … split encodeURI-shaped JSON and
+// base64 values otherwise). Group 2 is the run; group 1 is the character before it, a stray `%`
+// included, so a run is never rescanned. One holding an encoded quote may be URL-encoded JSON.
+const ENCODED_RUN = /(^|[^\w.~!*'()+;,/?:@&=$#-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+;,/?:@&=$#-])+)/g
 const ENCODED_QUOTE = /%22/i
 const PLUS = /\+/g
 const ENCODED_SPACE = /%20/g
+const PERCENT_BYTES = /(?:%[0-9A-Fa-f]{2})+/g
+const PERCENT_BYTE_LENGTH = 3
+const HEX = 16
+// Reserved characters `encodeURIComponent` escapes; one the run wrote raw is restored raw.
+const ENCODED_RESERVED = /%(?:2[346CF]|3[ABDF]|40)/g
+const RAW_RESERVED = /[;,/?:@&=$#]/g
+
+// A byte outside well-formed UTF-8 decodes to a lone low surrogate (U+DC80-U+DCFF, as Python's
+// `surrogateescape`), which no well-formed sequence decodes to, and is written back as the same
+// byte. With the `u` flag the class matches only a lone one, never the low half of a pair.
+const BYTE_ESCAPE_BASE = 0xdc00
+const ESCAPED_BYTE = /([\uDC80-\uDCFF])|[^\uDC80-\uDCFF]+/gu
+const ASCII_END = 0x80
+const CONTINUATION_LOW = 0x80
+const CONTINUATION_HIGH = 0xbf
+
+/** Well-formed UTF-8 (Unicode Table 3-7): lead byte range, sequence length, second byte range. */
+const UTF8_LEADS: readonly (readonly [number, number, number, number, number])[] = [
+  [0xc2, 0xdf, 2, 0x80, 0xbf],
+  [0xe0, 0xe0, 3, 0xa0, 0xbf],
+  [0xe1, 0xec, 3, 0x80, 0xbf],
+  [0xed, 0xed, 3, 0x80, 0x9f],
+  [0xee, 0xef, 3, 0x80, 0xbf],
+  [0xf0, 0xf0, 4, 0x90, 0xbf],
+  [0xf1, 0xf3, 4, 0x80, 0xbf],
+  [0xf4, 0xf4, 4, 0x80, 0x8f],
+]
+
+/** Length of the well-formed UTF-8 sequence starting at `start`, or 0 when there is none. */
+function sequenceLength(bytes: readonly number[], start: number): number {
+  const lead = bytes[start]
+  if (lead < ASCII_END) return 1
+  const shape = UTF8_LEADS.find(([low, high]) => lead >= low && lead <= high)
+  if (!shape) return 0
+  const [, , length, secondLow, secondHigh] = shape
+  for (let k = 1; k < length; k += 1) {
+    const byte = bytes[start + k]
+    const low = k === 1 ? secondLow : CONTINUATION_LOW
+    const high = k === 1 ? secondHigh : CONTINUATION_HIGH
+    if (!(byte >= low && byte <= high)) return 0
+  }
+  return length
+}
+
+/** A run of `%XX` bytes decoded as UTF-8, each byte outside a well-formed sequence escaped. */
+function decodeBytes(run: string): string {
+  const bytes: number[] = []
+  for (let i = 0; i < run.length; i += PERCENT_BYTE_LENGTH) {
+    bytes.push(Number.parseInt(run.slice(i + 1, i + PERCENT_BYTE_LENGTH), HEX))
+  }
+  let out = ''
+  let from = 0
+  for (let i = 0; i < bytes.length;) {
+    const length = sequenceLength(bytes, i)
+    if (length > 0) {
+      i += length
+      continue
+    }
+    // Only well-formed sequences reach decodeURIComponent, so it never throws.
+    out += decodeURIComponent(run.slice(from * PERCENT_BYTE_LENGTH, i * PERCENT_BYTE_LENGTH))
+    out += String.fromCharCode(BYTE_ESCAPE_BASE + bytes[i])
+    i += 1
+    from = i
+  }
+  return out + decodeURIComponent(run.slice(from * PERCENT_BYTE_LENGTH))
+}
+
+/** `encodeURIComponent`, writing an escaped byte back as its own `%XX`. */
+function encodeEscaped(text: string): string {
+  return text.replace(ESCAPED_BYTE, (part, escaped?: string) =>
+    escaped === undefined
+      ? encodeURIComponent(part)
+      : `%${(escaped.charCodeAt(0) - BYTE_ESCAPE_BASE).toString(HEX).toUpperCase()}`,
+  )
+}
 
 /**
  * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
- * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
- * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
- * run with nothing to redact, or that does not decode, is kept as written.
+ * decoded (`+` as a space, as in a form body; a byte that is not UTF-8, like a stray `%FF` or an
+ * `escape()` latin-1 `%E9`, is carried through as itself), redacted once (never decoded again:
+ * nested encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used
+ * it and each reserved character the run wrote raw (`encodeURI` output) raw again; a run with
+ * nothing to redact is kept as written.
  */
 function redactEncoded(text: string): string {
   return text.replace(ENCODED_RUN, (run, before: string, encoded: string) => {
     if (!ENCODED_QUOTE.test(encoded)) return run
     const form = encoded.includes('+')
-    let decoded: string
-    try {
-      decoded = decodeURIComponent(form ? encoded.replace(PLUS, ' ') : encoded)
-    } catch {
-      return run
-    }
+    const decoded = (form ? encoded.replace(PLUS, ' ') : encoded).replace(
+      PERCENT_BYTES,
+      decodeBytes,
+    )
     const clean = redactPlainText(decoded)
     if (clean === decoded) return run
-    const reencoded = encodeURIComponent(clean)
+    const raw = new Set(encoded.match(RAW_RESERVED))
+    const reencoded = encodeEscaped(clean).replace(ENCODED_RESERVED, (escape) => {
+      const char = String.fromCharCode(Number.parseInt(escape.slice(1), HEX))
+      return raw.has(char) ? char : escape
+    })
     return `${before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
   })
 }

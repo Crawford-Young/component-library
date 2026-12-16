@@ -702,6 +702,84 @@ describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
     )
   })
 
+  it('redacts URL-encoded JSON in a run holding a byte that does not decode (#483)', () => {
+    const clean = encodeURIComponent(`{"token":"${REDACTED}"}`)
+    // A stray byte after the JSON, or inside its credential value.
+    expect(redactSecrets('x=%7B%22token%22%3A%22S4%22%7D%FF')).toBe(`x=${clean}%FF`)
+    expect(redactSecrets('x=%7B%22token%22%3A%22S%FF4%22%7D')).toBe(`x=${clean}`)
+    // escape() writes latin-1 bytes (é as %E9): one in the value, one in a kept field.
+    expect(redactSecrets('%7B%22token%22%3A%22S%E94%22%2C%22page%22%3A2%7D')).toBe(
+      encodeURIComponent(`{"token":"${REDACTED}","page":2}`),
+    )
+    expect(redactSecrets('%7B%22token%22%3A%22S%22%2C%22name%22%3A%22Jos%E9%22%7D')).toBe(
+      `${encodeURIComponent(`{"token":"${REDACTED}","name":"Jos`)}%E9%22%7D`,
+    )
+    // Form-encoded too: + is still a space.
+    expect(redactSecrets('q=%7B%22password%22%3A%22my+pass%E9%22%7D')).toBe(
+      `q=${encodeURIComponent(`{"password":"${REDACTED}"}`)}`,
+    )
+  })
+
+  it('keeps every byte around redacted JSON as written, decodable or not (#483)', () => {
+    const json = '%7B%22token%22%3A%22S%22%7D'
+    const clean = encodeURIComponent(`{"token":"${REDACTED}"}`)
+    const wellFormed = [
+      '%C3%A9',
+      '%DF%BF',
+      '%E0%A0%80',
+      '%E1%80%80',
+      '%ED%9F%BF',
+      '%EE%80%80',
+      '%EF%BF%BF',
+      '%F0%90%80%80',
+      '%F1%80%80%80',
+      '%F4%8F%BF%BF',
+    ]
+    const illFormed = [
+      '%80',
+      '%BF',
+      '%C0%80',
+      '%C1%BF',
+      '%C3',
+      '%C3%C3',
+      '%E0%80%80',
+      '%E0%A0',
+      '%E1%80',
+      '%ED%A0%80',
+      '%E2%82',
+      '%F0%80%80%80',
+      '%F0%90%80',
+      '%F4%90%80%80',
+      '%F5%80%80%80',
+      '%FF',
+      '%C3%A9%A9',
+      '%F0%9F%98%80%BF',
+    ]
+    for (const bytes of [...wellFormed, ...illFormed]) {
+      expect(redactSecrets(`${json}${bytes}`), bytes).toBe(`${clean}${bytes}`)
+      expect(redactSecrets(`${bytes}${json}`), bytes).toBe(`${bytes}${clean}`)
+    }
+    // A redacted run is re-encoded with upper-case hex, undecodable bytes included.
+    expect(redactSecrets(`${json}%ff%c3%a9`)).toBe(`${clean}%FF%C3%A9`)
+    // Nothing to redact: kept exactly as written.
+    const kept = '%22page%22%3A2%ff%E0%A4'
+    expect(redactSecrets(kept)).toBe(kept)
+  })
+
+  it('redacts encodeURI-shaped JSON, keeping the characters it left raw (#483)', () => {
+    expect(redactSecrets('%7B%22token%22:%22S%22%7D')).toBe(encodeURI(`{"token":"${REDACTED}"}`))
+    const json = `{"token":"ab/c+d=e?f&g#h$i;j@k","page":2,"q":"a:b"}`
+    const clean = `{"token":"${REDACTED}","page":2,"q":"a:b"}`
+    expect(redactSecrets(`state ${encodeURI(json)} lost`)).toBe(`state ${encodeURI(clean)} lost`)
+    expect(redactSecrets(`/cb?state=${encodeURI(json)}&x=1`)).toBe(
+      `/cb?state=${encodeURI(clean)}&x=1`,
+    )
+    // A credential value split by a raw character is redacted whole.
+    expect(redactSecrets('%7B%22password%22:%22pa/ss=word%22%7D')).toBe(
+      encodeURI(`{"password":"${REDACTED}"}`),
+    )
+  })
+
   it('scans at most 150,000 characters and counts the rest as truncated', () => {
     const out = redactSecrets('word '.repeat(40_000))
     expect(out.endsWith('word … [truncated 50000 chars]')).toBe(true)
@@ -789,6 +867,18 @@ describe('redactSecrets — linear time', () => {
     ['form-encoded credential JSON', (n) => '%7B%22token%22%3A%22a+b%22%7D'.repeat(n / 29)],
     ['url-encoded quotes after stray %', (n) => 'a%%22'.repeat(n / 5)],
     ['stray % runs', (n) => '%'.repeat(n)],
+    [
+      'url-encoded JSON with an undecodable byte',
+      (n) => '%7B%22token%22%3A%22c%22%7D%FF'.repeat(n / 30),
+    ],
+    ['escape() latin-1 credential JSON', (n) => '%7B%22token%22%3A%22%E9%22%7D'.repeat(n / 30)],
+    ['undecodable bytes and quotes', (n) => '%22%FF'.repeat(n / 6)],
+    ['truncated sequences and quotes', (n) => '%22%F0%90%80'.repeat(n / 12)],
+    ['encodeURI credential JSON', (n) => '%7B%22token%22:%22c%22%7D'.repeat(n / 25)],
+    ['encodeURI quote runs', (n) => '%22:'.repeat(n / 4)],
+    ['raw and encoded reserved characters', (n) => '%22%3A:/%2F'.repeat(n / 11)],
+    ['query pairs in one run', (n) => 'a=%22&'.repeat(n / 6)],
+    ['form-encoded pairs in one run', (n) => 'token=%22a+b%22&'.repeat(n / 16)],
     ['nested JSON with credentials', nestedCredentials],
   ])('%s takes time linear in its length', (_label, make) => {
     const small = fastestMs(make(SMALL))
