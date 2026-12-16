@@ -223,14 +223,11 @@ export function openScreenshotWindow(stylesheetUrls: () => readonly string[]): (
   }
 }
 
-/** Drops the oldest items past `limit`. */
-function trimBuffer<T>(buffer: T[], limit: number): void {
-  if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
-}
-
-function pushBounded<T>(buffer: T[], item: T, limit: number): void {
+/** Pushes `item`, dropping the oldest items past `limit`; returns the last one dropped. */
+function pushBounded<T>(buffer: T[], item: T, limit: number): T | undefined {
   buffer.push(item)
-  trimBuffer(buffer, limit)
+  if (buffer.length <= limit) return undefined
+  return buffer.splice(0, buffer.length - limit).pop()
 }
 
 function isObjectLike(value: unknown): value is object {
@@ -333,7 +330,14 @@ function methodRestorer(
 ): () => void {
   const wasOwn = ownsMethod(proto, name)
   return () => {
-    if (!wasOwn && ownsMethod(proto, name) && deletesMethod(proto, name)) return
+    // Checked again after the delete: a Proxy may report a delete it did not make.
+    if (
+      !wasOwn &&
+      ownsMethod(proto, name) &&
+      deletesMethod(proto, name) &&
+      !ownsMethod(proto, name)
+    )
+      return
     ;(proto as Record<XhrMethodName, unknown>)[name] = original
   }
 }
@@ -343,6 +347,13 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
   const bodyLimit = Math.min(options.bodyLimit ?? DEFAULT_BODY_LIMIT, MAX_BODY_LIMIT)
   const now = options.now ?? Date.now
   const network: MutableNetworkEntry[] = []
+  // The entry the last network push dropped past the limit, put back if the entry that pushed
+  // it out is dropped again (an XHR send that throws records nothing).
+  let evicted: MutableNetworkEntry | undefined
+  const pushNetwork = (entry: MutableNetworkEntry): void => {
+    const dropped = pushBounded(network, entry, limit)
+    if (dropped !== undefined) evicted = dropped
+  }
   const consoleEntries: FeedbackConsoleEntry[] = []
   let holds = 0
   let restore: () => void = NOOP
@@ -436,7 +447,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           return { url: request.url, method }
         }, base)
         if (!pending) return originalFetch.apply(target, args)
-        pushBounded(network, pending.entry, limit)
+        pushNetwork(pending.entry)
         let response: Response
         try {
           response = await originalFetch.apply(target, args)
@@ -466,9 +477,10 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       const opened = new WeakMap<FeedbackXhr, RequestTarget>()
       // The request each XHR sent last, registered before the native send runs.
       const sent = new WeakMap<FeedbackXhr, SentXhr>()
-      // Every request this patch still listens to: its undo stops them all, so a request in
-      // flight across a release and reinstall never finishes an entry of this patch (#486).
-      const listening = new Set<() => boolean>()
+      // Set by this patch's undo: a request still in flight then never finishes its entry, even
+      // after a reinstall (#486). A flag, not a set of requests, so a loadend that never reaches
+      // this patch's listener (stopImmediatePropagation) can't keep its XHR alive.
+      let released = false
 
       /** Starts recording the request `xhr` is about to send; nothing when its open is unknown. */
       function track(xhr: FeedbackXhr): SentXhr | undefined {
@@ -480,7 +492,6 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         const close = (): boolean => {
           if (closed) return false
           closed = true
-          listening.delete(close)
           // Best effort: a listener left in place finds the entry closed and does nothing, and a
           // native call that already ran must never throw because of it.
           try {
@@ -496,6 +507,10 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           entry.errorBody = NETWORK_ERROR
         }
         const settle = (): void => {
+          if (released) {
+            close()
+            return
+          }
           // A newer request was sent after an open the patch never saw (a native open saved
           // before install): that open cancelled this one, and this loadend is the newer one's.
           if (sent.get(xhr) !== request) {
@@ -519,15 +534,17 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           close()
           // Gone already when later entries pushed it past the limit.
           const at = network.lastIndexOf(entry)
-          if (at !== -1) network.splice(at, 1)
+          if (at === -1) return
+          network.splice(at, 1)
+          // The entry this push (or a nested one) pushed out comes back: a send that throws
+          // records nothing, so it must not cost the buffer an entry it would have kept.
+          if (evicted !== undefined && network.length < limit) network.unshift(evicted)
+          evicted = undefined
         }
         const request: SentXhr = { settle, cancel, drop }
         // Listening before the native send: a synchronous request fires loadend inside it.
         xhr.addEventListener('loadend', settle)
-        listening.add(close)
-        // Bounded only once the native send returns: one that throws drops this entry, and must
-        // not have pushed the oldest one out first.
-        network.push(entry)
+        pushNetwork(entry)
         return request
       }
 
@@ -582,10 +599,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // A send succeeds only on an XHR opened again since `previous` was sent: by an open the
         // patch never saw if `previous` is still open, which cancelled it (#486).
         previous?.cancel()
-        trimBuffer(network, limit)
       }
       restorers.push(undoSend, () => {
-        for (const close of listening) close()
+        released = true
       })
       if (abort) {
         // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:

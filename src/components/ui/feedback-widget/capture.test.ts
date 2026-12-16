@@ -853,6 +853,46 @@ describe('createFeedbackCapture — XHR', () => {
     ])
   })
 
+  it('keeps the newest evicted entry when a send throws after a nested send (#490 review)', () => {
+    const h = makeHarness()
+    class ThrowAfterLoadstartXhr extends loadstartXhr() {
+      sends = 0
+      /** The outer send throws once its loadstart listeners have run. */
+      send(...args: unknown[]): void {
+        const outer = this.sends === 0
+        this.sends += 1
+        super.send(...args)
+        if (outer) throw new DOMException('send failed after loadstart')
+      }
+    }
+    const c = capture(
+      { ...h, target: { ...h.target, XMLHttpRequest: ThrowAfterLoadstartXhr } },
+      { limit: 2 },
+    )
+    c.install()
+    for (const path of ['/x0', '/x1']) {
+      const done = new ThrowAfterLoadstartXhr()
+      done.sends = 1
+      done.open('GET', path)
+      done.send()
+      done.finish(200)
+    }
+
+    const xhr = new ThrowAfterLoadstartXhr()
+    onFirstLoadstart(xhr, () => {
+      xhr.open('GET', '/nested')
+      xhr.send()
+    })
+    xhr.open('GET', '/outer')
+    expect(() => xhr.send()).toThrow('send failed after loadstart')
+    xhr.finish(201)
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([
+      ['/x1', 200],
+      ['/nested', 201],
+    ])
+  })
+
   it('closes a request re-opened by a native open saved before install (#486)', () => {
     const h = makeHarness()
     const nativeOpen = h.Xhr.prototype.open
@@ -911,9 +951,7 @@ describe('createFeedbackCapture — XHR', () => {
     const xhr = new h.Xhr()
     xhr.open('GET', '/before')
     xhr.send()
-    const removed = vi.spyOn(h.Xhr.prototype, 'removeEventListener')
     release()
-    expect(removed.mock.calls.filter(([type]) => type === 'loadend')).toHaveLength(1)
 
     c.install()
     xhr.open('GET', '/after')
@@ -1533,6 +1571,16 @@ describe('createFeedbackCapture — install / uninstall', () => {
     const release2 = c2.install()
     expect(proto.open).not.toBe(FakeXhr.prototype.open)
     expect(() => release2()).not.toThrow()
+    for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
+  })
+
+  it('assigns back an inherited method whose delete trap reports a delete it did not make (#491)', () => {
+    const h = makeHarness()
+    const proto = new Proxy(h.Xhr.prototype, { deleteProperty: () => true })
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: { prototype: proto } } })
+    const release = c.install()
+    expect(proto.open).not.toBe(FakeXhr.prototype.open)
+    release()
     for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
   })
 
