@@ -545,12 +545,43 @@ function redactProse(text: string): string {
 
 // --- Token shapes and query pairs -------------------------------------------------------------
 
+// A credential header line: everything after the separator to the end of the line. Group 1 is the
+// header name.
+const HEADER_LINE =
+  /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)[ \t]{0,8}[:=][^\n]*/gi
+
+/**
+ * Credential header lines, redacted to their line end. In a JSON document (`json`) a header starts
+ * inside a string (no JSON token outside one holds its name) and its line runs past that string's
+ * closing quote, so the string is closed right after `name: [redacted]` and every later string or
+ * scalar on the line (keys too) becomes `"[redacted]"`: it hides as much and stays valid (#518).
+ * A header can't follow an odd backslash run in valid JSON (`\a`, `\c`, `\p`, `\s`, `\x` are no
+ * escapes), so the kept part of its string never ends in a cut escape.
+ */
+function redactHeaders(text: string, json: boolean): string {
+  if (!json) return text.replace(HEADER_LINE, `$1: ${REDACTED}`)
+  const lines = [...text.matchAll(HEADER_LINE)]
+  if (lines.length === 0) return text
+  const tokens = jsonTokens(text)
+  let out = ''
+  let last = 0
+  let t = 0
+  for (const line of lines) {
+    const start = line.index
+    const end = start + line[0].length
+    // The string the header starts in, then the tokens after it, up to the line end.
+    while (tokens[t].end <= start) t += 1
+    out += `${text.slice(last, start)}${line[1]}: ${REDACTED}${QUOTE}`
+    last = tokens[t].end
+    for (t += 1; t < tokens.length && tokens[t].start < end; t += 1) {
+      out += `${text.slice(last, tokens[t].start)}${JSON_REDACTED}`
+      last = tokens[t].end
+    }
+  }
+  return out + text.slice(last)
+}
+
 const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
-  // Credential header lines: everything after the separator to the end of the line.
-  [
-    /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)[ \t]{0,8}[:=][^\n]*/gi,
-    `$1: ${REDACTED}`,
-  ],
   [/(\bBearer\s{1,8})[A-Za-z0-9\-._~+/]+=*/gi, `$1${REDACTED}`],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],
   // Starts only where a base64url run starts: `eyJ-eyJ-…` would otherwise rescan the run per `-`.
@@ -617,7 +648,7 @@ function cutAtTokenBoundary(text: string, max: number): string {
 
 function redactPlainText(text: string): string {
   const captured = isJson(text)
-  let out = text
+  let out = redactHeaders(text, captured)
   for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
   // JSON fields keep `"code": "E_X"` (credential names only); query pairs also scrub `code=`.
   out = redactJson(redactHtml(out)).replace(QUERY_PAIR, (pair, before: string, name: string) =>

@@ -1084,6 +1084,77 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
   })
 })
 
+describe('redactSecrets — credential headers in JSON strings stay valid JSON (#518)', () => {
+  const S = 'S3CRETVALUE'
+  const quoted = `"${REDACTED}"`
+
+  /** `value` as JSON, then nested `levels` times as a JSON string under `log`. */
+  const nest = (value: unknown, levels: number): string => {
+    let text = JSON.stringify(value)
+    for (let level = 0; level < levels; level += 1) text = JSON.stringify({ log: text })
+    return text
+  }
+  const parses = (text: string): boolean => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  it('closes the string a header starts in and hides every later string or scalar on its line', () => {
+    expect(redactSecrets(nest({ a: `GET /x Cookie: sid=${S}`, b: S, n: 1 }, 0))).toBe(
+      `{"a":"GET /x Cookie: ${REDACTED}",${quoted}:${quoted},${quoted}:${quoted}}`,
+    )
+    // A header in a key: the key closes after it, and its value goes too.
+    expect(redactSecrets(`{"set-cookie=1":"${S}","n":2}`)).toBe(
+      `{"set-cookie: ${REDACTED}":${quoted},${quoted}:${quoted}}`,
+    )
+  })
+
+  it.each(['cookie', 'Set-Cookie', 'authorization', 'Proxy-Authorization', 'X-Api-Key'])(
+    'redacts a %s header in a JSON string to valid JSON',
+    (name) => {
+      expect(redactSecrets(`["x","${name}: ${S}","${S}",true]`)).toBe(
+        `["x","${name}: ${REDACTED}",${quoted},${quoted}]`,
+      )
+    },
+  )
+
+  it.each([0, 1, 2])('redacts a cookie header at nesting level %i to valid JSON', (n) => {
+    const out = redactSecrets(nest({ a: `GET /x cookie=sid=${S}`, b: S, n: 1 }, n))
+    expect(parses(out)).toBe(true)
+    expect(out).not.toContain(S)
+    expect(out).toContain(`GET /x cookie: ${REDACTED}`)
+  })
+
+  it('keeps the outer string open only as far as the header at level 1', () => {
+    expect(redactSecrets(nest({ a: `cookie=${S}`, b: S }, 1))).toBe(
+      `{"log":"{\\"a\\":\\"cookie: ${REDACTED}"}`,
+    )
+  })
+
+  it('ends each header at its line end in pretty-printed JSON', () => {
+    const text = JSON.stringify(
+      { a: `cookie=${S}`, b: 'keep', c: [`authorization: Basic ${S}`, 1], d: 2 },
+      null,
+      2,
+    )
+    expect(redactSecrets(text)).toBe(
+      JSON.stringify(
+        { a: `cookie: ${REDACTED}`, b: 'keep', c: [`authorization: ${REDACTED}`, 1], d: 2 },
+        null,
+        2,
+      ),
+    )
+  })
+
+  it('reads a header outside JSON to its line end, as before', () => {
+    expect(redactSecrets(`{"a":"cookie=${S}"} tail\nnext`)).toBe(`{"a":"cookie: ${REDACTED}\nnext`)
+  })
+})
+
 // One copy below is about this many characters once stringified twice.
 const NESTED_COPY_LENGTH = 32
 
@@ -1211,6 +1282,8 @@ describe('redactSecrets — linear time', () => {
       (n) => `{${`"basid '":"x'",`.repeat(n / 16)}"a":1}`,
     ],
     ['valid JSON: bracketed credential values', (n) => `[${'{"basid":[1,2]},'.repeat(n / 16)}1]`],
+    ['valid JSON: header lines', (n) => `[${'"cookie: a",\n'.repeat(n / 13)}1]`],
+    ['valid JSON: tokens after a header', (n) => `["cookie: a"${',"b",1'.repeat(n / 6)}]`],
     ['backslash runs before short words', (n) => '\\\\\\\\nAb1'.repeat(n / 8)],
     ['a backslash run before a short word', (n) => `${'\\'.repeat(n)}Ab1`],
     ['a backslash run before a hex run', (n) => `${'\\'.repeat(n)}f${'0'.repeat(40)}`],
