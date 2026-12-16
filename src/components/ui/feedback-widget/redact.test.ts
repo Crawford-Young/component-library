@@ -1199,9 +1199,32 @@ describe('redactSecrets — credential headers in JSON strings stay valid JSON (
     const out = redactSecrets(nest({ a: `x-api-key\t: ${S}`, b: 'keep' }, 0))
     expect(parses(out)).toBe(true)
     expect(out).not.toContain(S)
-    // A header in a key: the key's value on the next lines goes with the key.
-    expect(redactSecrets(`{"cookie\\t: q": [\n "${S}"]}`)).toBe(
-      `{"cookie: ${REDACTED}": ${quoted}}`,
+    // A header in a key, with nothing after its line: every later token goes too.
+    expect(redactSecrets(`{"cookie\\t: q": ["${S}"]}\n`)).toBe(
+      `{"cookie: ${REDACTED}": ${quoted}}\n`,
+    )
+  })
+
+  // Rewriting a key drops the credential word that hid its value on the next lines, so a header
+  // read only through a `\t` escape keeps the text as it was when a key lies in its reach.
+  it('keeps the escaped-tab header as it was when a key on its line has more lines after', () => {
+    const keyed = [
+      JSON.stringify({ '\nSet-Cookie\t:token': [null, S] }, null, 2),
+      JSON.stringify({ '\t Authorization\t: secret': { a: S } }, null, 2),
+      `{"\\t'Authorization\\t: cookie": [\n null,\n "${S}"\n]}`,
+      `{"a":"Cookie\\t: x", "token": [\n"${S}"\n]}`,
+      `{"a":"Cookie\\t: x", "password":\n"${S}"}`,
+    ]
+    for (const text of keyed) {
+      const out = redactSecrets(text)
+      expect(out).not.toContain(S)
+      expect(parses(out)).toBe(true)
+    }
+    expect(redactSecrets(keyed[0])).toBe(`{\n  "\\nSet-Cookie\\t:token": ${quoted}\n}`)
+    expect(redactSecrets(keyed[3])).toBe(`{"a":"Cookie\\t: x", "token": ${quoted}}`)
+    // A header in a value with no key after it on its line is still redacted.
+    expect(redactSecrets(JSON.stringify({ a: `Cookie\t: ${S}`, b: [1] }, null, 2))).toBe(
+      `{\n  "a": "Cookie: ${REDACTED}",\n  "b": [\n    1\n  ]\n}`,
     )
   })
 
@@ -1414,6 +1437,7 @@ describe('redactSecrets — linear time', () => {
     ['valid JSON: header lines', (n) => `[${'"cookie: a",\n'.repeat(n / 13)}1]`],
     ['valid JSON: tokens after a header', (n) => `["cookie: a"${',"b",1'.repeat(n / 6)}]`],
     ['escaped tabs after header names', (n) => `["${'cookie\\t'.repeat(n / 8)}"]`],
+    ['escaped-tab headers in keys', (n) => `{${'"cookie\\t:":1,'.repeat(n / 14)}\n"a":1}`],
     ['valid JSON: long numbers', (n) => `[${`-1.${'2'.repeat(32)}E+5,`.repeat(n / 40)}1]`],
     ['valid JSON: one long number', (n) => `[${'1'.repeat(n)}]`],
     ['backslash runs before short words', (n) => '\\\\\\\\nAb1'.repeat(n / 8)],

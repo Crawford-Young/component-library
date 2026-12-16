@@ -545,15 +545,13 @@ function redactProse(text: string): string {
 
 // --- Token shapes and query pairs -------------------------------------------------------------
 
-// A credential header line: everything after the separator to the end of the line. Group 1 is the
-// header name.
-const HEADER_LINE =
-  /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)[ \t]{0,8}[:=][^\n]*/gi
-// The same in a JSON document, whose strings write a tab before the separator as an escape
-// (`Cookie\t: x`, #526). Text that is no JSON document keeps the reading above: there a header in
-// a key would take the key's `: [` and leave a value on the next lines that the key pass hides.
-const JSON_HEADER_LINE =
-  /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)(?:[ \t]|\\t){0,8}[:=][^\n]*/gi
+// Credential header names; group 1 of both header patterns below.
+const HEADER_NAMES = '(proxy-authorization|authorization|set-cookie|cookie|x-api-key)'
+// A credential header line: everything after the separator to the end of the line.
+const HEADER_LINE = new RegExp(`\\b${HEADER_NAMES}[ \\t]{0,8}[:=][^\\n]*`, 'gi')
+// A header in a JSON document, up to its separator: a JSON string writes a tab before the
+// separator as an escape (`Cookie\t: x`, #526), so group 2, the gap, may hold `\t` escapes.
+const JSON_HEADER = new RegExp(`\\b${HEADER_NAMES}((?:[ \\t]|\\\\t){0,8})[:=]`, 'gi')
 
 /**
  * Credential header lines, redacted to their line end. In a JSON document (`json`) a header starts
@@ -562,26 +560,44 @@ const JSON_HEADER_LINE =
  * scalar on the line (keys too) becomes `"[redacted]"`: it hides as much and stays valid (#518).
  * A header can't follow an odd backslash run in valid JSON (`\a`, `\c`, `\p`, `\s`, `\x` are no
  * escapes), so the kept part of its string never ends in a cut escape.
+ *
+ * A header read only through a `\t` escape is skipped, as `HEADER_LINE` skips it, when its line
+ * holds a key (its own string included) and more of the document follows the line: rewriting the
+ * key drops the credential word that hid its value on the next lines. Text that is no JSON document
+ * keeps `HEADER_LINE`'s reading, where a key's `: [` would end the line the same way.
  */
 function redactHeaders(text: string, json: boolean): string {
   if (!json) return text.replace(HEADER_LINE, `$1: ${REDACTED}`)
-  const lines = [...text.matchAll(JSON_HEADER_LINE)]
-  if (lines.length === 0) return text
+  JSON_HEADER.lastIndex = 0
+  let line = JSON_HEADER.exec(text)
+  if (line === null) return text
   const tokens = jsonTokens(text)
+  const keys = tokens.filter((token) => text.charAt(skipSpace(text, token.end)) === ':')
+  // Valid JSON ends in JSON space only, so this is where its last token or bracket ends.
+  const lastContent = text.trimEnd().length
   let out = ''
   let last = 0
   let t = 0
-  for (const line of lines) {
+  let k = 0
+  for (; line !== null; line = JSON_HEADER.exec(text)) {
     const start = line.index
-    const end = start + line[0].length
-    // The string the header starts in, then the tokens after it, up to the line end.
+    const newline = text.indexOf('\n', start)
+    const end = newline < 0 ? text.length : newline
+    // The string the header starts in, the first key from it on, then the tokens to the line end.
     while (tokens[t].end <= start) t += 1
+    while (k < keys.length && keys[k].end <= start) k += 1
+    const keyed = k < keys.length && keys[k].start < end
+    if (keyed && end < lastContent && line[2].includes(BACKSLASH)) {
+      JSON_HEADER.lastIndex = start + 1
+      continue
+    }
     out += `${text.slice(last, start)}${line[1]}: ${REDACTED}${QUOTE}`
     last = tokens[t].end
     for (t += 1; t < tokens.length && tokens[t].start < end; t += 1) {
       out += `${text.slice(last, tokens[t].start)}${JSON_REDACTED}`
       last = tokens[t].end
     }
+    JSON_HEADER.lastIndex = end
   }
   return out + text.slice(last)
 }
