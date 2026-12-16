@@ -1505,6 +1505,59 @@ describe('redactSecrets — a hidden run never splits a %XX escape (#542)', () =
   })
 })
 
+describe('redactSecrets — a hidden run takes the whole UTF-8 character it starts in (#546)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const B64 = 'Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv'
+
+  it.each<readonly [string, string, string]>([
+    ['é (2 bytes)', 'caf%C3%A9', 'caf'],
+    ['“ (3 bytes)', 'msg=%E2%80%9C', 'msg='],
+    ['😀 (4 bytes)', 'e=%F0%9F%98%80', 'e='],
+    ['lowercase é', 'caf%c3%a9', 'caf'],
+    ['lowercase “', 'msg=%e2%80%9c', 'msg='],
+    ['lowercase 😀', 'e=%f0%9f%98%80', 'e='],
+  ])(
+    "hides %s with a base64 run in its last byte, so the text decodes (the issue's cases)",
+    (_, before, kept) => {
+      const out = redactSecrets(`${before}${B64}%E2%80%9D`)
+      expect(out).toBe(`${kept}${REDACTED}%E2%80%9D`)
+      expect(decodeURIComponent(out)).toBe(`${decodeURIComponent(kept)}${REDACTED}”`)
+    },
+  )
+
+  it('takes the encoded and literal backslash runs before the character too', () => {
+    expect(redactSecrets(`x=%5C%5C%C3%A9${HEX}&y=1`)).toBe(`x=${REDACTED}&y=1`)
+    const doc = `{"u":"q=%5C%5C%E2%82%AC${HEX}","v":"a\\\\%F0%9F%98%80${B64}"}`
+    const out = redactSecrets(doc)
+    expect(out).toBe(`{"u":"q=${REDACTED}","v":"a${REDACTED}"}`)
+    const parsed = JSON.parse(out) as { readonly u: string; readonly v: string }
+    expect(decodeURIComponent(parsed.u)).toBe(`q=${REDACTED}`)
+  })
+
+  it.each([
+    // the byte before the run is no lead or the character is cut short
+    'x%80%A9',
+    'x%C3%80%A9',
+    'x%E2%A9',
+    'x%F0%9F%A9',
+    // C0 and C1 are overlong leads; F5 and up are no leads
+    'x%C0%A9',
+    'x%C1%A9',
+    'x%F5%80%80%A9',
+    // the second byte is out of range for E0, ED, F0 and F4
+    'x%E0%80%A9',
+    'x%ED%A0%A9',
+    'x%F0%80%80%A9',
+    'x%F4%90%80%A9',
+  ])('leaves stray bytes before the escape alone: %s', (before) => {
+    expect(redactSecrets(`${before}${B64}`)).toBe(`${before.slice(0, -3)}${REDACTED}`)
+  })
+
+  it('leaves a lead byte alone when the run starts in no continuation byte', () => {
+    expect(redactSecrets(`x%C3%2F${B64}`)).toBe(`x%C3${REDACTED}`)
+  })
+})
+
 describe('redactSecrets — long JSON numbers stay valid JSON (#520)', () => {
   // 35 digits: a hex run of 32 or more characters.
   const DIGITS = '12345678901234567890123456789012345'
@@ -1693,6 +1746,12 @@ describe('redactSecrets — linear time', () => {
     ['escapes before short runs', (n) => '%5C%2Fab'.repeat(n / 8)],
     ['escapes before base64 runs, url-encoded', (n) => `%5C%2F${'Ab1'.repeat(11)}`.repeat(n / 39)],
     ['a backslash run before a short escaped run', (n) => `${'\\'.repeat(n)}%2Fab`],
+    ['encoded UTF-8 characters before short runs', (n) => '%F0%9F%98%80ab'.repeat(n / 14)],
+    ['encoded UTF-8 lead bytes', (n) => '%F0%9F%98'.repeat(n / 9)],
+    [
+      'an encoded backslash run before a UTF-8 character and a short run',
+      (n) => `${'%5C'.repeat(n / 3)}%E2%80%9Cab`,
+    ],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],
     ['url-encoded quotes', (n) => '%22a'.repeat(n / 4)],

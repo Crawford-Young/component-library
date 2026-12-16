@@ -592,16 +592,28 @@ const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
 // The value ends before an escaped quote (a backslash run only counts with no quote after it), so
 // a pair inside a JSON string keeps the backslash that closes the string.
 const QUERY_PAIR = /(^|[^\w.[\]%-])([\w.[\]%-]+)=(?:[^&\s"'#;\\]|\\+(?![\\"]))+/g
+// One hex digit, and a `%XX` escape of a UTF-8 continuation byte (80-BF).
+const HEX_DIGIT = '[0-9A-Fa-f]'
+const CONTINUATION = `%[89ABab]${HEX_DIGIT}`
+// The bytes of a valid UTF-8 character before its last byte, a continuation byte: a lead C2-DF,
+// E0-EF or F0-F4 and the continuation bytes after it, the second one in the range its lead allows
+// (A0-BF after E0, 80-9F after ED, 90-BF after F0, 80-8F after F4).
+const UTF8_HEAD = [
+  `%(?:[Cc][2-9A-Fa-f]|[Dd]${HEX_DIGIT})`,
+  `%(?:[Ee]0%[ABab]${HEX_DIGIT}|[Ee][1-9A-Ca-cEeFf]${CONTINUATION}|[Ee][Dd]%[89]${HEX_DIGIT})`,
+  `%(?:[Ff]0%[9ABab]${HEX_DIGIT}|[Ff][1-3]${CONTINUATION}|[Ff]4%8${HEX_DIGIT})${CONTINUATION}`,
+].join('|')
 // Hex and base64 runs take the backslash run before them (group 1), matched only from its start
 // so a long run is never rescanned; the token run after it is matched as it was without it. A run
 // that starts in a `%XX` escape also takes its `%` and the `%5C` run before it (group 2, matched
 // only from the start of that run), so the marker never leaves a bare `%` or a backslash escaping
-// it (#542).
-const HEX_RUN = /(?<!\\)(\\*)(?:(?<!%5[Cc])((?:%5[Cc])*%)(?=[0-9A-Fa-f]{2}))?\b[0-9a-f]{32,}\b/gi
+// it (#542). When that escape is the last byte of a UTF-8 character, group 2 takes the escapes of
+// the character's earlier bytes too (at most three), so the text left still decodes (#546).
+const RUN_PREFIX = String.raw`(?<!\\)(\\*)(?:(?<!%5[Cc])((?:%5[Cc])*(?:(?:${UTF8_HEAD})(?=${CONTINUATION}))?%)(?=${HEX_DIGIT}{2}))?`
+const HEX_RUN = new RegExp(String.raw`${RUN_PREFIX}\b[0-9a-f]{32,}\b`, 'gi')
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
-const BASE64_RUN =
-  /(?<!\\)(\\*)(?:(?<!%5[Cc])((?:%5[Cc])*%)(?=[0-9A-Fa-f]{2}))?[A-Za-z0-9+_-]{32,}={0,2}/g
+const BASE64_RUN = new RegExp(`${RUN_PREFIX}[A-Za-z0-9+_-]{32,}={0,2}`, 'g')
 const looksRandom = (run: string): boolean =>
   /[0-9]/.test(run) && /[a-z]/.test(run) && /[A-Z]/.test(run)
 // A one-letter JSON escape (`\n`, `\t`, `\r`, `\b`, `\f`).
