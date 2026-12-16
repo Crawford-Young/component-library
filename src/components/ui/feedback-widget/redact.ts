@@ -17,10 +17,9 @@ const UNPARSEABLE_URL = '[unparseable url]'
 const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
-// the main thread inside every patched console.warn/error, linear in its input: about 45 ms at
-// this cap (Node 22, 2026-12) in the worst shape measured, `%22a=b&` repeated (each run decoded
-// and redacted on its own), so about 300 ms per MB. At most 7,900 characters are kept, so a
-// larger scan only costs time.
+// the main thread inside every patched console.warn/error, linear in its input: about 230 ms per
+// MB in the worst shape measured (`%22 ` repeated, each run decoded and redacted on its own), so
+// up to ~35 ms at this cap. At most 7,900 characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
 const MAX_TOKEN_LOOKBACK = 512
@@ -235,97 +234,6 @@ function redactHtml(text: string): string {
   })
 }
 
-// --- HTML inside a JSON string: `<input name=\"password\" value=\"…\">` (#480) -----------------
-//
-// Markup logged inside a JSON string has its double quotes escaped (`name=\"password\"`, `\\\"` a
-// level deeper), which the plain-quote pass above never reads. This pass runs last, on the text
-// every other pass has already redacted, so it can't hide anything they read, and it only ever
-// replaces a value's text with `[redacted]`: the escape runs and quotes around the value, and all
-// text outside it, stay as they are. A value never runs past a backslash run before a double quote
-// (it stops before the run), so what it replaces is whole escapes with no JSON quote among them,
-// and a JSON string around the markup still parses.
-
-// Groups: the backslash run, the quote, the name (a closing escape run is read as part of it,
-// `password\`, which the name split drops).
-const HTML_ESCAPED_NAME_ATTR =
-  /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}(\\+)(["'])([^"'<>]{1,128})\2/gi
-// Groups: the backslash run (possibly empty), the opening quote. The value is read by
-// `escapedValueEnd`.
-const HTML_ESCAPED_VALUE_ATTR = /\b(?:value|content)[ \t]{0,8}=[ \t]{0,8}(\\*)(["'])/gi
-const NOT_NAMED = -1
-
-/**
- * The deepest escape level of a credential `name`, `type` or `id` in escaped quotes in `tag`, or
- * `NOT_NAMED` when it has none.
- */
-function escapedNameLevel(tag: string): number {
-  let level = NOT_NAMED
-  for (const [, escape, , name] of tag.matchAll(HTML_ESCAPED_NAME_ATTR)) {
-    if (isCredentialName(name)) level = Math.max(level, quoteLevel(escape.length))
-  }
-  return level
-}
-
-/**
- * End of the text of the value opening at `start` with `quote`, before the backslash run of the
- * quote that ends it, or -1 when none does. Markup has no backslash escapes, so a double-quoted
- * value ends at the next double quote of any level (the value's own, or the JSON string around
- * the markup closing first). A single-quoted one ends at the next single quote, or at a double
- * quote below escape level `floor` (a JSON string around the markup closing first).
- */
-function escapedValueEnd(tag: string, start: number, quote: string, floor: number): number {
-  let run = 0
-  for (let i = start; i < tag.length; i += 1) {
-    const char = tag.charAt(i)
-    if (char === quote || (char === QUOTE && quoteLevel(run) < floor)) return i - run
-    run = char === BACKSLASH ? run + 1 : 0
-  }
-  return -1
-}
-
-/**
- * The text of each `value` / `content` attribute in `tag`, named by an escaped credential name at
- * `level`, becomes `[redacted]` when it opens with a single quote (escaped or not) or with a double
- * quote at `level` or deeper. A double quote below `level` (or with no escape level: none, or an
- * even backslash run) is the end of a JSON string around the markup, so that value is left alone.
- */
-function redactEscapedValues(tag: string, level: number): string {
-  // A single-quoted value never runs past a quote that closes the JSON string around the markup.
-  const floor = Math.max(1, level)
-  let out = ''
-  let last = 0
-  HTML_ESCAPED_VALUE_ATTR.lastIndex = 0
-  for (
-    let attr = HTML_ESCAPED_VALUE_ATTR.exec(tag);
-    attr;
-    attr = HTML_ESCAPED_VALUE_ATTR.exec(tag)
-  ) {
-    const [attribute, escape, quote] = attr
-    // A double quote below the name's level (or with none) is a JSON string's own end.
-    const valueLevel = quoteLevel(escape.length)
-    if (quote === QUOTE && (valueLevel === 0 || valueLevel < level)) continue
-    const open = attr.index + attribute.length
-    const end = escapedValueEnd(tag, open, quote, floor)
-    if (end < 0) continue
-    out += `${tag.slice(last, open)}${REDACTED}`
-    last = end
-    HTML_ESCAPED_VALUE_ATTR.lastIndex = end
-  }
-  return out + tag.slice(last)
-}
-
-/**
- * Escaped-quote and single-quoted values of a tag named as a credential by an escaped-quoted
- * `name`, `type` or `id` (the plain pass reads plainly named tags). A single-quoted value stops at
- * a double quote below the deepest escaped credential name's level (at least 1).
- */
-function redactEscapedHtml(text: string): string {
-  return text.replace(HTML_TAG, (tag) => {
-    const level = escapedNameLevel(tag)
-    return level === NOT_NAMED ? tag : redactEscapedValues(tag, level)
-  })
-}
-
 // --- Prose: `name: value`, `name = value`, `name is value`, `name value` ------------------------
 
 // A name ending in one of these is a credential before any separator, a bare space included
@@ -484,7 +392,7 @@ function redactEncoded(text: string): string {
 }
 
 function redactText(text: string): string {
-  return redactEscapedHtml(redactPlainText(redactEncoded(text)))
+  return redactPlainText(redactEncoded(text))
 }
 
 /**
