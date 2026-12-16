@@ -1155,6 +1155,49 @@ describe('redactSecrets — credential headers in JSON strings stay valid JSON (
   })
 })
 
+describe('redactSecrets — URL-encoded runs after a JSON escape stay valid JSON (#519)', () => {
+  const S = 'S3CRETVALUE'
+  // Long, mixed-case, with digits: a base64 run that is redacted.
+  const B64 = 'Ab1'.repeat(12)
+  const ENCODED_REDACTED = encodeURIComponent(REDACTED)
+
+  it("keeps the escape whose letter starts a run that is redacted from its start (the issue's document)", () => {
+    expect(redactSecrets(`{"a":"\\nn${B64}%22"}`)).toBe(`{"a":"\\n${ENCODED_REDACTED}%22"}`)
+  })
+
+  it.each(['\n', '\t', '\r', '\b', '\f'])('keeps the %j escape before a redacted run', (escape) => {
+    expect(redactSecrets(JSON.stringify({ x: `${escape}n${B64}%22`, n: 1 }))).toBe(
+      JSON.stringify({ x: `${escape}${ENCODED_REDACTED}%22`, n: 1 }),
+    )
+  })
+
+  it('hides a \\u escape whose digits the redaction took, backslash and all', () => {
+    expect(redactSecrets(`["\\u00e9${B64}%22"]`)).toBe(`["${ENCODED_REDACTED}%22"]`)
+    // An escaped backslash before it stays.
+    expect(redactSecrets(`["\\\\\\u00e9${B64}%22"]`)).toBe(`["\\\\${ENCODED_REDACTED}%22"]`)
+  })
+
+  it('keeps a run whose escape the redaction left in place as it was read', () => {
+    expect(redactSecrets(`["\\u0001token%3D${S}%22"]`)).toBe(
+      `["\\u0001token%3D${ENCODED_REDACTED}%22"]`,
+    )
+    expect(redactSecrets(`{"a":"\\ntoken%3D${S}%22"}`)).toBe(
+      `{"a":"\\ntoken%3D${ENCODED_REDACTED}%22"}`,
+    )
+    // The run is read with the escape letter, as before: `\t` + `oken=` still reads as `token=`.
+    expect(redactSecrets(`{"a":"\\token%3D${S}%22"}`)).toBe(
+      `{"a":"\\token%3D${ENCODED_REDACTED}%22"}`,
+    )
+  })
+
+  it('takes the letter with the run after an escaped backslash or outside JSON', () => {
+    // `\\` is an escaped backslash, so the `n` after it is text.
+    expect(redactSecrets(`["\\\\n${B64}%22"]`)).toBe(`["\\\\${ENCODED_REDACTED}%22"]`)
+    expect(redactSecrets(`x \\n${B64}%22`)).toBe(`x \\${ENCODED_REDACTED}%22`)
+    expect(redactSecrets(`["\\nn${B64}%22"] tail`)).toBe(`["\\${ENCODED_REDACTED}%22"] tail`)
+  })
+})
+
 // One copy below is about this many characters once stringified twice.
 const NESTED_COPY_LENGTH = 32
 

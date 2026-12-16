@@ -665,15 +665,39 @@ const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
 const ENCODED_QUOTE = /%22/i
 const PLUS = /\+/g
 const ENCODED_SPACE = /%20/g
+// A `\u` escape: the letter and its four hex digits.
+const UNICODE_ESCAPE_LENGTH = 5
+
+/** How many backslashes end right before `end`. */
+function backslashesBefore(text: string, end: number): number {
+  let run = 0
+  while (text.charAt(end - run - 1) === BACKSLASH) run += 1
+  return run
+}
+
+/**
+ * What goes before a redacted run that starts right after an odd backslash run in a JSON document
+ * (`\nn<b64>%22`): the run's first letter belongs to the text's own escape, but the run is read
+ * with it, as before. A redaction that keeps the run's start keeps the escape; one that replaced
+ * it keeps a one-letter escape (a control character, never part of a token) and drops the
+ * backslash of a `\u` escape, whose digits may encode a character of the secret (#519).
+ */
+function escapeBefore(encoded: string, clean: string): string {
+  const escape = encoded.slice(0, encoded.startsWith('u') ? UNICODE_ESCAPE_LENGTH : 1)
+  if (clean.startsWith(escape)) return BACKSLASH
+  return escape.length === 1 ? `${BACKSLASH}${escape}` : ''
+}
 
 /**
  * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
  * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
  * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
- * run with nothing to redact, or that does not decode, is kept as written.
+ * run with nothing to redact, or that does not decode, is kept as written. In a JSON document a
+ * run after a JSON escape leaves the escape whole (`escapeBefore`).
  */
 function redactEncoded(text: string): string {
-  return text.replace(ENCODED_RUN, (run, before: string, encoded: string) => {
+  const json = isJson(text)
+  return text.replace(ENCODED_RUN, (run, before: string, encoded: string, offset: number) => {
     if (!ENCODED_QUOTE.test(encoded)) return run
     const form = encoded.includes('+')
     let decoded: string
@@ -685,7 +709,10 @@ function redactEncoded(text: string): string {
     const clean = redactPlainText(decoded)
     if (clean === decoded) return run
     const reencoded = encodeURIComponent(clean)
-    return `${before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
+    // In valid JSON an odd backslash run before a run character escapes it (`\b`, `\f`, `\n`,
+    // `\r`, `\t`, `\u`): no other run character may follow one.
+    const escaped = json && backslashesBefore(text, offset + before.length) % 2 === 1
+    return `${escaped ? escapeBefore(encoded, clean) : before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
   })
 }
 
