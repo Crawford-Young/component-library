@@ -210,7 +210,9 @@ function redactJson(text: string): string {
     const valueStart = skipSpace(text, key.index + match.length)
     const end = jsonValueEnd(text, valueStart, level)
     if (end === valueStart) continue
-    out += `${text.slice(last, valueStart)}${close}"${REDACTED}${close}"`
+    // A quote of this level: the close run less any escaped backslashes ending the name.
+    const quote = `${BACKSLASH.repeat(2 ** level - 1)}"`
+    out += `${text.slice(last, valueStart)}${quote}${REDACTED}${quote}`
     last = end
     JSON_KEY.lastIndex = end
   }
@@ -559,12 +561,27 @@ const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
 // The value ends before an escaped quote (a backslash run only counts with no quote after it), so
 // a pair inside a JSON string keeps the backslash that closes the string.
 const QUERY_PAIR = /(^|[^\w.[\]%-])([\w.[\]%-]+)=(?:[^&\s"'#;\\]|\\+(?![\\"]))+/g
-const HEX_RUN = /\b[0-9a-f]{32,}\b/gi
+// Hex and base64 runs take the backslash run before them (group 1), matched only from its start
+// so a long run is never rescanned; the token run after it is matched as it was without it.
+const HEX_RUN = /(?<!\\)(\\*)\b[0-9a-f]{32,}\b/gi
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
-const BASE64_RUN = /[A-Za-z0-9+_-]{32,}={0,2}/g
+const BASE64_RUN = /(?<!\\)(\\*)[A-Za-z0-9+_-]{32,}={0,2}/g
 const looksRandom = (run: string): boolean =>
   /[0-9]/.test(run) && /[a-z]/.test(run) && /[A-Z]/.test(run)
+// A one-letter JSON escape (`\n`, `\t`, `\r`, `\b`, `\f`).
+const ESCAPE_LETTER = /^[bfnrt]/
+
+/**
+ * A redacted run with the backslashes before it. An odd backslash run before an escape letter is
+ * the text's own escape, a control character and never part of a token, so it stays. Any other
+ * run goes with the token: it is a literal backslash, a `\u` escape whose digits are in the run,
+ * or an escape a JSON level down, and on its own it would escape the `[` of the redaction.
+ */
+function redactRun(match: string, slashes: string): string {
+  const escape = slashes.length % 2 === 1 ? ESCAPE_LETTER.exec(match.slice(slashes.length)) : null
+  return escape ? `${slashes}${escape[0]}${REDACTED}` : REDACTED
+}
 
 // Characters a secret token can contain; a cut never stops inside a run of them if it can help.
 const TOKEN_CHAR = /[\w+/=.~%-]/
@@ -585,8 +602,10 @@ function redactPlainText(text: string): string {
   out = redactJson(redactHtml(out)).replace(QUERY_PAIR, (pair, before: string, name: string) =>
     isSensitiveParamName(name) ? `${before}${name}=${REDACTED}` : pair,
   )
-  out = redactProse(out).replace(HEX_RUN, REDACTED)
-  return out.replace(BASE64_RUN, (run) => (looksRandom(run) ? REDACTED : run))
+  out = redactProse(out).replace(HEX_RUN, redactRun)
+  return out.replace(BASE64_RUN, (match, slashes: string) =>
+    looksRandom(match.slice(slashes.length)) ? redactRun(match, slashes) : match,
+  )
 }
 
 // A run of percent-encoded, unreserved and `+` characters (group 2; group 1 is the character

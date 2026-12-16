@@ -916,10 +916,11 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
 
   it('keeps every generated valid JSON document valid, hiding every marker main hides', () => {
     // Fixed-seed documents built from credential words, markup and JSON punctuation, also nested
-    // one level as a JSON string. No raw backslash: a key ending in one is a JSON-pass shape. No
-    // newline: the letters after its `\n` escape join a base64 run (a later pass, as on main).
-    // Main's output: a leading `#` makes the text no JSON document, so it is read as main reads
-    // it, byte for byte (checked against main on 400,000 generated documents of a similar shape).
+    // one level as a JSON string; raw backslashes and newlines become escapes, so a key ends in an
+    // escaped backslash (#509) and a base64 run starts right after a `\n` escape (#514).
+    // Main's markers: a leading `#` makes the text no JSON document, so its prose is read as main
+    // reads it, and the later passes hide what main's hide (each oracle checked against main on
+    // 200,000+ generated documents of a similar shape).
     const pieces = [
       "name='password' ",
       'value=',
@@ -927,6 +928,8 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
       '"',
       'abc',
       ' ',
+      '\n',
+      '\\',
       ',',
       ':',
       '}',
@@ -978,6 +981,77 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
     expect(broken.slice(0, 3)).toEqual([])
     expect(leaked.slice(0, 3)).toEqual([])
     expect(docs.size).toBeGreaterThan(4800)
+  })
+})
+
+describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
+  const S = 'S3CRETVALUE'
+  // Long, mixed-case, with digits: a base64 run that is redacted.
+  const B64 = 'Ab1'.repeat(12)
+  const HEX = '0123456789abcdef'.repeat(2)
+
+  /** `value` as JSON, then nested `levels` times as a JSON string under `log`. */
+  const nest = (value: unknown, levels: number): string => {
+    let text = JSON.stringify(value)
+    for (let level = 0; level < levels; level += 1) text = JSON.stringify({ log: text })
+    return text
+  }
+
+  it.each([0, 1, 2])(
+    'redacts a key ending in escaped backslashes to valid JSON at level %i',
+    (n) => {
+      for (const name of ['password\\', 'password\\\\']) {
+        expect(redactSecrets(nest({ [name]: S, n: 1 }, n))).toBe(
+          nest({ [name]: REDACTED, n: 1 }, n),
+        )
+        expect(redactSecrets(nest({ [name]: { a: [S] } }, n))).toBe(nest({ [name]: REDACTED }, n))
+      }
+    },
+  )
+
+  // A hex run needs a word boundary before it, so only the `\b` and `\f` escapes start one.
+  it.each([
+    ['\n', B64],
+    ['\t', B64],
+    ['\r', B64],
+    ['\b', B64],
+    ['\f', B64],
+    ['\b', HEX],
+    ['\f', HEX],
+  ])('keeps the %j escape a redacted run %s starts right after', (escape, run) => {
+    expect(redactSecrets(JSON.stringify({ x: `${escape}${run}`, n: 1 }))).toBe(
+      JSON.stringify({ x: `${escape}${REDACTED}`, n: 1 }),
+    )
+    // An escaped backslash before it is kept as written too.
+    expect(redactSecrets(JSON.stringify([`a\\${escape}${run}`]))).toBe(
+      JSON.stringify([`a\\${escape}${REDACTED}`]),
+    )
+  })
+
+  it('keeps the document valid where the backslashes before a run are no escape of its own', () => {
+    // An escape a level down, a literal backslash, or a `\u` escape whose digits join the run:
+    // the backslashes go with the run, so no level is left with a dangling escape.
+    for (const n of [1, 2]) {
+      expect(redactSecrets(nest([`\n${B64}`, `\f${HEX}`], n))).toBe(nest([REDACTED, REDACTED], n))
+    }
+    expect(redactSecrets(JSON.stringify([`a\\${B64}`, `b\\\\${HEX}`]))).toBe(
+      JSON.stringify([`a${REDACTED}`, `b${REDACTED}`]),
+    )
+    expect(redactSecrets(`["\\u00e9${B64}"]`)).toBe(JSON.stringify([REDACTED]))
+    // The issue's document.
+    expect(redactSecrets('{"x\\n1passwordabcbasidpasswordS3CRETxapikey>,":1}')).toBe(
+      `{"x\\n${REDACTED}>,":1}`,
+    )
+  })
+
+  it('still redacts a run after backslashes outside JSON, and leaves short runs alone', () => {
+    expect(redactSecrets(`C:\\Users\\${B64} end`)).toBe(`C:\\Users${REDACTED} end`)
+    expect(redactSecrets(`line\\n${B64}`)).toBe(`line\\n${REDACTED}`)
+    expect(redactSecrets(`["\\n${'Ab1'.repeat(5)}","\\f${'ab'.repeat(8)}"]`)).toBe(
+      `["\\n${'Ab1'.repeat(5)}","\\f${'ab'.repeat(8)}"]`,
+    )
+    // Not random-looking: kept, backslashes and all.
+    expect(redactSecrets(`["\\n${'abc'.repeat(12)}"]`)).toBe(`["\\n${'abc'.repeat(12)}"]`)
   })
 })
 
@@ -1108,6 +1182,10 @@ describe('redactSecrets — linear time', () => {
       (n) => `{${`"basid '":"x'",`.repeat(n / 16)}"a":1}`,
     ],
     ['valid JSON: bracketed credential values', (n) => `[${'{"basid":[1,2]},'.repeat(n / 16)}1]`],
+    ['backslash runs before short words', (n) => '\\\\\\\\nAb1'.repeat(n / 8)],
+    ['a backslash run before a short word', (n) => `${'\\'.repeat(n)}Ab1`],
+    ['a backslash run before a hex run', (n) => `${'\\'.repeat(n)}f${'0'.repeat(40)}`],
+    ['escapes before base64 runs', (n) => `\\n${'Ab1'.repeat(11)}`.repeat(n / 35)],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],
     ['url-encoded quotes', (n) => '%22a'.repeat(n / 4)],
