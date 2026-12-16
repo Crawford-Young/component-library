@@ -11,6 +11,8 @@ const MAX_METHOD_LENGTH = 64
 const UNKNOWN_METHOD = '?'
 const HTTP_ERROR_STATUS = 400
 const NETWORK_ERROR = 'network error'
+// XMLHttpRequest.DONE: the response is complete (or failed), and loadend is on its way.
+const XHR_DONE = 4
 
 type ConsoleLevel = FeedbackConsoleEntry['level']
 type ConsoleMethod = (...args: unknown[]) => void
@@ -20,6 +22,19 @@ export interface FeedbackXhr extends EventTarget {
   readonly status: number
   readonly responseType: string
   readonly responseText: string
+}
+
+/** `readyState` is read only to tell a finished request from one still in flight. */
+interface XhrState extends FeedbackXhr {
+  readonly readyState?: unknown
+}
+
+/** A sent XHR's capture, closed once: by its loadend, or by a re-open of the XHR. */
+interface SentXhr {
+  /** Records the outcome the XHR reports now (status, error body). */
+  readonly settle: () => void
+  /** Records a request a re-open cancelled. */
+  readonly cancel: () => void
 }
 
 interface FeedbackXhrPrototype {
@@ -371,10 +386,20 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     if (xhrProto) {
       const { open, send } = xhrProto
       const opened = new WeakMap<FeedbackXhr, RequestTarget>()
+      const sent = new WeakMap<FeedbackXhr, SentXhr>()
       // Native open runs first and alone decides what is sent: a throwing open changes nothing,
       // so the last successful open's request is still the one a send makes.
       xhrProto.open = function (this: FeedbackXhr, ...args: unknown[]): void {
+        const request = sent.get(this)
+        // A request that already finished (re-opened from a load listener that runs before ours)
+        // keeps its outcome: it is read now, since native open resets the status.
+        if (request && (this as XhrState).readyState === XHR_DONE) request.settle()
         open.apply(this, args)
+        // A successful open ends a request in flight without firing loadend (XHR spec), as
+        // abort() would but silently: it is recorded the way an abort's status 0 is, a network
+        // error, and its loadend listener is removed so the next request can't finish it.
+        request?.cancel()
+        sent.delete(this)
         // Native open already ran, so an unreadable URL (a throwing href getter) must not throw.
         let url: string | undefined
         try {
@@ -392,8 +417,16 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           return
         }
         const { entry } = pending
-        // Listening before the native send: a synchronous request fires loadend inside it.
-        const onLoadEnd = (): void => {
+        let closed = false
+        /** Stops listening; false when the entry was already closed. */
+        const close = (): boolean => {
+          if (closed) return false
+          closed = true
+          this.removeEventListener('loadend', settle)
+          return true
+        }
+        const settle = (): void => {
+          if (!close()) return
           const status = this.status === 0 ? null : this.status
           finishEntry(pending, status)
           if (status === null) entry.errorBody = NETWORK_ERROR
@@ -403,16 +436,24 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           )
             entry.errorBody = scrub(this.responseText)
         }
-        this.addEventListener('loadend', onLoadEnd, { once: true })
+        const cancel = (): void => {
+          if (!close()) return
+          finishEntry(pending, null)
+          entry.errorBody = NETWORK_ERROR
+        }
+        // Listening before the native send: a synchronous request fires loadend inside it.
+        this.addEventListener('loadend', settle, { once: true })
         try {
           send.apply(this, args)
         } catch (error) {
           // Left unrecorded: a second send or one before open made no request (a synchronous
-          // request that fails also throws here, and is the one request this drops).
-          this.removeEventListener('loadend', onLoadEnd)
+          // request that fails also throws here, and is the one request this drops). The
+          // request already in flight, if any, stays the one a re-open closes.
+          close()
           throw error
         }
         pushBounded(network, entry, limit)
+        sent.set(this, { settle, cancel })
       }
       restorers.push(() => {
         xhrProto.open = open

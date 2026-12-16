@@ -9,9 +9,13 @@ import {
 } from './capture'
 import { REDACTED } from './redact'
 
+const XHR_OPENED = 1
+const XHR_DONE = 4
+
 /** An XHR whose `open` / `send` throw and stringify as the native ones do. */
 class FakeXhr extends EventTarget {
   status = 0
+  readyState = 0
   responseType = ''
   responseText = ''
   readonly calls: unknown[][] = []
@@ -20,11 +24,14 @@ class FakeXhr extends EventTarget {
   open(...args: unknown[]): void {
     this.calls.push(['open', ...args])
     // Native open converts both arguments to strings, then rejects an invalid method before it
-    // changes any state.
+    // changes any state. A successful one ends any request in flight without a loadend and
+    // resets the response (status 0).
     const method = String(args[0])
     String(args[1])
     if (method.includes(' ')) throw new DOMException(`'${method}' is not a valid HTTP method.`)
     this.state = 'opened'
+    this.readyState = XHR_OPENED
+    this.status = 0
   }
 
   send(...args: unknown[]): void {
@@ -37,6 +44,7 @@ class FakeXhr extends EventTarget {
     this.status = status
     this.responseText = body
     this.responseType = responseType
+    this.readyState = XHR_DONE
     this.dispatchEvent(new Event('loadend'))
   }
 }
@@ -287,6 +295,98 @@ describe('createFeedbackCapture — XHR', () => {
     xhr.finish(200)
 
     expect(c.snapshot().network).toEqual([])
+  })
+
+  it('records a request cancelled by a re-open as a network error, as abort() would (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/first')
+    xhr.send()
+    h.clock.t += 3
+    // Native open ends the first request without a loadend; its listener must not outlive it.
+    xhr.open('POST', '/second')
+    xhr.send('body')
+    h.clock.t += 5
+    xhr.finish(500, 'second failed', 'text')
+    // A stale listener would also finish an entry here.
+    xhr.dispatchEvent(new Event('loadend'))
+
+    expect(c.snapshot().network).toEqual([
+      {
+        method: 'GET',
+        path: '/first',
+        status: null,
+        durationMs: 3,
+        startedAt: '2026-12-06T12:00:00.000Z',
+        errorBody: 'network error',
+      },
+      {
+        method: 'POST',
+        path: '/second',
+        status: 500,
+        durationMs: 5,
+        startedAt: '2026-12-06T12:00:00.003Z',
+        errorBody: 'second failed',
+      },
+    ])
+  })
+
+  it('leaves a finished request as recorded when its XHR is opened again (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/one')
+    xhr.send()
+    xhr.finish(200)
+    xhr.open('GET', '/two')
+    xhr.send()
+    xhr.finish(404, 'missing', 'text')
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/one', 200, undefined],
+      ['/two', 404, 'missing'],
+    ])
+  })
+
+  it('keeps a request in flight when the re-open throws (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/kept')
+    xhr.send()
+    expect(() => xhr.open('BAD METHOD', '/thrown')).toThrow('is not a valid HTTP method')
+    xhr.finish(404, 'gone', 'text')
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/kept', 404, 'gone'],
+    ])
+  })
+
+  it('keeps a finished request’s outcome when an earlier load listener re-opens (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    // Registered before send, so it runs ahead of the capture's own loadend listener.
+    xhr.addEventListener('loadend', () => xhr.open('GET', '/retry'), { once: true })
+    xhr.open('GET', '/flaky')
+    xhr.send()
+    xhr.finish(503, 'try again', 'text')
+    xhr.send()
+    xhr.finish(200)
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/flaky', 503, 'try again'],
+      ['/retry', 200, undefined],
+    ])
   })
 })
 
