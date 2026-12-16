@@ -549,6 +549,11 @@ function redactProse(text: string): string {
 // header name.
 const HEADER_LINE =
   /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)[ \t]{0,8}[:=][^\n]*/gi
+// The same in a JSON document, whose strings write a tab before the separator as an escape
+// (`Cookie\t: x`, #526). Text that is no JSON document keeps the reading above: there a header in
+// a key would take the key's `: [` and leave a value on the next lines that the key pass hides.
+const JSON_HEADER_LINE =
+  /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)(?:[ \t]|\\t){0,8}[:=][^\n]*/gi
 
 /**
  * Credential header lines, redacted to their line end. In a JSON document (`json`) a header starts
@@ -560,7 +565,7 @@ const HEADER_LINE =
  */
 function redactHeaders(text: string, json: boolean): string {
   if (!json) return text.replace(HEADER_LINE, `$1: ${REDACTED}`)
-  const lines = [...text.matchAll(HEADER_LINE)]
+  const lines = [...text.matchAll(JSON_HEADER_LINE)]
   if (lines.length === 0) return text
   const tokens = jsonTokens(text)
   let out = ''

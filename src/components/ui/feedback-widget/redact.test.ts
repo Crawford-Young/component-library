@@ -1153,6 +1153,29 @@ describe('redactSecrets — credential headers in JSON strings stay valid JSON (
   it('reads a header outside JSON to its line end, as before', () => {
     expect(redactSecrets(`{"a":"cookie=${S}"} tail\nnext`)).toBe(`{"a":"cookie: ${REDACTED}\nnext`)
   })
+
+  it('redacts a header whose name is followed by a JSON-escaped tab (#526)', () => {
+    expect(redactSecrets(`{"a":"Cookie\\t: Basic ${S}"}`)).toBe(`{"a":"Cookie: ${REDACTED}"}`)
+    expect(redactSecrets(`{"a":"Authorization\\t: x"}`)).toBe(`{"a":"Authorization: ${REDACTED}"}`)
+    // Mixed with real spaces, before `=`, then more strings on the line.
+    expect(redactSecrets(`["set-cookie \\t\\t= ${S}","${S}",1]`)).toBe(
+      `["set-cookie: ${REDACTED}",${quoted},${quoted}]`,
+    )
+    const out = redactSecrets(nest({ a: `x-api-key\t: ${S}`, b: 'keep' }, 0))
+    expect(parses(out)).toBe(true)
+    expect(out).not.toContain(S)
+    // A header in a key: the key's value on the next lines goes with the key.
+    expect(redactSecrets(`{"cookie\\t: q": [\n "${S}"]}`)).toBe(
+      `{"cookie: ${REDACTED}": ${quoted}}`,
+    )
+  })
+
+  it('reads a written `\\t` outside JSON as before, so a key keeps its value hidden', () => {
+    expect(redactSecrets(`cookie\\t: ${S}`)).toBe(`cookie\\t: ${S}`)
+    expect(redactSecrets(`#{"a cookie\\t: pwd": [\n "${S}"]}`)).toBe(
+      `#{"a cookie\\t: pwd": ${REDACTED}}`,
+    )
+  })
 })
 
 describe('redactSecrets — URL-encoded runs after a JSON escape stay valid JSON (#519)', () => {
@@ -1355,6 +1378,7 @@ describe('redactSecrets — linear time', () => {
     ['valid JSON: bracketed credential values', (n) => `[${'{"basid":[1,2]},'.repeat(n / 16)}1]`],
     ['valid JSON: header lines', (n) => `[${'"cookie: a",\n'.repeat(n / 13)}1]`],
     ['valid JSON: tokens after a header', (n) => `["cookie: a"${',"b",1'.repeat(n / 6)}]`],
+    ['escaped tabs after header names', (n) => `["${'cookie\\t'.repeat(n / 8)}"]`],
     ['valid JSON: long numbers', (n) => `[${`-1.${'2'.repeat(32)}E+5,`.repeat(n / 40)}1]`],
     ['valid JSON: one long number', (n) => `[${'1'.repeat(n)}]`],
     ['backslash runs before short words', (n) => '\\\\\\\\nAb1'.repeat(n / 8)],
