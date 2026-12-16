@@ -149,9 +149,11 @@ function skipSpace(text: string, start: number): number {
 
 /**
  * End of the object or array opening at `start`, whose strings are at escape `level`; brackets
- * in strings don't count, and a lower-level quote (the string around it closed) ends it.
+ * in strings don't count, and a lower-level quote (the string around it closed) ends it. A
+ * `json` value is a prose value in a string of a JSON document, so its first level-0 quote closes
+ * that string and ends it too.
  */
-function scanContainer(text: string, start: number, level: number): number {
+function scanContainer(text: string, start: number, level: number, json = false): number {
   let depth = 0
   let run = 0
   let i = start
@@ -166,6 +168,7 @@ function scanContainer(text: string, start: number, level: number): number {
       const found = quoteLevel(run)
       if (found < level) return i - run
       if (found === level) {
+        if (json) return i
         i = scanString(text, i, level)
         run = 0
         continue
@@ -309,6 +312,15 @@ const PROSE_SUFFIX =
 const PROSE_NAME =
   /(^|[^\w-])([\w-]+)(['"]?)(?:[ \t]{0,8}([:=])[ \t]{0,8}|[ \t]{1,8}(?:is[ \t]{1,8})?)/g
 const PROSE_VALUE_STOP = /[\s,;&'"}\])]/
+// A value replaced as a JSON string, where the JSON around it needs one.
+const JSON_REDACTED = `"${REDACTED}"`
+
+/** Where a credential value lies in the text, and whether it is replaced as a JSON string. */
+interface ProseValue {
+  readonly start: number
+  readonly end: number
+  readonly json: boolean
+}
 
 /**
  * Names that are credentials only before `:` or `=` (`x-auth: …`, `clientSecretValue = …`), so
@@ -319,18 +331,51 @@ function isProseCredential(name: string, assigned: boolean): boolean {
 }
 
 /**
+ * Whether the quote right before `start` closes a JSON string: what follows it up to the next quote
+ * could sit between two JSON strings (`JSON_GAP`), or is blank to the text end. Every closing quote
+ * in valid JSON passes; a quote opening a prose value (`token: "abc"`) does not.
+ */
+function closesJsonString(text: string, start: number): boolean {
+  const next = text.indexOf(QUOTE, start)
+  if (next === -1) return skipSpace(text, start) === text.length || JSON_GAP.test(text.slice(start))
+  return JSON_GAP.test(text.slice(start, next))
+}
+
+/**
+ * The value named by a credential word that ends a JSON string whose closing quote is right
+ * before `start`: the key's value after `:`, or the next array element after `,`; -1 when the
+ * string is followed by `]`, `}`, the text end or the next key.
+ */
+function valueAfterJsonString(text: string, start: number): number {
+  const separator = skipSpace(text, start)
+  const char = text.charAt(separator)
+  if (char !== ':' && char !== ',') return -1
+  const value = skipSpace(text, separator + 1)
+  if (char === ',' && text.charAt(value) === QUOTE) {
+    if (text.charAt(skipSpace(text, scanString(text, value, 0))) === ':') return -1
+  }
+  return value
+}
+
+/**
  * End of the prose value at `start`: quoted (to its quote or line end; an escaped quote inside a
  * JSON string to its closing quote of the same level), bracketed, or a word. A word ends before an
  * escaped quote, so the backslash closing a JSON string stays; other backslashes are part of it.
+ * A single-quoted or bracketed value also ends at a quote that closes a JSON string: in valid JSON
+ * the value is inside that string, so what follows the quote is the rest of the JSON.
  */
-function proseValueEnd(text: string, start: number): number {
+function proseValueEnd(text: string, start: number, json: boolean): number {
   const first = text.charAt(start)
-  if (first === '{' || first === '[') return scanContainer(text, start, 0)
+  if (first === '{' || first === '[') return scanContainer(text, start, 0, json)
   if (first === '"' || first === "'") {
+    let run = 0
     for (let i = start + 1; i < text.length; i += 1) {
       const char = text.charAt(i)
       if (char === first) return i + 1
       if (char === NEWLINE) return i
+      // In a JSON document, the first unescaped double quote closes the string the value is in.
+      if (json && char === QUOTE && run % 2 === 0) return i
+      run = char === BACKSLASH ? run + 1 : 0
     }
     return text.length
   }
@@ -349,9 +394,67 @@ function proseValueEnd(text: string, start: number): number {
   return i
 }
 
-function redactProse(text: string): string {
-  let out = ''
-  let last = 0
+/**
+ * The JSON value at `start` (-1: none), replaced whole as a JSON string, when what follows it can
+ * follow a JSON value; undefined otherwise, or when an earlier pass already redacted it.
+ */
+function jsonProseValue(text: string, start: number): ProseValue | undefined {
+  if (start === -1 || text.startsWith(JSON_REDACTED, start)) return undefined
+  const end = jsonValueEnd(text, start, 0)
+  if (end === start || !closesJsonString(text, end)) return undefined
+  return { start, end, json: true }
+}
+
+/**
+ * The values of a credential name ending at `start`, in order. A credential word ending a JSON
+ * string (`["token:", 1]`) names the JSON key value or array element after it, if any; the quote
+ * closing the string is part of no value. A name closing a JSON key (`{"basid": 1}`, the `key`
+ * shape) names its JSON value. A single-quoted or bracketed value left open at the end of its JSON
+ * string (`{"pwd is '[": "abc"}`) ends there and goes on as the JSON value after that string. A
+ * value that isn't JSON is read as prose.
+ */
+function valuesInJson(text: string, start: number, key: boolean): ProseValue[] {
+  const values: ProseValue[] = []
+  if (key) {
+    const value = jsonProseValue(text, start)
+    if (value !== undefined) return [value]
+  } else if (text.charAt(start) === QUOTE && closesJsonString(text, start + 1)) {
+    const value = jsonProseValue(text, valueAfterJsonString(text, start + 1))
+    return value === undefined ? values : [value]
+  }
+  const end = proseValueEnd(text, start, true)
+  if (end === start) return values
+  values.push({ start, end, json: false })
+  const first = text.charAt(start)
+  const open = first === "'" || first === '{' || first === '['
+  if (!open || text.charAt(end) !== QUOTE) return values
+  const value = jsonProseValue(text, valueAfterJsonString(text, end + 1))
+  if (value !== undefined) values.push(value)
+  return values
+}
+
+/** Whether `text` is one whole JSON document. */
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The value of a credential name ending at `start` read as prose: none or one. */
+function valuesAsProse(text: string, start: number): ProseValue[] {
+  const end = proseValueEnd(text, start, false)
+  return end === start ? [] : [{ start, end, json: false }]
+}
+
+/**
+ * The values one prose pass replaces, in order; `json` reads them as being in the strings of a
+ * JSON document.
+ */
+function proseValues(text: string, json: boolean): ProseValue[] {
+  const values: ProseValue[] = []
   PROSE_NAME.lastIndex = 0
   for (let match = PROSE_NAME.exec(text); match; match = PROSE_NAME.exec(text)) {
     const start = match.index + match[0].length
@@ -367,13 +470,75 @@ function redactProse(text: string): string {
     const quoted = text.charAt(opener) === '"' || text.charAt(opener) === "'"
     if (text.startsWith(REDACTED, quoted ? opener + 1 : start)) continue
     if (!isProseCredential(match[2], assigned)) continue
-    const end = proseValueEnd(text, start)
-    if (end === start) continue
-    out += text.slice(last, start) + REDACTED
-    last = end
-    PROSE_NAME.lastIndex = end
+    // A double quote then `:` after the name closes a JSON key.
+    const found = json
+      ? valuesInJson(text, start, match[3] === QUOTE && match[4] === ':')
+      : valuesAsProse(text, start)
+    for (const value of found) {
+      values.push(value)
+      PROSE_NAME.lastIndex = value.end
+    }
+  }
+  return values
+}
+
+/**
+ * `text` with each value replaced, as a JSON string where it is one; a value starting inside the
+ * one before it is already gone.
+ */
+function replaceValues(text: string, values: readonly ProseValue[]): string {
+  let out = ''
+  let last = 0
+  for (const value of values) {
+    if (value.start < last) continue
+    out += text.slice(last, value.start) + (value.json ? JSON_REDACTED : REDACTED)
+    last = value.end
   }
   return out + text.slice(last)
+}
+
+const JSON_PUNCTUATION = `${JSON_SPACE}{}[],:`
+
+/** The strings and scalars of the JSON document `text`, in order, each as a JSON value. */
+function jsonTokens(text: string): ProseValue[] {
+  const tokens: ProseValue[] = []
+  let i = 0
+  while (i < text.length) {
+    if (JSON_PUNCTUATION.includes(text.charAt(i))) i += 1
+    else {
+      const end = jsonValueEnd(text, i, 0)
+      tokens.push({ start: i, end, json: true })
+      i = end
+    }
+  }
+  return tokens
+}
+
+/** The tokens (in order) that overlap one of the ranges (in order, disjoint). */
+function overlapping(tokens: readonly ProseValue[], ranges: readonly ProseValue[]): ProseValue[] {
+  const hit: ProseValue[] = []
+  let r = 0
+  for (const token of tokens) {
+    while (r < ranges.length && ranges[r].end <= token.start) r += 1
+    if (r < ranges.length && ranges[r].start < token.end) hit.push(token)
+  }
+  return hit
+}
+
+/**
+ * Prose values read as prose throughout. A JSON document that reading would leave invalid loses
+ * every string or scalar (keys too) the prose reading touched, whole, as `"[redacted]"`, so it
+ * hides at least as much and stays valid; elsewhere its values are read inside its JSON strings.
+ * Both lists are sorted, so the sort only merges two runs; a JSON-aware value starting where a
+ * hidden token does is that same token (a container value starts at its bracket).
+ */
+function redactProse(text: string): string {
+  const prose = proseValues(text, false)
+  const read = replaceValues(text, prose)
+  if (!isJson(text) || isJson(read)) return read
+  const hidden = overlapping(jsonTokens(text), prose)
+  const values = [...hidden, ...proseValues(text, true)].sort((a, b) => a.start - b.start)
+  return replaceValues(text, values)
 }
 
 // --- Token shapes and query pairs -------------------------------------------------------------
