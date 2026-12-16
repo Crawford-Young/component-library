@@ -550,6 +550,119 @@ describe('createFeedbackCapture — XHR', () => {
     }
   })
 
+  it('replaces an accessor abort through its setter and skips one whose getter throws (#482)', () => {
+    const nativeAbort = FakeXhr.prototype.abort
+    let current = nativeAbort
+    const assigned: unknown[] = []
+    const shapes: { readonly label: string; readonly descriptor: PropertyDescriptor }[] = [
+      {
+        label: 'throwing getter',
+        descriptor: {
+          get(): never {
+            throw new Error('abort getter from the app')
+          },
+          configurable: true,
+        },
+      },
+      {
+        label: 'getter and setter',
+        descriptor: {
+          get: () => current,
+          set(value: typeof nativeAbort) {
+            assigned.push(value)
+            current = value
+          },
+          configurable: true,
+        },
+      },
+    ]
+    for (const { label, descriptor } of shapes) {
+      const h = makeHarness()
+      class AccessorXhr extends FakeXhr {}
+      Object.defineProperty(AccessorXhr.prototype, 'abort', descriptor)
+      const { open, send } = AccessorXhr.prototype
+      const target = { ...h.target, XMLHttpRequest: AccessorXhr }
+      const c = capture({ ...h, target })
+
+      let release = NOOP
+      expect(() => {
+        release = c.install()
+      }, label).not.toThrow()
+      expect(c.isInstalled(), label).toBe(true)
+      expect(target.fetch, label).not.toBe(h.fetchMock)
+      expect(AccessorXhr.prototype.open, label).not.toBe(open)
+      expect(AccessorXhr.prototype.send, label).not.toBe(send)
+      const xhr = new AccessorXhr()
+      xhr.open('GET', '/accessor')
+      xhr.send()
+      xhr.finish(500, 'failed', 'text')
+      release()
+
+      expect(c.isInstalled(), label).toBe(false)
+      expect(target.fetch, label).toBe(h.fetchMock)
+      expect(AccessorXhr.prototype.open, label).toBe(open)
+      expect(AccessorXhr.prototype.send, label).toBe(send)
+      expect(
+        c.snapshot().network.map((e) => [e.path, e.status]),
+        label,
+      ).toEqual([['/accessor', 500]])
+    }
+    // The setter got the patch, then the original back.
+    expect(assigned).toHaveLength(2)
+    expect(assigned[0]).not.toBe(nativeAbort)
+    expect(assigned[1]).toBe(nativeAbort)
+    expect(current).toBe(nativeAbort)
+  })
+
+  it('applies no patch at all when one cannot be installed, throwing as before (#482)', () => {
+    const h = makeHarness()
+    class FrozenXhr extends FakeXhr {}
+    Object.freeze(FrozenXhr.prototype)
+    const target = { ...h.target, XMLHttpRequest: FrozenXhr }
+    const c = capture({ ...h, target })
+    expect(() => c.install()).toThrow(TypeError)
+    expect(c.isInstalled()).toBe(false)
+    expect(target.fetch).toBe(h.fetchMock)
+    expect(target.console.warn).toBe(h.warnMock)
+
+    // Only send fixed: open was already patched, and is put back.
+    const h2 = makeHarness()
+    class FixedSendXhr extends FakeXhr {}
+    const { open } = FixedSendXhr.prototype
+    Object.defineProperty(FixedSendXhr.prototype, 'send', {
+      value: FakeXhr.prototype.send,
+      writable: false,
+      configurable: true,
+    })
+    const target2 = { ...h2.target, XMLHttpRequest: FixedSendXhr }
+    const c2 = capture({ ...h2, target: target2 })
+    expect(() => c2.install()).toThrow(TypeError)
+    expect(c2.isInstalled()).toBe(false)
+    expect(FixedSendXhr.prototype.open).toBe(open)
+    expect(target2.fetch).toBe(h2.fetchMock)
+  })
+
+  it('never throws out of a re-open when removing its loadend listener throws (#482)', () => {
+    const h = makeHarness()
+    class NoRemoveXhr extends FakeXhr {
+      removeEventListener(): void {
+        throw new Error('removeEventListener from the app')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: NoRemoveXhr } })
+    c.install()
+    const xhr = new NoRemoveXhr()
+    xhr.open('GET', '/first')
+    xhr.send()
+    expect(() => xhr.open('GET', '/second')).not.toThrow()
+    xhr.send()
+    xhr.finish(500, 'second failed', 'text')
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+      ['/first', null, 'network error'],
+      ['/second', 500, 'second failed'],
+    ])
+  })
+
   it('calls native abort or open even when reading the finished request throws (#482)', () => {
     const h = makeHarness()
     const c = capture(h)

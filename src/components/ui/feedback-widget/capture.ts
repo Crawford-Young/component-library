@@ -365,8 +365,8 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
     }
   }
 
-  function patch(target: FeedbackCaptureTarget): () => void {
-    const restorers: (() => void)[] = []
+  /** Applies every patch, registering each one's restorer as soon as it is in place. */
+  function applyPatches(target: FeedbackCaptureTarget, restorers: (() => void)[]): void {
     const base = target.location?.href
 
     const originalFetch = target.fetch
@@ -403,7 +403,14 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
 
     const xhrProto: AbortableXhrPrototype | undefined = target.XMLHttpRequest?.prototype
     if (xhrProto) {
-      const { open, send, abort } = xhrProto
+      const { open, send } = xhrProto
+      // An abort getter that throws leaves abort unpatched, as one that can't be replaced does.
+      let abort: AbortableXhrPrototype['abort']
+      try {
+        abort = xhrProto.abort
+      } catch {
+        abort = undefined
+      }
       const opened = new WeakMap<FeedbackXhr, RequestTarget>()
       const sent = new WeakMap<FeedbackXhr, SentXhr>()
       // Native open runs first and alone decides what is sent: a throwing open changes nothing,
@@ -429,6 +436,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         if (url === undefined) opened.delete(this)
         else opened.set(this, { method: args[0], url })
       }
+      restorers.push(() => {
+        xhrProto.open = open
+      })
       xhrProto.send = function (this: FeedbackXhr, ...args: unknown[]): void {
         const pending = startEntry(() => opened.get(this), base)
         if (!pending) {
@@ -441,7 +451,13 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         const close = (): boolean => {
           if (closed) return false
           closed = true
-          this.removeEventListener('loadend', settle)
+          // Best effort: a listener left in place finds the entry closed and does nothing, and a
+          // native call that already ran must never throw because of it.
+          try {
+            this.removeEventListener('loadend', settle)
+          } catch {
+            // Kept listening; `closed` already stops it.
+          }
           return true
         }
         const settle = (): void => {
@@ -478,7 +494,6 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         sent.set(this, { settle, cancel })
       }
       restorers.push(() => {
-        xhrProto.open = open
         xhrProto.send = send
       })
       if (abort) {
@@ -490,7 +505,8 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           if (request) settleIfDone(this, request)
           return abort.apply(this, args)
         }
-        // A prototype whose abort is read-only or a getter keeps it: the other patches still work.
+        // An accessor abort with a setter is replaced through it; a read-only one (no setter, or
+        // not writable) keeps its own, and the other patches still work.
         try {
           xhrProto.abort = patched
           restorers.push(() => {
@@ -524,18 +540,33 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         targetConsole[level] = original
       })
     }
+  }
 
-    return () => {
+  /**
+   * Patches `target`, returning the undo. A patch that throws (a frozen prototype) first undoes
+   * the ones already applied, so a capture is either fully installed or not at all.
+   */
+  function patch(target: FeedbackCaptureTarget): () => void {
+    const restorers: (() => void)[] = []
+    const restoreAll = (): void => {
       for (const undo of restorers) undo()
     }
+    try {
+      applyPatches(target, restorers)
+    } catch (error) {
+      restoreAll()
+      throw error
+    }
+    return restoreAll
   }
 
   return {
     install() {
       const target = resolveTarget()
       if (!target) return NOOP
+      // Counted only once patched: an install that throws holds nothing.
+      if (holds === 0) restore = patch(target)
       holds += 1
-      if (holds === 1) restore = patch(target)
       let released = false
       return () => {
         if (released) return

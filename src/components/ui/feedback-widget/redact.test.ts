@@ -618,6 +618,10 @@ describe('redactSecrets — prose and HTML', () => {
     expect(redactSecrets(`<input name="password" value='a content="${S}">`)).toContain(
       `content="${REDACTED}">`,
     )
+    // Nor does an escaped one in escaped markup.
+    expect(redactSecrets(`<input name=\\"password\\" value=\\'a content=\\"${S}\\">`)).toBe(
+      `<input name=\\"password\\" value=\\'a content=\\"${REDACTED}\\">`,
+    )
     // A value ending in a backslash still closes at its own quote.
     const backslash = redactSecrets(JSON.stringify({ a: `${open}${S}\\">` }))
     expect(JSON.parse(backslash)).toEqual({ a: `${open}${REDACTED}">` })
@@ -638,6 +642,28 @@ describe('redactSecrets — prose and HTML', () => {
       const out = redactSecrets(JSON.stringify({ html: tag }))
       expect(out, tag).not.toContain('SEKRIT')
       expect(JSON.parse(out).html, tag).toContain(REDACTED)
+    }
+  })
+
+  it('never lets an escaped-quote attribute hide a later attribute main redacts (#480)', () => {
+    const secret = 'hunterzz'
+    const tags = [
+      // An escaped value read past a later value= / content=, at every escape depth.
+      `<input name="password" value=\\"abc value="${secret}">`,
+      `<input name="password" value=\\'abc value='${secret}'>`,
+      `<input name="password" value=\\"abc content="${secret}">`,
+      `<input name="password" value=\\\\"abc value="${secret}">`,
+      `<input name="password" value=\\\\\\"a\\" value="${secret}">`,
+      `<meta name="api_key" content=\\"\\" content="${secret}">`,
+      // An escaped name read past a later name=.
+      `<input id=\\"a name="password" value="${secret}">`,
+      `<input type=\\'a name='password' value='${secret}'>`,
+      `<input value=\\"x name="password" value="${secret}">`,
+    ]
+    for (const tag of tags) {
+      const out = redactSecrets(tag)
+      expect(out, tag).not.toContain(secret)
+      expect(out, tag).toContain(REDACTED)
     }
   })
 })
