@@ -726,8 +726,41 @@ function redactEncoded(text: string): string {
   })
 }
 
+// A 32+ hex run right after a `\n`, `\t` or `\r` escape, written as a backslash or as `%5C` (groups:
+// the backslash run, the letter). Every pass above leaves one: the letter is a word character, so
+// the hex pass finds no boundary, and lowercase hex never looks random. Each pattern starts only at
+// the beginning of a backslash run, so no run is rescanned. The letter is lowercase only: `\N` in
+// `C:\data\N…` is no escape.
+const ESCAPED_HEX = /(?<!\\)(\\+)([nrt])[0-9a-fA-F]{32,}\b/g
+const URL_ESCAPED_HEX = /(?<!%5[Cc])((?:%5[Cc])+)([nrt])[0-9a-fA-F]{32,}\b/g
+// The length of `%5C`.
+const ENCODED_BACKSLASH_LENGTH = 3
+
+/** Hides each `pattern` run's hex digits where its last backslash (`width` long) is an escape. */
+function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: string): string {
+  return text.replace(pattern, (run, slashes: string, letter: string) =>
+    (slashes.length / width) % 2 === 1 ? `${slashes}${letter}${marker}` : run,
+  )
+}
+
+/**
+ * Hides the hex digits of each run after an escape, keeping the escape (`\n[redacted]`, or
+ * `%5Cn%5Bredacted%5D` in URL-encoded text): the last backslash is an escape only after an even
+ * run of them. A final pass over the finished output, it only rewrites hex digits still visible
+ * there, so it never shows anything the passes before it hid (#527).
+ */
+function redactEscapedHex(text: string): string {
+  const plain = hideEscapedHex(text, ESCAPED_HEX, 1, REDACTED)
+  return hideEscapedHex(
+    plain,
+    URL_ESCAPED_HEX,
+    ENCODED_BACKSLASH_LENGTH,
+    encodeURIComponent(REDACTED),
+  )
+}
+
 function redactText(text: string): string {
-  return redactPlainText(redactEncoded(text))
+  return redactEscapedHex(redactPlainText(redactEncoded(text)))
 }
 
 /**
