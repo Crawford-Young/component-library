@@ -1270,9 +1270,10 @@ describe('redactSecrets — an escaped hex run one JSON level down (#539)', () =
   })
 })
 
-// One JSON level down a run of digits after an escape may be a number (`:` is `:` there,
-// `\t` whitespace): a marker in its place would break that level, so the final pass keeps any run
-// that could be part of a JSON number, digits with at most one `e`.
+// One JSON level down a run of digits after a `\u` escape may be a number (`\u003a` is `:` there):
+// a marker in its place would break that level, so the final pass keeps any run that could be part
+// of a JSON number, digits with at most one `e`. The same holds for a nested escape (#539). A
+// top-level `\n`, `\t` or `\r` run is hidden as the previous release hid it, digits or not.
 describe('redactSecrets — an escaped run that could be a JSON number one level down', () => {
   const DIGITS = '1234567890'.repeat(3) + '12'
   const ENCODED = encodeURIComponent(REDACTED)
@@ -1292,9 +1293,7 @@ describe('redactSecrets — an escaped run that could be a JSON number one level
     ['a minus sign', `{"a":"[\\u002d${DIGITS}]"}`],
     ['an exponent sign', `{"a":"[1e\\u002b${DIGITS}]"}`],
     ['a line feed', `{"a":"[\\u000a${DIGITS}]"}`],
-    ['a `\\t` escape (#527)', `{"a":"[\\t${DIGITS}]"}`],
-    ['a `\\n` escape (#527)', `{"a":"[\\n${DIGITS}]"}`],
-  ])('keeps a number after an escape for %s, so both levels stay valid', (_, text) => {
+  ])('keeps a number after a `\\u` escape for %s, so both levels stay valid', (_, text) => {
     expect(parseLevels(text)).toBeDefined()
     expect(redactSecrets(text)).toBe(text)
     const encoded = urlForm(text)
@@ -1306,13 +1305,22 @@ describe('redactSecrets — an escaped run that could be a JSON number one level
     expect(redactSecrets(text)).toBe(text)
   })
 
+  // Known trade-off: the previous release hides these too, and the final pass never shows what an
+  // earlier release hid, so `[\t<digits>]` stays invalid one level down.
+  it('hides a run after a top-level `\\n`, `\\t` or `\\r` escape even when it is a number', () => {
+    for (const l of ['n', 't', 'r']) {
+      expect(redactSecrets(`{"a":"[\\${l}${DIGITS}]"}`)).toBe(`{"a":"[\\${l}${REDACTED}]"}`)
+      expect(redactSecrets(`{"a":"[\\${l}1234e${DIGITS}]"}`)).toBe(`{"a":"[\\${l}${REDACTED}]"}`)
+      expect(redactSecrets(`q=%5c${l}${DIGITS}`)).toBe(`q=%5c${l}${ENCODED}`)
+    }
+  })
+
   it('keeps digits with one `e`, the way a number is written', () => {
     const kept = [
       `{"a":"[\\u00201234e${DIGITS}]"}`,
       `{"a":"[\\u0020${DIGITS}e5]"}`,
-      `{"a":"[\\t${DIGITS}e]"}`,
       `q=%5cu0020${DIGITS}`,
-      `q=%5cn1234e${DIGITS}`,
+      `q=%5cu00201234e${DIGITS}`,
     ]
     for (const text of kept) expect(redactSecrets(text)).toBe(text)
   })
@@ -1320,8 +1328,9 @@ describe('redactSecrets — an escaped run that could be a JSON number one level
   it('hides a run with any other hex letter or a second `e`', () => {
     for (const run of [`${DIGITS}a`, `f${DIGITS}`, `12e34e${DIGITS}`]) {
       expect(redactSecrets(`{"a":"[\\u0020${run}]"}`)).toBe(`{"a":"[\\u0020${REDACTED}]"}`)
-      expect(redactSecrets(`{"a":"[\\t${run}]"}`)).toBe(`{"a":"[\\t${REDACTED}]"}`)
       expect(redactSecrets(`q=%5cu0020${run}`)).toBe(`q=%5cu0020${ENCODED}`)
+      const nested = JSON.stringify({ a: JSON.stringify({ b: `\n${run}` }) })
+      expect(redactSecrets(nested)).not.toContain(run)
     }
   })
 })

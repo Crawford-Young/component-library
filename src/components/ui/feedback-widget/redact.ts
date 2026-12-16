@@ -769,12 +769,21 @@ function endsInEscape(run: number, quote: number): boolean {
 }
 
 /**
+ * Whether the `hex` run after `escape` (its backslash run `run` long, already an escape) stays
+ * because it could be part of a JSON number one level down (`NUMBER_PART`; `\u003a1234…` is
+ * `:1234…` there): only after a `\u` escape or a nested one (an even run), never after a
+ * top-level `\n`, `\t` or `\r`, whose run the previous release hid, digits or not (#527).
+ */
+function keptAsNumber(escape: string, run: number, hex: string): boolean {
+  return (escape.length > 1 || run % 2 === 0) && NUMBER_PART.test(hex)
+}
+
+/**
  * Hides each `pattern` run's hex digits where its backslashes (each `width` long) end in an
  * escape, keeping the escape, unless it is a `\u` escape for part of an escape one level down
- * (`partOfEscape`) or the run could be part of a JSON number one level down (`NUMBER_PART`,
- * `\u003a1234…` is `:1234…` there): then the run stays. A quote match (a backslash run and a
- * quote, each `width` long, no group set) only records its backslash run, so the pass stays one
- * linear scan.
+ * (`partOfEscape`) or the run could be a JSON number there (`keptAsNumber`): then the run stays.
+ * A quote match (a backslash run and a quote, each `width` long, no group set) only records its
+ * backslash run, so the pass stays one linear scan.
  */
 function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: string): string {
   let quote = 0
@@ -783,10 +792,9 @@ function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: st
       quote = match.length / width - 1
       return match
     }
-    const run = match.slice(slashes.length + escape.length)
-    return endsInEscape(slashes.length / width, quote) &&
-      !partOfEscape(escape) &&
-      !NUMBER_PART.test(run)
+    const run = slashes.length / width
+    const hex = match.slice(slashes.length + escape.length)
+    return endsInEscape(run, quote) && !partOfEscape(escape) && !keptAsNumber(escape, run, hex)
       ? `${slashes}${escape}${marker}`
       : match
   })
@@ -796,9 +804,9 @@ function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: st
  * Hides the hex digits of each run after an escape, keeping the escape (`\n[redacted]`,
  * `\u0020[redacted]`, or `%5Cn%5Bredacted%5D` in URL-encoded text): the last backslash is an
  * escape only after an even run of them, or one JSON level down (`endsInEscape`); a run that could
- * be a JSON number one level down stays, as the passes above keep it. A final pass over the
- * finished output, it only rewrites hex digits still visible there, so it never shows anything the
- * passes before it hid (#527).
+ * be a JSON number one level down after a `\u` or nested escape stays (`keptAsNumber`). A final
+ * pass over the finished output, it only rewrites hex digits still visible there, so it never
+ * shows anything the passes before it hid (#527).
  */
 function redactEscapedHex(text: string): string {
   const plain = hideEscapedHex(text, ESCAPED_HEX, 1, REDACTED)
