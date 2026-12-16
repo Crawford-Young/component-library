@@ -346,10 +346,14 @@ function watchOpen(
       }
     },
   }
-  // Registered before the listeners go on, so one an app fires from addEventListener finds it.
+  // Registered before the listeners go on, so one an app fires from addEventListener finds it;
+  // once that has used the open up, no further listener goes on.
   const ref = pending.add(record)
   try {
-    for (const type of OPEN_USED_EVENTS) xhr.addEventListener(type, use)
+    for (const type of OPEN_USED_EVENTS) {
+      if (record.used) break
+      xhr.addEventListener(type, use)
+    }
   } catch {
     // Unwatched: the open is used up only by a send through the patch.
   }

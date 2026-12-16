@@ -573,7 +573,7 @@ const looksRandom = (run: string): boolean =>
 const ESCAPE_LETTER = /^[bfnrt]/
 
 /**
- * A redacted run with the backslashes before it. In a JSON document (`json`) an odd backslash run
+ * A redacted run with the backslashes before it. In captured JSON (`json`) an odd backslash run
  * before an escape letter is the text's own escape, a control character and never part of a
  * token, so it stays. Any other run goes with the token: it is a literal backslash (outside JSON
  * the letter after one starts the token, as main hid it), a `\u` escape whose digits are in the
@@ -586,11 +586,18 @@ function redactRun(match: string, slashes: string, json: boolean): string {
 }
 
 /**
- * Redacts each `pattern` run (group 1 its backslashes) that `secret` accepts. Whether `text` is
- * JSON is read once per pass, so the pass stays linear.
+ * Redacts each `pattern` run (group 1 its backslashes) that `secret` accepts. Escapes count only
+ * when the captured text was JSON (`captured`) too: an earlier pass that replaces the invalid part
+ * of a document leaves JSON whose backslashes were literal as captured, so the letter after one
+ * still starts the token. Whether `text` is JSON is read once per pass, so the pass stays linear.
  */
-function redactRuns(text: string, pattern: RegExp, secret: (run: string) => boolean): string {
-  const json = isJson(text)
+function redactRuns(
+  text: string,
+  pattern: RegExp,
+  secret: (run: string) => boolean,
+  captured: boolean,
+): string {
+  const json = captured && isJson(text)
   return text.replace(pattern, (match, slashes: string) =>
     secret(match.slice(slashes.length)) ? redactRun(match, slashes, json) : match,
   )
@@ -609,14 +616,15 @@ function cutAtTokenBoundary(text: string, max: number): string {
 }
 
 function redactPlainText(text: string): string {
+  const captured = isJson(text)
   let out = text
   for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
   // JSON fields keep `"code": "E_X"` (credential names only); query pairs also scrub `code=`.
   out = redactJson(redactHtml(out)).replace(QUERY_PAIR, (pair, before: string, name: string) =>
     isSensitiveParamName(name) ? `${before}${name}=${REDACTED}` : pair,
   )
-  out = redactRuns(redactProse(out), HEX_RUN, () => true)
-  return redactRuns(out, BASE64_RUN, looksRandom)
+  out = redactRuns(redactProse(out), HEX_RUN, () => true, captured)
+  return redactRuns(out, BASE64_RUN, looksRandom, captured)
 }
 
 // A run of percent-encoded, unreserved and `+` characters (group 2; group 1 is the character

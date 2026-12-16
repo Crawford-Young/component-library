@@ -1044,6 +1044,19 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     expect(redactSecrets(`["\\${letter}${run}"] tail`)).toBe(`["${REDACTED}"] tail`)
   })
 
+  // Earlier passes (a JSON field, prose, a query pair, the hex pass) can turn text that was not
+  // JSON into JSON before a run is redacted; the letter is still the start of the token.
+  it.each([
+    [`{"password":"\\q","x":"\\n${B64}"}`, `{"password":"${REDACTED}","x":"${REDACTED}"}`],
+    [`{"token":nope,"x":"\\t${B64}"}`, `{"token":"${REDACTED}","x":"${REDACTED}"}`],
+    [`{"x":"password: \\q","y":"\\r${B64}"}`, `{"x":"password: ${REDACTED}","y":"${REDACTED}"}`],
+    [`["\\f${B64}", "token=\\q"]`, `["${REDACTED}", "token=${REDACTED}"]`],
+    [`["\\a${HEX}", "\\n${B64}"]`, `["${REDACTED}", "${REDACTED}"]`],
+  ])('hides the escape letter in %j, which only earlier passes make JSON', (text, clean) => {
+    expect(() => JSON.parse(text) as unknown).toThrow()
+    expect(redactSecrets(text)).toBe(clean)
+  })
+
   it('keeps the document valid where the backslashes before a run are no escape of its own', () => {
     // An escape a level down, a literal backslash, or a `\u` escape whose digits join the run:
     // the backslashes go with the run, so no level is left with a dangling escape.

@@ -1381,6 +1381,34 @@ describe('createFeedbackCapture — XHR', () => {
     expect(watching()).toEqual([1, 1])
   })
 
+  it('unwatches an open whose listener the app fires from addEventListener (#505)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    // What the dispatch would report: an error thrown by the capture's own listener.
+    const errors: unknown[] = []
+    class EagerXhr extends Xhr {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        super.addEventListener(type, listener)
+        if (type !== 'loadstart' || typeof listener !== 'function') return
+        try {
+          listener.call(this, new Event(type))
+        } catch (error) {
+          errors.push(error)
+        }
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+
+    new EagerXhr().open('GET', '/a')
+
+    expect(errors).toEqual([])
+    // Used up as it was watched: no listener is left for it, and release has none to remove.
+    expect(watching()).toEqual([0, 0])
+    expect(() => release()).not.toThrow()
+    expect(watching()).toEqual([0, 0])
+  })
+
   it('does not keep an unsent open alive through its release registry (#505)', () => {
     const h = makeHarness()
     const { Xhr } = watchedXhr()
