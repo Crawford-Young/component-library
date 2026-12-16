@@ -1314,6 +1314,119 @@ describe('createFeedbackCapture — XHR', () => {
     expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/b', 200]])
   })
 
+  /** An XHR class whose live loadstart / readystatechange watcher count is readable. */
+  function watchedXhr(): { Xhr: typeof FakeXhr; watching: () => number[] } {
+    const active = new Map<string, Set<unknown>>()
+    const listeners = (type: string): Set<unknown> => {
+      const set = active.get(type) ?? new Set()
+      active.set(type, set)
+      return set
+    }
+    class WatchedXhr extends eventfulXhr() {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        listeners(type).add(listener)
+        super.addEventListener(type, listener)
+      }
+      removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        listeners(type).delete(listener)
+        super.removeEventListener(type, listener)
+      }
+    }
+    return {
+      Xhr: WatchedXhr,
+      watching: () => [listeners('loadstart').size, listeners('readystatechange').size],
+    }
+  }
+
+  it('unwatches opens never sent on release (#505)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const first = new Xhr()
+    const second = new Xhr()
+    first.open('GET', '/a')
+    second.open('GET', '/b')
+    second.send()
+    expect(watching()).toEqual([1, 1])
+
+    release()
+
+    expect(watching()).toEqual([0, 0])
+  })
+
+  it('still releases the other watchers when one removeEventListener throws (#505)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    class Throwing extends Xhr {
+      removeEventListener(): void {
+        throw new Error('removeEventListener from the app')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const bad = new Throwing()
+    bad.open('GET', '/a')
+    const good = new Xhr()
+    good.open('GET', '/b')
+
+    expect(() => release()).not.toThrow()
+    expect(watching()).toEqual([1, 1])
+  })
+
+  it('does not keep an unsent open alive through its release registry (#505)', () => {
+    const h = makeHarness()
+    const { Xhr } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const real = (globalThis as { WeakRef?: unknown }).WeakRef
+    const refs: object[] = []
+    class SpyRef<T extends object> {
+      constructor(readonly value: T) {
+        refs.push(this)
+      }
+      deref(): T | undefined {
+        return this.value
+      }
+    }
+    vi.stubGlobal('WeakRef', SpyRef)
+    try {
+      new Xhr().open('GET', '/a')
+    } finally {
+      vi.stubGlobal('WeakRef', real)
+    }
+    // The registry holds the open through a WeakRef, never the XHR or its open directly.
+    expect(refs).toHaveLength(1)
+    release()
+  })
+
+  it('prunes registry entries whose open was collected (#505)', () => {
+    const h = makeHarness()
+    const { Xhr } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    const real = (globalThis as { WeakRef?: unknown }).WeakRef
+    let collected = false
+    const refs: { deref: () => unknown }[] = []
+    class DeadRef<T extends object> {
+      constructor(readonly value: T) {
+        refs.push(this)
+      }
+      deref(): T | undefined {
+        return collected ? undefined : this.value
+      }
+    }
+    vi.stubGlobal('WeakRef', DeadRef)
+    try {
+      for (let i = 0; i < 100; i += 1) new Xhr().open('GET', `/${i}`)
+      collected = true
+      for (let i = 0; i < 100; i += 1) new Xhr().open('GET', `/more${i}`)
+      expect(() => release()).not.toThrow()
+    } finally {
+      vi.stubGlobal('WeakRef', real)
+    }
+  })
+
   it('records as before when the open listeners cannot be added (#500)', () => {
     const h = makeHarness()
     class NoWatchXhr extends FakeXhr {

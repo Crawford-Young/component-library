@@ -325,6 +325,7 @@ function watchOpen(
   xhr: FeedbackXhr,
   target: RequestTarget,
   opened: WeakMap<FeedbackXhr, OpenedXhr>,
+  pending: PendingOpens,
 ): OpenedXhr {
   const use = (): void => {
     record.used = true
@@ -335,6 +336,7 @@ function watchOpen(
     target,
     used: false,
     unwatch: () => {
+      pending.refs.delete(ref)
       for (const type of OPEN_USED_EVENTS) {
         try {
           xhr.removeEventListener(type, use)
@@ -344,13 +346,48 @@ function watchOpen(
       }
     },
   }
+  const ref = new WeakRef(record)
   try {
     for (const type of OPEN_USED_EVENTS) xhr.addEventListener(type, use)
   } catch {
     // Unwatched: the open is used up only by a send through the patch.
   }
   opened.set(xhr, record)
+  pending.add(ref)
   return record
+}
+
+const PENDING_PRUNE_FLOOR = 64
+
+// ES2021, which every supported browser has; this repo's lib stops at ES2020.
+interface WeakRef<T extends object> {
+  deref(): T | undefined
+}
+declare const WeakRef: new <T extends object>(target: T) => WeakRef<T>
+
+/**
+ * The opens still watched, for release to unwatch. Held by WeakRef: the record is reachable only
+ * through its XHR (the map entry and the listeners), so an XHR the app drops unsent is still
+ * collected, as on main. A Set of the records would pin every such XHR until release. An entry
+ * drops when its open is unwatched; the ones whose open was collected are pruned as the set
+ * doubles, so it stays proportional to the opens alive.
+ */
+class PendingOpens {
+  readonly refs = new Set<WeakRef<OpenedXhr>>()
+  private pruneAt = PENDING_PRUNE_FLOOR
+
+  add(ref: WeakRef<OpenedXhr>): void {
+    this.refs.add(ref)
+    if (this.refs.size < this.pruneAt) return
+    for (const held of this.refs) if (held.deref() === undefined) this.refs.delete(held)
+    this.pruneAt = Math.max(PENDING_PRUNE_FLOOR, this.refs.size * 2)
+  }
+
+  /** Unwatches every open still pending, then forgets them. */
+  releaseAll(): void {
+    for (const held of [...this.refs]) held.deref()?.unwatch()
+    this.refs.clear()
+  }
 }
 
 /** True when `xhr` reads OPENED; false when it reads anything else or its getter throws. */
@@ -546,6 +583,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       // records nothing instead of this open's method and URL (#496). Replaced on release: open
       // is native again, so no open from before it is trusted by a send through a kept patch.
       let opened = new WeakMap<FeedbackXhr, OpenedXhr>()
+      const pending = new PendingOpens()
       // Successful opens of each XHR through the patch, so a send can tell whether one ran inside it.
       const opens = new WeakMap<FeedbackXhr, number>()
       // The request each XHR sent last, registered before the native send runs.
@@ -652,7 +690,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // This open replaces the last one, whose listeners go.
         opened.get(this)?.unwatch()
         if (url === undefined) opened.delete(this)
-        else watchOpen(this, { method: args[0], url }, opened)
+        else watchOpen(this, { method: args[0], url }, opened, pending)
       }
       restorers.push(undoOpen)
       const undoSend = methodRestorer(xhrProto, 'send', send)
@@ -701,6 +739,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         epoch.retired = true
         epoch = { retired: false }
         opened = new WeakMap()
+        pending.releaseAll()
       })
       if (abort) {
         // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:
