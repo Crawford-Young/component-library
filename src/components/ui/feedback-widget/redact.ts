@@ -681,6 +681,11 @@ const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
 const ENCODED_QUOTE = /%22/i
 const PLUS = /\+/g
 const ENCODED_SPACE = /%20/g
+// An encoded marker and the `+` tail after it (#527): a literal `+` joins a base64 run in encoded
+// text but decodes as a space, so a run redacted after decoding stops there. The tail reaches as
+// far as a base64 run would in the encoded text (`[A-Za-z0-9+_-]`), so none of it comes out.
+const ENCODED_REDACTED = encodeURIComponent(REDACTED)
+const MARKER_TAIL = new RegExp(`${ENCODED_REDACTED}\\+[\\w+-]*`, 'g')
 // A `\u` escape: the letter and its four hex digits.
 const UNICODE_ESCAPE_LENGTH = 5
 
@@ -707,9 +712,10 @@ function escapeBefore(encoded: string, clean: string): string {
 /**
  * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
  * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
- * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
- * run with nothing to redact, or that does not decode, is kept as written. In a JSON document a
- * run after a JSON escape leaves the escape whole (`escapeBefore`).
+ * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it, and
+ * a marker takes the `+` tail after it (`MARKER_TAIL`); a run with nothing to redact, or that does
+ * not decode, is kept as written. In a JSON document a run after a JSON escape leaves the escape
+ * whole (`escapeBefore`).
  */
 function redactEncoded(text: string): string {
   const json = isJson(text)
@@ -728,7 +734,10 @@ function redactEncoded(text: string): string {
     // In valid JSON an odd backslash run before a run character escapes it (`\b`, `\f`, `\n`,
     // `\r`, `\t`, `\u`): no other run character may follow one.
     const escaped = json && backslashesBefore(text, offset + before.length) % 2 === 1
-    return `${escaped ? escapeBefore(encoded, clean) : before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
+    const written = form
+      ? reencoded.replace(ENCODED_SPACE, '+').replace(MARKER_TAIL, ENCODED_REDACTED)
+      : reencoded
+    return `${escaped ? escapeBefore(encoded, clean) : before}${written}`
   })
 }
 

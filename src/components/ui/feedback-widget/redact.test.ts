@@ -1059,6 +1059,23 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     expect(redactSecrets(`{"a":"\\n${HEX.toUpperCase()}=x"}`)).toBe(`{"a":"\\n${REDACTED}x"}`)
   })
 
+  // In URL-encoded text a literal `+` joins a run as the base64 pass reads it, but decodes as a
+  // space, so a run redacted after decoding stops there: the `+` tail goes with the marker.
+  it('redacts the `+` tail of a run in form-encoded text as one run (#527)', () => {
+    const marker = encodeURIComponent(REDACTED)
+    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22${marker} b`)
+    expect(redactSecrets(`{"a":"%22%5Ct${HEX}+abc"}`)).toBe(`{"a":"%22${marker}"}`)
+    // Decoded JSON keeps its `\n` escape; the tail ends at the first character a run cannot hold.
+    expect(redactSecrets(`state=%7B%22a%22%3A%22%5Cn${HEX}+-zKLlW%22%7D`)).toBe(
+      `state=%7B%22a%22%3A%22%5Cn${marker}%22%7D`,
+    )
+    expect(redactSecrets(`a %22%5Cb${HEX}+-zK+Ll_W.x b`)).toBe(`a %22${marker}.x b`)
+    expect(redactSecrets(`a %22${HEX}+-zKLlW b`)).toBe(`a %22${marker} b`)
+    // An encoded `+` is part of the decoded run already; a run with no `+` keeps its `%20` word.
+    expect(redactSecrets(`a %22%5Cn${HEX}%2B-zKLlW b`)).toBe(`a %22${marker} b`)
+    expect(redactSecrets(`a %22${HEX}%20zKLlW b`)).toBe(`a %22${marker}%20zKLlW b`)
+  })
+
   // Outside JSON a backslash is literal, so the letter after it starts the token and goes with it.
   it.each([
     ['n', B64],
