@@ -1169,21 +1169,45 @@ describe('redactSecrets — a hex run after a `\\u` escape (#533)', () => {
     expect(JSON.parse(odd)).toEqual({ a: `\\/${REDACTED}` })
   })
 
-  it('drops a `\\u` escape for a word character with the run, since it is part of the token', () => {
-    for (const escape of ['0061', '0039', '005f']) {
-      const clean = redactSecrets(`{"a":"x \\u${escape}${HEX}"}`)
-      expect(clean).toBe(`{"a":"x ${REDACTED}"}`)
-      expect(JSON.parse(clean)).toEqual({ a: `x ${REDACTED}` })
-    }
-    const odd = redactSecrets(`{"a":"\\\\\\u0061${HEX}"}`)
-    expect(odd).toBe(`{"a":"\\\\${REDACTED}"}`)
-    expect(JSON.parse(odd)).toEqual({ a: `\\${REDACTED}` })
+  // An escape for a word character or a backslash may be part of an escape one JSON level down
+  // (`\u005c\u006e` is `\n` there, `\\\u0075` the `u` of a `\u` escape), so its run stays.
+  it('keeps the run after a `\\u` escape for a word character or a backslash, and every escape', () => {
+    const kept = [
+      ...['0061', '0039', '005f', '005c'].map((e) => `{"a":"x \\u${e}${HEX}"}`),
+      `{"a":"\\\\\\u0061${HEX}"}`,
+    ]
+    for (const text of kept) expect(redactSecrets(text)).toBe(text)
+    const quote = redactSecrets(`{"a":"\\u0022${HEX}"}`)
+    expect(quote).toBe(`{"a":"\\u0022${REDACTED}"}`)
+    expect(JSON.parse(quote)).toEqual({ a: `"${REDACTED}` })
+  })
+
+  /** `text` and the JSON string under its `a`, each parsed: throws where either level breaks. */
+  const parseLevels = (text: string): unknown => [
+    JSON.parse(text),
+    JSON.parse((JSON.parse(text) as { readonly a: string }).a),
+  ]
+
+  // An outer `\\u` escape that decodes to part of an escape one JSON level down (review of #533).
+  it.each([
+    ['a backslash before `n`', `{"a":"{\\"b\\":\\"\\u005c\\u006e${HEX}\\"}"}`],
+    ['the `u` of a `\\u` escape', `{"a":"{\\"b\\":\\"\\\\\\u00750061${HEX}\\"}"}`],
+    ['a digit of a `\\u` escape', `{"a":"{\\"b\\":\\"\\\\\\u0075\\u00300\\u00301c8${HEX}\\"}"}`],
+  ])('keeps both JSON levels valid where an outer escape is %s', (_, text) => {
+    expect(parseLevels(text)).toBeDefined()
+    const clean = redactSecrets(text)
+    expect(parseLevels(clean)).toEqual(parseLevels(text))
+    // Lowercase `%5c`: an earlier pass reads `5Cu006e…` after a `%` as a random token.
+    const encoded = redactSecrets(`q=${encodeURIComponent(text).replace(/%5C/g, '%5c')}`)
+    expect(parseLevels(decodeURIComponent(encoded.slice(2)))).toEqual(parseLevels(text))
   })
 
   it('hides the hex run after a URL-encoded `\\u` escape', () => {
     expect(redactSecrets(`a %22%5cu0020${HEX}%22 b`)).toBe(`a %22%5cu0020${ENCODED}%22 b`)
     expect(redactSecrets(`q=%5cu0020${HEX}`)).toBe(`q=%5cu0020${ENCODED}`)
-    expect(redactSecrets(`q=%5c%5c%5cu0061${HEX}`)).toBe(`q=%5c%5c${ENCODED}`)
+    for (const e of ['0061', '005c']) {
+      expect(redactSecrets(`q=%5c%5c%5cu${e}${HEX}`)).toBe(`q=%5c%5c%5cu${e}${HEX}`)
+    }
   })
 
   it('reads `\\u` as an escape only after an odd backslash run, before 32 more hex digits', () => {
@@ -1214,9 +1238,10 @@ describe('redactSecrets — an escaped hex run one JSON level down (#539)', () =
     expect(unnest(clean)).toEqual({ b: `${c}${REDACTED} y` })
   })
 
-  it('hides the hex run after a nested `\\u` escape, dropping one for a word character', () => {
+  it('hides the hex run after a nested `\\u` escape, keeping one for a word character', () => {
     expect(unnest(redactSecrets(nest(`{"b":"\\u0020${HEX}"}`)))).toEqual({ b: ` ${REDACTED}` })
-    expect(unnest(redactSecrets(nest(`{"b":"x\\u0061${HEX}"}`)))).toEqual({ b: `x${REDACTED}` })
+    const word = nest(`{"b":"x\\u0061${HEX}"}`)
+    expect(redactSecrets(word)).toBe(word)
   })
 
   it('hides the hex run after a nested escape in URL-encoded JSON', () => {
