@@ -220,16 +220,67 @@ function redactJson(text: string): string {
 // a credential-named tag); matches never overlap, so nothing is rescanned.
 const HTML_TAG = /<[a-z][^<]*/gi
 const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}(["'])([^"'<>]{1,128})\1/gi
-const HTML_VALUE_ATTR = /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})("[^"<]*"|'[^'<]*')/gi
+// Groups: the attribute up to its opening quote, the quote, the value, the closing quote if any.
+// In a tag that may sit in a JSON string, a single-quoted value also stops at a double quote: that
+// is the JSON string around the markup closing (`{"html":"<input name='pw' value='abc"}`), so the
+// value never takes the JSON with it.
+const HTML_VALUE_ATTR =
+  /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})(?:(")([^"<]*)("?)|(')([^'"<]*)('?))/gi
+// The same in a tag whose credential name is in unescaped double quotes: those quotes would be
+// JSON delimiters, so the tag is in no JSON string and its values run to their own closing quote.
+const BARE_HTML_VALUE_ATTR =
+  /(\b(?:value|content)[ \t]{0,8}=[ \t]{0,8})(?:(")([^"<]*)("?)|(')([^'<]*)('?))/gi
+const LINE_BREAK = /[\r\n]/
+// What can follow a JSON string's closing quote: `value=","n":1}` is the string around the markup
+// closing right after `value=`, not a value, so in a tag that may sit in a JSON string a
+// double-quoted value starting so is left as is.
+const AFTER_JSON_STRING = /[,:\]}]/
+
+/**
+ * How much of an unclosed value to hide: up to its line end, less a backslash run right before
+ * the quote it stops at (that run escapes the quote of the JSON string around the markup).
+ */
+function unclosedValueEnd(value: string): number {
+  const lineEnd = value.search(LINE_BREAK)
+  if (lineEnd !== -1) return lineEnd
+  let end = value.length
+  while (value.charAt(end - 1) === BACKSLASH) end -= 1
+  return end
+}
+
+/**
+ * The redacted form of a quoted HTML value, or undefined to keep it: one holding only spaces, or,
+ * unless the tag is `bare` (in no JSON string), a double-quoted one whose opening quote may close a
+ * JSON string. A value with no closing quote is redacted only as far as `unclosedValueEnd`.
+ */
+function redactHtmlValue(
+  quote: string,
+  value: string,
+  close: string,
+  bare: boolean,
+): string | undefined {
+  if (!bare && quote === QUOTE && AFTER_JSON_STRING.test(value.charAt(skipSpace(value, 0)))) {
+    return undefined
+  }
+  const end = close === '' ? unclosedValueEnd(value) : value.length
+  if (value.slice(0, end).trim() === '') return undefined
+  return `${quote}${REDACTED}${value.slice(end)}${close}`
+}
 
 /** Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential. */
 function redactHtml(text: string): string {
   return text.replace(HTML_TAG, (tag) => {
-    const named = [...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))
-    if (!named) return tag
-    return tag.replace(HTML_VALUE_ATTR, (_attr, prefix: string, value: string) => {
-      const quote = value.charAt(0)
-      return `${prefix}${quote}${REDACTED}${quote}`
+    const names = [...tag.matchAll(HTML_NAME_ATTR)].filter((attr) => isCredentialName(attr[2]))
+    if (names.length === 0) return tag
+    const bare = names.some((attr) => attr[1] === QUOTE)
+    const pattern = bare ? BARE_HTML_VALUE_ATTR : HTML_VALUE_ATTR
+    return tag.replace(pattern, (attr: string, prefix: string, ...groups: string[]) => {
+      const [doubleOpen, doubleValue, doubleClose, singleOpen, singleValue, singleClose] = groups
+      const value =
+        doubleOpen === undefined
+          ? redactHtmlValue(singleOpen, singleValue, singleClose, bare)
+          : redactHtmlValue(doubleOpen, doubleValue, doubleClose, bare)
+      return value === undefined ? attr : `${prefix}${value}`
     })
   })
 }

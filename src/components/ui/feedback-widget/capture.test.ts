@@ -943,10 +943,10 @@ describe('createFeedbackCapture — XHR', () => {
     h.clock.t += 5
     xhr.finish(500, 'second failed', 'text')
 
-    // The second request's URL is unknown to the capture; its outcome is still its own.
-    expect(c.snapshot().network.map((e) => [e.status, e.errorBody, e.durationMs])).toEqual([
-      [null, 'network error', 3],
-      [500, 'second failed', 5],
+    // The second request's method and URL are unknown to the capture, so it records nothing
+    // rather than the first open's (#496).
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody, e.durationMs])).toEqual([
+      ['/first', null, 'network error', 3],
     ])
   })
 
@@ -972,10 +972,180 @@ describe('createFeedbackCapture — XHR', () => {
     xhr.syncStatus = 500
     xhr.send()
 
-    expect(c.snapshot().network.map((e) => [e.status, e.errorBody, e.durationMs])).toEqual([
-      [null, 'network error', 3],
-      [500, 'sync failed', 0],
+    expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody, e.durationMs])).toEqual([
+      ['/first', null, 'network error', 3],
     ])
+  })
+
+  it('records a send after a saved native open under neither open (#496)', () => {
+    const h = makeHarness()
+    const nativeOpen = h.Xhr.prototype.open
+    const c = capture(h)
+    c.install()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/first')
+    xhr.send()
+    xhr.finish(200)
+    nativeOpen.call(xhr, 'POST', '/second')
+    xhr.send()
+    xhr.finish(500, 'second failed', 'text')
+    // A patched open after it is recorded as usual.
+    xhr.open('PUT', '/third')
+    xhr.send()
+    xhr.finish(201)
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path, e.status])).toEqual([
+      ['GET', '/first', 200],
+      ['PUT', '/third', 201],
+    ])
+  })
+
+  /** Throws from send while `failing`; `done` first ends the request, as a failed sync one does. */
+  function throwingSendXhr() {
+    return class ThrowingSendXhr extends FakeXhr {
+      failing: 'before' | 'done' | undefined
+      send(...args: unknown[]): void {
+        if (this.failing === undefined) {
+          super.send(...args)
+          return
+        }
+        if (this.failing === 'done') this.readyState = XHR_DONE
+        this.failing = undefined
+        throw new DOMException('send failed')
+      }
+    }
+  }
+
+  it('keeps the open for the next send when the native send throws before a request (#496)', () => {
+    const h = makeHarness()
+    const Xhr = throwingSendXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    c.install()
+
+    const xhr = new Xhr()
+    xhr.open('POST', '/retry')
+    xhr.failing = 'before'
+    expect(() => xhr.send('body')).toThrow('send failed')
+    xhr.send('body')
+    xhr.finish(201)
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path, e.status])).toEqual([
+      ['POST', '/retry', 201],
+    ])
+  })
+
+  it('drops the open when the native send throws after the request ended (#496)', () => {
+    const h = makeHarness()
+    const Xhr = throwingSendXhr()
+    const nativeOpen = Xhr.prototype.open
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    c.install()
+
+    const xhr = new Xhr()
+    xhr.open('GET', '/sync')
+    xhr.failing = 'done'
+    expect(() => xhr.send()).toThrow('send failed')
+    nativeOpen.call(xhr, 'POST', '/unseen')
+    xhr.send()
+    xhr.finish(500)
+
+    expect(c.snapshot().network).toEqual([])
+  })
+
+  it('keeps an open made inside a throwing native send, never the one it replaced (#496)', () => {
+    const h = makeHarness()
+    class ReopeningXhr extends FakeXhr {
+      reopenWith: unknown
+      /** Re-opens through the (patched) prototype, then throws before any request starts. */
+      send(...args: unknown[]): void {
+        if (this.reopenWith === undefined) {
+          super.send(...args)
+          return
+        }
+        const url = this.reopenWith
+        this.reopenWith = undefined
+        this.open('PUT', url)
+        throw new DOMException('send failed')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: ReopeningXhr } })
+    c.install()
+
+    const known = new ReopeningXhr()
+    known.open('GET', '/before')
+    known.reopenWith = '/inner'
+    expect(() => known.send()).toThrow('send failed')
+    known.send()
+    known.finish(200)
+    // A URL object whose href is no string: the inner open's URL is unknown, so nothing is.
+    const unknown = new ReopeningXhr()
+    unknown.open('GET', '/before')
+    unknown.reopenWith = {}
+    expect(() => unknown.send()).toThrow('send failed')
+    unknown.send()
+    unknown.finish(200)
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path, e.status])).toEqual([
+      ['PUT', '/inner', 200],
+    ])
+  })
+
+  it('keeps the open when another XHR is opened inside a throwing native send (#496 review)', () => {
+    const h = makeHarness()
+    class OpensOtherXhr extends FakeXhr {
+      other: FakeXhr | undefined
+      /** Opens another XHR through the (patched) prototype, then throws before any request. */
+      send(...args: unknown[]): void {
+        const { other } = this
+        if (other === undefined) {
+          super.send(...args)
+          return
+        }
+        this.other = undefined
+        other.open('GET', '/b')
+        throw new DOMException('send failed')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: OpensOtherXhr } })
+    c.install()
+
+    const a = new OpensOtherXhr()
+    a.open('POST', '/a')
+    a.other = new OpensOtherXhr()
+    expect(() => a.send()).toThrow('send failed')
+    a.send()
+    a.finish(201)
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path, e.status])).toEqual([
+      ['POST', '/a', 201],
+    ])
+  })
+
+  it('rethrows the native send error when the ready state cannot be read (#496)', () => {
+    const h = makeHarness()
+    const Xhr = throwingSendXhr()
+    const nativeOpen = Xhr.prototype.open
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    c.install()
+
+    const xhr = new Xhr()
+    xhr.open('GET', '/first')
+    Object.defineProperty(xhr, 'readyState', {
+      configurable: true,
+      get(): number {
+        throw new Error('readyState getter')
+      },
+    })
+    xhr.failing = 'before'
+    expect(() => xhr.send()).toThrow('send failed')
+    // Unreadable, so the open is not kept: a send after an unseen open records nothing.
+    Object.defineProperty(xhr, 'readyState', { configurable: true, writable: true, value: 0 })
+    nativeOpen.call(xhr, 'POST', '/unseen')
+    xhr.send()
+    xhr.finish(200)
+
+    expect(c.snapshot().network).toEqual([])
   })
 
   it('detaches every request in flight on release, so none finishes after a reinstall (#486)', () => {
