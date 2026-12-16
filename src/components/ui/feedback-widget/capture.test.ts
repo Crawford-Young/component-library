@@ -893,6 +893,41 @@ describe('createFeedbackCapture — XHR', () => {
     ])
   })
 
+  it('never brings back a cleared entry when a send throws (#490 review)', () => {
+    const h = makeHarness()
+    const c = capture(h, { limit: 2 })
+    c.install()
+    for (const path of ['/a', '/b', '/c']) {
+      const done = new h.Xhr()
+      done.open('GET', path)
+      done.send()
+      done.finish(200)
+    }
+    c.clear()
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/after-clear')
+    xhr.send()
+    expect(() => xhr.send()).toThrow("The object's state must be OPENED.")
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/after-clear', null]])
+  })
+
+  it('records a request sent through a patch an app kept after release (#486 review)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    const release = c.install()
+    const { open, send } = h.Xhr.prototype
+    release()
+
+    const xhr = new h.Xhr()
+    open.call(xhr, 'GET', '/later')
+    send.call(xhr)
+    xhr.finish(503)
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/later', 503]])
+  })
+
   it('closes a request re-opened by a native open saved before install (#486)', () => {
     const h = makeHarness()
     const nativeOpen = h.Xhr.prototype.open

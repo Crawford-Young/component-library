@@ -40,8 +40,10 @@ interface SentXhr {
   readonly settle: () => void
   /** Records a request a re-open cancelled. */
   readonly cancel: () => void
-  /** Stops listening and takes the entry out of the buffer: the native send threw. */
+  /** Stops listening: the native send threw, so the request is never recorded. */
   readonly drop: () => void
+  /** Records the entry once the native send returned, before any request a listener sent inside it. */
+  readonly commit: () => void
 }
 
 type XhrMethodName = 'open' | 'send' | 'abort'
@@ -223,11 +225,14 @@ export function openScreenshotWindow(stylesheetUrls: () => readonly string[]): (
   }
 }
 
-/** Pushes `item`, dropping the oldest items past `limit`; returns the last one dropped. */
-function pushBounded<T>(buffer: T[], item: T, limit: number): T | undefined {
+/** Drops the oldest items past `limit`. */
+function trimBuffer<T>(buffer: T[], limit: number): void {
+  if (buffer.length > limit) buffer.splice(0, buffer.length - limit)
+}
+
+function pushBounded<T>(buffer: T[], item: T, limit: number): void {
   buffer.push(item)
-  if (buffer.length <= limit) return undefined
-  return buffer.splice(0, buffer.length - limit).pop()
+  trimBuffer(buffer, limit)
 }
 
 function isObjectLike(value: unknown): value is object {
@@ -347,12 +352,12 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
   const bodyLimit = Math.min(options.bodyLimit ?? DEFAULT_BODY_LIMIT, MAX_BODY_LIMIT)
   const now = options.now ?? Date.now
   const network: MutableNetworkEntry[] = []
-  // The entry the last network push dropped past the limit, put back if the entry that pushed
-  // it out is dropped again (an XHR send that throws records nothing).
-  let evicted: MutableNetworkEntry | undefined
+  // Network entries pushed so far: an XHR entry recorded once its native send returns goes in
+  // ahead of the entries pushed while that send ran (a nested send from loadstart).
+  let pushes = 0
   const pushNetwork = (entry: MutableNetworkEntry): void => {
-    const dropped = pushBounded(network, entry, limit)
-    if (dropped !== undefined) evicted = dropped
+    pushes += 1
+    pushBounded(network, entry, limit)
   }
   const consoleEntries: FeedbackConsoleEntry[] = []
   let holds = 0
@@ -477,16 +482,19 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       const opened = new WeakMap<FeedbackXhr, RequestTarget>()
       // The request each XHR sent last, registered before the native send runs.
       const sent = new WeakMap<FeedbackXhr, SentXhr>()
-      // Set by this patch's undo: a request still in flight then never finishes its entry, even
+      // Retired by this patch's undo: a request tracked before it never finishes its entry, even
       // after a reinstall (#486). A flag, not a set of requests, so a loadend that never reaches
-      // this patch's listener (stopImmediatePropagation) can't keep its XHR alive.
-      let released = false
+      // this patch's listener (stopImmediatePropagation) can't keep its XHR alive; a fresh one
+      // after each undo, so a request through a patch still reachable after release is recorded.
+      let epoch = { retired: false }
 
       /** Starts recording the request `xhr` is about to send; nothing when its open is unknown. */
       function track(xhr: FeedbackXhr): SentXhr | undefined {
         const pending = startEntry(() => opened.get(xhr), base)
         if (!pending) return undefined
         const { entry } = pending
+        const tracked = epoch
+        const mark = pushes
         let closed = false
         /** Stops listening; false when the entry was already closed. */
         const close = (): boolean => {
@@ -507,7 +515,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
           entry.errorBody = NETWORK_ERROR
         }
         const settle = (): void => {
-          if (released) {
+          if (tracked.retired) {
             close()
             return
           }
@@ -532,19 +540,17 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         }
         const drop = (): void => {
           close()
-          // Gone already when later entries pushed it past the limit.
-          const at = network.lastIndexOf(entry)
-          if (at === -1) return
-          network.splice(at, 1)
-          // The entry this push (or a nested one) pushed out comes back: a send that throws
-          // records nothing, so it must not cost the buffer an entry it would have kept.
-          if (evicted !== undefined && network.length < limit) network.unshift(evicted)
-          evicted = undefined
         }
-        const request: SentXhr = { settle, cancel, drop }
-        // Listening before the native send: a synchronous request fires loadend inside it.
+        const commit = (): void => {
+          pushes += 1
+          // Ahead of the entries pushed while the native send ran, as many as are still held.
+          network.splice(Math.max(0, network.length - (pushes - 1 - mark)), 0, entry)
+          trimBuffer(network, limit)
+        }
+        const request: SentXhr = { settle, cancel, drop, commit }
+        // Listening before the native send: a synchronous request fires loadend inside it. Its
+        // entry goes into the buffer once the send returns: one that throws records nothing.
         xhr.addEventListener('loadend', settle)
-        pushNetwork(entry)
         return request
       }
 
@@ -599,9 +605,11 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // A send succeeds only on an XHR opened again since `previous` was sent: by an open the
         // patch never saw if `previous` is still open, which cancelled it (#486).
         previous?.cancel()
+        request?.commit()
       }
       restorers.push(undoSend, () => {
-        released = true
+        epoch.retired = true
+        epoch = { retired: false }
       })
       if (abort) {
         // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:
