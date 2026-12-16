@@ -579,6 +579,109 @@ describe('redactSecrets — prose and HTML', () => {
   })
 })
 
+describe('redactSecrets — HTML values that never close or sit in JSON (#487, #492)', () => {
+  const S = 'S3CRETVALUE'
+
+  /** Redacts `doc`, asserting the result still parses, and returns the parsed result. */
+  function redactJsonDoc(doc: string): unknown {
+    const clean = redactSecrets(doc)
+    expect(clean).not.toContain(S)
+    return JSON.parse(clean)
+  }
+
+  it('redacts an unclosed double- or single-quoted value in a credential-named tag', () => {
+    expect(redactSecrets(`<input name="password" value="${S}`)).toBe(
+      `<input name="password" value="${REDACTED}`,
+    )
+    expect(redactSecrets(`<input name="password" value='${S}`)).toBe(
+      `<input name="password" value='${REDACTED}`,
+    )
+    expect(redactSecrets(`<meta name='api-key' content="${S}`)).toBe(
+      `<meta name='api-key' content="${REDACTED}`,
+    )
+    expect(redactSecrets(`<meta name="api-key" content='${S} more`)).toBe(
+      `<meta name="api-key" content='${REDACTED}`,
+    )
+  })
+
+  it('stops an unclosed value at the line end and keeps the lines after it', () => {
+    expect(redactSecrets(`<input name="password" value="${S}\nnext line`)).toBe(
+      `<input name="password" value="${REDACTED}\nnext line`,
+    )
+    expect(redactSecrets(`<input name="password" value='${S}\r\nnext line`)).toBe(
+      `<input name="password" value='${REDACTED}\r\nnext line`,
+    )
+  })
+
+  it('stops an unclosed single-quoted value at the JSON string around the tag', () => {
+    const doc = `{"html":"<input name='password' value='${S}","n":1}`
+    expect(redactJsonDoc(doc)).toEqual({
+      html: `<input name='password' value='${REDACTED}`,
+      n: 1,
+    })
+  })
+
+  it('stops an unclosed single-quoted value at an enclosing string a level deeper', () => {
+    const inner = JSON.stringify({ html: `<input name='password' value='${S}`, n: 1 })
+    const outer = redactJsonDoc(JSON.stringify({ log: inner })) as { readonly log: string }
+    expect(JSON.parse(outer.log)).toEqual({
+      html: `<input name='password' value='${REDACTED}`,
+      n: 1,
+    })
+  })
+
+  it('never reads a single-quoted value past the JSON string around the tag', () => {
+    const doc = `{"html":"<input name='password' value='${S}","note":"it's"}`
+    expect(redactJsonDoc(doc)).toEqual({
+      html: `<input name='password' value='${REDACTED}`,
+      note: "it's",
+    })
+  })
+
+  it('keeps JSON valid when the string around a tag closes right after value= (#492)', () => {
+    const docs = [
+      `{"html":"<input name='password' value=","n":1}`,
+      `{"html":"<meta name='api-key' content=","n":1}`,
+      `{"html":"<input name='password' value=" , "n":1}`,
+      `{"html":"<input name='password' value="}`,
+      `{"html":"<input name='password' value=" }`,
+      `["<input name='password' value=",["x"]]`,
+      `"<input name='password' value="`,
+      `"<input name='password' value='"`,
+      `"<input name='password' value=' "`,
+    ]
+    for (const doc of docs) {
+      expect(redactSecrets(doc), doc).toBe(doc)
+      expect(redactSecrets(JSON.stringify({ log: doc })), doc).toBe(JSON.stringify({ log: doc }))
+    }
+    // A key holding the markup is a credential key to the JSON pass, which redacts its value.
+    const key = "<input name='password' value="
+    expect(redactJsonDoc(JSON.stringify({ [key]: S }))).toEqual({ [key]: REDACTED })
+    const nested = redactJsonDoc(JSON.stringify({ log: JSON.stringify({ [key]: S }) }))
+    expect(JSON.parse((nested as { readonly log: string }).log)).toEqual({ [key]: REDACTED })
+  })
+
+  it('keeps a double-quoted value that starts like JSON after a closing quote', () => {
+    // Its opening quote may be the JSON string's closing one, so it is left as written.
+    const html = `<input name="password" value=",${S}">`
+    expect(redactSecrets(html)).toBe(html)
+  })
+
+  it('redacts a single-quoted value only up to a double quote inside it', () => {
+    expect(redactSecrets(`<input name="password" value='${S}"tail'>`)).toBe(
+      `<input name="password" value='${REDACTED}"tail'>`,
+    )
+  })
+
+  it('still redacts a value attribute after one skipped as JSON in the same tag', () => {
+    const doc = `{"html":"<input name='password' value=","more":"x value='${S}'"}`
+    expect(redactJsonDoc(doc)).toEqual({
+      html: "<input name='password' value=",
+      more: `x value='${REDACTED}'`,
+    })
+  })
+})
+
 describe('redactSecrets — escaped quotes and rare shapes (#257)', () => {
   const S = 'S3CRETVALUE'
   const json = (msg: string): string => JSON.stringify({ msg })
@@ -747,6 +850,25 @@ describe('redactSecrets — linear time', () => {
     ['html tags', (n) => '<input name="password" value="'.repeat(n / 30)],
     ['open tag', (n) => `<a ${'name="x" '.repeat(n / 10)}`],
     ['tag with > in its values', (n) => `<a name="token" ${'value="x>" '.repeat(n / 12)}`],
+    ['unclosed double-quoted value', (n) => `<a name="token" value="${'a'.repeat(n)}`],
+    ['unclosed single-quoted value', (n) => `<a name="token" value='${'a'.repeat(n)}`],
+    ['unclosed value lines', (n) => `<a name="token" ${'value="a\n'.repeat(n / 9)}`],
+    ['unclosed single-quoted value lines', (n) => `<a name="token" ${"value='a\n".repeat(n / 9)}`],
+    [
+      'single-quoted values in JSON strings',
+      (n) => `{"a":"<a name='token' ${'value=\'x\\",'.repeat(n / 11)}`,
+    ],
+    [
+      'backslashes before a single-quoted value stop',
+      (n) => `<a name='token' value='${'\\'.repeat(n)}"`,
+    ],
+    [
+      'backslash runs in an unclosed value',
+      (n) => `<a name='token' value='${'\\\\a'.repeat(n / 3)}`,
+    ],
+    ['JSON gaps after value=', (n) => `<a name='token' ${'value=","n":1,"'.repeat(n / 15)}`],
+    ['JSON gaps in many tags', (n) => `[${`"<a name='token' value=",`.repeat(n / 25)}`],
+    ['spaces after value=', (n) => `<a name='token' value="${' '.repeat(n)}`],
     ['escaped quoted prose values', (n) => 'token: \\"'.repeat(n / 9)],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],
