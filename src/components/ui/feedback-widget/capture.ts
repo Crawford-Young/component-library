@@ -311,11 +311,20 @@ function ownsMethod(proto: object, name: XhrMethodName): boolean {
   }
 }
 
+/** Deletes `name`, reporting false where the delete fails or throws (a Proxy trap). */
+function deletesMethod(proto: object, name: XhrMethodName): boolean {
+  try {
+    return Reflect.deleteProperty(proto, name)
+  } catch {
+    return false
+  }
+}
+
 /**
  * The undo for patching `name`, read before the patch: an own method is assigned back; an
  * inherited one has the own copy the patch created deleted, so the prototype is as it was (#491).
  * One the patch replaced through an inherited setter (no own copy), or whose copy can't be deleted
- * (a prototype sealed since, a Proxy refusing it), is assigned back, as it always was.
+ * (a prototype sealed since, a Proxy refusing it or throwing), is assigned back, as it always was.
  */
 function methodRestorer(
   proto: AbortableXhrPrototype,
@@ -324,7 +333,7 @@ function methodRestorer(
 ): () => void {
   const wasOwn = ownsMethod(proto, name)
   return () => {
-    if (!wasOwn && ownsMethod(proto, name) && Reflect.deleteProperty(proto, name)) return
+    if (!wasOwn && ownsMethod(proto, name) && deletesMethod(proto, name)) return
     ;(proto as Record<XhrMethodName, unknown>)[name] = original
   }
 }

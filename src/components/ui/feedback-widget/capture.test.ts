@@ -1536,6 +1536,19 @@ describe('createFeedbackCapture — install / uninstall', () => {
     for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
   })
 
+  it('assigns back an inherited method whose delete trap throws (#491)', () => {
+    const h = makeHarness()
+    const proto = new Proxy(h.Xhr.prototype, {
+      deleteProperty(): never {
+        throw new Error('deleteProperty trap from the app')
+      },
+    })
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: { prototype: proto } } })
+    const release = c.install()
+    expect(() => release()).not.toThrow()
+    for (const name of XHR_METHODS) expect(proto[name], name).toBe(FakeXhr.prototype[name])
+  })
+
   it('assigns back, as before, a method on a prototype whose own-property check throws (#491)', () => {
     const h = makeHarness()
     const proto = new Proxy(h.Xhr.prototype, {
