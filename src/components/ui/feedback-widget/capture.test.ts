@@ -504,6 +504,76 @@ describe('createFeedbackCapture — XHR', () => {
     expect(NoAbortXhr.prototype.abort).toBeUndefined()
     expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/plain', 204]])
   })
+
+  it('skips an abort it cannot replace, still patching and restoring the rest (#482)', () => {
+    const nativeAbort = FakeXhr.prototype.abort
+    const descriptors: PropertyDescriptor[] = [
+      { value: nativeAbort, writable: false, configurable: true },
+      { get: () => nativeAbort, configurable: true },
+    ]
+    for (const descriptor of descriptors) {
+      const h = makeHarness()
+      class FixedAbortXhr extends FakeXhr {}
+      Object.defineProperty(FixedAbortXhr.prototype, 'abort', descriptor)
+      const { open, send } = FixedAbortXhr.prototype
+      const target = { ...h.target, XMLHttpRequest: FixedAbortXhr }
+      const c = capture({ ...h, target })
+
+      let release = NOOP
+      expect(() => {
+        release = c.install()
+      }).not.toThrow()
+      expect(c.isInstalled()).toBe(true)
+      expect(target.fetch).not.toBe(h.fetchMock)
+      expect(FixedAbortXhr.prototype.open).not.toBe(open)
+      expect(FixedAbortXhr.prototype.send).not.toBe(send)
+      expect(FixedAbortXhr.prototype.abort).toBe(nativeAbort)
+
+      const xhr = new FixedAbortXhr()
+      xhr.open('GET', '/kept')
+      xhr.send()
+      xhr.finish(500, 'failed', 'text')
+      xhr.abort()
+      target.console.warn('kept')
+
+      expect(() => release()).not.toThrow()
+      expect(c.isInstalled()).toBe(false)
+      expect(target.fetch).toBe(h.fetchMock)
+      expect(target.console.warn).toBe(h.warnMock)
+      expect(FixedAbortXhr.prototype.open).toBe(open)
+      expect(FixedAbortXhr.prototype.send).toBe(send)
+      expect(FixedAbortXhr.prototype.abort).toBe(nativeAbort)
+      expect(c.snapshot().network.map((e) => [e.path, e.status, e.errorBody])).toEqual([
+        ['/kept', 500, 'failed'],
+      ])
+      expect(c.snapshot().console.map((e) => e.message)).toEqual(['kept'])
+    }
+  })
+
+  it('calls native abort or open even when reading the finished request throws (#482)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+    const xhrs = [new h.Xhr(), new h.Xhr()]
+    for (const xhr of xhrs) {
+      xhr.open('GET', '/odd')
+      xhr.send()
+      xhr.readyState = XHR_DONE
+      Object.defineProperty(xhr, 'status', {
+        get(): number {
+          throw new Error('status getter from the app')
+        },
+        set: NOOP,
+      })
+    }
+    const [aborted, reopened] = xhrs
+
+    expect(() => aborted.abort()).not.toThrow()
+    expect(() => reopened.open('GET', '/next')).not.toThrow()
+
+    expect(aborted.calls.map((call) => call[0])).toEqual(['open', 'send', 'abort'])
+    expect(reopened.calls.map((call) => call[0])).toEqual(['open', 'send', 'open'])
+  })
 })
 
 describe('createFeedbackCapture — the patches pass requests through, never coercing app values', () => {
@@ -782,6 +852,46 @@ describe('createFeedbackCapture — the patches pass requests through, never coe
       ['GET', '/kept', 200],
       ['?', '/odd', 204],
     ])
+  })
+
+  it('hands native abort its exact this and arguments and result, never coercing them', () => {
+    const h = makeHarness()
+    const result = { from: 'native abort' }
+    const nativeAbort = vi.fn(function (this: unknown): unknown {
+      if (!(this instanceof FakeXhr)) throw new TypeError('Illegal invocation')
+      return result
+    })
+    class SpyAbortXhr extends FakeXhr {}
+    Object.defineProperty(SpyAbortXhr.prototype, 'abort', { value: nativeAbort, writable: true })
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: SpyAbortXhr } })
+    c.install()
+    const patched = SpyAbortXhr.prototype.abort as unknown as (...args: unknown[]) => unknown
+    const coerce = { toString: vi.fn(() => 'x'), valueOf: vi.fn(() => 1) }
+    const readyState = vi.fn(() => XHR_DONE)
+    const stranger = {
+      ...coerce,
+      get readyState(): number {
+        return readyState()
+      },
+    }
+
+    expect(() => patched.call(null)).toThrow('Illegal invocation')
+    expect(() => patched.call(undefined, coerce)).toThrow('Illegal invocation')
+    expect(() => patched.call(stranger, coerce, 7)).toThrow('Illegal invocation')
+    const xhr = new SpyAbortXhr()
+    expect(patched.call(xhr, coerce, 'b')).toBe(result)
+
+    // Compared by identity: a deep compare would read the stranger's readyState getter.
+    const [nullThis, undefinedThis, strangerThis, xhrThis] = nativeAbort.mock.contexts
+    expect([nullThis, undefinedThis]).toEqual([null, undefined])
+    expect(strangerThis).toBe(stranger)
+    expect(xhrThis).toBe(xhr)
+    expect(nativeAbort.mock.contexts).toHaveLength(4)
+    expect(nativeAbort.mock.calls).toEqual([[], [coerce], [coerce, 7], [coerce, 'b']])
+    expect((nativeAbort.mock.calls as unknown[][])[3][0]).toBe(coerce)
+    expect(readyState).not.toHaveBeenCalled()
+    expect(coerce.toString).not.toHaveBeenCalled()
+    expect(coerce.valueOf).not.toHaveBeenCalled()
   })
 
   it('leaves an XHR unrecorded, never throwing, when its URL href getter throws', () => {

@@ -274,6 +274,18 @@ function methodName(method: unknown): string {
     : UNKNOWN_METHOD
 }
 
+/**
+ * Records a sent XHR's outcome when it is DONE, before a native call resets it. Best effort: a
+ * throw here must never keep the app's own open or abort from running.
+ */
+function settleIfDone(xhr: FeedbackXhr, request: SentXhr): void {
+  try {
+    if ((xhr as XhrState).readyState === XHR_DONE) request.settle()
+  } catch {
+    // Capture is best effort: the entry keeps no outcome.
+  }
+}
+
 export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): FeedbackCapture {
   const limit = options.limit ?? DEFAULT_LIMIT
   const bodyLimit = Math.min(options.bodyLimit ?? DEFAULT_BODY_LIMIT, MAX_BODY_LIMIT)
@@ -400,7 +412,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         const request = sent.get(this)
         // A request that already finished (re-opened from a load listener that runs before ours)
         // keeps its outcome: it is read now, since native open resets the status.
-        if (request && (this as XhrState).readyState === XHR_DONE) request.settle()
+        if (request) settleIfDone(this, request)
         open.apply(this, args)
         // A successful open ends a request in flight without firing loadend (XHR spec), as
         // abort() would but silently: it is recorded the way an abort's status 0 is, a network
@@ -465,19 +477,29 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         pushBounded(network, entry, limit)
         sent.set(this, { settle, cancel })
       }
-      if (abort) {
-        // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:
-        // a finished request is read first, as a re-open does. One in flight ends with a loadend.
-        xhrProto.abort = function (this: FeedbackXhr, ...args: unknown[]): void {
-          if ((this as XhrState).readyState === XHR_DONE) sent.get(this)?.settle()
-          abort.apply(this, args)
-        }
-      }
       restorers.push(() => {
         xhrProto.open = open
         xhrProto.send = send
-        if (abort) xhrProto.abort = abort
       })
+      if (abort) {
+        // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:
+        // a finished request is read first, as a re-open does. One in flight ends with a loadend.
+        // Only an XHR this capture sent is read: native abort alone judges any other `this`.
+        const patched = function (this: FeedbackXhr, ...args: unknown[]): unknown {
+          const request = sent.get(this)
+          if (request) settleIfDone(this, request)
+          return abort.apply(this, args)
+        }
+        // A prototype whose abort is read-only or a getter keeps it: the other patches still work.
+        try {
+          xhrProto.abort = patched
+          restorers.push(() => {
+            xhrProto.abort = abort
+          })
+        } catch {
+          // Left unpatched: a request aborted once DONE is read only by a loadend, if one follows.
+        }
+      }
     }
 
     const targetConsole = target.console

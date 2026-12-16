@@ -1,0 +1,7 @@
+---
+'@crawfordyoung/ui': patch
+---
+
+Feedback redaction: a credential-named HTML input or meta tag logged inside a JSON string (`<input name=\"password\" value=\"S\">`, at any escape level) now has its value redacted, and the JSON around it still parses, also when the markup was cut off inside a double-quoted value: the redaction stops before the JSON string's own closing quote; a single-quoted one does not stop there (#480).
+
+Feedback capture: an XHR re-opened while its request is still in flight no longer leaves the old request's `loadend` listener attached, which made the next request's status overwrite the old entry. The cancelled request is recorded as a network error (status `null`), the way an `abort()` is, since native `open()` ends it without a `loadend`; a request that had already finished when a load listener re-opened its XHR keeps its own status. The stale `loadend` Chromium fires after a re-send from `onload` (at `OPENED`, status 0) is skipped, so it no longer records the retry as a network error and drops its real status. `XMLHttpRequest.prototype.abort` is now patched, to settle a request already at `DONE` before the native `abort` resets it: one aborted from `onload` or `readystatechange` keeps the status it finished with (and an error's text body), and its listener is removed. The patched `abort` passes its `this` and arguments to the native one unchanged; a prototype whose `abort` is read-only or a getter keeps its own, and the other patches still install (#482).

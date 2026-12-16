@@ -17,11 +17,10 @@ const UNPARSEABLE_URL = '[unparseable url]'
 const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
-// the main thread inside every patched console.warn/error, linear in its input: 45-60 ms at this
-// cap (Node 22, 2026-12) in the worst shapes measured, an encoded quote then `code=a&` repeated
-// and `x=%22` then `%3Fcode%3Da%26` repeated (one run decoded with a pair redacted every few
-// characters, the second twice, once per run class), so about 400 ms per MB. At most 7,900
-// characters are kept, so a larger scan only costs time.
+// the main thread inside every patched console.warn/error, linear in its input: about 45 ms at
+// this cap (Node 22, 2026-12) in the worst shape measured, `%22a=b&` repeated (each run decoded
+// and redacted on its own), so about 300 ms per MB. At most 7,900 characters are kept, so a
+// larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
 const MAX_TOKEN_LOOKBACK = 512
@@ -84,87 +83,6 @@ function isCredentialName(name: string): boolean {
       (part) => NAME_PARTS.has(part) || (part.endsWith('s') && NAME_PARTS.has(part.slice(0, -1))),
     )
   )
-}
-
-// --- Edits -------------------------------------------------------------------------------------
-//
-// Each pass reports its replacements as edits against its input instead of rewriting it, so a
-// URL-encoded run can tell the characters it kept (written back exactly as they were) from the
-// ones a pass wrote.
-
-interface Edit {
-  readonly start: number
-  readonly end: number
-  readonly text: string
-}
-
-type Pass = (text: string) => readonly Edit[]
-
-/** Redacted text plus, per character, the input index it was copied from (or INSERTED). */
-interface Tracked {
-  readonly text: string
-  readonly from: readonly number[]
-}
-
-const INSERTED = -1
-
-/** A pass replacing each match of the global `pattern` with `replace(match)` where they differ. */
-function regexPass(pattern: RegExp, replace: (match: RegExpExecArray) => string): Pass {
-  return (text) => {
-    const edits: Edit[] = []
-    pattern.lastIndex = 0
-    // Every pattern given here matches at least one character, so the loop always advances.
-    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-      const next = replace(match)
-      if (next !== match[0]) {
-        edits.push({ start: match.index, end: match.index + match[0].length, text: next })
-      }
-    }
-    return edits
-  }
-}
-
-/** `edits` (sorted, non-overlapping) applied to `text`. */
-function applyEdits(text: string, edits: readonly Edit[]): string {
-  let out = ''
-  let last = 0
-  for (const edit of edits) {
-    out += text.slice(last, edit.start) + edit.text
-    last = edit.end
-  }
-  return out + text.slice(last)
-}
-
-/**
- * `applyEdits`, also tracking where each character came from. Characters an edit's text shares
- * with what it replaces at either end (`token=` of `token=[redacted]`) count as copied.
- */
-function applyTracked({ text, from }: Tracked, edits: readonly Edit[]): Tracked {
-  let out = ''
-  const next: number[] = []
-  let last = 0
-  const copy = (end: number): void => {
-    out += text.slice(last, end)
-    for (let i = last; i < end; i += 1) next.push(from[i])
-  }
-  for (const edit of edits) {
-    const most = Math.min(edit.end - edit.start, edit.text.length)
-    let head = 0
-    while (head < most && text.charAt(edit.start + head) === edit.text.charAt(head)) head += 1
-    let tail = 0
-    while (
-      tail < most - head &&
-      text.charAt(edit.end - 1 - tail) === edit.text.charAt(edit.text.length - 1 - tail)
-    )
-      tail += 1
-    copy(edit.start + head)
-    const written = edit.text.slice(head, edit.text.length - tail)
-    out += written
-    for (let i = 0; i < written.length; i += 1) next.push(INSERTED)
-    last = edit.end - tail
-  }
-  copy(text.length)
-  return { text: out, from: next }
 }
 
 // --- JSON: keys found by local shape, at any level of JSON-inside-a-JSON-string -----------------
@@ -278,8 +196,9 @@ function jsonValueEnd(text: string, start: number, level: number): number {
 }
 
 /** Every credential-named key loses its whole value, whatever its type, nesting or level. */
-function jsonEdits(text: string): Edit[] {
-  const edits: Edit[] = []
+function redactJson(text: string): string {
+  let out = ''
+  let last = 0
   JSON_KEY.lastIndex = 0
   for (let key = JSON_KEY.exec(text); key; key = JSON_KEY.exec(text)) {
     const [match, open, wrapOpen, name, wrapClose, close] = key
@@ -289,10 +208,11 @@ function jsonEdits(text: string): Edit[] {
     const valueStart = skipSpace(text, key.index + match.length)
     const end = jsonValueEnd(text, valueStart, level)
     if (end === valueStart) continue
-    edits.push({ start: valueStart, end, text: `${close}"${REDACTED}${close}"` })
+    out += `${text.slice(last, valueStart)}${close}"${REDACTED}${close}"`
+    last = end
     JSON_KEY.lastIndex = end
   }
-  return edits
+  return out + text.slice(last)
 }
 
 // --- HTML: `<input name="password" value="…">` ------------------------------------------------
@@ -300,9 +220,10 @@ function jsonEdits(text: string): Edit[] {
 // A start tag, read to the next `<`, since a quoted value can hold `>` (over-reaching only widens
 // a credential-named tag); matches never overlap, so nothing is rescanned. Markup logged inside a
 // JSON string has its double quotes escaped (`name=\"password\"`, `\\\"` a level deeper), so an
-// attribute's double quote may follow a backslash run.
+// attribute's opening quote may follow a backslash run. A name may hold backslashes, and a closing
+// escape run is read as part of it (`password\`), which the name split drops.
 const HTML_TAG = /<[a-z][^<]*/gi
-const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}\\*(["'])([^"'<>\\]{1,128})\\*\1/gi
+const HTML_NAME_ATTR = /\b(?:name|type|id)[ \t]{0,8}=[ \t]{0,8}\\*(["'])([^"'<>]{1,128})\1/gi
 // Groups: the backslash run escaping a double quote, the opening quote. The value is read by
 // `doubleQuotedEnd` or `singleQuotedEnd`.
 const HTML_VALUE_ATTR = /\b(?:value|content)[ \t]{0,8}=[ \t]{0,8}(\\*)(["'])/gi
@@ -331,12 +252,11 @@ function singleQuotedEnd(tag: string, start: number): number {
 }
 
 /** Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential. */
-function htmlEdits(text: string): Edit[] {
-  const edits: Edit[] = []
-  HTML_TAG.lastIndex = 0
-  for (let match = HTML_TAG.exec(text); match; match = HTML_TAG.exec(text)) {
-    const tag = match[0]
-    if (![...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))) continue
+function redactHtml(text: string): string {
+  return text.replace(HTML_TAG, (tag) => {
+    if (![...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))) return tag
+    let out = ''
+    let last = 0
     HTML_VALUE_ATTR.lastIndex = 0
     for (let attr = HTML_VALUE_ATTR.exec(tag); attr; attr = HTML_VALUE_ATTR.exec(tag)) {
       const [attribute, escape, quote] = attr
@@ -349,15 +269,12 @@ function htmlEdits(text: string): Edit[] {
       // The value is rewritten whole, escape and closing quote included, so a JSON string around
       // it stays valid, even when that string closed before the value did.
       const close = quote === QUOTE ? escape : ''
-      edits.push({
-        start: match.index + open - escape.length - 1,
-        end: match.index + end,
-        text: `${escape}${quote}${REDACTED}${close}${quote}`,
-      })
+      out += `${tag.slice(last, open - escape.length - 1)}${escape}${quote}${REDACTED}${close}${quote}`
+      last = end
       HTML_VALUE_ATTR.lastIndex = end
     }
-  }
-  return edits
+    return out + tag.slice(last)
+  })
 }
 
 // --- Prose: `name: value`, `name = value`, `name is value`, `name value` ------------------------
@@ -411,8 +328,9 @@ function proseValueEnd(text: string, start: number): number {
   return i
 }
 
-function proseEdits(text: string): Edit[] {
-  const edits: Edit[] = []
+function redactProse(text: string): string {
+  let out = ''
+  let last = 0
   PROSE_NAME.lastIndex = 0
   for (let match = PROSE_NAME.exec(text); match; match = PROSE_NAME.exec(text)) {
     const start = match.index + match[0].length
@@ -430,24 +348,25 @@ function proseEdits(text: string): Edit[] {
     if (!isProseCredential(match[2], assigned)) continue
     const end = proseValueEnd(text, start)
     if (end === start) continue
-    edits.push({ start, end, text: REDACTED })
+    out += text.slice(last, start) + REDACTED
+    last = end
     PROSE_NAME.lastIndex = end
   }
-  return edits
+  return out + text.slice(last)
 }
 
 // --- Token shapes and query pairs -------------------------------------------------------------
 
-const SECRET_PASSES: readonly Pass[] = [
+const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
   // Credential header lines: everything after the separator to the end of the line.
-  regexPass(
+  [
     /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)[ \t]{0,8}[:=][^\n]*/gi,
-    ([, name]) => `${name}: ${REDACTED}`,
-  ),
-  regexPass(/(\bBearer\s{1,8})[A-Za-z0-9\-._~+/]+=*/gi, ([, bearer]) => `${bearer}${REDACTED}`),
-  regexPass(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, () => REDACTED),
+    `$1: ${REDACTED}`,
+  ],
+  [/(\bBearer\s{1,8})[A-Za-z0-9\-._~+/]+=*/gi, `$1${REDACTED}`],
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],
   // Starts only where a base64url run starts: `eyJ-eyJ-…` would otherwise rescan the run per `-`.
-  regexPass(/(^|[^\w-])eyJ[\w-]+\.[\w-]+\.[\w-]+/g, ([, before]) => `${before}${REDACTED}`),
+  [/(^|[^\w-])eyJ[\w-]+\.[\w-]+\.[\w-]+/g, `$1${REDACTED}`],
 ]
 
 // A query-style pair; group 1 is the character before the name, so a name always starts a run.
@@ -473,183 +392,46 @@ function cutAtTokenBoundary(text: string, max: number): string {
   return text.slice(0, max)
 }
 
-const PASSES: readonly Pass[] = [
-  ...SECRET_PASSES,
-  htmlEdits,
-  // JSON fields keep `"code": "E_X"` (credential names only); query pairs also scrub `code=`.
-  jsonEdits,
-  regexPass(QUERY_PAIR, ([pair, before, name]) =>
-    isSensitiveParamName(name) ? `${before}${name}=${REDACTED}` : pair,
-  ),
-  proseEdits,
-  regexPass(HEX_RUN, () => REDACTED),
-  regexPass(BASE64_RUN, ([run]) => (looksRandom(run) ? REDACTED : run)),
-]
-
 function redactPlainText(text: string): string {
-  return PASSES.reduce((out, pass) => applyEdits(out, pass(out)), text)
+  let out = text
+  for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
+  // JSON fields keep `"code": "E_X"` (credential names only); query pairs also scrub `code=`.
+  out = redactJson(redactHtml(out)).replace(QUERY_PAIR, (pair, before: string, name: string) =>
+    isSensitiveParamName(name) ? `${before}${name}=${REDACTED}` : pair,
+  )
+  out = redactProse(out).replace(HEX_RUN, REDACTED)
+  return out.replace(BASE64_RUN, (run) => (looksRandom(run) ? REDACTED : run))
 }
 
-/** `redactPlainText`, tracking which output characters were copied from `text`. */
-function redactTracked(text: string): Tracked {
-  const from: number[] = []
-  for (let i = 0; i < text.length; i += 1) from.push(i)
-  let tracked: Tracked = { text, from }
-  for (const pass of PASSES) {
-    const edits = pass(tracked.text)
-    if (edits.length > 0) tracked = applyTracked(tracked, edits)
-  }
-  return tracked
-}
-
-// A run of percent-encoded characters, the characters `encodeURIComponent` leaves raw and `+`.
-// Group 2 is the run; group 1 is the character before it, a stray `%` included, so a run is never
-// rescanned. One holding an encoded quote may be URL-encoded JSON.
+// A run of percent-encoded, unreserved and `+` characters (group 2; group 1 is the character
+// before it, a stray `%` included, so a run is never rescanned). One holding an encoded quote may
+// be URL-encoded JSON.
 const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
-// The same, also taking the reserved characters `encodeURI` leaves raw (`:`, `,`, `/`, `=` …
-// split encodeURI-shaped JSON and base64 values otherwise).
-const URI_RUN = /(^|[^\w.~!*'()+;,/?:@&=$#-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+;,/?:@&=$#-])+)/g
-// A raw reserved character: a URI run without one is a single encoded run, already redacted.
-const URI_RESERVED = /[;,/?:@&=$#]/
 const ENCODED_QUOTE = /%22/i
+const PLUS = /\+/g
 const ENCODED_SPACE = /%20/g
-const PERCENT = '%'
-const PLUS = '+'
-const PERCENT_BYTE_LENGTH = 3
-const HEX = 16
-// What a byte outside well-formed UTF-8 decodes to. It is never written back: every character a
-// pass keeps is copied from the run as written, so the byte survives as its own `%XX`.
-const UNDECODABLE = '\uFFFD'
-const ASCII_END = 0x80
-const CONTINUATION_LOW = 0x80
-const CONTINUATION_HIGH = 0xbf
-
-/** Well-formed UTF-8 (Unicode Table 3-7): lead byte range, sequence length, second byte range. */
-const UTF8_LEADS: readonly (readonly [number, number, number, number, number])[] = [
-  [0xc2, 0xdf, 2, 0x80, 0xbf],
-  [0xe0, 0xe0, 3, 0xa0, 0xbf],
-  [0xe1, 0xec, 3, 0x80, 0xbf],
-  [0xed, 0xed, 3, 0x80, 0x9f],
-  [0xee, 0xef, 3, 0x80, 0xbf],
-  [0xf0, 0xf0, 4, 0x90, 0xbf],
-  [0xf1, 0xf3, 4, 0x80, 0xbf],
-  [0xf4, 0xf4, 4, 0x80, 0x8f],
-]
-
-/** Length of the well-formed UTF-8 sequence starting at `start`, or 0 when there is none. */
-function sequenceLength(bytes: readonly number[], start: number): number {
-  const lead = bytes[start]
-  if (lead < ASCII_END) return 1
-  const shape = UTF8_LEADS.find(([low, high]) => lead >= low && lead <= high)
-  if (!shape) return 0
-  const [, , length, secondLow, secondHigh] = shape
-  for (let k = 1; k < length; k += 1) {
-    const byte = bytes[start + k]
-    const low = k === 1 ? secondLow : CONTINUATION_LOW
-    const high = k === 1 ? secondHigh : CONTINUATION_HIGH
-    if (!(byte >= low && byte <= high)) return 0
-  }
-  return length
-}
-
-/** A decoded run, and where in the run each decoded character starts (one more: its length). */
-interface DecodedRun {
-  readonly text: string
-  readonly starts: readonly number[]
-}
 
 /**
- * `run` decoded as UTF-8 (`+` as a space when `form`). The low half of a surrogate pair starts
- * where its sequence ends, so a span holding the high half carries the whole sequence.
- */
-function decodeRun(run: string, form: boolean): DecodedRun {
-  let text = ''
-  const starts: number[] = []
-  let i = 0
-  while (i < run.length) {
-    const char = run.charAt(i)
-    if (char !== PERCENT) {
-      text += form && char === PLUS ? ' ' : char
-      starts.push(i)
-      i += 1
-      continue
-    }
-    // Every `%` in a run starts a `%XX` byte.
-    const bytes: number[] = []
-    for (let at = i; run.charAt(at) === PERCENT; at += PERCENT_BYTE_LENGTH) {
-      bytes.push(Number.parseInt(run.slice(at + 1, at + PERCENT_BYTE_LENGTH), HEX))
-    }
-    for (let k = 0; k < bytes.length;) {
-      const at = i + k * PERCENT_BYTE_LENGTH
-      const length = sequenceLength(bytes, k)
-      // Only well-formed sequences reach decodeURIComponent, so it never throws.
-      const decoded =
-        length > 0
-          ? decodeURIComponent(run.slice(at, at + length * PERCENT_BYTE_LENGTH))
-          : UNDECODABLE
-      text += decoded
-      starts.push(at)
-      if (decoded.length > 1) starts.push(at + length * PERCENT_BYTE_LENGTH)
-      k += Math.max(length, 1)
-    }
-    i += bytes.length * PERCENT_BYTE_LENGTH
-  }
-  starts.push(run.length)
-  return { text, starts }
-}
-
-/**
- * The redacted run: each span of characters a pass kept is copied from `run` exactly as written
- * (raw or encoded, any hex case, `+` or `%20`), and only what a pass wrote is encoded, with `+`
- * for a space in a form-encoded run.
- */
-function spliceRun(run: string, starts: readonly number[], clean: Tracked, form: boolean): string {
-  const { text, from } = clean
-  let out = ''
-  for (let i = 0; i < text.length;) {
-    let j = i + 1
-    if (from[i] === INSERTED) {
-      while (j < text.length && from[j] === INSERTED) j += 1
-      // Only ASCII is ever written (`[redacted]`, quotes, `: `), so this never throws.
-      const written = encodeURIComponent(text.slice(i, j))
-      out += form ? written.replace(ENCODED_SPACE, PLUS) : written
-    } else {
-      while (j < text.length && from[j] === from[j - 1] + 1) j += 1
-      out += run.slice(starts[from[i]], starts[from[j - 1] + 1])
-    }
-    i = j
-  }
-  return out
-}
-
-/**
- * Each run of `pattern` in `text` that holds an encoded quote, and that `skip` does not pass over,
- * decoded (`+` as a space, as in a form body; a byte that is not UTF-8, like a stray `%FF` or an
- * `escape()` latin-1 `%E9`, decodes to a placeholder) and redacted once (never decoded again:
- * nested encodings would cost quadratic time). Only the redacted spans change: everything else
- * is kept byte for byte, so an encoded `&`, `=` or `/` never turns into a delimiter.
- */
-function redactRuns(text: string, pattern: RegExp, skip: (run: string) => boolean): string {
-  return text.replace(pattern, (match, before: string, run: string) => {
-    if (!ENCODED_QUOTE.test(run) || skip(run)) return match
-    const form = run.includes(PLUS)
-    const { text: decoded, starts } = decodeRun(run, form)
-    const clean = redactTracked(decoded)
-    if (clean.text === decoded) return match
-    return `${before}${spliceRun(run, starts, clean, form)}`
-  })
-}
-
-/**
- * URL-encoded JSON in free text (`state=%7B%22token%22…`), redacted in two rounds. First each
- * encoded run, which starts after any raw `=` or `?`, so an encoded `code%3D…` right after a raw
- * `a=` is read as its own pair; then each run that also takes `encodeURI`'s raw reserved
- * characters, so encodeURI-shaped JSON (`%7B%22token%22:%22…`) is read whole. A URI run with no
- * raw reserved character is one encoded run the first round already redacted, and is skipped.
+ * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
+ * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
+ * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
+ * run with nothing to redact, or that does not decode, is kept as written.
  */
 function redactEncoded(text: string): string {
-  const encoded = redactRuns(text, ENCODED_RUN, () => false)
-  return redactRuns(encoded, URI_RUN, (run) => !URI_RESERVED.test(run))
+  return text.replace(ENCODED_RUN, (run, before: string, encoded: string) => {
+    if (!ENCODED_QUOTE.test(encoded)) return run
+    const form = encoded.includes('+')
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(form ? encoded.replace(PLUS, ' ') : encoded)
+    } catch {
+      return run
+    }
+    const clean = redactPlainText(decoded)
+    if (clean === decoded) return run
+    const reencoded = encodeURIComponent(clean)
+    return `${before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
+  })
 }
 
 function redactText(text: string): string {
