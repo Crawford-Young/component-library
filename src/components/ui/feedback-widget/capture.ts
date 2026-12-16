@@ -327,6 +327,7 @@ function watchOpen(
   opened: WeakMap<FeedbackXhr, OpenedXhr>,
   pending: PendingOpens,
 ): OpenedXhr {
+  let watching = true
   const use = (): void => {
     record.used = true
     record.unwatch()
@@ -336,6 +337,7 @@ function watchOpen(
     target,
     used: false,
     unwatch: () => {
+      watching = false
       pending.delete(ref)
       for (const type of OPEN_USED_EVENTS) {
         try {
@@ -346,18 +348,20 @@ function watchOpen(
       }
     },
   }
-  // Registered before the listeners go on, so one an app fires from addEventListener finds it;
-  // once that has used the open up, no further listener goes on.
+  // Registered and recorded before the listeners go on, so whatever an app runs from
+  // addEventListener finds this open: a listener it fires uses it up (and takes it out of
+  // `opened`), a re-open replaces it, a release unwatches it (#521). Once it is unwatched, no
+  // further listener goes on.
   const ref = pending.add(record)
+  opened.set(xhr, record)
   try {
     for (const type of OPEN_USED_EVENTS) {
-      if (record.used) break
+      if (!watching) break
       xhr.addEventListener(type, use)
     }
   } catch {
     // Unwatched: the open is used up only by a send through the patch.
   }
-  opened.set(xhr, record)
   return record
 }
 

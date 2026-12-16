@@ -1409,6 +1409,74 @@ describe('createFeedbackCapture — XHR', () => {
     expect(watching()).toEqual([0, 0])
   })
 
+  it('leaves no open used up from addEventListener for a later send (#521)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    class EagerXhr extends Xhr {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        super.addEventListener(type, listener)
+        if (type === 'loadstart' && typeof listener === 'function') {
+          listener.call(this, new Event(type))
+        }
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    c.install()
+
+    const xhr = new EagerXhr()
+    xhr.open('GET', '/used')
+    xhr.send()
+    xhr.finish(500)
+
+    // The open was used before the send, so the send can't tell what it requests.
+    expect(c.snapshot().network).toEqual([])
+    expect(watching()).toEqual([0, 0])
+  })
+
+  it('keeps the newer open when the app re-opens from addEventListener (#521)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    class ReopeningXhr extends Xhr {
+      reopened = false
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        super.addEventListener(type, listener)
+        if (type !== 'loadstart' || this.reopened) return
+        this.reopened = true
+        this.open('POST', '/newer')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    c.install()
+
+    const xhr = new ReopeningXhr()
+    xhr.open('GET', '/older')
+    // Only the newer open is watched: the older one's listeners went when it was replaced.
+    expect(watching()).toEqual([1, 1])
+    xhr.send()
+    xhr.finish(200)
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path])).toEqual([['POST', '/newer']])
+    expect(watching()).toEqual([0, 0])
+  })
+
+  it('adds no open listener after a release from addEventListener (#521)', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    let release = NOOP
+    class ReleasingXhr extends Xhr {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        super.addEventListener(type, listener)
+        if (type === 'loadstart') release()
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    release = c.install()
+
+    new ReleasingXhr().open('GET', '/a')
+
+    expect(watching()).toEqual([0, 0])
+  })
+
   it('does not keep an unsent open alive through its release registry (#505)', () => {
     const h = makeHarness()
     const { Xhr } = watchedXhr()
