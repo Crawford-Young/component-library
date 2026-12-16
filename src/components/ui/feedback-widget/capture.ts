@@ -105,6 +105,18 @@ interface RequestTarget {
   readonly method?: unknown
 }
 
+/**
+ * An XHR's last open through the patch, until a send uses it. Its listeners mark it used when the
+ * XHR starts a request or changes state without the patch (a native send or open saved before
+ * install), so a later send never records it for a request it did not describe (#500).
+ */
+interface OpenedXhr {
+  readonly target: RequestTarget
+  used: boolean
+  /** Stops listening; best effort, as a listener left in place only marks the open used. */
+  readonly unwatch: () => void
+}
+
 /** A recorded request still in flight, with the clock reading it started at. */
 interface OpenEntry {
   readonly entry: MutableNetworkEntry
@@ -300,6 +312,47 @@ function settleIfDone(xhr: FeedbackXhr, request: SentXhr): void {
   }
 }
 
+// What a request start or a state change fires: loadstart for an asynchronous send,
+// readystatechange for a synchronous one (at DONE) and for an open from any state but OPENED.
+// Never loadend: Chromium delivers a request's loadend at OPENED after a re-open from its onload.
+const OPEN_USED_EVENTS = ['loadstart', 'readystatechange'] as const
+
+/**
+ * Records `target` as the open of `xhr` in `opened`, listening for the events that use it up. An
+ * XHR whose listeners can't be added keeps the open unwatched, as before #500.
+ */
+function watchOpen(
+  xhr: FeedbackXhr,
+  target: RequestTarget,
+  opened: WeakMap<FeedbackXhr, OpenedXhr>,
+): OpenedXhr {
+  const use = (): void => {
+    record.used = true
+    record.unwatch()
+    if (opened.get(xhr) === record) opened.delete(xhr)
+  }
+  const record: OpenedXhr = {
+    target,
+    used: false,
+    unwatch: () => {
+      for (const type of OPEN_USED_EVENTS) {
+        try {
+          xhr.removeEventListener(type, use)
+        } catch {
+          // Left in place: it only marks this open used.
+        }
+      }
+    },
+  }
+  try {
+    for (const type of OPEN_USED_EVENTS) xhr.addEventListener(type, use)
+  } catch {
+    // Unwatched: the open is used up only by a send through the patch.
+  }
+  opened.set(xhr, record)
+  return record
+}
+
 /** True when `xhr` reads OPENED; false when it reads anything else or its getter throws. */
 function isOpened(xhr: FeedbackXhr): boolean {
   try {
@@ -490,8 +543,9 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       }
       // The method and URL of each XHR's last open through the patch, until a send uses them: a
       // later send after an open the patch never saw (a native open saved before install) then
-      // records nothing instead of this open's method and URL (#496).
-      const opened = new WeakMap<FeedbackXhr, RequestTarget>()
+      // records nothing instead of this open's method and URL (#496). Replaced on release: open
+      // is native again, so no open from before it is trusted by a send through a kept patch.
+      let opened = new WeakMap<FeedbackXhr, OpenedXhr>()
       // Successful opens of each XHR through the patch, so a send can tell whether one ran inside it.
       const opens = new WeakMap<FeedbackXhr, number>()
       // The request each XHR sent last, registered before the native send runs.
@@ -503,8 +557,8 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       let epoch = { retired: false }
 
       /** Starts recording the request `xhr` is about to send; nothing when its open is unknown. */
-      function track(xhr: FeedbackXhr): SentXhr | undefined {
-        const pending = startEntry(() => opened.get(xhr), base)
+      function track(xhr: FeedbackXhr, target: RequestTarget | undefined): SentXhr | undefined {
+        const pending = startEntry(() => target, base)
         if (!pending) return undefined
         const { entry } = pending
         const tracked = epoch
@@ -563,8 +617,13 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         }
         const request: SentXhr = { settle, cancel, drop, commit }
         // Listening before the native send: a synchronous request fires loadend inside it. Its
-        // entry goes into the buffer once the send returns: one that throws records nothing.
-        xhr.addEventListener('loadend', settle)
+        // entry goes into the buffer once the send returns: one that throws records nothing. An
+        // XHR that refuses the listener is sent unrecorded.
+        try {
+          xhr.addEventListener('loadend', settle)
+        } catch {
+          return undefined
+        }
         return request
       }
 
@@ -590,8 +649,10 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         } catch {
           url = undefined
         }
+        // This open replaces the last one, whose listeners go.
+        opened.get(this)?.unwatch()
         if (url === undefined) opened.delete(this)
-        else opened.set(this, { method: args[0], url })
+        else watchOpen(this, { method: args[0], url }, opened)
       }
       restorers.push(undoOpen)
       const undoSend = methodRestorer(xhrProto, 'send', send)
@@ -600,14 +661,16 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
         // loadend) inside it: a re-open or a nested send from a listener there finds this
         // request, not the previous one (#490).
         const previous = sent.get(this)
-        const request = track(this)
+        // This send uses up the open, before the native send, so an open from a listener inside
+        // it is kept for the next send. The map is the one this send read, so an open from before
+        // a release inside the native send is never put back where a later send would trust it.
+        const map = opened
+        const last = map.get(this)
+        const opensBefore = opens.get(this)
+        map.delete(this)
+        const request = track(this, last?.target)
         if (request) sent.set(this, request)
         else sent.delete(this)
-        // This send uses up the open, before the native send, so an open from a listener inside
-        // it is kept for the next send.
-        const target = opened.get(this)
-        const opensBefore = opens.get(this)
-        opened.delete(this)
         try {
           send.apply(this, args)
         } catch (error) {
@@ -621,12 +684,14 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
             else sent.delete(this)
           }
           // A send that threw before starting a request (still OPENED, no open of this XHR
-          // through the patch inside it) left the open for the next send.
-          if (target && opens.get(this) === opensBefore && isOpened(this)) {
-            opened.set(this, target)
-          }
+          // through the patch inside it, no request start or state change seen) left the open
+          // for the next send, still watched.
+          if (last && !last.used && opens.get(this) === opensBefore && isOpened(this)) {
+            map.set(this, last)
+          } else last?.unwatch()
           throw error
         }
+        last?.unwatch()
         // A send succeeds only on an XHR opened again since `previous` was sent: by an open the
         // patch never saw if `previous` is still open, which cancelled it (#486).
         previous?.cancel()
@@ -635,6 +700,7 @@ export function createFeedbackCapture(options: FeedbackCaptureOptions = {}): Fee
       restorers.push(undoSend, () => {
         epoch.retired = true
         epoch = { retired: false }
+        opened = new WeakMap()
       })
       if (abort) {
         // abort() once DONE resets the status to 0, and from readystatechange no loadend follows:

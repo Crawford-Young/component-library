@@ -661,13 +661,47 @@ describe('redactSecrets — HTML values that never close or sit in JSON (#487, #
     expect(JSON.parse((nested as { readonly log: string }).log)).toEqual({ [key]: REDACTED })
   })
 
-  it('keeps a double-quoted value that starts like JSON after a closing quote', () => {
-    // With a single-quoted name the tag may sit in a JSON string, and the value's opening quote
-    // may be that string's closing one, so it is left as written.
+  it('redacts a double-quoted value that starts like JSON but holds more (#501)', () => {
+    // A quote after `=` can only close a JSON string, and `,S3CRET` can't follow one in JSON, so
+    // the value itself proves the tag sits in no JSON string.
     for (const start of [',', ':', '}', ']', ' ,']) {
-      const html = `<input name='password' value="${start}${S}">`
-      expect(redactSecrets(html), html).toBe(html)
+      expect(redactSecrets(`<input name='password' value="${start}${S}">`), start).toBe(
+        `<input name='password' value="${REDACTED}">`,
+      )
     }
+  })
+
+  it('redacts values whole when another double-quoted attribute holds more than JSON (#501)', () => {
+    for (const attr of ['class="field"', 'data-x="1"', 'class=" "', 'class=""', 'a="x\\"']) {
+      expect(redactSecrets(`<input ${attr} name='password' value=",${S}">`), attr).toBe(
+        `<input ${attr} name='password' value="${REDACTED}">`,
+      )
+      expect(redactSecrets(`<input name='password' ${attr} value='ab"${S}'>`), attr).toBe(
+        `<input name='password' ${attr} value='${REDACTED}'>`,
+      )
+    }
+    expect(redactSecrets(`<meta class = "x" name='api-key' content=":${S}"`)).toBe(
+      `<meta class = "x" name='api-key' content="${REDACTED}"`,
+    )
+  })
+
+  it('keeps JSON valid when every double-quoted attribute is a gap between JSON strings', () => {
+    const docs = [
+      `{"html":"<input name='password' value=","n":-1.5e3,"ok":true,"z":null}`,
+      `["<i a=",1,"b=",[2],"c name='password' value='x"]`,
+      `{"html":"<i a=" , "x":{"y":[]} , "p":"name='password' value='y"}`,
+      `["<i a=",\n"name='password' value='y"]`,
+    ]
+    for (const doc of docs) {
+      const clean = redactSecrets(doc)
+      expect(() => JSON.parse(clean), clean).not.toThrow()
+      expect(redactSecrets(JSON.stringify({ log: doc })), doc).toBe(
+        JSON.stringify({ log: redactSecrets(doc) }),
+      )
+    }
+    expect(redactSecrets(docs[1])).toBe(
+      `["<i a=",1,"b=",[2],"c name='password' value='${REDACTED}"]`,
+    )
   })
 
   it('redacts such a value whole when the credential name is in double quotes', () => {
@@ -895,6 +929,15 @@ describe('redactSecrets — linear time', () => {
       (n) => `<a name="token" ${'value=\'"'.repeat(n / 8)}`,
     ],
     ['JSON-like starts, bare tag', (n) => `<a name="token" ${'value=",a" '.repeat(n / 11)}`],
+    ['JSON gap attributes', (n) => `<a name='token' ${'x=",1,"'.repeat(n / 7)}value='a"`],
+    ['JSON gap attributes, then a word', (n) => `<a name='token' ${'x=",1,"'.repeat(n / 7)}x="a"`],
+    ['unclosed JSON gap attribute', (n) => `<a name='token' x="${',1'.repeat(n / 2)}`],
+    ['long JSON gap attribute', (n) => `<a name='token' x="${', true'.repeat(n / 6)}"`],
+    ['double-quoted attributes', (n) => `<a name='token' ${'class="x" '.repeat(n / 10)}`],
+    [
+      'gap attributes in many tags',
+      (n) => `[${`"<a name='token' x=",1,"value='b",`.repeat(n / 30)}`,
+    ],
     ['escaped quoted prose values', (n) => 'token: \\"'.repeat(n / 9)],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],

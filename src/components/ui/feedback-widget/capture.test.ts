@@ -1148,6 +1148,213 @@ describe('createFeedbackCapture — XHR', () => {
     expect(c.snapshot().network).toEqual([])
   })
 
+  /**
+   * A spec-modelled XHR: an open from any state but OPENED fires readystatechange; send fires
+   * loadstart, or, when `sync`, ends inside it with readystatechange at DONE and loadend.
+   */
+  function eventfulXhr() {
+    return class EventfulXhr extends FakeXhr {
+      sync = false
+      open(...args: unknown[]): void {
+        const was = this.readyState
+        super.open(...args)
+        if (was !== XHR_OPENED) this.dispatchEvent(new Event('readystatechange'))
+      }
+      send(...args: unknown[]): void {
+        super.send(...args)
+        if (!this.sync) {
+          this.dispatchEvent(new Event('loadstart'))
+          return
+        }
+        this.readyState = XHR_DONE
+        this.dispatchEvent(new Event('readystatechange'))
+        this.dispatchEvent(new Event('loadend'))
+      }
+    }
+  }
+
+  it('records nothing for a send after a saved native send used the open (#500)', () => {
+    const h = makeHarness()
+    const Xhr = eventfulXhr()
+    const { open: nativeOpen, send: nativeSend } = Xhr.prototype
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    c.install()
+
+    // Asynchronous: the native send fires loadstart.
+    const finished = new Xhr()
+    finished.open('GET', '/async')
+    nativeSend.call(finished)
+    finished.finish(200)
+    nativeOpen.call(finished, 'POST', '/unseen')
+    finished.send()
+    finished.finish(500)
+    // Still in flight: a patched send throws, then a native open from OPENED fires nothing.
+    const inFlight = new Xhr()
+    inFlight.open('GET', '/in-flight')
+    nativeSend.call(inFlight)
+    expect(() => inFlight.send()).toThrow("The object's state must be OPENED.")
+    nativeOpen.call(inFlight, 'POST', '/unseen')
+    inFlight.send()
+    inFlight.finish(500)
+    // Synchronous: the native send ends inside it, at DONE.
+    const sync = new Xhr()
+    sync.open('GET', '/sync')
+    sync.sync = true
+    nativeSend.call(sync)
+    sync.sync = false
+    nativeOpen.call(sync, 'POST', '/unseen')
+    sync.send()
+    sync.finish(500)
+    // A patched open after it is recorded as usual.
+    sync.open('PUT', '/known')
+    sync.send()
+    sync.finish(201)
+
+    expect(c.snapshot().network.map((e) => [e.method, e.path, e.status])).toEqual([
+      ['PUT', '/known', 201],
+    ])
+  })
+
+  it('drops the open when a throwing send started a request a listener re-opened (#500)', () => {
+    const h = makeHarness()
+    class ThrowingXhr extends eventfulXhr() {
+      failing = false
+      /** Starts the request (its listeners run), then throws, as a failed send override does. */
+      send(...args: unknown[]): void {
+        const failing = this.failing
+        this.failing = false
+        super.send(...args)
+        this.sync = false
+        if (failing) throw new DOMException('send failed')
+      }
+    }
+    const nativeOpen = ThrowingXhr.prototype.open
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: ThrowingXhr } })
+    c.install()
+
+    // Re-opened through a saved native open from loadstart, while OPENED: no event of its own.
+    const async = new ThrowingXhr()
+    async.addEventListener('loadstart', () => nativeOpen.call(async, 'POST', '/unseen'), {
+      once: true,
+    })
+    async.open('GET', '/first')
+    async.failing = true
+    expect(() => async.send()).toThrow('send failed')
+    async.send()
+    async.finish(500)
+    // A failed synchronous request, re-opened from its DONE readystatechange.
+    const sync = new ThrowingXhr()
+    sync.addEventListener('readystatechange', () => {
+      if (sync.readyState === XHR_DONE) nativeOpen.call(sync, 'POST', '/unseen')
+    })
+    sync.open('GET', '/first')
+    sync.failing = true
+    sync.sync = true
+    expect(() => sync.send()).toThrow('send failed')
+    sync.send()
+    sync.finish(500)
+
+    expect(c.snapshot().network).toEqual([])
+  })
+
+  it('never trusts an open from before release in a send through a kept patch (#500)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    const release = c.install()
+    const { send } = h.Xhr.prototype
+
+    const xhr = new h.Xhr()
+    xhr.open('GET', '/first')
+    release()
+    // Native again: this open is unseen, and the kept send must not take the first one's URL.
+    xhr.open('POST', '/second')
+    send.call(xhr)
+    xhr.finish(500)
+
+    expect(c.snapshot().network).toEqual([])
+  })
+
+  it('removes its open listeners once a send or a later open uses them (#500)', () => {
+    const h = makeHarness()
+    const Base = eventfulXhr()
+    const active = new Map<string, Set<unknown>>()
+    const listeners = (type: string): Set<unknown> => {
+      const set = active.get(type) ?? new Set()
+      active.set(type, set)
+      return set
+    }
+    class CountingXhr extends Base {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        listeners(type).add(listener)
+        super.addEventListener(type, listener)
+      }
+      removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        listeners(type).delete(listener)
+        super.removeEventListener(type, listener)
+      }
+    }
+    const nativeSend = CountingXhr.prototype.send
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: CountingXhr } })
+    c.install()
+    const watching = () => [listeners('loadstart').size, listeners('readystatechange').size]
+
+    const xhr = new CountingXhr()
+    xhr.open('GET', '/a')
+    expect(watching()).toEqual([1, 1])
+    xhr.open('GET', '/b')
+    expect(watching()).toEqual([1, 1])
+    xhr.send()
+    expect(watching()).toEqual([0, 0])
+    xhr.finish(200)
+    xhr.open('GET', '/c')
+    nativeSend.call(xhr)
+    expect(watching()).toEqual([0, 0])
+    xhr.finish(200)
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/b', 200]])
+  })
+
+  it('records as before when the open listeners cannot be added (#500)', () => {
+    const h = makeHarness()
+    class NoWatchXhr extends FakeXhr {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+        if (type !== 'loadend') throw new Error('addEventListener from the app')
+        super.addEventListener(type, listener)
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: NoWatchXhr } })
+    c.install()
+
+    const xhr = new NoWatchXhr()
+    expect(() => xhr.open('GET', '/a')).not.toThrow()
+    xhr.send()
+    xhr.finish(404)
+
+    expect(c.snapshot().network.map((e) => [e.path, e.status])).toEqual([['/a', 404]])
+  })
+
+  it('sends unrecorded, never throwing, when no listener can be added (#500)', () => {
+    const h = makeHarness()
+    class NoListenerXhr extends FakeXhr {
+      addEventListener(): void {
+        throw new Error('addEventListener from the app')
+      }
+    }
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: NoListenerXhr } })
+    c.install()
+
+    const xhr = new NoListenerXhr()
+    xhr.open('GET', '/a')
+    expect(() => xhr.send('body')).not.toThrow()
+    xhr.finish(500)
+
+    expect(xhr.calls).toEqual([
+      ['open', 'GET', '/a'],
+      ['send', 'body'],
+    ])
+    expect(c.snapshot().network).toEqual([])
+  })
+
   it('detaches every request in flight on release, so none finishes after a reinstall (#486)', () => {
     const h = makeHarness()
     const c = capture(h)
