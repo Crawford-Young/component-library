@@ -1137,10 +1137,10 @@ describe('redactSecrets — a hex run after a `\\n`, `\\t` or `\\r` escape (#527
 
   // The final pass only rewrites hex digits the earlier passes left visible.
   it('hides everything the earlier passes hide in the issue and review repros', () => {
-    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22%${REDACTED} b`)
-    expect(redactSecrets(`q=%22%5Cn${HEX}-token=hunter2`)).toBe(`q=%22%${REDACTED}${REDACTED}`)
+    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22${REDACTED} b`)
+    expect(redactSecrets(`q=%22%5Cn${HEX}-token=hunter2`)).toBe(`q=%22${REDACTED}${REDACTED}`)
     expect(redactSecrets(`q=%22%5Cn${HEX}%2B${'xyz'.repeat(9)}xy+hunter2%22`)).toBe(
-      `q=%22%${REDACTED}%${REDACTED}%22`,
+      `q=%22${REDACTED}${REDACTED}%22`,
     )
     expect(redactSecrets('msg=%22api_key%3A+abc123+was+rejected+by+server%22')).toBe(
       `msg=%22api_key%3A+${ENCODED}+was+rejected+by+server%22`,
@@ -1449,6 +1449,62 @@ describe('redactSecrets — URL-encoded runs after a JSON escape stay valid JSON
   })
 })
 
+describe('redactSecrets — a hidden run never splits a %XX escape (#542)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  /** The query value of `text`, decoded and parsed as JSON. */
+  const parseQuery = (text: string): { readonly a: string } =>
+    JSON.parse(decodeURIComponent(text.slice('q='.length))) as { readonly a: string }
+
+  it("hides the whole escape the run starts in (the issue's nested JSON)", () => {
+    const input = `q=${encodeURIComponent(JSON.stringify({ a: JSON.stringify({ b: `\n${HEX}` }) }))}`
+    const out = redactSecrets(input)
+    expect(out).toBe(`q=%7B%22a%22%3A%22%7B%5C%22b%5C%22%3A%5C%22${REDACTED}%5C%22%7D%22%7D`)
+    expect(() => decodeURIComponent(out)).not.toThrow()
+    expect(JSON.parse(parseQuery(out).a)).toEqual({ b: REDACTED })
+  })
+
+  it('takes the encoded backslash run before the escape, so every level stays JSON', () => {
+    // Three JSON levels: the `\n` is written `%5C%5C%5C%5Cn` at the top.
+    const nested = `q=${encodeURIComponent(
+      JSON.stringify({ a: JSON.stringify({ b: JSON.stringify({ c: `\n${HEX}` }) }) }),
+    )}`
+    expect(nested).toContain('%5C%5C%5C%5Cn')
+    const out = redactSecrets(nested)
+    expect(out).not.toContain(HEX)
+    expect(out).not.toMatch(/%(?![0-9A-F]{2})/i)
+    const middle = JSON.parse(parseQuery(out).a) as { readonly b: string }
+    expect(JSON.parse(middle.b)).toEqual({ c: REDACTED })
+  })
+
+  it('hides an escape before a hex run the hex pass takes', () => {
+    expect(redactSecrets(`x=%2F${HEX}`)).toBe(`x=${REDACTED}`)
+    expect(redactSecrets(`x=%5C%5C%2F${HEX}&y=1`)).toBe(`x=${REDACTED}&y=1`)
+    expect(() => decodeURIComponent(redactSecrets(`x=%2F${HEX}`))).not.toThrow()
+  })
+
+  it('takes a literal backslash run before the escape too, so JSON around it stays valid', () => {
+    const B64 = 'Ab1'.repeat(11)
+    // One literal backslash in the JSON string, before a URL-encoded run.
+    expect(redactSecrets(`{"p":"a\\\\%2F${B64}"}`)).toBe(`{"p":"a${REDACTED}"}`)
+    expect(redactSecrets(`{"p":"a\\\\%5C%2F${HEX}"}`)).toBe(`{"p":"a${REDACTED}"}`)
+    expect(redactSecrets(`x \\%2F${B64} y`)).toBe(`x ${REDACTED} y`)
+    for (const text of [`{"p":"a\\\\%2F${B64}"}`, `x \\%2F${B64} y`]) {
+      expect(() => decodeURIComponent(redactSecrets(text))).not.toThrow()
+    }
+  })
+
+  it('keeps a run after an escape that the passes leave alone', () => {
+    const word = `%20${'abcdefghij'.repeat(4)}`
+    expect(redactSecrets(word)).toBe(word)
+  })
+
+  it('leaves a % that starts no escape as before', () => {
+    const run = `Zq${HEX}Zz`
+    expect(redactSecrets(`50%${run}`)).toBe(`50%${REDACTED}`)
+    expect(redactSecrets(`50%%${run}`)).toBe(`50%%${REDACTED}`)
+  })
+})
+
 describe('redactSecrets — long JSON numbers stay valid JSON (#520)', () => {
   // 35 digits: a hex run of 32 or more characters.
   const DIGITS = '12345678901234567890123456789012345'
@@ -1629,6 +1685,14 @@ describe('redactSecrets — linear time', () => {
       'an encoded backslash run before a hex run',
       (n) => `${'%5c'.repeat(n / 3)}n${'f'.repeat(40)}g`,
     ],
+    [
+      'an encoded backslash run before an escaped base64 run',
+      (n) => `${'%5C'.repeat(n / 3)}%2F${'Ab1'.repeat(11)}`,
+    ],
+    ['an encoded backslash run before a short escaped run', (n) => `${'%5C'.repeat(n / 3)}%2Fab`],
+    ['escapes before short runs', (n) => '%5C%2Fab'.repeat(n / 8)],
+    ['escapes before base64 runs, url-encoded', (n) => `%5C%2F${'Ab1'.repeat(11)}`.repeat(n / 39)],
+    ['a backslash run before a short escaped run', (n) => `${'\\'.repeat(n)}%2Fab`],
     ['backslashes in a query value', (n) => `a=${'\\'.repeat(n)}"`],
     ['escaped quotes in a query value', (n) => 'a=b\\"'.repeat(n / 5)],
     ['url-encoded quotes', (n) => '%22a'.repeat(n / 4)],

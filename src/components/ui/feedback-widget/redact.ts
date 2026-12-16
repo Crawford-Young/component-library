@@ -593,11 +593,15 @@ const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
 // a pair inside a JSON string keeps the backslash that closes the string.
 const QUERY_PAIR = /(^|[^\w.[\]%-])([\w.[\]%-]+)=(?:[^&\s"'#;\\]|\\+(?![\\"]))+/g
 // Hex and base64 runs take the backslash run before them (group 1), matched only from its start
-// so a long run is never rescanned; the token run after it is matched as it was without it.
-const HEX_RUN = /(?<!\\)(\\*)\b[0-9a-f]{32,}\b/gi
+// so a long run is never rescanned; the token run after it is matched as it was without it. A run
+// that starts in a `%XX` escape also takes its `%` and the `%5C` run before it (group 2, matched
+// only from the start of that run), so the marker never leaves a bare `%` or a backslash escaping
+// it (#542).
+const HEX_RUN = /(?<!\\)(\\*)(?:(?<!%5[Cc])((?:%5[Cc])*%)(?=[0-9A-Fa-f]{2}))?\b[0-9a-f]{32,}\b/gi
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
-const BASE64_RUN = /(?<!\\)(\\*)[A-Za-z0-9+_-]{32,}={0,2}/g
+const BASE64_RUN =
+  /(?<!\\)(\\*)(?:(?<!%5[Cc])((?:%5[Cc])*%)(?=[0-9A-Fa-f]{2}))?[A-Za-z0-9+_-]{32,}={0,2}/g
 const looksRandom = (run: string): boolean =>
   /[0-9]/.test(run) && /[a-z]/.test(run) && /[A-Z]/.test(run)
 // A one-letter JSON escape (`\n`, `\t`, `\r`, `\b`, `\f`).
@@ -617,7 +621,8 @@ function redactRun(match: string, slashes: string, json: boolean): string {
 }
 
 /**
- * Redacts each `pattern` run (group 1 its backslashes) that `secret` accepts. Escapes count only
+ * Redacts each `pattern` run (group 1 its backslashes, group 2 a `%XX` escape it starts in) that
+ * `secret` accepts; the `%XX` escape goes with a redacted run (#542). Backslash escapes count only
  * when the captured text was JSON (`captured`) too: an earlier pass that replaces the invalid part
  * of a document leaves JSON whose backslashes were literal as captured, so the letter after one
  * still starts the token. Whether `text` is JSON is read once per pass, so the pass stays linear.
@@ -633,8 +638,10 @@ function redactRuns(
 ): string {
   const json = captured && isJson(text)
   const replace = (input: string): string =>
-    input.replace(pattern, (match, slashes: string) =>
-      secret(match.slice(slashes.length)) ? redactRun(match, slashes, json) : match,
+    input.replace(pattern, (match, slashes: string, escape: string | undefined) =>
+      secret(match.slice(slashes.length + (escape ?? '').length))
+        ? redactRun(match, slashes, json)
+        : match,
     )
   if (!json) return replace(text)
   const numbers = jsonTokens(text).filter((token) => {
