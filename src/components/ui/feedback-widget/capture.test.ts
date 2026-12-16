@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -12,6 +14,11 @@ import { REDACTED } from './redact'
 const XHR_UNSENT = 0
 const XHR_OPENED = 1
 const XHR_DONE = 4
+
+/** A WeakRef as these tests read it: the repo's lib stops at ES2020. */
+interface WeakTarget {
+  deref(): object | undefined
+}
 
 /** An XHR whose `open` / `send` throw and stringify as the native ones do. */
 class FakeXhr extends EventTarget {
@@ -1400,31 +1407,88 @@ describe('createFeedbackCapture — XHR', () => {
     release()
   })
 
+  it('lets the engine collect an unsent open while capture is installed (#505)', async () => {
+    setFlagsFromString('--expose-gc')
+    const gc = runInNewContext('gc') as () => void
+    const Ref = (globalThis as unknown as { WeakRef: new (target: object) => WeakTarget }).WeakRef
+    const h = makeHarness()
+    const release = capture(h).install()
+    const kept = new h.Xhr()
+    kept.open('GET', '/kept')
+    const dropped = ((): WeakTarget => {
+      const xhr = new h.Xhr()
+      xhr.open('GET', '/dropped')
+      return new Ref(xhr)
+    })()
+    // A WeakRef keeps its target alive until the current job ends.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    gc()
+
+    // Nothing the capture holds (registry, open map, listeners) keeps the dropped XHR alive.
+    expect(dropped.deref()).toBeUndefined()
+    release()
+    expect(kept.readyState).toBe(XHR_OPENED)
+  })
+
   it('prunes registry entries whose open was collected (#505)', () => {
     const h = makeHarness()
     const { Xhr } = watchedXhr()
     const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
     const release = c.install()
     const real = (globalThis as { WeakRef?: unknown }).WeakRef
-    let collected = false
-    const refs: { deref: () => unknown }[] = []
+    let releasing = false
+    const dead = new Set<object>()
+    let deadReadOnRelease = 0
     class DeadRef<T extends object> {
-      constructor(readonly value: T) {
-        refs.push(this)
-      }
+      constructor(readonly value: T) {}
       deref(): T | undefined {
-        return collected ? undefined : this.value
+        if (!dead.has(this)) return this.value
+        if (releasing) deadReadOnRelease += 1
+        return undefined
       }
     }
-    vi.stubGlobal('WeakRef', DeadRef)
+    const refs: DeadRef<object>[] = []
+    class TrackedRef<T extends object> extends DeadRef<T> {
+      constructor(value: T) {
+        super(value)
+        refs.push(this)
+      }
+    }
+    vi.stubGlobal('WeakRef', TrackedRef)
     try {
       for (let i = 0; i < 100; i += 1) new Xhr().open('GET', `/${i}`)
-      collected = true
+      // Their XHRs are collected: the next opens past the threshold prune them.
+      for (const ref of refs) dead.add(ref)
       for (let i = 0; i < 100; i += 1) new Xhr().open('GET', `/more${i}`)
-      expect(() => release()).not.toThrow()
+      releasing = true
+      release()
     } finally {
       vi.stubGlobal('WeakRef', real)
     }
+
+    expect(refs).toHaveLength(200)
+    // Release reads only the entries still in the registry: none of the collected ones.
+    expect(deadReadOnRelease).toBe(0)
+  })
+
+  it('opens and records as before #505 on an engine without WeakRef', () => {
+    const h = makeHarness()
+    const { Xhr, watching } = watchedXhr()
+    const c = capture({ ...h, target: { ...h.target, XMLHttpRequest: Xhr } })
+    const release = c.install()
+    vi.stubGlobal('WeakRef', undefined)
+    const unsent = new Xhr()
+    const used = new Xhr()
+
+    expect(() => unsent.open('GET', '/a')).not.toThrow()
+    expect(unsent.readyState).toBe(XHR_OPENED)
+    used.open('GET', '/b')
+    used.send()
+    expect(c.snapshot().network.map((e) => e.path)).toEqual(['/b'])
+    expect(watching()).toEqual([1, 1])
+    // Unregistered, as on main: release cannot reach the unsent open's watchers.
+    expect(() => release()).not.toThrow()
+    expect(watching()).toEqual([1, 1])
   })
 
   it('records as before when the open listeners cannot be added (#500)', () => {

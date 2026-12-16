@@ -1028,6 +1028,22 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
     )
   })
 
+  // Outside JSON a backslash is literal, so the letter after it starts the token and goes with it.
+  it.each([
+    ['n', B64],
+    ['t', B64],
+    ['r', B64],
+    ['b', B64],
+    ['f', B64],
+    ['b', HEX],
+    ['f', HEX],
+  ])('hides the %s a run %s starts with after a backslash outside JSON', (letter, run) => {
+    expect(redactSecrets(`C:\\keys\\${letter}${run} end`)).toBe(`C:\\keys${REDACTED} end`)
+    expect(redactSecrets(`log \\\\\\${letter}${run}`)).toBe(`log ${REDACTED}`)
+    // Not JSON as a whole, even though it holds a JSON-looking string.
+    expect(redactSecrets(`["\\${letter}${run}"] tail`)).toBe(`["${REDACTED}"] tail`)
+  })
+
   it('keeps the document valid where the backslashes before a run are no escape of its own', () => {
     // An escape a level down, a literal backslash, or a `\u` escape whose digits join the run:
     // the backslashes go with the run, so no level is left with a dangling escape.
@@ -1046,7 +1062,7 @@ describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
 
   it('still redacts a run after backslashes outside JSON, and leaves short runs alone', () => {
     expect(redactSecrets(`C:\\Users\\${B64} end`)).toBe(`C:\\Users${REDACTED} end`)
-    expect(redactSecrets(`line\\n${B64}`)).toBe(`line\\n${REDACTED}`)
+    expect(redactSecrets(`line\\n${B64}`)).toBe(`line${REDACTED}`)
     expect(redactSecrets(`["\\n${'Ab1'.repeat(5)}","\\f${'ab'.repeat(8)}"]`)).toBe(
       `["\\n${'Ab1'.repeat(5)}","\\f${'ab'.repeat(8)}"]`,
     )
