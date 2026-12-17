@@ -546,11 +546,12 @@ function redactProse(text: string): string {
 // --- Token shapes and query pairs -------------------------------------------------------------
 
 // A credential header line: everything after the separator to the end of the line. Group 1 is the
-// header name. It starts at a word boundary or right after a one-letter escape (`x\nCookie:`, where
-// the escape letter leaves no boundary, #529), and the space before its separator may be written
-// as a JSON escape (`\t`, `\u0009`, `\u0020`: #526, #532).
+// header name. It starts at a word boundary or right after a one-letter or `\u` escape
+// (`x\nCookie:`, `x\u000aCookie:`, where the escape leaves no boundary, #529, #556), and the space
+// before its separator may be written as a JSON escape at any level (`\t`, `\u0009`, `\u0020`, or
+// `\\t` one level down: #526, #532, #557).
 const HEADER_LINE =
-  /(?:\b|(?<=\\[bfnrt]))(proxy-authorization|authorization|set-cookie|cookie|x-api-key)(?:[ \t]|\\t|\\u00(?:09|20)){0,8}[:=][^\n]*/gi
+  /(?:\b|(?<=\\(?:[bfnrt]|u[0-9a-f]{4})))(proxy-authorization|authorization|set-cookie|cookie|x-api-key)(?:[ \t]|\\+t|\\+u00(?:09|20)){0,8}[:=][^\n]*/gi
 
 /**
  * Where the value of a JSON key whose closing quote ends right before `start` begins; -1 when that
@@ -604,8 +605,9 @@ function redactHeaderLines(text: string): string {
  * scalar on the line becomes `"[redacted]"`: it hides as much and stays valid (#518). A key there
  * (the header's own string too) loses its value whole, as `"[redacted]"`, however many lines it
  * spans, since the key pass can't find a key once it is hidden (#530, #531); a header in that value
- * is already gone. A header follows no backslash in valid JSON but that of a whole one-letter
- * escape (`\a`, `\c`, `\p`, `\s`, `\x` are no escapes), so its string never ends in a cut escape.
+ * is already gone. A header follows no backslash in valid JSON but that of a whole one-letter or
+ * `\u` escape (`\a`, `\c`, `\p`, `\s`, `\x` are no escapes), so its string never ends in a cut
+ * escape.
  */
 function redactHeaders(text: string, json: boolean): string {
   if (!json) return redactHeaderLines(text)
