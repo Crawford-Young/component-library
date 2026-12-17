@@ -1406,6 +1406,124 @@ describe('redactSecrets — credential headers in JSON strings stay valid JSON (
   })
 })
 
+describe('redactSecrets — credential headers after escapes and in keys (#526, #529-#532)', () => {
+  const S = 'S3CRETVALUE'
+  const quoted = `"${REDACTED}"`
+  const parses = (text: string): boolean => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  it("redacts a header right after a one-letter JSON escape (#529, the issue's document)", () => {
+    const out = redactSecrets(`{"a":"x\\nCookie: Basic ${S}"}`)
+    expect(out).toBe(`{"a":"x\\nCookie: ${REDACTED}"}`)
+    expect(parses(out)).toBe(true)
+  })
+
+  it.each(['\b', '\f', '\n', '\r', '\t'])(
+    'redacts a header after the %j escape (#529)',
+    (escape) => {
+      const out = redactSecrets(JSON.stringify({ a: `x${escape}Authorization: Basic ${S}`, b: S }))
+      expect(out).toBe(
+        `{"a":${JSON.stringify(`x${escape}`).slice(0, -1)}Authorization: ${REDACTED}",${quoted}:${quoted}}`,
+      )
+      expect(parses(out)).toBe(true)
+    },
+  )
+
+  it('redacts a header after a written escape outside JSON too (#529)', () => {
+    expect(redactSecrets(`log x\\nCookie: id=1; ${S}`)).toBe(`log x\\nCookie: ${REDACTED}`)
+  })
+
+  it.each(['\\t', '\\u0009', '\\u0020', ' \\t\\u0020'])(
+    'redacts a header with JSON-escaped whitespace %s before its separator (#526, #532)',
+    (space) => {
+      const out = redactSecrets(`{"a":"Cookie${space}: Basic ${S}","b":"${S}"}`)
+      expect(out).toBe(`{"a":"Cookie: ${REDACTED}",${quoted}:${quoted}}`)
+      expect(parses(out)).toBe(true)
+      expect(redactSecrets(`{"a":"Authorization${space}= x ${S}"}`)).toBe(
+        `{"a":"Authorization: ${REDACTED}"}`,
+      )
+    },
+  )
+
+  it('hides the value of a key holding a header on later lines outside JSON (#530)', () => {
+    expect(redactSecrets(`#{"a":"Cookie: =x": [\n "${S}"]}`)).toBe(`#{"a":"Cookie: ${REDACTED}}`)
+    expect(redactSecrets(`#{"\\nAuthorization: x": {\n "a": "${S}"\n}}\nnext`)).toBe(
+      `#{"\\nAuthorization: ${REDACTED}}\nnext`,
+    )
+    // One JSON level down, the key and its value at that level.
+    expect(redactSecrets(`#{\\"cookie: x\\": [\n\\"${S}\\"]} tail`)).toBe(
+      `#{\\"cookie: ${REDACTED}} tail`,
+    )
+  })
+
+  it('keeps later lines after a header key whose value ends on its line (#530)', () => {
+    expect(redactSecrets(`#{"cookie: x": 1,\n "b": "keep"}`)).toBe(
+      `#{"cookie: ${REDACTED}\n "b": "keep"}`,
+    )
+    // A header in a value: the quote after it closes no key.
+    expect(redactSecrets(`#{"a": "cookie: x",\n "b": "keep"}`)).toBe(
+      `#{"a": "cookie: ${REDACTED}\n "b": "keep"}`,
+    )
+    expect(redactSecrets(`#cookie: x\n"b": "keep"`)).toBe(`#cookie: ${REDACTED}\n"b": "keep"`)
+  })
+
+  it.each([0, 2])(
+    'hides the whole value of a JSON key holding a header at indent %i (#531)',
+    (indent) => {
+      for (const [key, value] of [
+        ['\nSet-Cookie: x', [null, S]],
+        ['\nAuthorization: x', { a: S }],
+        ['Proxy-Authorization: x', { a: [S, { b: S }] }],
+      ] as const) {
+        const out = redactSecrets(JSON.stringify({ [key]: value, n: 1 }, null, indent))
+        const name = key.replace(': x', `: ${REDACTED}`)
+        // Compact JSON is one line, so the header's line takes the later key too.
+        expect(out).toBe(
+          indent === 0
+            ? `{${JSON.stringify(name)}:${quoted},${quoted}:${quoted}}`
+            : JSON.stringify({ [name]: REDACTED, n: 1 }, null, indent),
+        )
+        expect(parses(out)).toBe(true)
+      }
+    },
+  )
+
+  it('hides a header inside a key value hidden whole once (#530, #531)', () => {
+    const doc = JSON.stringify({ '\ncookie: x': ['cookie: y', S], b: 'keep' }, null, 2)
+    expect(redactSecrets(doc)).toBe(
+      JSON.stringify({ [`\ncookie: ${REDACTED}`]: REDACTED, b: 'keep' }, null, 2),
+    )
+    // The key's value ends the document.
+    expect(redactSecrets(JSON.stringify({ '\ncookie: x': [S] }, null, 2))).toBe(
+      JSON.stringify({ [`\ncookie: ${REDACTED}`]: REDACTED }, null, 2),
+    )
+    expect(redactSecrets(`#"cookie: x": [\n"cookie: y",\n"${S}"]\nnext`)).toBe(
+      `#"cookie: ${REDACTED}\nnext`,
+    )
+  })
+
+  it("hides the value of a later header key on a header's line (#530, #531)", () => {
+    expect(redactSecrets(`#{"a":"Cookie: x", "\\ncookie: y": [\n"${S}"]}\nnext`)).toBe(
+      `#{"a":"Cookie: ${REDACTED}}\nnext`,
+    )
+    expect(
+      redactSecrets(`#{"a":"Cookie: x", "b": 1, "Authorization: y": {\n"c": "${S}"}}\nnext`),
+    ).toBe(`#{"a":"Cookie: ${REDACTED}}\nnext`)
+    const doc = `{"a":"cookie: x","\\nAuthorization: y":[\n"${S}"],"n":1}`
+    expect(redactSecrets(doc)).toBe(`{"a":"cookie: ${REDACTED}",${quoted}:${quoted},"n":1}`)
+    const later = `{"a":"cookie: x","b":1,"Authorization: y":{\n"c":"${S}"},"n":1}`
+    const out = redactSecrets(later)
+    expect(out).toBe(`{"a":"cookie: ${REDACTED}",${quoted}:${quoted},${quoted}:${quoted},"n":1}`)
+    expect(parses(out)).toBe(true)
+  })
+})
+
 describe('redactSecrets — URL-encoded runs after a JSON escape stay valid JSON (#519)', () => {
   const S = 'S3CRETVALUE'
   // Long, mixed-case, with digits: a base64 run that is redacted.
@@ -1715,6 +1833,29 @@ describe('redactSecrets — linear time', () => {
     ['valid JSON: bracketed credential values', (n) => `[${'{"basid":[1,2]},'.repeat(n / 16)}1]`],
     ['valid JSON: header lines', (n) => `[${'"cookie: a",\n'.repeat(n / 13)}1]`],
     ['valid JSON: tokens after a header', (n) => `["cookie: a"${',"b",1'.repeat(n / 6)}]`],
+    ['headers after escapes', (n) => '\\ncookie: a\n'.repeat(n / 12)],
+    ['escaped spaces after a header name', (n) => `cookie${'\\u0009'.repeat(n / 6)}`],
+    ['header names and escaped tabs', (n) => 'cookie\\t'.repeat(n / 8)],
+    ['header keys with values on later lines', (n) => `#${'"cookie: x": [\n1],\n'.repeat(n / 19)}`],
+    [
+      'a header key with an unclosed value',
+      (n) => `#"cookie: x": [\n${'cookie: y\n'.repeat(n / 10)}`,
+    ],
+    ['header lines with blank lines after a quote', (n) => 'cookie: a" \n \n'.repeat(n / 14)],
+    ['keys on a header line', (n) => `#cookie: ${'"a": [1], '.repeat(n / 10)}`],
+    ['quotes and colons on a header line', (n) => `#cookie: ${'" :'.repeat(n / 3)}`],
+    [
+      'valid JSON: keys on a header line',
+      (n) => `{"a":"cookie: x",${'"b":[1],'.repeat(n / 9)}"c":1}`,
+    ],
+    [
+      'valid JSON: header keys with values on later lines',
+      (n) => `{${'"\\ncookie: x": [\n1,\n2],\n'.repeat(n / 22)}"a":1}`,
+    ],
+    [
+      'valid JSON: headers in a header key value',
+      (n) => `{"\\ncookie: x": [\n${'"cookie: y",\n'.repeat(n / 13)}1]}`,
+    ],
     ['valid JSON: long numbers', (n) => `[${`-1.${'2'.repeat(32)}E+5,`.repeat(n / 40)}1]`],
     ['valid JSON: one long number', (n) => `[${'1'.repeat(n)}]`],
     ['backslash runs before short words', (n) => '\\\\\\\\nAb1'.repeat(n / 8)],
