@@ -237,6 +237,7 @@ const stories = [
     id: 'data-weekcalendarview--multi-day-continuation-many-days',
   },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
+  { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
   { name: 'ColorSwatchPicker', id: 'primitives-colorswatchpicker--default' },
@@ -473,6 +474,8 @@ const lightToneStories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
+  // #251: the FAB lifted above a sticky bottom bar, light theme.
+  { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
 ]
 
 for (const { name, id } of lightToneStories) {

@@ -10,7 +10,29 @@ export interface ChatFabProps {
   readonly label?: string
   /** 'fixed' pins to the bottom-right viewport corner; 'static' lets the parent own placement. */
   readonly position?: 'fixed' | 'static'
+  /**
+   * Lifts a `position="fixed"` button clear of a sticky bottom bar (e.g. Save / Start on a phone).
+   * A number is px, a string any CSS length (`'4rem'`). The button sits at its usual 1.5rem from
+   * the bottom PLUS this offset PLUS `env(safe-area-inset-bottom)`; the offset travels in the
+   * `--chat-fab-bottom-offset` custom property on the button. Absent, the placement is unchanged
+   * (`bottom-6`, no inline style); a non-finite number or blank string counts as absent. A string
+   * must carry a unit: a unitless `'64'` is an invalid length, so `bottom` falls back to `auto`.
+   * The inline `bottom` overrides a `bottom-*` class passed in `className`. Ignored for
+   * `position="static"`. Pass the bar's height; if the bar already pads for the safe area, pass
+   * its height without that padding.
+   */
+  readonly bottomOffset?: number | string
   readonly className?: string
+}
+
+const BOTTOM_OFFSET_VAR = '--chat-fab-bottom-offset'
+// Inline, not a Tailwind arbitrary class: a class built from the var name is never emitted.
+const OFFSET_BOTTOM = `calc(1.5rem + var(${BOTTOM_OFFSET_VAR}) + env(safe-area-inset-bottom, 0px))`
+
+/** A usable offset as a CSS length, or undefined for absent, non-finite or blank values. */
+function toLength(value: number | string | undefined): string | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) ? `${value}px` : undefined
+  return value?.trim() ? value : undefined
 }
 
 export function ChatFab({
@@ -18,15 +40,24 @@ export function ChatFab({
   icon,
   label = 'Open AI assistant',
   position = 'fixed',
+  bottomOffset,
   className,
 }: ChatFabProps): React.JSX.Element {
+  const length = position === 'fixed' ? toLength(bottomOffset) : undefined
   return (
     <button
       type="button"
       aria-label={label}
       onClick={onClick}
+      style={
+        length === undefined
+          ? undefined
+          : ({ [BOTTOM_OFFSET_VAR]: length, bottom: OFFSET_BOTTOM } as React.CSSProperties)
+      }
       className={cn(
-        position === 'fixed' ? 'fixed bottom-6 right-6 z-30' : 'static',
+        position === 'fixed'
+          ? `fixed ${length === undefined ? 'bottom-6 ' : ''}right-6 z-30`
+          : 'static',
         'flex h-14 w-14 items-center justify-center rounded-full',
         'bg-accent text-accent-foreground',
         'shadow-xl shadow-accent/30',
