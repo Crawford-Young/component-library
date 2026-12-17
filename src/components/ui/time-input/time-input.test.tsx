@@ -612,3 +612,62 @@ describe('TimeInput aria wiring (#242)', () => {
     expect(screen.getByRole('group', { name: 'Start' })).toBeInTheDocument()
   })
 })
+
+describe('TimeInput compact size (#249)', () => {
+  const COARSE_HEIGHT = '[@media(pointer:coarse)]:min-h-11'
+
+  it('narrows the number fields, steppers and AM/PM pills', () => {
+    render(<TimeInput value="09:30" onChange={vi.fn()} size="compact" />)
+    expect(screen.getByRole('spinbutton', { name: 'Hour' })).toHaveClass('w-7')
+    expect(screen.getByRole('button', { name: 'Increment hour' })).toHaveClass('px-0.5')
+    expect(screen.getByRole('button', { name: 'Increment hour' })).not.toHaveClass('px-1.5')
+    expect(screen.getByRole('button', { name: 'AM' })).toHaveClass('px-1')
+  })
+
+  it('keeps every button at least 24px wide and grows them to 44px tall on coarse pointers', () => {
+    render(<TimeInput value="09:30" onChange={vi.fn()} size="compact" />)
+    for (const button of screen.getAllByRole('button')) {
+      expect(button).toHaveClass('min-w-6', COARSE_HEIGHT)
+    }
+  })
+
+  it('leaves the default and md forms unchanged', () => {
+    const { rerender } = render(<TimeInput value="09:30" onChange={vi.fn()} />)
+    expect(screen.getByRole('spinbutton', { name: 'Hour' })).toHaveClass('w-8')
+    expect(screen.getByRole('button', { name: 'AM' })).toHaveClass('px-1.5')
+    expect(screen.getByRole('button', { name: 'Increment hour' }).className).not.toContain(
+      COARSE_HEIGHT,
+    )
+    expect(screen.getByRole('button', { name: 'Increment hour' })).toHaveClass('px-1.5')
+    rerender(<TimeInput value="09:30" onChange={vi.fn()} size="md" />)
+    expect(screen.getByRole('spinbutton', { name: 'Hour' })).toHaveClass('w-9')
+  })
+
+  it('steps and toggles AM/PM like the other sizes', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<TimeInput value="09:30" onChange={onChange} size="compact" />)
+    await user.click(screen.getByRole('button', { name: 'Increment hour' }))
+    expect(onChange).toHaveBeenLastCalledWith('10:30')
+    await user.click(screen.getByRole('button', { name: 'PM' }))
+    expect(onChange).toHaveBeenLastCalledWith('21:30')
+  })
+
+  it('has no AM/PM in 24h mode and still forwards the aria props', () => {
+    render(
+      <TimeInput
+        value="21:30"
+        onChange={vi.fn()}
+        size="compact"
+        use24h
+        aria-invalid
+        aria-describedby="err"
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'AM' })).toBeNull()
+    expect(screen.getByRole('spinbutton', { name: 'Minute' })).toHaveAttribute(
+      'aria-describedby',
+      'err',
+    )
+  })
+})
