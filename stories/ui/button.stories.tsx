@@ -52,6 +52,26 @@ export const ExtraSmall: Story = {
     </div>
   ),
 }
+export const CoarsePointer: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'On a coarse (touch) pointer, `default`, `sm`, `xs` and `icon` buttons reach a 44px minimum target (`min-h-11 min-w-11`); fine pointers render at 40 / 32 / 28px as before. `lg` (44px) and `touch` (96px) are unchanged. Emulate a touch device to see it.',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button>Default</Button>
+      <Button size="sm">Small</Button>
+      <Button size="xs">Extra small</Button>
+      <Button size="icon" aria-label="Settings">
+        <Check aria-hidden="true" />
+      </Button>
+    </div>
+  ),
+}
 export const Large: Story = { args: { children: 'Large', size: 'lg' } }
 export const Disabled: Story = { args: { children: 'Disabled', disabled: true } }
 
