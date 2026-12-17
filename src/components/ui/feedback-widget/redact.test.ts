@@ -1812,6 +1812,83 @@ describe('redactSecrets — credential headers after escapes and in keys (#526, 
   })
 })
 
+describe('redactSecrets — credential headers after `\\u` escapes and nested escapes (#556, #557)', () => {
+  const S = 'S3CRETVALUE'
+  const quoted = `"${REDACTED}"`
+  const parses = (text: string): boolean => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+  /** `text` (a JSON document) nested `levels` times as a JSON string under `log`. */
+  const nestText = (text: string, levels: number): string => {
+    let nested = text
+    for (let level = 0; level < levels; level += 1) nested = JSON.stringify({ log: nested })
+    return nested
+  }
+
+  it("redacts a header right after a `\\u` escape (#556, the issue's document)", () => {
+    const out = redactSecrets(`{"a":"x\\u000aCookie: Basic ${S}"}`)
+    expect(out).toBe(`{"a":"x\\u000aCookie: ${REDACTED}"}`)
+    expect(parses(out)).toBe(true)
+  })
+
+  it.each(['\\u000a', '\\u000A', '\\u000d', '\\u0009', '\\u0020'])(
+    'redacts a header after the %s escape (#556)',
+    (escape) => {
+      const out = redactSecrets(`{"a":"x${escape}Authorization: Basic ${S}","b":"${S}"}`)
+      expect(out).toBe(`{"a":"x${escape}Authorization: ${REDACTED}",${quoted}:${quoted}}`)
+      expect(parses(out)).toBe(true)
+    },
+  )
+
+  it('redacts a header after a written `\\u` escape outside JSON too (#556)', () => {
+    expect(redactSecrets(`log x\\u000aCookie: id=1; ${S}`)).toBe(`log x\\u000aCookie: ${REDACTED}`)
+  })
+
+  it.each([1, 2])(
+    'redacts a header after a `\\u` escape at nesting level %i to valid JSON (#556)',
+    (levels) => {
+      const out = redactSecrets(nestText(`{"a":"x\\u000aCookie: Basic ${S}","b":1}`, levels))
+      expect(parses(out)).toBe(true)
+      expect(out).not.toContain(S)
+      expect(out).toContain(`Cookie: ${REDACTED}`)
+    },
+  )
+
+  it("redacts a header with an escaped tab one level down before its separator (#557, the issue's document)", () => {
+    const out = redactSecrets(`{"a":"Cookie \\\\t : Basic ${S}"}`)
+    expect(out).toBe(`{"a":"Cookie: ${REDACTED}"}`)
+    expect(parses(out)).toBe(true)
+  })
+
+  it.each(['\\\\t', '\\\\u0009', '\\\\u0020', '\\\\\\\\t', ' \\\\t\\t\\\\u0020'])(
+    'redacts a header with nested escaped whitespace %s before its separator (#557)',
+    (space) => {
+      const out = redactSecrets(`{"a":"Cookie${space}: Basic ${S}","b":"${S}"}`)
+      expect(out).toBe(`{"a":"Cookie: ${REDACTED}",${quoted}:${quoted}}`)
+      expect(parses(out)).toBe(true)
+      expect(redactSecrets(`log Authorization${space}= x ${S}`)).toBe(
+        `log Authorization: ${REDACTED}`,
+      )
+    },
+  )
+
+  it.each([1, 2])(
+    'redacts a header with an escaped tab at nesting level %i to valid JSON (#557)',
+    (levels) => {
+      const doc = nestText(JSON.stringify({ a: `Cookie \t : Basic ${S}`, b: 1 }), levels)
+      const out = redactSecrets(doc)
+      expect(parses(out)).toBe(true)
+      expect(out).not.toContain(S)
+      expect(out).toContain(`Cookie: ${REDACTED}`)
+    },
+  )
+})
+
 describe('redactSecrets — URL-encoded runs after a JSON escape stay valid JSON (#519)', () => {
   const S = 'S3CRETVALUE'
   // Long, mixed-case, with digits: a base64 run that is redacted.
@@ -2125,6 +2202,10 @@ describe('redactSecrets — linear time', () => {
     ['headers after escapes', (n) => '\\ncookie: a\n'.repeat(n / 12)],
     ['escaped spaces after a header name', (n) => `cookie${'\\u0009'.repeat(n / 6)}`],
     ['header names and escaped tabs', (n) => 'cookie\\t'.repeat(n / 8)],
+    ['a backslash run after a header name', (n) => `cookie${'\\'.repeat(n)}t`],
+    ['header names and nested escaped tabs', (n) => 'cookie\\\\t'.repeat(n / 9)],
+    ['headers after `\\u` escapes', (n) => '\\u000acookie: a\n'.repeat(n / 17)],
+    ['`\\u` escapes before a header name', (n) => `${'\\u000a'.repeat(n / 6)}cookie`],
     ['header keys with values on later lines', (n) => `#${'"cookie: x": [\n1],\n'.repeat(n / 19)}`],
     [
       'a header key with an unclosed value',
