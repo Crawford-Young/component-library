@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
 
-export type TimeInputSize = 'sm' | 'md'
+export type TimeInputSize = 'sm' | 'md' | 'compact'
 
 export interface TimeInputProps {
   readonly value: string
@@ -13,7 +13,11 @@ export interface TimeInputProps {
   readonly disabled?: boolean
   readonly className?: string
   readonly use24h?: boolean
-  /** `sm` (h-7, default) for dense calendar contexts; `md` (h-10) to match form controls. */
+  /**
+   * `sm` (h-7, default) for dense calendar contexts; `md` (h-10) to match form controls;
+   * `compact` (h-7, about 40px narrower than `sm`) for a phone column where `sm` overflows. Every
+   * button stays at least 24px wide, and grows to 44px tall on coarse (touch) pointers (#249).
+   */
   readonly size?: TimeInputSize
   /** Names the hour/minute group from a visible label element. */
   readonly 'aria-labelledby'?: string
@@ -69,9 +73,44 @@ const btnCls =
   'min-w-6 px-1.5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50'
 const numBaseCls = `bg-transparent text-center text-foreground ${ANY_FOCUS_OUTLINE} disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`
 
-const SIZE_STYLES: Record<TimeInputSize, { box: string; num: string; ampm: string }> = {
-  sm: { box: 'h-7 text-xs', num: 'w-8', ampm: 'h-7 text-xs' },
-  md: { box: 'h-10 text-sm', num: 'w-9', ampm: 'h-10 text-sm' },
+// #249 compact: narrower steppers and number fields, tighter AM/PM pills. Width stays at the 24px
+// floor (a 44px-wide target would not fit a phone column); height grows to 44px on coarse pointers.
+const COARSE_HEIGHT = '[@media(pointer:coarse)]:min-h-11'
+
+interface SizeStyle {
+  readonly box: string
+  readonly num: string
+  readonly ampm: string
+  readonly btn: string
+  readonly pill: string
+  readonly gap: string
+}
+
+const SIZE_STYLES: Record<TimeInputSize, SizeStyle> = {
+  sm: {
+    box: 'h-7 text-xs',
+    num: 'w-8',
+    ampm: 'h-7 text-xs',
+    btn: btnCls,
+    pill: 'px-1.5',
+    gap: 'gap-1',
+  },
+  md: {
+    box: 'h-10 text-sm',
+    num: 'w-9',
+    ampm: 'h-10 text-sm',
+    btn: btnCls,
+    pill: 'px-1.5',
+    gap: 'gap-1',
+  },
+  compact: {
+    box: `min-h-7 text-xs ${COARSE_HEIGHT}`,
+    num: 'w-7',
+    ampm: `min-h-7 text-xs ${COARSE_HEIGHT}`,
+    btn: cn(btnCls, 'px-0.5', COARSE_HEIGHT),
+    pill: `min-w-6 px-1 ${COARSE_HEIGHT}`,
+    gap: 'gap-0.5',
+  },
 }
 
 export function TimeInput({
@@ -197,7 +236,7 @@ export function TimeInput({
 
   return (
     <div
-      className={cn('flex items-center gap-1', className)}
+      className={cn('flex items-center', sz.gap, className)}
       role={ariaLabelledBy === undefined ? undefined : 'group'}
       aria-labelledby={ariaLabelledBy}
     >
@@ -215,7 +254,7 @@ export function TimeInput({
               onChange(to24h(next.hour, minute, next.ampm))
             }
           }}
-          className={btnCls}
+          className={sz.btn}
         >
           −
         </button>
@@ -258,7 +297,7 @@ export function TimeInput({
               onChange(to24h(next.hour, minute, next.ampm))
             }
           }}
-          className={btnCls}
+          className={sz.btn}
         >
           +
         </button>
@@ -281,7 +320,7 @@ export function TimeInput({
                 : to24h(hour, minute === 0 ? 59 : minute - 1, ampm),
             )
           }
-          className={btnCls}
+          className={sz.btn}
         >
           −
         </button>
@@ -322,7 +361,7 @@ export function TimeInput({
                 : to24h(hour, minute === 59 ? 0 : minute + 1, ampm),
             )
           }
-          className={btnCls}
+          className={sz.btn}
         >
           +
         </button>
@@ -338,7 +377,8 @@ export function TimeInput({
             disabled={disabled}
             onClick={() => onChange(to24h(hour, minute, 'AM'))}
             className={cn(
-              'px-1.5 transition-colors disabled:pointer-events-none disabled:opacity-50',
+              sz.pill,
+              'transition-colors disabled:pointer-events-none disabled:opacity-50',
               ampm === 'AM'
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground',
@@ -353,7 +393,8 @@ export function TimeInput({
             disabled={disabled}
             onClick={() => onChange(to24h(hour, minute, 'PM'))}
             className={cn(
-              'px-1.5 transition-colors disabled:pointer-events-none disabled:opacity-50',
+              sz.pill,
+              'transition-colors disabled:pointer-events-none disabled:opacity-50',
               ampm === 'PM'
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground',
