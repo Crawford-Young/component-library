@@ -110,6 +110,8 @@ const stories = [
   { name: 'AppShell', id: 'layout-appshell--default' },
   // #245: the sidebar side of the bottom-nav shell (light entry and 390px entries below).
   { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
+  // #568: overflowing static content in the shell's main (focusable scroll region).
+  { name: 'AppShell StaticOverflow', id: 'layout-appshell--static-overflow' },
   { name: 'Sidebar', id: 'layout-sidebar--default' },
   { name: 'TopBar', id: 'layout-topbar--default' },
   { name: 'ChatPanel', id: 'overlays-chatpanel--with-fab' },
@@ -492,6 +494,8 @@ const lightToneStories = [
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   // #245: the bottom-nav shell at 1280px, light theme.
   { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
+  // #568: overflowing static content in the shell's main (focusable scroll region).
+  { name: 'AppShell StaticOverflow', id: 'layout-appshell--static-overflow' },
   // #251: the FAB lifted above a sticky bottom bar, light theme.
   { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
   { name: 'WeekCalendarView ThreeDayPhone', id: 'data-weekcalendarview--three-day-phone' },
