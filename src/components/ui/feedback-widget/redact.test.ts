@@ -2083,28 +2083,50 @@ function nestedCredentials(length: number): string {
 
 describe('redactSecrets — linear time', () => {
   // A wall-clock budget flakes on shared runners (main went red on 150 ms), so each shape is timed
-  // at two sizes on the same machine instead: 8x the input costs ~8x when linear and ~64x when
-  // quadratic (the old regexes took 19-40 s at 200,000 characters). The fastest of a few runs
-  // drops GC pauses, and a large run under FLOOR_MS passes outright, below timer noise.
+  // at two sizes in CPU time instead, the sizes alternating so load hits both alike: 8x the input
+  // costs ~8x when linear and ~64x when quadratic (the old regexes took 19-40 s at 200,000
+  // characters). The fastest of SAMPLES runs drops GC pauses, and a large run under FLOOR_MS
+  // passes outright, below timer noise.
   const SMALL = 8000
   const LARGE = 64_000
   const MAX_GROWTH = 24
   const FLOOR_MS = 20
-  const SAMPLES = 5
+  const SAMPLES = 7
+  const MICROS_PER_MS = 1000
+  // Vitest's 5 s default is wall time; the slowest shapes take 1.5 s alone, so load would trip it.
+  const TEST_TIMEOUT_MS = 60_000
 
   /** An odd whole repeat count near `count`, for shapes whose result flips on its parity. */
   const odd = (count: number): number => 2 * Math.floor(count / 2) + 1
 
-  /** Fastest of SAMPLES timed runs, after one warm-up. */
-  function fastestMs(input: string): number {
-    redactSecrets(input)
-    let best = Number.POSITIVE_INFINITY
+  /** CPU milliseconds `run` consumed: unlike wall time, a preemption by other processes is not counted. */
+  function cpuMs(run: () => void): number {
+    const before = process.cpuUsage()
+    run()
+    const used = process.cpuUsage(before)
+    return (used.user + used.system) / MICROS_PER_MS
+  }
+
+  /**
+   * Fastest of SAMPLES timed runs of each input, after one warm-up each. The two inputs alternate
+   * within the loop and are measured in CPU time, so load on the machine inflates neither size.
+   */
+  function fastestMs(small: string, large: string): readonly [number, number] {
+    redactSecrets(small)
+    redactSecrets(large)
+    let bestSmall = Number.POSITIVE_INFINITY
+    let bestLarge = Number.POSITIVE_INFINITY
     for (let sample = 0; sample < SAMPLES; sample += 1) {
-      const started = performance.now()
-      redactSecrets(input)
-      best = Math.min(best, performance.now() - started)
+      bestSmall = Math.min(
+        bestSmall,
+        cpuMs(() => redactSecrets(small)),
+      )
+      bestLarge = Math.min(
+        bestLarge,
+        cpuMs(() => redactSecrets(large)),
+      )
     }
-    return best
+    return [bestSmall, bestLarge]
   }
 
   it.each<readonly [string, (n: number) => string]>([
@@ -2291,13 +2313,16 @@ describe('redactSecrets — linear time', () => {
     ['url-encoded quotes after stray %', (n) => 'a%%22'.repeat(n / 5)],
     ['stray % runs', (n) => '%'.repeat(n)],
     ['nested JSON with credentials', nestedCredentials],
-  ])('%s takes time linear in its length', (_label, make) => {
-    const small = fastestMs(make(SMALL))
-    const large = fastestMs(make(LARGE))
-    expect(large, `${SMALL} chars: ${small} ms, ${LARGE} chars: ${large} ms`).toBeLessThan(
-      Math.max(FLOOR_MS, MAX_GROWTH * small),
-    )
-  })
+  ])(
+    '%s takes time linear in its length',
+    (_label, make) => {
+      const [small, large] = fastestMs(make(SMALL), make(LARGE))
+      expect(large, `${SMALL} chars: ${small} ms, ${LARGE} chars: ${large} ms`).toBeLessThan(
+        Math.max(FLOOR_MS, MAX_GROWTH * small),
+      )
+    },
+    TEST_TIMEOUT_MS,
+  )
 })
 
 describe('redactAndTruncate', () => {
