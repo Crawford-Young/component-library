@@ -164,6 +164,11 @@ const stories = [
   { name: 'WeekCalendarView ResyncToken', id: 'data-weekcalendarview--resync-token' },
   { name: 'WeekCalendarView DayView', id: 'data-weekcalendarview--day-view' },
   { name: 'WeekCalendarView FourDayView', id: 'data-weekcalendarview--four-day-view' },
+  { name: 'WeekCalendarView ThreeDayPhone', id: 'data-weekcalendarview--three-day-phone' },
+  {
+    name: 'WeekCalendarView ThreeDayPhoneFixed',
+    id: 'data-weekcalendarview--three-day-phone-fixed',
+  },
   { name: 'WeekCalendarView Selection', id: 'data-weekcalendarview--selection' },
   { name: 'WeekCalendarView TouchSwipe', id: 'data-weekcalendarview--touch-swipe' },
   // #335: a 7-day week starting on its anchor date (light-theme entry below).
@@ -476,6 +481,11 @@ const lightToneStories = [
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   // #251: the FAB lifted above a sticky bottom bar, light theme.
   { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
+  { name: 'WeekCalendarView ThreeDayPhone', id: 'data-weekcalendarview--three-day-phone' },
+  {
+    name: 'WeekCalendarView ThreeDayPhoneFixed',
+    id: 'data-weekcalendarview--three-day-phone-fixed',
+  },
 ]
 
 for (const { name, id } of lightToneStories) {
