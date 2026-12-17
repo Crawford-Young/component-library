@@ -106,6 +106,8 @@ const stories = [
   },
   { name: 'CalendarNavBar', id: 'data-calendarnavbar--default' },
   { name: 'AppShell', id: 'layout-appshell--default' },
+  // #245: the sidebar side of the bottom-nav shell (light entry and 390px entries below).
+  { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
   { name: 'Sidebar', id: 'layout-sidebar--default' },
   { name: 'TopBar', id: 'layout-topbar--default' },
   { name: 'ChatPanel', id: 'overlays-chatpanel--with-fab' },
@@ -469,6 +471,8 @@ const lightToneStories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
+  // #245: the bottom-nav shell at 1280px, light theme.
+  { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -539,6 +543,35 @@ test.describe('390px', () => {
         await expect
           .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
           .toBe(isDark)
+
+        const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+
+        expect(results.violations).toEqual([])
+      })
+    }
+  }
+})
+
+// #245: the bottom tab bar only shows below md, so the loops above (1280px) never see it; sweep
+// it at 390px in both themes.
+const bottomNavStories = [
+  { name: 'BottomNav', id: 'layout-bottomnav--default' },
+  { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
+]
+test.describe('390px bottom nav', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  for (const { name, id } of bottomNavStories) {
+    for (const { theme, hex, isDark } of [
+      { theme: 'dark', hex: '09090b', isDark: true },
+      { theme: 'light', hex: 'ffffff', isDark: false },
+    ]) {
+      test(`${name} at 390px (${theme}) has no axe violations`, async ({ page }) => {
+        await openStory(page, id, { background: hex })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+          .toBe(isDark)
+        // The bar must be in the scan, or the guard is vacuous.
+        await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
 
         const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
 
