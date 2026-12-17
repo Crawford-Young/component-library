@@ -39,4 +39,56 @@ describe('ChatFab', () => {
     expect(btn.className).not.toContain('fixed')
     expect(btn.className).toContain('static')
   })
+
+  describe('bottomOffset', () => {
+    it('renders the default placement with no inline style when absent', () => {
+      render(<ChatFab onClick={vi.fn()} />)
+      const btn = screen.getByRole('button')
+      expect(btn.className).toContain('bottom-6')
+      expect(btn).not.toHaveAttribute('style')
+    })
+
+    it('adds the offset and the safe-area inset to the bottom position', () => {
+      render(<ChatFab onClick={vi.fn()} bottomOffset="4rem" />)
+      const btn = screen.getByRole('button')
+      expect(btn.style.getPropertyValue('--chat-fab-bottom-offset')).toBe('4rem')
+      expect(btn.className).not.toContain('bottom-6')
+      expect(btn.style.bottom).toBe(
+        'calc(1.5rem + var(--chat-fab-bottom-offset) + env(safe-area-inset-bottom, 0px))',
+      )
+    })
+
+    it('reads a number as px', () => {
+      render(<ChatFab onClick={vi.fn()} bottomOffset={72} />)
+      expect(screen.getByRole('button').style.getPropertyValue('--chat-fab-bottom-offset')).toBe(
+        '72px',
+      )
+    })
+
+    it('accepts 0 as an offset (safe-area only)', () => {
+      render(<ChatFab onClick={vi.fn()} bottomOffset={0} />)
+      expect(screen.getByRole('button').style.getPropertyValue('--chat-fab-bottom-offset')).toBe(
+        '0px',
+      )
+    })
+
+    it.each([
+      ['NaN', Number.NaN],
+      ['Infinity', Number.POSITIVE_INFINITY],
+      ['an empty string', ''],
+      ['a blank string', '  '],
+    ])('treats %s as no offset', (_name, value) => {
+      render(<ChatFab onClick={vi.fn()} bottomOffset={value} />)
+      const btn = screen.getByRole('button')
+      expect(btn).not.toHaveAttribute('style')
+      expect(btn.className).toContain('bottom-6')
+    })
+
+    it('is ignored when position="static"', () => {
+      render(<ChatFab onClick={vi.fn()} position="static" bottomOffset={72} />)
+      const btn = screen.getByRole('button')
+      expect(btn).not.toHaveAttribute('style')
+      expect(btn.className).not.toContain('chat-fab-bottom-offset')
+    })
+  })
 })
