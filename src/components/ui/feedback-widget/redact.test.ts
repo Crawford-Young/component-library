@@ -1137,7 +1137,8 @@ describe('redactSecrets — a hex run after a `\\n`, `\\t` or `\\r` escape (#527
 
   // The final pass only rewrites hex digits the earlier passes left visible.
   it('hides everything the earlier passes hide in the issue and review repros', () => {
-    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22${REDACTED} b`)
+    // The form-encoded run now hides its own hex run and `+` tail, so the marker is encoded (#535).
+    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22${ENCODED} b`)
     expect(redactSecrets(`q=%22%5Cn${HEX}-token=hunter2`)).toBe(`q=%22${REDACTED}${REDACTED}`)
     expect(redactSecrets(`q=%22%5Cn${HEX}%2B${'xyz'.repeat(9)}xy+hunter2%22`)).toBe(
       `q=%22${REDACTED}${REDACTED}%22`,
@@ -1332,6 +1333,106 @@ describe('redactSecrets — an escaped run that could be a JSON number one level
       const nested = JSON.stringify({ a: JSON.stringify({ b: `\n${run}` }) })
       expect(redactSecrets(nested)).not.toContain(run)
     }
+  })
+})
+
+// `b` and `f` are hex digits, so after `\b` or `\f` the hex pass takes the run with its letter and
+// stops at a `+`, `-` or `=`; after `\n`, `\t` or `\r` the base64 pass reads the run whole (#527).
+describe('redactSecrets — a hex run after a `\\b` or `\\f` escape takes its tail (#534)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+
+  it.each(['b', 'f', 'n', 't', 'r'])('hides the `-` tail after a JSON `\\%s` escape', (l) => {
+    const clean = redactSecrets(`{"a":"x\\${l}${HEX}-AbC9 y"}`)
+    expect(clean).toBe(`{"a":"x\\${l}${REDACTED} y"}`)
+    expect(JSON.parse(clean)).toEqual({ a: `x${JSON.parse(`"\\${l}"`) as string}${REDACTED} y` })
+  })
+
+  it.each(['b', 'f', 'n', 't', 'r'])('hides the `+` tail and padding after `\\%s`', (l) => {
+    expect(redactSecrets(`{"a":"\\${l}${HEX}+AbC9=="}`)).toBe(`{"a":"\\${l}${REDACTED}"}`)
+  })
+
+  it.each(['b', 'f'])('hides the tail and padding of a run after `\\%s`', (l) => {
+    for (const tail of ['-abc9', '+x+y', '==', '-AbC9=']) {
+      expect(redactSecrets(`{"a":"\\${l}${HEX}${tail}"}`)).toBe(`{"a":"\\${l}${REDACTED}"}`)
+    }
+    expect(redactSecrets(`plain \\${l}${HEX}-AbC9 text`)).toBe(`plain ${REDACTED} text`)
+  })
+})
+
+// `redactEncoded` decodes a `+` as a space, so a hex run in a form-encoded run stopped at it and
+// the tail after it stayed beside the marker.
+describe('redactSecrets — a form-encoded hex run takes its `+` tail (#535)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+
+  it.each(['%5Cb', '%5Cf', '%5cb', ''])(
+    "hides the tail after an encoded quote and %j (the issue's text)",
+    (e) => {
+      for (const tail of ['+-zKLlW', '+zKLlW', '+tail', '+-zKLlW_9']) {
+        expect(redactSecrets(`a %22${e}${HEX}${tail} b`)).toBe(`a %22${ENCODED} b`)
+      }
+      // Only the `+` right after the run joins it: a later one is still a space.
+      expect(redactSecrets(`a %22${e}${HEX}+-zKLlW+more b`)).toBe(`a %22${ENCODED}+more b`)
+    },
+  )
+
+  it('hides the tail in a form-encoded JSON document and keeps it valid', () => {
+    const doc = `{"q":"state=%7B%22a%22%3A%22%5Cf${HEX}+-zKLlW%22%7D+b"}`
+    const clean = redactSecrets(doc)
+    expect(clean).not.toContain('zKLlW')
+    expect(clean).not.toContain(HEX)
+    expect(JSON.parse(clean)).toEqual({ q: `state=%7B%22a%22%3A%22${ENCODED}%22%7D+b` })
+  })
+
+  it('keeps a form-encoded run that holds nothing to hide as written', () => {
+    // The `+` after the run is read as a plus, but the run starts mid-word, so nothing is hidden.
+    const kept = `a %22x${HEX}+word b`
+    expect(redactSecrets(kept)).toBe(kept)
+  })
+})
+
+// `encodeURIComponent` never writes a hex digit as `%XX`, but a hand-written one decodes the same,
+// so the final pass reads `%30`-`%39`, `%41`-`%46` and `%61`-`%66` as the digits they encode (#540).
+describe('redactSecrets — percent-encoded hex digits after an encoded escape (#540)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+  /** `hex` with every character written as its `%XX` escape. */
+  const percent = (hex: string): string =>
+    [...hex].map((c) => `%${c.charCodeAt(0).toString(16)}`).join('')
+  const DIGITS = percent(HEX)
+
+  it.each(['%5cn', '%5Ct', '%5cr', '%5Cb', '%5cf', '%5cu0020'])(
+    'hides percent-encoded hex digits after %s, keeping the escape',
+    (e) => {
+      expect(redactSecrets(`a ${e}${DIGITS} b`)).toBe(`a ${e}${ENCODED} b`)
+    },
+  )
+
+  // Decoded, `"\b<hex>"` is a JSON string, so the hex pass already takes it, keeping the escape.
+  it.each(['%5cn', '%5Ct', '%5cr', '%5cu0020', '%5Cb', '%5Cf'])(
+    'hides them after an encoded quote and %s',
+    (e) => {
+      expect(redactSecrets(`a %22${e}${DIGITS}%22 b`)).toBe(`a %22${e}${ENCODED}%22 b`)
+    },
+  )
+
+  it('hides runs mixing written and encoded digits, upper and lower case', () => {
+    const mixed = `${HEX.slice(0, 16)}${percent(HEX.slice(16).toUpperCase())}`
+    expect(redactSecrets(`q=%5cn${mixed}`)).toBe(`q=%5cn${ENCODED}`)
+    expect(redactSecrets(`q=%5cn${percent('0123456789ABCDEF'.repeat(2))}&b=1`)).toBe(
+      `q=%5cn${ENCODED}&b=1`,
+    )
+  })
+
+  it('keeps what the written-digit pass keeps', () => {
+    const kept = [
+      `a %5cn${percent(HEX.slice(1))} b`,
+      `a %5c%5cn${DIGITS} b`,
+      `a %5cn${DIGITS}g b`,
+      `q=%5cu0061${DIGITS}`,
+      `q=%5cu0020${percent('1234567890'.repeat(4))}`,
+    ]
+    for (const text of kept) expect(redactSecrets(text)).toBe(text)
   })
 })
 
@@ -1699,7 +1800,8 @@ describe('redactSecrets — long JSON numbers stay valid JSON (#520)', () => {
   })
 
   it('keeps the reading of text that is not one JSON document', () => {
-    expect(redactSecrets(`[-${DIGITS}E+5] tail`)).toBe(`[-${REDACTED}+5] tail`)
+    // The hex run takes `+5` as its tail, as the base64 pass would (#534).
+    expect(redactSecrets(`[-${DIGITS}E+5] tail`)).toBe(`[-${REDACTED}] tail`)
     expect(redactSecrets(`id -1.${DIGITS}`)).toBe(`id -1.${REDACTED}`)
   })
 })
@@ -1870,6 +1972,12 @@ describe('redactSecrets — linear time', () => {
     ['a unicode escape before a long hex run', (n) => `\\u0020${'f'.repeat(n)}g`],
     ['nested escapes before hex runs', (n) => `\\"\\\\n${'f'.repeat(40)} `.repeat(n / 47)],
     ['url-encoded nested escapes', (n) => `%5c%22%5c%5cn${'f'.repeat(40)}+`.repeat(n / 54)],
+    ['hex runs with tails', (n) => `\\b${'f'.repeat(40)}-Ab+c==`.repeat(n / 50)],
+    ['a hex run with a long tail', (n) => `\\f${'f'.repeat(40)}-${'Ab+'.repeat(n / 3)}`],
+    ['form-encoded hex runs and pluses', (n) => `%22${'f'.repeat(40)}+-a+`.repeat(n / 49)],
+    ['a long form-encoded hex run', (n) => `%22${'f'.repeat(n)}g+a`],
+    ['encoded hex digits after escapes', (n) => `%5cn${'%66'.repeat(40)} `.repeat(n / 125)],
+    ['an escape before long encoded hex digits', (n) => `%5cn${'%66'.repeat(n / 3)}g`],
     ['a backslash run before a quote', (n) => `${'\\'.repeat(n)}"`],
     [
       'a backslash run before a unicode-escaped hex run',

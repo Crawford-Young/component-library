@@ -668,7 +668,14 @@ const UTF8_HEAD = [
 // it (#542). When that escape is the last byte of a UTF-8 character, group 2 takes the escapes of
 // the character's earlier bytes too (at most three), so the text left still decodes (#546).
 const RUN_PREFIX = String.raw`(?<!\\)(\\*)(?:(?<!%5[Cc])((?:%5[Cc])*(?:(?:${UTF8_HEAD})(?=${CONTINUATION}))?%)(?=${HEX_DIGIT}{2}))?`
-const HEX_RUN = new RegExp(String.raw`${RUN_PREFIX}\b[0-9a-f]{32,}\b`, 'gi')
+// A hex run takes the base64 tail after it (a `+` or `-` and the run of base64 characters after
+// it) and its `=` padding, as the base64 pass would: after a `\b` or `\f` escape, whose letter is a
+// hex digit, the hex pass reads the run first, and the tail left beside the marker was part of
+// the secret (#534).
+const HEX_RUN = new RegExp(
+  String.raw`${RUN_PREFIX}\b[0-9a-f]{32,}\b(?:[+-][A-Za-z0-9+_-]*)?={0,2}`,
+  'gi',
+)
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
 const BASE64_RUN = new RegExp(`${RUN_PREFIX}[A-Za-z0-9+_-]{32,}={0,2}`, 'g')
@@ -751,6 +758,9 @@ function redactPlainText(text: string): string {
 const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
 const ENCODED_QUOTE = /%22/i
 const PLUS = /\+/g
+// A `+` right after a run of 32 or more hex characters as written (group 1, matched only from the
+// run's start, so a run is never rescanned).
+const HEX_THEN_PLUS = /(?<![0-9A-Fa-f])([0-9A-Fa-f]{32,})\+/g
 const ENCODED_SPACE = /%20/g
 // A `\u` escape: the letter and its four hex digits.
 const UNICODE_ESCAPE_LENGTH = 5
@@ -779,8 +789,10 @@ function escapeBefore(encoded: string, clean: string): string {
  * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
  * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
  * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
- * run with nothing to redact, or that does not decode, is kept as written. In a JSON document a
- * run after a JSON escape leaves the escape whole (`escapeBefore`).
+ * run with nothing to redact, or that does not decode, is kept as written. A `+` right after a
+ * hex run decodes as a plus, so the hex pass takes the tail after it as the base64 pass would
+ * (#535); one the redaction keeps comes back as `%2B`. In a JSON document a run after a JSON
+ * escape leaves the escape whole (`escapeBefore`).
  */
 function redactEncoded(text: string): string {
   const json = isJson(text)
@@ -789,7 +801,9 @@ function redactEncoded(text: string): string {
     const form = encoded.includes('+')
     let decoded: string
     try {
-      decoded = decodeURIComponent(form ? encoded.replace(PLUS, ' ') : encoded)
+      decoded = decodeURIComponent(
+        form ? encoded.replace(HEX_THEN_PLUS, '$1%2B').replace(PLUS, ' ') : encoded,
+      )
     } catch {
       return run
     }
@@ -810,8 +824,14 @@ function redactEncoded(text: string): string {
 // pattern starts only at the beginning of a backslash run, so no run is rescanned. The letter is
 // lowercase only: `\N` in `C:\data\N…` is no escape.
 const ESCAPED_HEX = /(?<!\\)(?:\\*"|(\\+)([nrt]|u[0-9a-fA-F]{4})[0-9a-fA-F]{32,}\b)/g
-const URL_ESCAPED_HEX =
-  /(?<!%5[Cc])(?:(?:%5[Cc])*%22|((?:%5[Cc])+)([nrt]|u[0-9a-fA-F]{4})[0-9a-fA-F]{32,}\b)/g
+// In URL-encoded text a hex digit may itself be written as its `%XX` escape (`%30`-`%39`,
+// `%41`-`%46`, `%61`-`%66`), which decodes the same (#540); `\b` and `\f` count there too, since
+// the hex pass can't read such a run. The run ends where no digit follows, written or encoded.
+const URL_HEX_DIGIT = '(?:[0-9a-fA-F]|%(?:3[0-9]|[46][1-6]))'
+const URL_ESCAPED_HEX = new RegExp(
+  String.raw`(?<!%5[Cc])(?:(?:%5[Cc])*%22|((?:%5[Cc])+)([bfnrt]|u[0-9a-fA-F]{4})${URL_HEX_DIGIT}{32,}(?!${URL_HEX_DIGIT})\b)`,
+  'g',
+)
 // A run that could be part of a JSON number one level down: digits with at most one exponent `e`.
 const NUMBER_PART = /^[0-9]*(?:[eE][0-9]*)?$/
 // The length of `%5C`.
@@ -870,7 +890,8 @@ function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: st
       return match
     }
     const run = slashes.length / width
-    const hex = match.slice(slashes.length + escape.length)
+    // Encoded digits (`%31`) read as the digits they encode.
+    const hex = decodeURIComponent(match.slice(slashes.length + escape.length))
     return endsInEscape(run, quote) && !partOfEscape(escape) && !keptAsNumber(escape, run, hex)
       ? `${slashes}${escape}${marker}`
       : match
