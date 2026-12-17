@@ -95,7 +95,14 @@ describe('CalendarEventChip right-edge hover strip', () => {
   })
 
   it('keeps the top and bottom resize strips', () => {
-    render(<CalendarEventChip event={event} style={style} onEdgeHover={vi.fn()} />)
+    render(
+      <CalendarEventChip
+        event={event}
+        style={style}
+        onEdgeHover={vi.fn()}
+        onResizeStart={vi.fn()}
+      />,
+    )
     expect(document.querySelector('[data-resize="start"]')).not.toBeNull()
     expect(document.querySelector('[data-resize="end"]')).not.toBeNull()
   })

@@ -815,13 +815,32 @@ describe('deprecated recurrence/series fields round-trip through an edit', () =>
 
 describe('resize handles', () => {
   it('renders bottom resize handle with data-resize="end"', () => {
-    const { container } = render(<CalendarEventChip event={event} style={style} />)
+    const { container } = render(
+      <CalendarEventChip event={event} style={style} onResizeStart={vi.fn()} />,
+    )
     expect(container.querySelector('[data-resize="end"]')).toBeInTheDocument()
   })
 
   it('renders top resize handle with data-resize="start"', () => {
-    const { container } = render(<CalendarEventChip event={event} style={style} />)
+    const { container } = render(
+      <CalendarEventChip event={event} style={style} onResizeStart={vi.fn()} />,
+    )
     expect(container.querySelector('[data-resize="start"]')).toBeInTheDocument()
+  })
+
+  it('renders no resize strips and no grab cursor on a read-only chip (no drag handlers)', () => {
+    const { container } = render(<CalendarEventChip event={event} style={style} />)
+    expect(container.querySelector('[data-resize]')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /team standup/i }).className).not.toContain(
+      'cursor-grab',
+    )
+  })
+
+  it('renders no resize strips when only onMoveStart is wired', () => {
+    const { container } = render(
+      <CalendarEventChip event={event} style={style} onMoveStart={vi.fn()} />,
+    )
+    expect(container.querySelector('[data-resize]')).not.toBeInTheDocument()
   })
 
   it('pointerdown on bottom handle calls onResizeStart with event and "end"', () => {
@@ -1280,13 +1299,17 @@ describe('inline complete circle', () => {
       })
 
       it('resize strips are not rendered when locked', () => {
-        const { container } = render(<CalendarEventChip event={lockedEvent} style={style} />)
+        const { container } = render(
+          <CalendarEventChip event={lockedEvent} style={style} onResizeStart={vi.fn()} />,
+        )
         expect(container.querySelector('[data-resize="start"]')).not.toBeInTheDocument()
         expect(container.querySelector('[data-resize="end"]')).not.toBeInTheDocument()
       })
 
       it('resize strips are rendered when not locked', () => {
-        const { container } = render(<CalendarEventChip event={event} style={style} />)
+        const { container } = render(
+          <CalendarEventChip event={event} style={style} onResizeStart={vi.fn()} />,
+        )
         expect(container.querySelector('[data-resize="start"]')).toBeInTheDocument()
         expect(container.querySelector('[data-resize="end"]')).toBeInTheDocument()
       })

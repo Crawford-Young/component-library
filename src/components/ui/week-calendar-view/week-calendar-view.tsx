@@ -221,6 +221,7 @@ export interface WeekCalendarViewProps {
    * event on the shown days: down to the earliest event's start hour, so no event is pinned to
    * the top (unless `fixedWindow`). Capped at 23 so the window never passes midnight. Ignored
    * while `sleepEnabled` (the whole day shows) or `dayWindows` is set (their union is the minimum).
+   * Applies to read-only views too (no mutation handlers), at any `dayCount`.
    */
   readonly hourStart?: number
   /**
@@ -2305,7 +2306,8 @@ export function WeekCalendarView({
                       {...chipActions(evt)}
                       allowLockedDrag={confirmLockedChange !== undefined}
                       onMoveStart={
-                        isOverflow
+                        // Shift+drag recurrence-select runs through onEventEdit, so either handler arms it.
+                        isOverflow || (onEventMove === undefined && onEventEdit === undefined)
                           ? undefined
                           : (ev, clientY, clientX, shiftKey) => {
                               setShrunk(null)

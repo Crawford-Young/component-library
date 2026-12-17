@@ -1,5 +1,8 @@
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
+import { Clock } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
 import { TimeInput } from '@/components/ui/time-input'
 
 const meta: Meta<typeof TimeInput> = {
@@ -27,7 +30,7 @@ function TimeInputDemo({
 }: {
   initial: string
   use24h?: boolean
-  size?: 'sm' | 'md'
+  size?: 'sm' | 'md' | 'compact'
 }) {
   const [value, setValue] = React.useState(initial)
   return (
@@ -90,4 +93,45 @@ export const Disabled: Story = {
     disabled: true,
     label: 'Time',
   },
+}
+
+/**
+ * `size="compact"` for a phone column where `sm` and `md` overflow (#249): the steppers and number
+ * fields are narrower and AM/PM tighter, about 40px less than `sm`. Every button stays at least
+ * 24px wide; on coarse (touch) pointers they are 44px tall (a 44px width would not fit a phone).
+ * Shown here in a 390px-wide phone layout (16px page gutters, a `Card`, an inset section and a 40px icon rail leave 234px). Set `size`
+ * in Controls to compare.
+ */
+export const Compact: Story = {
+  name: 'Compact (phone width)',
+  args: { size: 'compact' },
+  parameters: { layout: 'fullscreen', viewport: { defaultViewport: 'mobile1' } },
+  render: (args) => <PhoneColumn size={args.size} />,
+}
+
+function PhoneColumn({ size }: { size: 'sm' | 'md' | 'compact' | undefined }) {
+  const [start, setStart] = React.useState('09:00')
+  return (
+    <div data-testid="phone-column" className="w-[390px] px-4">
+      <Card>
+        <CardContent className="pt-6">
+          <div className="rounded border border-border p-4">
+            <div className="flex gap-4">
+              <Clock aria-hidden="true" className="mt-9 size-6 shrink-0 text-muted-foreground" />
+              <div data-testid="phone-card-body" className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Label htmlFor="phone-start">Start time</Label>
+                <TimeInput
+                  id="phone-start"
+                  label="Start time"
+                  value={start}
+                  onChange={setStart}
+                  size={size}
+                />
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
 }

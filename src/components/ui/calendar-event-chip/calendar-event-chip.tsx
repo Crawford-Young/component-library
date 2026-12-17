@@ -954,7 +954,7 @@ export function CalendarEventChip({
             )}
             {isLocked && <span className="sr-only">, locked</span>}
             {selected && <span className="sr-only">, selected</span>}
-            {!dragBlocked && (
+            {!dragBlocked && onResizeStart !== undefined && (
               <>
                 <div
                   data-resize="start"

@@ -9,6 +9,8 @@ const stories = [
   { name: 'CarsickYakTheme Dark', id: 'foundation-carsickyaktheme--dark' },
   { name: 'Avatar', id: 'display-avatar--with-fallback' },
   { name: 'Badge', id: 'display-badge--default' },
+  // #249: compact size in a phone column.
+  { name: 'TimeInput Compact', id: 'ui-timeinput--compact' },
   { name: 'Badge Warning', id: 'display-badge--warning' },
   { name: 'Badge Success', id: 'display-badge--success' },
   { name: 'Button', id: 'inputs-button--default' },
@@ -106,12 +108,18 @@ const stories = [
   },
   { name: 'CalendarNavBar', id: 'data-calendarnavbar--default' },
   { name: 'AppShell', id: 'layout-appshell--default' },
+  // #245: the sidebar side of the bottom-nav shell (light entry and 390px entries below).
+  { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
   { name: 'Sidebar', id: 'layout-sidebar--default' },
   { name: 'TopBar', id: 'layout-topbar--default' },
   { name: 'ChatPanel', id: 'overlays-chatpanel--with-fab' },
   { name: 'HeroCard', id: 'display-herocard--plan-your-week' },
   { name: 'StatChip', id: 'display-herocard--with-stat-chips' },
   { name: 'PageHeader', id: 'layout-pageutilities--header' },
+  { name: 'StickyActionBar', id: 'layout-stickyactionbar--long-form' },
+  { name: 'StickyActionBar InnerScroll', id: 'layout-stickyactionbar--inner-scroll' },
+  { name: 'StickyActionBar InnerScrollTouch', id: 'layout-stickyactionbar--inner-scroll-touch' },
+  { name: 'StickyActionBar ManyActions', id: 'layout-stickyactionbar--many-actions' },
   { name: 'FilterChip', id: 'layout-pageutilities--filters' },
   { name: 'EmptyState', id: 'layout-pageutilities--empty' },
   { name: 'XpBar', id: 'gamification-xpbar--seedling' },
@@ -162,6 +170,11 @@ const stories = [
   { name: 'WeekCalendarView ResyncToken', id: 'data-weekcalendarview--resync-token' },
   { name: 'WeekCalendarView DayView', id: 'data-weekcalendarview--day-view' },
   { name: 'WeekCalendarView FourDayView', id: 'data-weekcalendarview--four-day-view' },
+  { name: 'WeekCalendarView ThreeDayPhone', id: 'data-weekcalendarview--three-day-phone' },
+  {
+    name: 'WeekCalendarView ThreeDayPhoneFixed',
+    id: 'data-weekcalendarview--three-day-phone-fixed',
+  },
   { name: 'WeekCalendarView Selection', id: 'data-weekcalendarview--selection' },
   { name: 'WeekCalendarView TouchSwipe', id: 'data-weekcalendarview--touch-swipe' },
   // #335: a 7-day week starting on its anchor date (light-theme entry below).
@@ -349,6 +362,8 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // #153: tone colours used as TEXT (success / warning) failed contrast in the light theme. The
 // loop above runs dark only, so check every story that sets tone text in light as well.
 const lightToneStories = [
+  // #249: compact size in a phone column.
+  { name: 'TimeInput Compact', id: 'ui-timeinput--compact' },
   { name: 'MiniMonth', id: 'inputs-minimonth--default' },
   { name: 'CalendarViewSwitcher', id: 'inputs-calendarviewswitcher--default' },
   { name: 'MonthCalendarView', id: 'data-monthcalendarview--default' },
@@ -392,6 +407,11 @@ const lightToneStories = [
   { name: 'FeedEventRow Touch', id: 'display-feedeventrow--touch' },
   { name: 'FeedEventRow Interactive', id: 'display-feedeventrow--interactive' },
   { name: 'FeedEventRow EventsPanel', id: 'display-feedeventrow--events-panel' },
+  // #252: sticky bottom action bar, light theme (the first list covers dark).
+  { name: 'StickyActionBar LongForm', id: 'layout-stickyactionbar--long-form' },
+  { name: 'StickyActionBar InnerScroll', id: 'layout-stickyactionbar--inner-scroll' },
+  { name: 'StickyActionBar InnerScrollTouch', id: 'layout-stickyactionbar--inner-scroll-touch' },
+  { name: 'StickyActionBar ManyActions', id: 'layout-stickyactionbar--many-actions' },
   // ui-2: TokenChip & ActionConfirmCard tone text contrast pinned in the light theme.
   { name: 'TokenChip Normal', id: 'ui-tokenchip--normal' },
   { name: 'TokenChip Low', id: 'ui-tokenchip--low' },
@@ -470,8 +490,15 @@ const lightToneStories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
+  // #245: the bottom-nav shell at 1280px, light theme.
+  { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
   // #251: the FAB lifted above a sticky bottom bar, light theme.
   { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
+  { name: 'WeekCalendarView ThreeDayPhone', id: 'data-weekcalendarview--three-day-phone' },
+  {
+    name: 'WeekCalendarView ThreeDayPhoneFixed',
+    id: 'data-weekcalendarview--three-day-phone-fixed',
+  },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -542,6 +569,35 @@ test.describe('390px', () => {
         await expect
           .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
           .toBe(isDark)
+
+        const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+
+        expect(results.violations).toEqual([])
+      })
+    }
+  }
+})
+
+// #245: the bottom tab bar only shows below md, so the loops above (1280px) never see it; sweep
+// it at 390px in both themes.
+const bottomNavStories = [
+  { name: 'BottomNav', id: 'layout-bottomnav--default' },
+  { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
+]
+test.describe('390px bottom nav', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  for (const { name, id } of bottomNavStories) {
+    for (const { theme, hex, isDark } of [
+      { theme: 'dark', hex: '09090b', isDark: true },
+      { theme: 'light', hex: 'ffffff', isDark: false },
+    ]) {
+      test(`${name} at 390px (${theme}) has no axe violations`, async ({ page }) => {
+        await openStory(page, id, { background: hex })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+          .toBe(isDark)
+        // The bar must be in the scan, or the guard is vacuous.
+        await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
 
         const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
 
