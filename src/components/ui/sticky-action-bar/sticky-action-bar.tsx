@@ -10,6 +10,11 @@ export type StickyActionBarProps = React.HTMLAttributes<HTMLDivElement>
  * page. The page needs `viewport-fit=cover` for `env(safe-area-inset-bottom)` to be non-zero (Next:
  * `export const viewport = { viewportFit: 'cover' }`).
  *
+ * Focus Not Obscured (WCAG 2.4.11): the bar covers the last rows of the scroller, so a focused
+ * field can land behind it. Put `scroll-pb-[calc(4rem+env(safe-area-inset-bottom))]` (bar height
+ * plus bottom inset) on the scroll container, or `scroll-padding-bottom` on `html` when the window
+ * scrolls, so the browser scrolls it clear.
+ *
  * With content shorter than the viewport, pin it with a `min-h-dvh flex flex-col` parent and
  * `mt-auto` on the bar. An `overflow-hidden` ancestor, or a parent no taller than the bar, stops it
  * sticking. `ChatFab` (fixed, `z-30`) sits above the bar's `z-10`: offset the fab (#251) to keep it
@@ -20,7 +25,7 @@ export const StickyActionBar = React.forwardRef<HTMLDivElement, StickyActionBarP
     <div
       ref={ref}
       className={cn(
-        'sticky bottom-0 z-10 flex items-center justify-end gap-2 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+        'sticky bottom-0 z-10 flex items-center justify-end gap-2 border-t border-border bg-background pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
         className,
       )}
       {...props}

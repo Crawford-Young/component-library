@@ -23,6 +23,8 @@ describe('StickyActionBar', () => {
     expect(className).toContain('sticky')
     expect(className).toContain('bottom-0')
     expect(className).toContain('env(safe-area-inset-bottom)')
+    expect(className).toContain('pl-[max(1rem,env(safe-area-inset-left))]')
+    expect(className).toContain('pr-[max(1rem,env(safe-area-inset-right))]')
     expect(className).toContain('border-t')
     expect(className).toContain('bg-background')
   })
@@ -30,11 +32,11 @@ describe('StickyActionBar', () => {
   it('merges className, passes props through and forwards the ref', () => {
     const ref = React.createRef<HTMLDivElement>()
     render(
-      <StickyActionBar ref={ref} className="custom" aria-label="Form actions" id="x">
+      <StickyActionBar ref={ref} className="custom" data-testid="bar" id="x">
         <Button>Save</Button>
       </StickyActionBar>,
     )
-    const bar = screen.getByLabelText('Form actions')
+    const bar = screen.getByTestId('bar')
     expect(bar).toBe(ref.current)
     expect(bar).toHaveClass('custom', 'sticky')
     expect(bar).toHaveAttribute('id', 'x')

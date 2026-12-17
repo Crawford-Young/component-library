@@ -5,6 +5,9 @@ import { Label } from '@/components/ui/label'
 import { StickyActionBar } from '@/components/ui/sticky-action-bar'
 
 const FIELD_COUNT = 24
+// Bar height (about 3.8rem) plus the bottom inset: keeps a focused field clear of the bar.
+const WINDOW_SCROLL_PADDING =
+  'html { scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }'
 
 const meta: Meta<typeof StickyActionBar> = {
   title: 'Layout/StickyActionBar',
@@ -23,6 +26,7 @@ export const LongForm: Story = {
       className="mx-auto flex max-w-md flex-col"
       onSubmit={(e) => e.preventDefault()}
     >
+      <style>{WINDOW_SCROLL_PADDING}</style>
       <div className="flex flex-col gap-4 p-4">
         {Array.from({ length: FIELD_COUNT }, (_, i) => (
           <div key={i} className="flex flex-col gap-1">
@@ -45,7 +49,7 @@ export const InnerScroll: Story = {
   render: () => (
     <div
       data-testid="scroller"
-      className="mx-auto h-96 max-w-md overflow-auto border border-border"
+      className="mx-auto h-96 max-w-md scroll-pb-[calc(4rem+env(safe-area-inset-bottom))] overflow-auto border border-border"
       aria-label="Scrolling form"
       role="region"
     >

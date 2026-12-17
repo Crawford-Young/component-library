@@ -113,6 +113,7 @@ const stories = [
   { name: 'StatChip', id: 'display-herocard--with-stat-chips' },
   { name: 'PageHeader', id: 'layout-pageutilities--header' },
   { name: 'StickyActionBar', id: 'layout-stickyactionbar--long-form' },
+  { name: 'StickyActionBar InnerScroll', id: 'layout-stickyactionbar--inner-scroll' },
   { name: 'FilterChip', id: 'layout-pageutilities--filters' },
   { name: 'EmptyState', id: 'layout-pageutilities--empty' },
   { name: 'XpBar', id: 'gamification-xpbar--seedling' },
@@ -388,6 +389,7 @@ const lightToneStories = [
   { name: 'FeedEventRow EventsPanel', id: 'display-feedeventrow--events-panel' },
   // #252: sticky bottom action bar, light theme (the first list covers dark).
   { name: 'StickyActionBar LongForm', id: 'layout-stickyactionbar--long-form' },
+  { name: 'StickyActionBar InnerScroll', id: 'layout-stickyactionbar--inner-scroll' },
   // ui-2: TokenChip & ActionConfirmCard tone text contrast pinned in the light theme.
   { name: 'TokenChip Normal', id: 'ui-tokenchip--normal' },
   { name: 'TokenChip Low', id: 'ui-tokenchip--low' },
