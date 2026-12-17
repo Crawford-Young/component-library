@@ -546,20 +546,69 @@ function redactProse(text: string): string {
 // --- Token shapes and query pairs -------------------------------------------------------------
 
 // A credential header line: everything after the separator to the end of the line. Group 1 is the
-// header name.
+// header name. It starts at a word boundary or right after a one-letter escape (`x\nCookie:`, where
+// the escape letter leaves no boundary, #529), and the space before its separator may be written
+// as a JSON escape (`\t`, `\u0009`, `\u0020`: #526, #532).
 const HEADER_LINE =
-  /\b(proxy-authorization|authorization|set-cookie|cookie|x-api-key)[ \t]{0,8}[:=][^\n]*/gi
+  /(?:\b|(?<=\\[bfnrt]))(proxy-authorization|authorization|set-cookie|cookie|x-api-key)(?:[ \t]|\\t|\\u00(?:09|20)){0,8}[:=][^\n]*/gi
+
+/**
+ * Where the value of a JSON key whose closing quote ends right before `start` begins; -1 when that
+ * quote closes no key.
+ */
+function keyValueStart(text: string, start: number): number {
+  const colon = skipSpace(text, start)
+  return text.charAt(colon) === ':' ? skipSpace(text, colon + 1) : -1
+}
+
+/**
+ * Where a header line starting at `start` and ending at `end` (its line end) stops hiding: at `end`,
+ * unless a JSON key on the line from the header on (a quote, then a colon) has a value running past
+ * it, read at that quote's escape level; then at that value's end. The key pass can't find a key
+ * the line took, so its value would stay shown (#530). Each value is read once and skipped.
+ */
+function headerLineEnd(text: string, start: number, end: number): number {
+  let i = start
+  while (i < end) {
+    const value = text.charAt(i) === QUOTE ? keyValueStart(text, i + 1) : -1
+    if (value === -1) i += 1
+    else {
+      const valueEnd = jsonValueEnd(text, value, quoteLevel(backslashesBefore(text, i)))
+      if (valueEnd > end) return valueEnd
+      i = Math.max(i + 1, valueEnd)
+    }
+  }
+  return end
+}
+
+/**
+ * Credential header lines outside a JSON document, redacted to their line end, or past it to the
+ * end of a key's value that starts on the line (`headerLineEnd`); a header in that value is gone.
+ */
+function redactHeaderLines(text: string): string {
+  let out = ''
+  let last = 0
+  for (const line of text.matchAll(HEADER_LINE)) {
+    const start = line.index
+    if (start < last) continue
+    out += `${text.slice(last, start)}${line[1]}: ${REDACTED}`
+    last = headerLineEnd(text, start, start + line[0].length)
+  }
+  return out + text.slice(last)
+}
 
 /**
  * Credential header lines, redacted to their line end. In a JSON document (`json`) a header starts
  * inside a string (no JSON token outside one holds its name) and its line runs past that string's
  * closing quote, so the string is closed right after `name: [redacted]` and every later string or
- * scalar on the line (keys too) becomes `"[redacted]"`: it hides as much and stays valid (#518).
- * A header can't follow an odd backslash run in valid JSON (`\a`, `\c`, `\p`, `\s`, `\x` are no
- * escapes), so the kept part of its string never ends in a cut escape.
+ * scalar on the line becomes `"[redacted]"`: it hides as much and stays valid (#518). A key there
+ * (the header's own string too) loses its value whole, as `"[redacted]"`, however many lines it
+ * spans, since the key pass can't find a key once it is hidden (#530, #531); a header in that value
+ * is already gone. A header follows no backslash in valid JSON but that of a whole one-letter
+ * escape (`\a`, `\c`, `\p`, `\s`, `\x` are no escapes), so its string never ends in a cut escape.
  */
 function redactHeaders(text: string, json: boolean): string {
-  if (!json) return text.replace(HEADER_LINE, `$1: ${REDACTED}`)
+  if (!json) return redactHeaderLines(text)
   const lines = [...text.matchAll(HEADER_LINE)]
   if (lines.length === 0) return text
   const tokens = jsonTokens(text)
@@ -568,12 +617,21 @@ function redactHeaders(text: string, json: boolean): string {
   let t = 0
   for (const line of lines) {
     const start = line.index
+    if (start < last) continue
     const end = start + line[0].length
-    // The string the header starts in, then the tokens after it, up to the line end.
+    // The string the header starts in, then each token after it up to the line end; a key's
+    // value goes whole.
     while (tokens[t].end <= start) t += 1
     out += `${text.slice(last, start)}${line[1]}: ${REDACTED}${QUOTE}`
     last = tokens[t].end
-    for (t += 1; t < tokens.length && tokens[t].start < end; t += 1) {
+    for (t += 1; ; t += 1) {
+      const value = keyValueStart(text, last)
+      if (value !== -1) {
+        out += `${text.slice(last, value)}${JSON_REDACTED}`
+        last = jsonValueEnd(text, value, 0)
+        while (t < tokens.length && tokens[t].start < last) t += 1
+      }
+      if (t === tokens.length || tokens[t].start >= end) break
       out += `${text.slice(last, tokens[t].start)}${JSON_REDACTED}`
       last = tokens[t].end
     }
