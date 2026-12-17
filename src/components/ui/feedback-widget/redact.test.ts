@@ -1335,6 +1335,294 @@ describe('redactSecrets — an escaped run that could be a JSON number one level
   })
 })
 
+// `b` and `f` are hex digits, so after `\b` or `\f` the hex pass takes the run with its letter and
+// stops at a `+`, `-` or `=`; after `\n`, `\t` or `\r` the base64 pass reads the run whole (#527).
+describe('redactSecrets — a hex run after a `\\b` or `\\f` escape takes its tail (#534)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+
+  it.each(['b', 'f', 'n', 't', 'r'])('hides the `-` tail after a JSON `\\%s` escape', (l) => {
+    const clean = redactSecrets(`{"a":"x\\${l}${HEX}-AbC9 y"}`)
+    expect(clean).toBe(`{"a":"x\\${l}${REDACTED} y"}`)
+    expect(JSON.parse(clean)).toEqual({ a: `x${JSON.parse(`"\\${l}"`) as string}${REDACTED} y` })
+  })
+
+  it.each(['b', 'f', 'n', 't', 'r'])('hides the `+` tail and padding after `\\%s`', (l) => {
+    expect(redactSecrets(`{"a":"\\${l}${HEX}+AbC9=="}`)).toBe(`{"a":"\\${l}${REDACTED}"}`)
+  })
+
+  it.each(['b', 'f'])('hides the tail and padding of a run after `\\%s`', (l) => {
+    for (const tail of ['-abc9', '+x+y', '==', '-AbC9=']) {
+      expect(redactSecrets(`{"a":"\\${l}${HEX}${tail}"}`)).toBe(`{"a":"\\${l}${REDACTED}"}`)
+    }
+    expect(redactSecrets(`plain \\${l}${HEX}-AbC9 text`)).toBe(`plain ${REDACTED} text`)
+  })
+})
+
+// `redactEncoded` decodes a `+` as a space, so a hex run in a form-encoded run stopped at it and
+// the tail after it stayed beside the marker.
+describe('redactSecrets — a form-encoded hex run takes its `+` tail (#535)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+
+  it.each(['%5Cb', '%5Cf', '%5cb', ''])(
+    "hides the tail after an encoded quote and %j (the issue's text)",
+    (e) => {
+      for (const tail of ['+-zKLlW', '+zKLlW', '+tail', '+-zKLlW_9']) {
+        expect(redactSecrets(`a %22${e}${HEX}${tail} b`)).toBe(`a %22${ENCODED} b`)
+      }
+      // Every `+` in the tail joins it, not only the first: a later segment was part of it too.
+      expect(redactSecrets(`a %22${e}${HEX}+-zKLlW+more b`)).toBe(`a %22${ENCODED} b`)
+    },
+  )
+
+  it('hides the tail in a form-encoded JSON document and keeps it valid', () => {
+    const doc = `{"q":"state=%7B%22a%22%3A%22%5Cf${HEX}+-zKLlW%22%7D+b"}`
+    const clean = redactSecrets(doc)
+    expect(clean).not.toContain('zKLlW')
+    expect(clean).not.toContain(HEX)
+    expect(JSON.parse(clean)).toEqual({ q: `state=%7B%22a%22%3A%22${ENCODED}%22%7D+b` })
+  })
+
+  it('keeps a form-encoded run that holds nothing to hide as written', () => {
+    // The `+` after the run is read as a plus, but the run starts mid-word, so nothing is hidden.
+    const kept = `a %22x${HEX}+word b`
+    expect(redactSecrets(kept)).toBe(kept)
+  })
+})
+
+// `encodeURIComponent` never writes a hex digit as `%XX`, but a hand-written one decodes the same,
+// so the final pass reads `%30`-`%39`, `%41`-`%46` and `%61`-`%66` as the digits they encode (#540).
+describe('redactSecrets — percent-encoded hex digits after an encoded escape (#540)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+  /** `hex` with every character written as its `%XX` escape. */
+  const percent = (hex: string): string =>
+    [...hex].map((c) => `%${c.charCodeAt(0).toString(16)}`).join('')
+  const DIGITS = percent(HEX)
+
+  it.each(['%5cn', '%5Ct', '%5cr', '%5Cb', '%5cf', '%5cu0020'])(
+    'hides percent-encoded hex digits after %s, keeping the escape',
+    (e) => {
+      expect(redactSecrets(`a ${e}${DIGITS} b`)).toBe(`a ${e}${ENCODED} b`)
+    },
+  )
+
+  // Decoded, `"\b<hex>"` is a JSON string, so the hex pass already takes it, keeping the escape.
+  it.each(['%5cn', '%5Ct', '%5cr', '%5cu0020', '%5Cb', '%5Cf'])(
+    'hides them after an encoded quote and %s',
+    (e) => {
+      expect(redactSecrets(`a %22${e}${DIGITS}%22 b`)).toBe(`a %22${e}${ENCODED}%22 b`)
+    },
+  )
+
+  it('hides runs mixing written and encoded digits, upper and lower case', () => {
+    const mixed = `${HEX.slice(0, 16)}${percent(HEX.slice(16).toUpperCase())}`
+    expect(redactSecrets(`q=%5cn${mixed}`)).toBe(`q=%5cn${ENCODED}`)
+    expect(redactSecrets(`q=%5cn${percent('0123456789ABCDEF'.repeat(2))}&b=1`)).toBe(
+      `q=%5cn${ENCODED}&b=1`,
+    )
+  })
+
+  it('keeps what the written-digit pass keeps', () => {
+    const kept = [
+      `a %5cn${percent(HEX.slice(1))} b`,
+      `a %5c%5cn${DIGITS} b`,
+      `a %5cn${DIGITS}g b`,
+      `q=%5cu0061${DIGITS}`,
+      `q=%5cu0020${percent('1234567890'.repeat(4))}`,
+    ]
+    for (const text of kept) expect(redactSecrets(text)).toBe(text)
+  })
+})
+
+// A hex tail on the encoded path is read before the passes that look at the text around the run,
+// so a credential name in the tail must already have been seen, and every later segment of the
+// tail goes with it; a run of written hex digits ends where it did before #540 when the encoded
+// digits after it end in a word character.
+describe('redactSecrets — hex tails never hide a credential name (#534, #535, #540)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+
+  it.each([
+    [`a %22${HEX}+password=hunter2 b`, 'hunter2'],
+    [`a %22${HEX}-password=hunter2 b`, 'hunter2'],
+    [`a %22${HEX}%2Bpassword=hunter2 b`, 'hunter2'],
+    [`a %22${HEX}+token=hunter2&x=1`, 'hunter2'],
+    [`x=%22${HEX}+secret=abc+def`, 'abc+def'],
+    [`x=%5Cb${HEX}+secret=abc+def`, 'abc+def'],
+    [`req=%22${HEX}+Authorization:+Bearer+SECRETabc1234`, 'SECRETabc1234'],
+    [`a %22${HEX}+password hunter2 b`, 'hunter2'],
+    [`a %22${HEX}+password = hunter2 b`, 'hunter2'],
+    [`a %22${HEX}+password: hunter2 b`, 'hunter2'],
+    [`x %22${HEX}-session-id=hunter2`, 'hunter2'],
+    [`x %22${HEX}+abc-password=hunter2`, 'hunter2'],
+    [`<input name="%22${HEX}+password" value="hunter2">`, 'hunter2'],
+    [`<input name="%22${HEX}+password%22" value="hunter2">`, 'hunter2'],
+    [`{"%22${HEX}+password": "hunter2"}`, 'hunter2'],
+    [`{"%22${HEX}-password": "hunter2"}`, 'hunter2'],
+  ])('hides the value named after an encoded hex run in %j', (text, secret) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(secret)
+    expect(clean).not.toContain(HEX)
+  })
+
+  it.each([
+    [`a %22%5Cn${HEX}+-Ss0+jiZ65x b`, ['Ss0', 'jiZ65x']],
+    [`%5Ct${HEX}+4QLZ+2KTjRg%22`, ['4QLZ', '2KTjRg']],
+    [`%22%3A%22%5Ct${HEX}+3xU-z+sOw==%22`, ['3xU', 'sOw']],
+    [`%22%5Cr${HEX}+Ab9+Cd8+Ef7 b`, ['Ab9', 'Cd8', 'Ef7']],
+  ])('hides every `+` segment of the tail in %j', (text, secrets) => {
+    const clean = redactSecrets(text)
+    for (const secret of [HEX, ...secrets]) expect(clean).not.toContain(secret)
+  })
+
+  it.each(['%5Cb', '%5Cf', ''])('hides a later `+` segment after an encoded quote and %j', (e) => {
+    expect(redactSecrets(`%22${e}${HEX}+x+y`)).toBe(`%22${ENCODED}`)
+    expect(redactSecrets(`a %22${e}${HEX}-x+y b`)).toBe(`a %22${ENCODED} b`)
+  })
+
+  // A lowercase tail after a `\n` or `\t` escape is hidden by a later pass, which reads a kept
+  // `+` only as written; and a tail goes on past a `%XX` escape in it.
+  it.each([
+    [`a %22%5Cn${HEX}+wz3%22%22%3A%22%5Cb${HEX} b`, ['wz3']],
+    [`a %22%5Ct${HEX}+wz3+qq%22%3A%22%5Cb${HEX} b`, ['wz3', 'qq']],
+    [` %5C%22%5Cb${HEX}+x${HEX}%38+-8U4 b`, ['8U4']],
+  ])('hides the tail of a form-encoded hex run in %j', (text, secrets) => {
+    const clean = redactSecrets(text)
+    for (const secret of [HEX, ...secrets]) expect(clean).not.toContain(secret)
+  })
+
+  it('hides written hex digits before encoded ones that end in a word character', () => {
+    for (const e of ['%5cn', '%5Ct', '%5Cr', '%5Cb', '%5cu0020']) {
+      expect(redactSecrets(`x ${e}${HEX}%65%33_uWLn-n y`)).not.toContain(HEX)
+    }
+    expect(redactSecrets(`x %5cn${HEX}%65%33_uWLn-n y`)).toBe(`x %5cn${ENCODED}%65%33_uWLn-n y`)
+  })
+})
+
+// A hex run takes its tail only when the tail holds no word any pass reads as a name (a
+// credential word, a prose suffix like `mypwd` or `xsid`, `Bearer`, an HTML attribute name):
+// otherwise the tail is read as before #534, a hex run inside it hidden on its own, and a form `+`
+// in it still decodes as a space. A `%2B` the text itself writes stays `%2B`.
+describe('redactSecrets — a hex run never takes a tail a later pass reads (#534 review)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const HEX2 = 'fedcba9876543210'.repeat(2)
+
+  it.each([
+    `x ${HEX}+password+${HEX2} y`,
+    `x ${HEX}-session-${HEX2} y`,
+    `x ${HEX}+key+${HEX2}`,
+    `id=${HEX}-session-${HEX2}`,
+    `{"a":"${HEX}+password+${HEX2}"}`,
+    `{"a":"\\b${HEX}+key+${HEX2}"}`,
+    `a %22${HEX}-token-${HEX2}+x b`,
+  ])('hides a hex run inside a tail that holds a name in %j', (text) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(HEX)
+    expect(clean).not.toContain(HEX2)
+  })
+
+  it.each([
+    [`%7B%22token%22%3A%22abc%22%7D+sid%2Bx=hunter2`, 'sid%2Bx='],
+    [`%7B%22token%22%3A%22abc%22%7D+pass%2Bx=hunter2`, 'pass%2Bx='],
+    [`%7B%22token%22%3A%22abc%22%7D+auth%2Bv=hunter2`, 'auth%2Bv='],
+    [`%22${HEX}+pass%2Bx=hunter2`, 'pass%2Bx='],
+    [`%22${HEX}+x+pass%2Bword=hunter2`, 'pass%2Bword='],
+  ])('keeps a written plus escape in a query name in %j', (text, name) => {
+    const clean = redactSecrets(text)
+    expect(clean).toContain(`${name}${REDACTED}`)
+    expect(clean).not.toContain('hunter2')
+  })
+
+  it.each([
+    [`q=%7B%22a%22%3A%22${HEX}+Bearer+sk.live~XyZ123secret%22%7D`, 'XyZ123secret'],
+    [`%22${HEX}+Bearer+abc%2Fdef.ghi%22`, 'def.ghi'],
+    [`%22${HEX}-Bearer+abc.def`, 'abc.def'],
+    [`%22${HEX}+mypwd+hunter2.longsecretvalue`, 'longsecretvalue'],
+    [`%22${HEX}+xsid+hunter2.longsecretvalue`, 'longsecretvalue'],
+    [`%22${HEX}+myapikey+hunter2.longsecretvalue`, 'longsecretvalue'],
+    [`%7B%22a%22%3A%22%5Cb${HEX}+Bearer+abc.def%22%7D`, 'abc.def'],
+  ])('decodes a form `+` in a tail holding a name as a space in %j', (text, secret) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(secret)
+    expect(clean).not.toContain(HEX)
+  })
+
+  it.each([
+    [`%22${HEX}-Bearer sk.live.QZqzQZqz`, 'QZqzQZqz'],
+    [`%22${HEX}%2Bmypwd hunter2secret`, 'hunter2secret'],
+    [`%22${HEX}-xsid hunter2secret`, 'hunter2secret'],
+    [`%7B%22a%22%3A%22${HEX}-myapikey: hunter2secret`, 'hunter2secret'],
+    [`<input id=%22${HEX}-name="password" value="hunter2">`, 'hunter2'],
+  ])('leaves a prose name in the tail for the pass after the encoded run in %j', (text, secret) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(secret)
+    expect(clean).not.toContain(HEX)
+  })
+
+  it.each([
+    [`%22%5Cf${HEX}%2bQQzq9+7Q7Zqz7ZQz-Authorization.x%22`, '7Q7Zqz7ZQz'],
+    [`%22${HEX}%2BQQzq9+7Q7Zqz7ZQz-Authorizations%22`, '7Q7Zqz7ZQz'],
+  ])('leaves a tail before a form `+` for the base64 run across it in %j', (text, secret) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(secret)
+    expect(clean).not.toContain(HEX)
+  })
+})
+
+// Every pass before the hex pass reads a decoded form run with its `+` as a space, as before #535:
+// a name ending in hex digits keeps the space before its `=` or `:`, a value never runs on into
+// the word after the `+`, a hex run is only what that text holds (never the digits of a `%XX`
+// escape), and the run is redacted only where it was before, so a base64 run across the written
+// text is still read whole. Only the hex pass reads a space after a hex run as the `+` it was.
+describe('redactSecrets — a form `+` stays a space for every pass before the hex pass (#535 review)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+
+  it.each([
+    [`%22token${HEX}+%3D+hunter2secret`, 'hunter2secret'],
+    [`%22token${HEX}+%3Dhunter2secret`, 'hunter2secret'],
+    [`%22api-key-${HEX}+%3D+hunter2secret`, 'hunter2secret'],
+    [`%22session_${HEX}+%3A+hunter2secret`, 'hunter2secret'],
+    [`%22mypassword${HEX}+%3A+hunter2`, 'hunter2'],
+    [`%22x-auth-${HEX}+%3A+hunter2`, 'hunter2'],
+    [`a=%22token${HEX}+%3D+hunter2secret&b=1`, 'hunter2secret'],
+    [`%7B%22a%22%3A%22token${HEX}+%3D+hunter2%22%7D`, 'hunter2'],
+    [`%22token${HEX}-+%3D+hunter2`, 'hunter2'],
+  ])('hides the value of a name that ends in hex digits in %j', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
+  })
+
+  it.each([
+    [`%22key%3A28899a7e7483ee87dd436ea8fa4a7c+.otp+hunter2secret`, 'hunter2secret'],
+    [`sid%3Dee41b6aa45d238297070d13a198db2+%3Esecret%22%3Ahunter2secret`, 'hunter2secret'],
+    [`Auth%3D0105A9Eec0eaa75ee6cA8Cef3EA964+.key%22%3Ahunter2secret`, 'hunter2secret'],
+    [`%22password%3D8f66C7A8DB68B864fc41fbC06eECFd+%3auth:hunter2secret`, 'hunter2secret'],
+    [`secret+d5bc37b397b12a762376a7f949dcece8+%2aapikey+hunter2secret%22`, 'hunter2secret'],
+    [`%22${HEX}+=cookie%=hunter2secret`, 'hunter2secret'],
+    [`key%22C947f36cC49F6a4a76f9d580bFcd554+=csrf:\\"hunter2secret`, 'hunter2secret'],
+  ])(
+    'never joins the word after a form `+` to a value or a pair before it in %j',
+    (text, secret) => {
+      expect(redactSecrets(text)).not.toContain(secret)
+    },
+  )
+
+  it.each([
+    [`%22Zk9xQ2Vw+_${HEX}+C%22`, 'Zk9xQ2Vw'],
+    ['WqVzSEN18+_ba08d176bc8937a7afbbfe9e9543e966+C%22', 'WqVzSEN18'],
+    ['%22WqPzSEN63%20secret8f0da7414f66c8d3dd32ef5fe27bf7d0+%3A4', 'WqPzSEN63'],
+    ['%22WqKzSEN17%208a15c98bda176608f038722b04c05f+W5Cb06484c3245de3be60e2ec0c10end', 'WqKzSEN17'],
+  ])('leaves a base64 run across the written text whole in %j', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
+  })
+
+  it('keeps the space before a form `+` tail that ends the run', () => {
+    expect(redactSecrets(`%22${HEX}+`)).toBe(`%22${ENCODED}+`)
+    expect(redactSecrets(`%22${HEX}+%2A`)).toBe(`%22${ENCODED}+*`)
+  })
+})
+
 describe('redactSecrets — credential headers in JSON strings stay valid JSON (#518)', () => {
   const S = 'S3CRETVALUE'
   const quoted = `"${REDACTED}"`
@@ -1776,7 +2064,8 @@ describe('redactSecrets — long JSON numbers stay valid JSON (#520)', () => {
   })
 
   it('keeps the reading of text that is not one JSON document', () => {
-    expect(redactSecrets(`[-${DIGITS}E+5] tail`)).toBe(`[-${REDACTED}+5] tail`)
+    // The hex run takes `+5` as its tail, as the base64 pass would (#534).
+    expect(redactSecrets(`[-${DIGITS}E+5] tail`)).toBe(`[-${REDACTED}] tail`)
     expect(redactSecrets(`id -1.${DIGITS}`)).toBe(`id -1.${REDACTED}`)
   })
 })
@@ -1951,6 +2240,24 @@ describe('redactSecrets — linear time', () => {
     ['a unicode escape before a long hex run', (n) => `\\u0020${'f'.repeat(n)}g`],
     ['nested escapes before hex runs', (n) => `\\"\\\\n${'f'.repeat(40)} `.repeat(n / 47)],
     ['url-encoded nested escapes', (n) => `%5c%22%5c%5cn${'f'.repeat(40)}+`.repeat(n / 54)],
+    ['hex runs with tails', (n) => `\\b${'f'.repeat(40)}-Ab+c==`.repeat(n / 50)],
+    ['a hex run with a long tail', (n) => `\\f${'f'.repeat(40)}-${'Ab+'.repeat(n / 3)}`],
+    ['form-encoded hex runs and pluses', (n) => `%22${'f'.repeat(40)}+-a+`.repeat(n / 49)],
+    ['a long form-encoded hex run', (n) => `%22${'f'.repeat(n)}g+a`],
+    ['a form-encoded hex run before pluses', (n) => `%22${'f'.repeat(40)}${'+'.repeat(n)}%3C`],
+    [
+      'form-encoded hex runs before plus runs',
+      (n) => `%22${'f'.repeat(40)}${'+'.repeat(40)}%3C`.repeat(n / 86),
+    ],
+    ['encoded hex digits after escapes', (n) => `%5cn${'%66'.repeat(40)} `.repeat(n / 125)],
+    ['an escape before long encoded hex digits', (n) => `%5cn${'%66'.repeat(n / 3)}g`],
+    [
+      'form-encoded hex runs with named tails',
+      (n) => `%22${'f'.repeat(40)}+token+Ab`.repeat(n / 52),
+    ],
+    ['a form-encoded tail of escapes', (n) => `%22${'f'.repeat(40)}-${'%41+'.repeat(n / 4)}pass`],
+    ['a long tail holding a name', (n) => `\\b${'f'.repeat(40)}+password-${'Ab+'.repeat(n / 3)}`],
+    ['written hex digits before encoded ones', (n) => `%5cn${'f'.repeat(40)}%65_`.repeat(n / 48)],
     ['a backslash run before a quote', (n) => `${'\\'.repeat(n)}"`],
     [
       'a backslash run before a unicode-escaped hex run',
