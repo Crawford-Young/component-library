@@ -239,6 +239,7 @@ const stories = [
     id: 'data-weekcalendarview--multi-day-continuation-many-days',
   },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
+  { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
   { name: 'ColorSwatchPicker', id: 'primitives-colorswatchpicker--default' },
@@ -287,10 +288,13 @@ const stories = [
     name: 'InlineStackedBar SameSeriesAcrossRows',
     id: 'display-inlinestackedbar--same-series-across-rows',
   },
+  { name: 'Card Compact', id: 'display-card--compact' },
+  { name: 'Button CoarsePointer', id: 'inputs-button--coarse-pointer' },
   { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
   { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
+  { name: 'ListRow SettingsRows', id: 'display-listrow--settings-rows' },
   { name: 'ListRow ChipPopoverListClosed', id: 'display-listrow--chip-popover-list-closed' },
   // #191: LiveFeed and FeedEventRow, run in the light theme below too.
   { name: 'LiveFeed', id: 'display-livefeed--default' },
@@ -371,10 +375,13 @@ const lightToneStories = [
   { name: 'StatTile Worse', id: 'display-stattile--worse' },
   { name: 'StatTile InAGrid', id: 'display-stattile--in-a-grid' },
   // #138: in-row pieces (muted meta text, xs buttons) pinned in the light theme too.
+  { name: 'Card Compact', id: 'display-card--compact' },
+  { name: 'Button CoarsePointer', id: 'inputs-button--coarse-pointer' },
   { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
   { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
+  { name: 'ListRow SettingsRows', id: 'display-listrow--settings-rows' },
   { name: 'FilterChip Default', id: 'display-filterchip--default' },
   { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
   { name: 'FilterChip Group', id: 'display-filterchip--group' },
@@ -472,6 +479,8 @@ const lightToneStories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
+  // #251: the FAB lifted above a sticky bottom bar, light theme.
+  { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
 ]
 
 for (const { name, id } of lightToneStories) {

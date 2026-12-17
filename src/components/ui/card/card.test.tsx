@@ -93,4 +93,54 @@ describe('CardFooter', () => {
     expect(el.className).toContain('flex')
     expect(el.className).toContain('p-6')
   })
+
+  describe('size', () => {
+    function Full({ size }: { size?: 'default' | 'compact' }) {
+      return (
+        <Card size={size}>
+          <CardHeader>h</CardHeader>
+          <CardContent>c</CardContent>
+          <CardFooter>f</CardFooter>
+        </Card>
+      )
+    }
+
+    it('default keeps p-6 on header, content and footer', () => {
+      render(<Full />)
+      expect(screen.getByText('h').className).toContain('p-6')
+      expect(screen.getByText('c').className).toContain('p-6 pt-0')
+      expect(screen.getByText('f').className).toContain('p-6 pt-0')
+    })
+
+    it('compact uses p-4 throughout', () => {
+      render(<Full size="compact" />)
+      for (const t of ['h', 'c', 'f']) {
+        const cls = screen.getByText(t).className
+        expect(cls).toContain('p-4')
+        expect(cls).not.toContain('p-6')
+      }
+      expect(screen.getByText('c').className).toContain('pt-0')
+    })
+
+    it('a default card nested in a compact one is default', () => {
+      render(
+        <Card size="compact">
+          <Card>
+            <CardContent>inner</CardContent>
+          </Card>
+        </Card>,
+      )
+      expect(screen.getByText('inner').className).toContain('p-6')
+    })
+
+    it('parts outside a Card use default padding', () => {
+      render(<CardContent>solo</CardContent>)
+      expect(screen.getByText('solo').className).toContain('p-6')
+    })
+
+    it('does not leak size onto the DOM', () => {
+      render(<Full size="compact" />)
+      expect(screen.getByText('h').parentElement).not.toHaveAttribute('size')
+    })
+  })
 })
