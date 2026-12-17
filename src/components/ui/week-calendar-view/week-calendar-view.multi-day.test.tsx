@@ -127,10 +127,8 @@ describe('WeekCalendarView multi-day timed events (#378)', () => {
       { onEventMove, onEventResize, onEventEdit: vi.fn(), onEventDelete: vi.fn() },
     )
     const [tue] = chipsIn(TUE, /workshop/i)
-    const strip = tue!.parentElement!.querySelector('[data-resize="end"]')!
-    fireEvent.pointerDown(strip, { clientY: 100, clientX: 100 })
-    fireEvent.pointerMove(strip, { clientY: 160, clientX: 100 })
-    fireEvent.pointerUp(strip)
+    // No inert resize strip is drawn on a continuation (#563).
+    expect(tue!.parentElement!.querySelector('[data-resize]')).toBeNull()
     expect(onEventResize).not.toHaveBeenCalled()
     fireEvent.pointerDown(tue!, { clientY: 100, clientX: 100 })
     fireEvent.pointerMove(tue!, { clientY: 160, clientX: 100 })
