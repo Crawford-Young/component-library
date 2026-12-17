@@ -283,6 +283,8 @@ const stories = [
     name: 'InlineStackedBar SameSeriesAcrossRows',
     id: 'display-inlinestackedbar--same-series-across-rows',
   },
+  { name: 'Card Compact', id: 'display-card--compact' },
+  { name: 'Button CoarsePointer', id: 'inputs-button--coarse-pointer' },
   { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
@@ -368,6 +370,8 @@ const lightToneStories = [
   { name: 'StatTile Worse', id: 'display-stattile--worse' },
   { name: 'StatTile InAGrid', id: 'display-stattile--in-a-grid' },
   // #138: in-row pieces (muted meta text, xs buttons) pinned in the light theme too.
+  { name: 'Card Compact', id: 'display-card--compact' },
+  { name: 'Button CoarsePointer', id: 'inputs-button--coarse-pointer' },
   { name: 'Button ExtraSmall', id: 'inputs-button--extra-small' },
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },

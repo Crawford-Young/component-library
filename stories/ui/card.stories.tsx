@@ -53,3 +53,28 @@ export const HeaderOnly: Story = {
     </Card>
   ),
 }
+
+export const Compact: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`size="compact"` uses `p-4` instead of `p-6` on `CardHeader`, `CardContent` and `CardFooter` — for phone layouts. A `Card` nested inside decides its own size.',
+      },
+    },
+  },
+  render: () => (
+    <Card size="compact" className="w-80">
+      <CardHeader>
+        <CardTitle>Compact card</CardTitle>
+        <CardDescription>Tighter padding for small screens.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="text-sm">This is the card body content.</p>
+      </CardContent>
+      <CardFooter>
+        <Button size="sm">Action</Button>
+      </CardFooter>
+    </Card>
+  ),
+}
