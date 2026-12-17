@@ -9,6 +9,8 @@ const stories = [
   { name: 'CarsickYakTheme Dark', id: 'foundation-carsickyaktheme--dark' },
   { name: 'Avatar', id: 'display-avatar--with-fallback' },
   { name: 'Badge', id: 'display-badge--default' },
+  // #249: compact size in a phone column.
+  { name: 'TimeInput Compact', id: 'ui-timeinput--compact' },
   { name: 'Badge Warning', id: 'display-badge--warning' },
   { name: 'Badge Success', id: 'display-badge--success' },
   { name: 'Button', id: 'inputs-button--default' },
@@ -347,6 +349,8 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // #153: tone colours used as TEXT (success / warning) failed contrast in the light theme. The
 // loop above runs dark only, so check every story that sets tone text in light as well.
 const lightToneStories = [
+  // #249: compact size in a phone column.
+  { name: 'TimeInput Compact', id: 'ui-timeinput--compact' },
   { name: 'MiniMonth', id: 'inputs-minimonth--default' },
   { name: 'CalendarViewSwitcher', id: 'inputs-calendarviewswitcher--default' },
   { name: 'MonthCalendarView', id: 'data-monthcalendarview--default' },

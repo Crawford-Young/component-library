@@ -30,23 +30,23 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Inputs
 
-| Component           | Notes                                                                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`            | 6 variants × 6 sizes (incl. 28px `xs` for in-row actions, 96px `touch`; `default` / `sm` / `xs` / `icon` reach a 44px minimum on coarse pointers), `asChild` via Radix Slot |
-| `Checkbox`          | Controlled and uncontrolled                                                                                                                                                 |
-| `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`                                              |
-| `DatePicker`        | Popover + react-day-picker v9 — `renderTrigger` custom trigger slot, `calendarClassNames`/`calendarComponents` pass-through                                                 |
-| `Input`             | Forwarded ref, fully accessible                                                                                                                                             |
-| `MagneticButton`    | `Button` with magnetic cursor pull (≤8px, `SPRING_MAGNETIC`) — hero CTAs on cinematic surfaces only; falls back to plain `Button` on touch / reduced motion                 |
-| `RadioGroup`        | `RadioGroup`, `RadioGroupItem`                                                                                                                                              |
-| `Select`            | `Select`, `SelectContent`, `SelectItem`, `SelectTrigger`, `SelectValue`                                                                                                     |
-| `Slider`            | Single value, forwarded ref                                                                                                                                                 |
-| `Switch`            | Controlled and uncontrolled                                                                                                                                                 |
-| `TaskTimeFields`    | Date + start/end time; `use24h` toggles 12h/24h display                                                                                                                     |
-| `TimeInput`         | Scroll-spinner time field — `size` (`sm` / `md`), `use24h` AM/PM toggle                                                                                                     |
-| `Textarea`          | Forwarded ref, resizable                                                                                                                                                    |
-| `Toggle`            | default / outline × sm / md / lg / touch (icon over label)                                                                                                                  |
-| `ToggleGroup`       | single (`radiogroup`) / multiple (`toolbar`), `touch` size, vertical rail                                                                                                   |
+| Component           | Notes                                                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`            | 6 variants × 6 sizes (incl. 28px `xs` for in-row actions, 96px `touch`; `default` / `sm` / `xs` / `icon` reach a 44px minimum on coarse pointers), `asChild` via Radix Slot              |
+| `Checkbox`          | Controlled and uncontrolled                                                                                                                                                              |
+| `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`                                                           |
+| `DatePicker`        | Popover + react-day-picker v9 — `renderTrigger` custom trigger slot, `calendarClassNames`/`calendarComponents` pass-through                                                              |
+| `Input`             | Forwarded ref, fully accessible                                                                                                                                                          |
+| `MagneticButton`    | `Button` with magnetic cursor pull (≤8px, `SPRING_MAGNETIC`) — hero CTAs on cinematic surfaces only; falls back to plain `Button` on touch / reduced motion                              |
+| `RadioGroup`        | `RadioGroup`, `RadioGroupItem`                                                                                                                                                           |
+| `Select`            | `Select`, `SelectContent`, `SelectItem`, `SelectTrigger`, `SelectValue`                                                                                                                  |
+| `Slider`            | Single value, forwarded ref                                                                                                                                                              |
+| `Switch`            | Controlled and uncontrolled                                                                                                                                                              |
+| `TaskTimeFields`    | Date + start/end time; `use24h` toggles 12h/24h display                                                                                                                                  |
+| `TimeInput`         | Scroll-spinner time field — `size` (`sm` / `md` / `compact`: ~40px narrower, for a phone column where `sm` overflows; buttons stay 24px wide, 44px tall on touch), `use24h` AM/PM toggle |
+| `Textarea`          | Forwarded ref, resizable                                                                                                                                                                 |
+| `Toggle`            | default / outline × sm / md / lg / touch (icon over label)                                                                                                                               |
+| `ToggleGroup`       | single (`radiogroup`) / multiple (`toolbar`), `touch` size, vertical rail                                                                                                                |
 
 ### Form
 
