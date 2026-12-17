@@ -1717,9 +1717,10 @@ function nestedCredentials(length: number): string {
 
 describe('redactSecrets — linear time', () => {
   // A wall-clock budget flakes on shared runners (main went red on 150 ms), so each shape is timed
-  // at two sizes on the same machine instead: 8x the input costs ~8x when linear and ~64x when
-  // quadratic (the old regexes took 19-40 s at 200,000 characters). The fastest of a few runs
-  // drops GC pauses, and a large run under FLOOR_MS passes outright, below timer noise.
+  // at two sizes in CPU time instead, the sizes alternating so load hits both alike: 8x the input
+  // costs ~8x when linear and ~64x when quadratic (the old regexes took 19-40 s at 200,000
+  // characters). The fastest of SAMPLES runs drops GC pauses, and a large run under FLOOR_MS
+  // passes outright, below timer noise.
   const SMALL = 8000
   const LARGE = 64_000
   const MAX_GROWTH = 24
