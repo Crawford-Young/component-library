@@ -25,6 +25,7 @@ describe('StickyActionBar', () => {
     expect(className).toContain('env(safe-area-inset-bottom)')
     expect(className).toContain('pl-[max(1rem,env(safe-area-inset-left))]')
     expect(className).toContain('pr-[max(1rem,env(safe-area-inset-right))]')
+    expect(className).toContain('flex-wrap')
     expect(className).toContain('border-t')
     expect(className).toContain('bg-background')
   })

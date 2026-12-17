@@ -10,10 +10,15 @@ export type StickyActionBarProps = React.HTMLAttributes<HTMLDivElement>
  * page. The page needs `viewport-fit=cover` for `env(safe-area-inset-bottom)` to be non-zero (Next:
  * `export const viewport = { viewportFit: 'cover' }`).
  *
+ * Actions that do not fit on one row wrap onto the next, so the bar grows taller.
+ *
  * Focus Not Obscured (WCAG 2.4.11): the bar covers the last rows of the scroller, so a focused
- * field can land behind it. Put `scroll-pb-[calc(4rem+env(safe-area-inset-bottom))]` (bar height
- * plus bottom inset) on the scroll container, or `scroll-padding-bottom` on `html` when the window
- * scrolls, so the browser scrolls it clear.
+ * field can land behind it. Put `scroll-padding-bottom` on the scroll container (or on `html` when
+ * the window scrolls) set to the bar's rendered height plus the bottom inset, or the browser
+ * scrolls a field only to the bar's top edge short of it. With default buttons the bar is 65px:
+ * `scroll-pb-[calc(4.25rem+env(safe-area-inset-bottom))]`. With `size="touch"` buttons it is 121px:
+ * `scroll-pb-[calc(7.75rem+env(safe-area-inset-bottom))]`. A wrapped row is taller than either, so
+ * measure it.
  *
  * With content shorter than the viewport, pin it with a `min-h-dvh flex flex-col` parent and
  * `mt-auto` on the bar. An `overflow-hidden` ancestor, or a parent no taller than the bar, stops it
@@ -25,7 +30,7 @@ export const StickyActionBar = React.forwardRef<HTMLDivElement, StickyActionBarP
     <div
       ref={ref}
       className={cn(
-        'sticky bottom-0 z-10 flex items-center justify-end gap-2 border-t border-border bg-background pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+        'sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
         className,
       )}
       {...props}
