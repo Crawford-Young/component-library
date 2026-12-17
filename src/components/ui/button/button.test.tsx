@@ -159,4 +159,34 @@ describe('Button', () => {
     render(<Button className="custom-class">B</Button>)
     expect(screen.getByRole('button').className).toContain('custom-class')
   })
+
+  describe('coarse pointer minimum target', () => {
+    const COARSE_H = '[@media(pointer:coarse)]:min-h-11'
+    const COARSE_W = '[@media(pointer:coarse)]:min-w-11'
+
+    it.each(['default', 'sm', 'xs', 'icon'] as const)(
+      '%s reaches 44px on coarse pointers',
+      (size) => {
+        render(<Button size={size}>x</Button>)
+        const cls = screen.getByRole('button').className
+        expect(cls).toContain(COARSE_H)
+        expect(cls).toContain(COARSE_W)
+      },
+    )
+
+    it('omitted size is the default size', () => {
+      render(<Button>x</Button>)
+      expect(screen.getByRole('button').className).toContain(COARSE_H)
+    })
+
+    it.each(['lg', 'touch'] as const)('%s is unchanged', (size) => {
+      render(<Button size={size}>x</Button>)
+      expect(screen.getByRole('button').className).not.toContain('pointer:coarse')
+    })
+
+    it('keeps the fine-pointer heights', () => {
+      render(<Button size="sm">x</Button>)
+      expect(screen.getByRole('button').className).toContain('h-8')
+    })
+  })
 })
