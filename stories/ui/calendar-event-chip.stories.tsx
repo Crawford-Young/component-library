@@ -260,7 +260,7 @@ export const LockedChip: Story = {
     docs: {
       description: {
         story:
-          'Locked event: the lock icon renders filled (`Lock`, not `LockOpen`) and the chip has no resize strips — `onMoveStart`/`onResizeStart` are never invoked while `locked` is `true`. The popover and quick edit/delete keep working regardless of lock state. Click the lock icon to unlock and see the resize strips return.',
+          'Locked event: the lock icon renders filled (`Lock`, not `LockOpen`) and the chip has no resize strips — `onMoveStart`/`onResizeStart` are never invoked while `locked` is `true`. The popover and quick edit/delete keep working regardless of lock state. Resize strips render only when `onResizeStart` is passed and the chip is unlocked.',
       },
     },
   },
