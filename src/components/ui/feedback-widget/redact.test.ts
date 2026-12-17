@@ -1137,8 +1137,7 @@ describe('redactSecrets — a hex run after a `\\n`, `\\t` or `\\r` escape (#527
 
   // The final pass only rewrites hex digits the earlier passes left visible.
   it('hides everything the earlier passes hide in the issue and review repros', () => {
-    // The form-encoded run now hides its own hex run and `+` tail, so the marker is encoded (#535).
-    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22${ENCODED} b`)
+    expect(redactSecrets(`a %22%5Cn${HEX}+-zKLlW b`)).toBe(`a %22${REDACTED} b`)
     expect(redactSecrets(`q=%22%5Cn${HEX}-token=hunter2`)).toBe(`q=%22${REDACTED}${REDACTED}`)
     expect(redactSecrets(`q=%22%5Cn${HEX}%2B${'xyz'.repeat(9)}xy+hunter2%22`)).toBe(
       `q=%22${REDACTED}${REDACTED}%22`,
@@ -1568,6 +1567,59 @@ describe('redactSecrets — a hex run never takes a tail a later pass reads (#53
     const clean = redactSecrets(text)
     expect(clean).not.toContain(secret)
     expect(clean).not.toContain(HEX)
+  })
+})
+
+// Every pass before the hex pass reads a decoded form run with its `+` as a space, as before #535:
+// a name ending in hex digits keeps the space before its `=` or `:`, a value never runs on into
+// the word after the `+`, a hex run is only what that text holds (never the digits of a `%XX`
+// escape), and the run is redacted only where it was before, so a base64 run across the written
+// text is still read whole. Only the hex pass reads a space after a hex run as the `+` it was.
+describe('redactSecrets — a form `+` stays a space for every pass before the hex pass (#535 review)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const ENCODED = encodeURIComponent(REDACTED)
+
+  it.each([
+    [`%22token${HEX}+%3D+hunter2secret`, 'hunter2secret'],
+    [`%22token${HEX}+%3Dhunter2secret`, 'hunter2secret'],
+    [`%22api-key-${HEX}+%3D+hunter2secret`, 'hunter2secret'],
+    [`%22session_${HEX}+%3A+hunter2secret`, 'hunter2secret'],
+    [`%22mypassword${HEX}+%3A+hunter2`, 'hunter2'],
+    [`%22x-auth-${HEX}+%3A+hunter2`, 'hunter2'],
+    [`a=%22token${HEX}+%3D+hunter2secret&b=1`, 'hunter2secret'],
+    [`%7B%22a%22%3A%22token${HEX}+%3D+hunter2%22%7D`, 'hunter2'],
+    [`%22token${HEX}-+%3D+hunter2`, 'hunter2'],
+  ])('hides the value of a name that ends in hex digits in %j', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
+  })
+
+  it.each([
+    [`%22key%3A28899a7e7483ee87dd436ea8fa4a7c+.otp+hunter2secret`, 'hunter2secret'],
+    [`sid%3Dee41b6aa45d238297070d13a198db2+%3Esecret%22%3Ahunter2secret`, 'hunter2secret'],
+    [`Auth%3D0105A9Eec0eaa75ee6cA8Cef3EA964+.key%22%3Ahunter2secret`, 'hunter2secret'],
+    [`%22password%3D8f66C7A8DB68B864fc41fbC06eECFd+%3auth:hunter2secret`, 'hunter2secret'],
+    [`secret+d5bc37b397b12a762376a7f949dcece8+%2aapikey+hunter2secret%22`, 'hunter2secret'],
+    [`%22${HEX}+=cookie%=hunter2secret`, 'hunter2secret'],
+    [`key%22C947f36cC49F6a4a76f9d580bFcd554+=csrf:\\"hunter2secret`, 'hunter2secret'],
+  ])(
+    'never joins the word after a form `+` to a value or a pair before it in %j',
+    (text, secret) => {
+      expect(redactSecrets(text)).not.toContain(secret)
+    },
+  )
+
+  it.each([
+    [`%22Zk9xQ2Vw+_${HEX}+C%22`, 'Zk9xQ2Vw'],
+    ['WqVzSEN18+_ba08d176bc8937a7afbbfe9e9543e966+C%22', 'WqVzSEN18'],
+    ['%22WqPzSEN63%20secret8f0da7414f66c8d3dd32ef5fe27bf7d0+%3A4', 'WqPzSEN63'],
+    ['%22WqKzSEN17%208a15c98bda176608f038722b04c05f+W5Cb06484c3245de3be60e2ec0c10end', 'WqKzSEN17'],
+  ])('leaves a base64 run across the written text whole in %j', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
+  })
+
+  it('keeps the space before a form `+` tail that ends the run', () => {
+    expect(redactSecrets(`%22${HEX}+`)).toBe(`%22${ENCODED}+`)
+    expect(redactSecrets(`%22${HEX}+%2A`)).toBe(`%22${ENCODED}+*`)
   })
 })
 
@@ -2111,6 +2163,11 @@ describe('redactSecrets — linear time', () => {
     ['a hex run with a long tail', (n) => `\\f${'f'.repeat(40)}-${'Ab+'.repeat(n / 3)}`],
     ['form-encoded hex runs and pluses', (n) => `%22${'f'.repeat(40)}+-a+`.repeat(n / 49)],
     ['a long form-encoded hex run', (n) => `%22${'f'.repeat(n)}g+a`],
+    ['a form-encoded hex run before pluses', (n) => `%22${'f'.repeat(40)}${'+'.repeat(n)}%3C`],
+    [
+      'form-encoded hex runs before plus runs',
+      (n) => `%22${'f'.repeat(40)}${'+'.repeat(40)}%3C`.repeat(n / 86),
+    ],
     ['encoded hex digits after escapes', (n) => `%5cn${'%66'.repeat(40)} `.repeat(n / 125)],
     ['an escape before long encoded hex digits', (n) => `%5cn${'%66'.repeat(n / 3)}g`],
     [
