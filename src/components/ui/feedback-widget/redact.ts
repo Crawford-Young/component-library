@@ -94,6 +94,7 @@ function isCredentialName(name: string): boolean {
 
 const QUOTE = '"'
 const BACKSLASH = '\\'
+const SPACE = ' '
 const NEWLINE = '\n'
 const JSON_SPACE = ' \t\r\n'
 // A scalar ends at whitespace, punctuation, a quote or a backslash (a quote of an outer string).
@@ -671,25 +672,42 @@ const RUN_PREFIX = String.raw`(?<!\\)(\\*)(?:(?<!%5[Cc])((?:%5[Cc])*(?:(?:${UTF8
 // A hex run takes the base64 tail after it (a `+` or `-` and the run of base64 characters after
 // it) and its `=` padding, as the base64 pass would: after a `\b` or `\f` escape, whose letter is a
 // hex digit, the hex pass reads the run first, and the tail left beside the marker was part of
-// the secret (#534). A tail holding a credential name stays (`namedTail`).
+// the secret (#534). A tail holding a name stays (`keptTail`).
 const HEX_RUN = new RegExp(
   String.raw`${RUN_PREFIX}\b[0-9a-f]{32,}\b(?:[+-][A-Za-z0-9+_-]*)?={0,2}`,
   'gi',
 )
+// A hex run as the hex pass read it before #534, with no tail.
+const HEX_DIGITS = /\b[0-9a-f]{32,}\b/gi
 // Long runs of base64/base64url characters that mix digits and both letter cases: random-looking
 // enough to be a key, unlike a long word or a kebab-case path segment.
 const BASE64_RUN = new RegExp(`${RUN_PREFIX}[A-Za-z0-9+_-]{32,}={0,2}`, 'g')
 // Where a hex run's tail starts: hex digits and the escape before them hold no `+` or `-`.
 const TAIL_START = /[+-]/
+// Every word some pass reads a credential by, anywhere in a tail: the credential words and name
+// parts (`pass` for `password`, `sig` for `signature`, `auth`, `key`), the prose suffixes (`pwd`,
+// `sid`, `jwt`, `otp`), `code`, `Bearer`, and the HTML attributes a tag's value is found by. Over-
+// matching only keeps a tail visible, as every tail was before #534.
+const TAIL_NAME =
+  /token|secret|pass|credential|sig|session|cookie|csrf|xsrf|key|auth|sid|pwd|jwt|otp|code|bearer|name|type|id|value|content/i
+
+/** Whether a hex run's `tail` (from its `+` or `-`) holds a word some pass reads a credential by. */
+const namesSomething = (tail: string): boolean => TAIL_NAME.test(tail)
 
 /**
- * The tail of a hex run (from its first `+` or `-`) when it holds a credential name, else nothing.
- * Such a tail stays as the run's tail did before #534: a name can be the key of a value after it
- * (`<hex>+password=…`), and the marker would leave that value without its name (#534 review).
+ * The end of a hex run that stays: its tail (from its first `+` or `-`, padding included) when it
+ * holds a name (`namesSomething`) or comes right before a `+` (`plusNext`), else nothing. Such a
+ * tail is read as before #534: a name can be the key of a value after it (`<hex>+password=…`), or
+ * be read by a pass over the text around an encoded run (`%22<hex>-xsid hunter2`), and the marker
+ * would leave that value without its name; in a decoded form run a space is a `+` in that text,
+ * across which the base64 pass reads the tail and the token after it as one run (#534 review). A
+ * hex run inside a kept tail is still hidden on its own (`<hex>-session-<hex>`).
  */
-function namedTail(run: string): string {
+function keptTail(run: string, plusNext: boolean): readonly [string, string] {
   const start = run.search(TAIL_START)
-  return start !== -1 && isSensitiveParamName(run.slice(start)) ? run.slice(start) : ''
+  if (start === -1 || (!plusNext && !namesSomething(run.slice(start)))) return ['', '']
+  const tail = run.slice(start)
+  return [tail, tail.replace(HEX_DIGITS, REDACTED)]
 }
 
 const looksRandom = (run: string): boolean =>
@@ -712,8 +730,8 @@ function redactRun(match: string, slashes: string, json: boolean): string {
 
 /**
  * Redacts each `pattern` run (group 1 its backslashes, group 2 a `%XX` escape it starts in) that
- * `secret` accepts, but for the end of it that `kept` returns; the `%XX` escape goes with a
- * redacted run (#542). Backslash escapes count only
+ * `secret` accepts, but for the end of it that `kept` returns (as written, then as shown); the
+ * `%XX` escape goes with a redacted run (#542). Backslash escapes count only
  * when the captured text was JSON (`captured`) too: an earlier pass that replaces the invalid part
  * of a document leaves JSON whose backslashes were literal as captured, so the letter after one
  * still starts the token. Whether `text` is JSON is read once per pass, so the pass stays linear.
@@ -726,16 +744,19 @@ function redactRuns(
   pattern: RegExp,
   secret: (run: string) => boolean,
   captured: boolean,
-  kept: (run: string) => string = () => '',
+  kept: (run: string, next: string) => readonly [string, string] = () => ['', ''],
 ): string {
   const json = captured && isJson(text)
   const replace = (input: string): string =>
-    input.replace(pattern, (match, slashes: string, escape: string | undefined) => {
-      const run = match.slice(slashes.length + (escape ?? '').length)
-      if (!secret(run)) return match
-      const end = kept(run)
-      return `${redactRun(match.slice(0, match.length - end.length), slashes, json)}${end}`
-    })
+    input.replace(
+      pattern,
+      (match, slashes: string, escape: string | undefined, offset: number, whole: string) => {
+        const run = match.slice(slashes.length + (escape ?? '').length)
+        if (!secret(run)) return match
+        const [end, shown] = kept(run, whole.charAt(offset + match.length))
+        return `${redactRun(match.slice(0, match.length - end.length), slashes, json)}${shown}`
+      },
+    )
   if (!json) return replace(text)
   const numbers = jsonTokens(text).filter((token) => {
     const scalar = text.slice(token.start, token.end)
@@ -756,15 +777,18 @@ function cutAtTokenBoundary(text: string, max: number): string {
   return text.slice(0, max)
 }
 
-function redactPlainText(text: string): string {
+/** Redacts `text`; `form` when it is a decoded form run, whose spaces are re-encoded as `+`. */
+function redactPlainText(text: string, form = false): string {
   const captured = isJson(text)
+  const kept = (run: string, next: string): readonly [string, string] =>
+    keptTail(run, form && next === SPACE)
   let out = redactHeaders(text, captured)
   for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
   // JSON fields keep `"code": "E_X"` (credential names only); query pairs also scrub `code=`.
   out = redactJson(redactHtml(out)).replace(QUERY_PAIR, (pair, before: string, name: string) =>
     isSensitiveParamName(name) ? `${before}${name}=${REDACTED}` : pair,
   )
-  out = redactRuns(redactProse(out), HEX_RUN, () => true, captured, namedTail)
+  out = redactRuns(redactProse(out), HEX_RUN, () => true, captured, kept)
   return redactRuns(out, BASE64_RUN, looksRandom, captured)
 }
 
@@ -775,10 +799,11 @@ const ENCODED_RUN = /(^|[^\w.~!*'()+-])((?:%[0-9A-Fa-f]{2}|[\w.~!*'()+-])+)/g
 const ENCODED_QUOTE = /%22/i
 const PLUS = /\+/g
 // A run of 32 or more hex characters as written (group 1) and the base64 tail after it that the
-// hex pass takes (group 2, its characters written or as their `%XX` escapes), matched only from
-// the run's start, so a run is never rescanned.
+// hex pass takes (group 2, its characters written or as their `%XX` escapes; a run it reads
+// writes no `%2B`), matched only from the run's start, so a run is never rescanned.
 const HEX_THEN_TAIL =
-  /(?<![0-9A-Fa-f])([0-9A-Fa-f]{32,})([+-](?:[A-Za-z0-9+_-]|%(?:3[0-9]|[46][1-9A-Fa-f]|[57][0-9Aa]|5[Ff]|2[BbDd]))*)/g
+  /(?<![0-9A-Fa-f])([0-9A-Fa-f]{32,})([+-](?:[A-Za-z0-9+_-]|%(?:3[0-9]|[46][1-9A-Fa-f]|[57][0-9Aa]|5[Ff]|2[Dd]))*)/g
+const WRITTEN_PLUS = /%2B/i
 const ENCODED_SPACE = /%20/g
 const ENCODED_PLUS = /%2B/g
 // A `\u` escape: the letter and its four hex digits.
@@ -808,44 +833,41 @@ function escapeBefore(encoded: string, clean: string): string {
  * URL-encoded JSON in free text (`state=%7B%22token%22…`): each run holding an encoded quote is
  * decoded (`+` as a space, as in a form body), redacted once (never decoded again: nested
  * encodings would cost quadratic time) and re-encoded, with `+` for a space if the run used it; a
- * run with nothing to redact, or that does not decode, is kept as written. Every `+` in the base64
- * tail of a hex run decodes as a plus, so the hex pass takes the whole tail as the base64 pass
- * would (#535); a `+` the redaction keeps comes back as a `+`, so a later pass still reads the tail
- * with the hex run. A tail holding a credential name is read as before (`namedTail`), so its name
- * stays beside the value it may be the key of. In a JSON document a run after a JSON escape leaves
- * the escape whole (`escapeBefore`).
+ * run with nothing to redact, or that does not decode, is kept as written. In a run that writes
+ * no `%2B` of its own, every `+` in the base64 tail of a hex run decodes as a plus, so the hex pass
+ * takes the whole tail as the base64 pass would (#535); every `%2B` the re-encoding writes is then
+ * one of those, so it comes back as a `+` and a later pass still reads the tail with the hex run.
+ * A run that writes `%2B` keeps every `%2B` as written (`sid%2Bx=` stays one name), and a tail
+ * holding a name (`namesSomething`) decodes as before, so `+Bearer+…` or `+mypwd+…` is still read
+ * with spaces. In a JSON document a run after a JSON escape leaves the escape whole
+ * (`escapeBefore`).
  */
 function redactEncoded(text: string): string {
   const json = isJson(text)
+  const plusTail = (match: string, hex: string, tail: string): string =>
+    namesSomething(decodeURIComponent(tail)) ? match : hex + tail.replace(PLUS, '%2B')
   return text.replace(ENCODED_RUN, (run, before: string, encoded: string, offset: number) => {
     if (!ENCODED_QUOTE.test(encoded)) return run
     const form = encoded.includes('+')
+    const tailPlus = form && !WRITTEN_PLUS.test(encoded)
+    const spaced = (tailPlus ? encoded.replace(HEX_THEN_TAIL, plusTail) : encoded).replace(
+      PLUS,
+      ' ',
+    )
     let decoded: string
     try {
-      decoded = decodeURIComponent(
-        form
-          ? encoded
-              .replace(HEX_THEN_TAIL, (run, hex: string, tail: string) =>
-                isSensitiveParamName(decodeURIComponent(tail))
-                  ? run
-                  : hex + tail.replace(PLUS, '%2B'),
-              )
-              .replace(PLUS, ' ')
-          : encoded,
-      )
+      decoded = decodeURIComponent(spaced)
     } catch {
       return run
     }
-    const clean = redactPlainText(decoded)
+    const clean = redactPlainText(decoded, form)
     if (clean === decoded) return run
     const reencoded = encodeURIComponent(clean)
     // In valid JSON an odd backslash run before a run character escapes it (`\b`, `\f`, `\n`,
     // `\r`, `\t`, `\u`): no other run character may follow one.
     const escaped = json && backslashesBefore(text, offset + before.length) % 2 === 1
-    // A kept `+` comes back as written, so a later pass still reads it as part of a token.
-    const written = form
-      ? reencoded.replace(ENCODED_SPACE, '+').replace(ENCODED_PLUS, '+')
-      : reencoded
+    const spaces = form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded
+    const written = tailPlus ? spaces.replace(ENCODED_PLUS, '+') : spaces
     return `${escaped ? escapeBefore(encoded, clean) : before}${written}`
   })
 }

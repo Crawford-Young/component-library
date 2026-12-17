@@ -1501,6 +1501,76 @@ describe('redactSecrets — hex tails never hide a credential name (#534, #535, 
   })
 })
 
+// A hex run takes its tail only when the tail holds no word any pass reads as a name (a
+// credential word, a prose suffix like `mypwd` or `xsid`, `Bearer`, an HTML attribute name):
+// otherwise the tail is read as before #534, a hex run inside it hidden on its own, and a form `+`
+// in it still decodes as a space. A `%2B` the text itself writes stays `%2B`.
+describe('redactSecrets — a hex run never takes a tail a later pass reads (#534 review)', () => {
+  const HEX = '0123456789abcdef'.repeat(2)
+  const HEX2 = 'fedcba9876543210'.repeat(2)
+
+  it.each([
+    `x ${HEX}+password+${HEX2} y`,
+    `x ${HEX}-session-${HEX2} y`,
+    `x ${HEX}+key+${HEX2}`,
+    `id=${HEX}-session-${HEX2}`,
+    `{"a":"${HEX}+password+${HEX2}"}`,
+    `{"a":"\\b${HEX}+key+${HEX2}"}`,
+    `a %22${HEX}-token-${HEX2}+x b`,
+  ])('hides a hex run inside a tail that holds a name in %j', (text) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(HEX)
+    expect(clean).not.toContain(HEX2)
+  })
+
+  it.each([
+    [`%7B%22token%22%3A%22abc%22%7D+sid%2Bx=hunter2`, 'sid%2Bx='],
+    [`%7B%22token%22%3A%22abc%22%7D+pass%2Bx=hunter2`, 'pass%2Bx='],
+    [`%7B%22token%22%3A%22abc%22%7D+auth%2Bv=hunter2`, 'auth%2Bv='],
+    [`%22${HEX}+pass%2Bx=hunter2`, 'pass%2Bx='],
+    [`%22${HEX}+x+pass%2Bword=hunter2`, 'pass%2Bword='],
+  ])('keeps a written plus escape in a query name in %j', (text, name) => {
+    const clean = redactSecrets(text)
+    expect(clean).toContain(`${name}${REDACTED}`)
+    expect(clean).not.toContain('hunter2')
+  })
+
+  it.each([
+    [`q=%7B%22a%22%3A%22${HEX}+Bearer+sk.live~XyZ123secret%22%7D`, 'XyZ123secret'],
+    [`%22${HEX}+Bearer+abc%2Fdef.ghi%22`, 'def.ghi'],
+    [`%22${HEX}-Bearer+abc.def`, 'abc.def'],
+    [`%22${HEX}+mypwd+hunter2.longsecretvalue`, 'longsecretvalue'],
+    [`%22${HEX}+xsid+hunter2.longsecretvalue`, 'longsecretvalue'],
+    [`%22${HEX}+myapikey+hunter2.longsecretvalue`, 'longsecretvalue'],
+    [`%7B%22a%22%3A%22%5Cb${HEX}+Bearer+abc.def%22%7D`, 'abc.def'],
+  ])('decodes a form `+` in a tail holding a name as a space in %j', (text, secret) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(secret)
+    expect(clean).not.toContain(HEX)
+  })
+
+  it.each([
+    [`%22${HEX}-Bearer sk.live.QZqzQZqz`, 'QZqzQZqz'],
+    [`%22${HEX}%2Bmypwd hunter2secret`, 'hunter2secret'],
+    [`%22${HEX}-xsid hunter2secret`, 'hunter2secret'],
+    [`%7B%22a%22%3A%22${HEX}-myapikey: hunter2secret`, 'hunter2secret'],
+    [`<input id=%22${HEX}-name="password" value="hunter2">`, 'hunter2'],
+  ])('leaves a prose name in the tail for the pass after the encoded run in %j', (text, secret) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(secret)
+    expect(clean).not.toContain(HEX)
+  })
+
+  it.each([
+    [`%22%5Cf${HEX}%2bQQzq9+7Q7Zqz7ZQz-Authorization.x%22`, '7Q7Zqz7ZQz'],
+    [`%22${HEX}%2BQQzq9+7Q7Zqz7ZQz-Authorizations%22`, '7Q7Zqz7ZQz'],
+  ])('leaves a tail before a form `+` for the base64 run across it in %j', (text, secret) => {
+    const clean = redactSecrets(text)
+    expect(clean).not.toContain(secret)
+    expect(clean).not.toContain(HEX)
+  })
+})
+
 describe('redactSecrets — credential headers in JSON strings stay valid JSON (#518)', () => {
   const S = 'S3CRETVALUE'
   const quoted = `"${REDACTED}"`
