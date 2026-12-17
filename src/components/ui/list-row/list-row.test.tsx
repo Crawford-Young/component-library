@@ -303,6 +303,102 @@ describe('ListRow', () => {
     })
   })
 
+  describe('settings size and description', () => {
+    it('size="settings" gives the main 48px min height and the root a hairline divider that the last row drops', () => {
+      const { container } = render(<ListRow size="settings">Notifications</ListRow>)
+      const root = container.querySelector('[data-slot="list-row"]')!
+      expect(root).toHaveAttribute('data-size', 'settings')
+      expect(root.className.split(/\s+/)).toEqual(
+        expect.arrayContaining([
+          'border-b',
+          'border-border',
+          '[:not(li)>&:last-child]:border-b-0',
+          '[li:last-child>&]:border-b-0',
+        ]),
+      )
+      const main = container.querySelector('[data-slot="list-row-main"]')!
+      expect(main.className.split(/\s+/)).toContain('min-h-12')
+    })
+
+    it('adds no divider classes for the other sizes', () => {
+      const { container } = render(<ListRow size="touch">x</ListRow>)
+      expect(container.querySelector('[data-slot="list-row"]')!.className).not.toContain('border-b')
+    })
+
+    it('renders a description under the label and leaves no description slot without one', () => {
+      const { container, rerender } = render(
+        <ListRow description="Email me weekly">Digest</ListRow>,
+      )
+      const desc = container.querySelector('[data-slot="list-row-description"]')!
+      expect(desc).toHaveTextContent('Email me weekly')
+      expect(desc.id).not.toBe('')
+      expect(screen.getByText('Digest').compareDocumentPosition(desc)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      rerender(<ListRow description={null}>Digest</ListRow>)
+      expect(container.querySelector('[data-slot="list-row-description"]')).toBeNull()
+      rerender(<ListRow description={false}>Digest</ListRow>)
+      expect(container.querySelector('[data-slot="list-row-description"]')).toBeNull()
+    })
+
+    it('points an asChild interactive main at the description with aria-describedby', () => {
+      render(
+        <ListRow asChild description="Email me weekly">
+          <button type="button">Digest</button>
+        </ListRow>,
+      )
+      const button = screen.getByRole('button')
+      const desc = document.querySelector('[data-slot="list-row-description"]')!
+      expect(button).toHaveAttribute('aria-describedby', desc.id)
+    })
+
+    it('keeps the asChild child own aria-describedby alongside the description id', () => {
+      render(
+        <ListRow asChild description="Help">
+          <button type="button" aria-describedby="other">
+            Digest
+          </button>
+        </ListRow>,
+      )
+      const desc = document.querySelector('[data-slot="list-row-description"]')!
+      expect(screen.getByRole('button')).toHaveAttribute('aria-describedby', `other ${desc.id}`)
+    })
+
+    it('uses a caller-supplied descriptionId', () => {
+      render(
+        <ListRow description="Help" descriptionId="my-help">
+          Digest
+        </ListRow>,
+      )
+      expect(document.getElementById('my-help')).toHaveAttribute(
+        'data-slot',
+        'list-row-description',
+      )
+    })
+
+    it('sets no aria-describedby on an asChild main without a description', () => {
+      render(
+        <ListRow asChild>
+          <button type="button">Digest</button>
+        </ListRow>,
+      )
+      expect(screen.getByRole('button')).not.toHaveAttribute('aria-describedby')
+    })
+
+    it('lets a Switch in the action slot be named by the label id', () => {
+      render(
+        <ListRow
+          size="settings"
+          description="Help"
+          action={<button aria-labelledby="lbl">x</button>}
+        >
+          <span id="lbl">Notifications</span>
+        </ListRow>,
+      )
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
+    })
+  })
+
   it('has displayName ListRow', () => {
     expect(ListRow.displayName).toBe('ListRow')
   })
