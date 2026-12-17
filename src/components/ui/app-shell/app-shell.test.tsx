@@ -26,6 +26,15 @@ describe('AppShell', () => {
     expect(container.firstChild).toHaveClass('custom')
   })
 
+  it('makes the scrolling main keyboard-focusable (#568)', () => {
+    render(
+      <AppShell sidebar={<div />} topbar={<div />}>
+        <p>static content</p>
+      </AppShell>,
+    )
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '0')
+  })
+
   describe('without bottomNav', () => {
     it('keeps the sidebar a direct child of the shell and the main unpadded', () => {
       const { container } = render(

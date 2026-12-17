@@ -96,3 +96,24 @@ export const WithBottomNav: Story = {
     ),
   },
 }
+
+export const StaticOverflow: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Overflowing content with nothing focusable in it (#568). The main is a tab stop (`tabIndex={0}`), so a keyboard user can focus it and scroll with the arrow keys; without it axe reports `scrollable-region-focusable`. Focus order: sidebar, topbar, main, the main's own focusable content.",
+      },
+    },
+  },
+  args: {
+    ...Default.args,
+    children: (
+      <div className="space-y-3 p-4 text-sm text-foreground">
+        {Array.from({ length: CONTENT_ROWS }, (_, i) => (
+          <p key={i}>Static paragraph {i + 1}. Nothing here takes focus.</p>
+        ))}
+      </div>
+    ),
+  },
+}
