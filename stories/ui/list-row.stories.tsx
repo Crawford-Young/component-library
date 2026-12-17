@@ -3,6 +3,14 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { StatusDot, type StatusDotState } from '@/components/ui/status-dot'
 
@@ -172,5 +180,64 @@ export const ChipPopoverListOpen: Story = {
     <div className="h-64">
       <ChipPopoverList defaultOpen />
     </div>
+  ),
+}
+
+export const SettingsRows: Story = {
+  parameters: {
+    layout: 'padded',
+    docs: {
+      description: {
+        story:
+          '`size="settings"` (company-ops#31): 48px minimum row height and a hairline `border-b border-border` divider that the last row drops (the last child of its parent, or the last `li` when rows are wrapped in one). `description` is the help line under the label. The trailing control goes in `action`; name it with `aria-labelledby` pointing at an `id` on the label (Switch, Select), and pass `descriptionId` and point the control\'s `aria-describedby` at it for the help line. A link row is `asChild` over an `<a>`, which gets `aria-describedby` for its description automatically.',
+      },
+    },
+  },
+  render: () => (
+    <ul aria-label="Settings" className="w-80 max-w-full">
+      <li>
+        <ListRow
+          size="settings"
+          description="Remind me before events start"
+          descriptionId="settings-notifications-help"
+          action={
+            <Switch
+              aria-labelledby="settings-notifications"
+              aria-describedby="settings-notifications-help"
+            />
+          }
+        >
+          <span id="settings-notifications">Notifications</span>
+        </ListRow>
+      </li>
+      <li>
+        <ListRow
+          size="settings"
+          action={
+            <Select defaultValue="week">
+              <SelectTrigger className="w-28" aria-labelledby="settings-start">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="week">Week</SelectItem>
+                <SelectItem value="day">Day</SelectItem>
+              </SelectContent>
+            </Select>
+          }
+        >
+          <span id="settings-start">Default view</span>
+        </ListRow>
+      </li>
+      <li>
+        <ListRow size="settings" asChild description="Name, email and password">
+          <a href="#account">Account</a>
+        </ListRow>
+      </li>
+      <li>
+        <ListRow size="settings" asChild>
+          <a href="#about">About</a>
+        </ListRow>
+      </li>
+    </ul>
   ),
 }

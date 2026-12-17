@@ -290,6 +290,7 @@ const stories = [
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
   { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
+  { name: 'ListRow SettingsRows', id: 'display-listrow--settings-rows' },
   { name: 'ListRow ChipPopoverListClosed', id: 'display-listrow--chip-popover-list-closed' },
   // #191: LiveFeed and FeedEventRow, run in the light theme below too.
   { name: 'LiveFeed', id: 'display-livefeed--default' },
@@ -376,6 +377,7 @@ const lightToneStories = [
   { name: 'ListRow', id: 'display-listrow--default' },
   { name: 'ListRow Interactive', id: 'display-listrow--interactive' },
   { name: 'ListRow CurrentRow', id: 'display-listrow--current-row' },
+  { name: 'ListRow SettingsRows', id: 'display-listrow--settings-rows' },
   { name: 'FilterChip Default', id: 'display-filterchip--default' },
   { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
   { name: 'FilterChip Group', id: 'display-filterchip--group' },
