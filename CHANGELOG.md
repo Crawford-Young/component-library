@@ -1,5 +1,21 @@
 # @cy/ui
 
+## 0.51.0
+
+### Minor Changes
+
+- c496251: `AppShell` gains an optional `bottomNav` slot and the library adds `BottomNav` / `BottomNavItem`: a phone tab bar fixed to the bottom edge below `md` (64px plus `env(safe-area-inset-bottom)`, a `<nav>` named "Main navigation"), up to 5 items with the icon over the label, at least 44px each, `isActive` marking the current one with `aria-current="page"`, and `asChild` for a framework Link or a button. With `bottomNav` set, below `md` the shell hides the sidebar rail, pads its main by the bar's height so the last content scrolls clear of it, and takes the dynamic viewport height; at `md` and up the layout is unchanged. Closes #245.
+- db4f34f: `Button` `default`, `sm`, `xs` and `icon` sizes reach a 44px minimum target on coarse (touch) pointers; fine pointers are unchanged (#248). Library parts built on `sm` buttons (`CalendarNavBar`, `FeedbackWidget`, the `LiveFeed` pill) grow to 44px on touch too. `Card` takes `size="compact"` (`p-4` instead of `p-6` on header, content and footer); exports `CardProps` and `CardSize` (#246).
+- d139d5a: `ChatFab` takes an optional `bottomOffset` (px number or CSS length) that lifts the fixed button above a sticky bottom bar: its usual 1.5rem gap plus the offset plus `env(safe-area-inset-bottom)`, carried in the `--chat-fab-bottom-offset` custom property. Without the prop the placement is unchanged; ignored for `position="static"`. #251
+- b98e053: `ListRow` gains `size="settings"` (48px minimum row height, hairline `border-b` divider dropped on the last row), a `description` help line under the label (wired to an `asChild` main via `aria-describedby`) and `descriptionId` for a control in `action`; `SettingsRows` story. Closes #247.
+- 7a81787: Add `StickyActionBar`: a bottom Save / Cancel area that sticks to the bottom of its scroll container, pads past the device safe area (`env(safe-area-inset-bottom)`, floor 0.75rem), and takes the consumer's buttons as a right-aligned, wrapping row. Replaces app-side safe-area shims.
+- e48e6fa: `TimeInput` takes `size="compact"` for a phone column where `sm` (about 241px) and `md` (about 256px) overflow: narrower steppers, number fields and AM/PM pills, about 40px less than `sm`. Buttons stay at least 24px wide and grow to 44px tall on coarse (touch) pointers; the default `sm` and `md` renderings are unchanged (#249). A consumer's own narrow-screen shim can be deleted: pass `size="compact"`. `TimeInputSize` now includes `'compact'`.
+
+### Patch Changes
+
+- 56501a6: `FeedbackWidget` redaction hides credential headers it used to leave visible: a header right after a one-letter JSON escape (`{"a":"x\nCookie: Basic …"}`, #529), a header whose space before the separator is a JSON escape (`\t`, `\u0009`, `\u0020`: #526, #532), and the value of a key holding a header that runs onto later lines, outside JSON (#530) and in a JSON document (#531), where the value becomes `"[redacted]"` and the document stays valid.
+- 9c783bf: `WeekCalendarView` chips no longer advertise drags nothing handles: the grab cursor shows only when `onEventMove` (or `onEventEdit`, for shift+drag recurrence select) is wired, and the resize strips render only when `onEventResize` is wired. `CalendarEventChip` renders its `data-resize` strips only when `onResizeStart` is given.
+
 ## 0.50.32
 
 ### Patch Changes
