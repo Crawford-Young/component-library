@@ -114,7 +114,7 @@ export const ManyActions: Story = {
   render: () => (
     <InnerScrollForm
       idPrefix="many-field-"
-      // Wrapped bar: 113px at 390px wide, up to 173px at 320px on a coarse pointer (three rows).
+      // Wrapped bar: measured 113px fine / 121px coarse (two rows) at 320-390px with system-ui; a wider font can wrap to three rows (~173px), so 11rem leaves room.
       scrollPadding="scroll-pb-[calc(11rem+env(safe-area-inset-bottom))]"
     >
       <Button type="button" variant="outline">
