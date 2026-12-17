@@ -54,5 +54,5 @@ test('ChatFab keeps its default corner placement without bottomOffset', async ({
       .getBoundingClientRect()
     return innerHeight - f.bottom
   })
-  expect(gap).toBe(24)
+  expect(gap).toBe(DEFAULT_GAP_PX)
 })

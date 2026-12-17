@@ -15,8 +15,11 @@ export interface ChatFabProps {
    * A number is px, a string any CSS length (`'4rem'`). The button sits at its usual 1.5rem from
    * the bottom PLUS this offset PLUS `env(safe-area-inset-bottom)`; the offset travels in the
    * `--chat-fab-bottom-offset` custom property on the button. Absent, the placement is unchanged
-   * (`bottom-6`, no inline style); a non-finite number or blank string counts as absent. Ignored for `position="static"`. Pass the bar's height; if the
-   * bar already pads for the safe area, pass its height without that padding.
+   * (`bottom-6`, no inline style); a non-finite number or blank string counts as absent. A string
+   * must carry a unit: a unitless `'64'` is an invalid length, so `bottom` falls back to `auto`.
+   * The inline `bottom` overrides a `bottom-*` class passed in `className`. Ignored for
+   * `position="static"`. Pass the bar's height; if the bar already pads for the safe area, pass
+   * its height without that padding.
    */
   readonly bottomOffset?: number | string
   readonly className?: string
