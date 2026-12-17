@@ -148,6 +148,37 @@ test('LongForm: no focused input ends up behind the bar', async ({ page }) => {
   expect(obscured).toEqual([])
 })
 
+// A coarse pointer gives default Buttons `min-h-11`, so the default bar is 4px taller (69px).
+test.describe('coarse pointer', () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true })
+
+  test('LongForm: no focused input ends up behind the bar', async ({ page }) => {
+    await openStory(page, 'layout-stickyactionbar--long-form')
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+    const { obscured, reached } = await tabThroughInputs(
+      page,
+      'field-',
+      'form[aria-label="Profile"] > div:last-child',
+      null,
+    )
+    expect(reached).toEqual(expectedIds('field-'))
+    expect(obscured).toEqual([])
+  })
+
+  test('InnerScroll: no focused input ends up behind the bar', async ({ page }) => {
+    await openStory(page, 'layout-stickyactionbar--inner-scroll')
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+    const { obscured, reached } = await tabThroughInputs(
+      page,
+      'inner-field-',
+      INNER_BAR,
+      INNER_SCROLLER,
+    )
+    expect(reached).toEqual(expectedIds('inner-field-'))
+    expect(obscured).toEqual([])
+  })
+})
+
 test.describe('at 320px', () => {
   test.use({ viewport: SMALL_PHONE })
 

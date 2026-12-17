@@ -6,11 +6,12 @@ import { Label } from '@/components/ui/label'
 import { StickyActionBar } from '@/components/ui/sticky-action-bar'
 
 const FIELD_COUNT = 24
-// The bar's rendered height plus the bottom inset keeps a focused field clear of it. A default
-// bar is 65px (12 top + 40 button + 12 bottom + 1 border) = 4.0625rem, so 4.25rem; a bar of
+// The bar's rendered height (bottom padding at its 0.75rem floor) plus the bottom inset keeps a
+// focused field clear of it. A default bar is 65px with a fine pointer (12 top + 40 button + 12
+// bottom + 1 border) and 69px with a coarse one (Button gets min-h-11), so 4.5rem = 72px; a bar of
 // `size="touch"` buttons is 121px, so 7.75rem. A wrapped row is taller still.
 const WINDOW_SCROLL_PADDING =
-  'html { scroll-padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }'
+  'html { scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }'
 
 const meta: Meta<typeof StickyActionBar> = {
   title: 'Layout/StickyActionBar',
@@ -81,7 +82,7 @@ export const InnerScroll: Story = {
   render: () => (
     <InnerScrollForm
       idPrefix="inner-field-"
-      scrollPadding="scroll-pb-[calc(4.25rem+env(safe-area-inset-bottom))]"
+      scrollPadding="scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))]"
     >
       <Button type="button" variant="outline">
         Cancel
@@ -113,7 +114,8 @@ export const ManyActions: Story = {
   render: () => (
     <InnerScrollForm
       idPrefix="many-field-"
-      scrollPadding="scroll-pb-[calc(10.25rem+env(safe-area-inset-bottom))]"
+      // Wrapped bar: 113px at 390px wide, up to 173px at 320px on a coarse pointer (three rows).
+      scrollPadding="scroll-pb-[calc(11rem+env(safe-area-inset-bottom))]"
     >
       <Button type="button" variant="outline">
         Discard changes

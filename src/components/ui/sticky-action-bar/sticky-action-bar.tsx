@@ -14,16 +14,20 @@ export type StickyActionBarProps = React.HTMLAttributes<HTMLDivElement>
  *
  * Focus Not Obscured (WCAG 2.4.11): the bar covers the last rows of the scroller, so a focused
  * field can land behind it. Put `scroll-padding-bottom` on the scroll container (or on `html` when
- * the window scrolls) set to the bar's rendered height plus the bottom inset, or the browser
- * scrolls a field only to the bar's top edge short of it. With default buttons the bar is 65px:
- * `scroll-pb-[calc(4.25rem+env(safe-area-inset-bottom))]`. With `size="touch"` buttons it is 121px:
+ * the window scrolls) or the browser scrolls a field only to the bar's top edge, short of it. Use
+ * the bar's rendered height (its bottom padding at the 0.75rem floor) plus
+ * `env(safe-area-inset-bottom)`; the inset term over-covers by at most 0.75rem, which is safe.
+ * Default buttons make the bar 65px with a fine pointer and 69px with a coarse one (Button gets
+ * `min-h-11` there), so cover the coarse case:
+ * `scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))]`. With `size="touch"` buttons it is 121px:
  * `scroll-pb-[calc(7.75rem+env(safe-area-inset-bottom))]`. A wrapped row is taller than either, so
  * measure it.
  *
  * With content shorter than the viewport, pin it with a `min-h-dvh flex flex-col` parent and
  * `mt-auto` on the bar. An `overflow-hidden` ancestor, or a parent no taller than the bar, stops it
- * sticking. `ChatFab` (fixed, `z-30`) sits above the bar's `z-10`: offset the fab (#251) to keep it
- * clear of the bar.
+ * sticking. `ChatFab` (fixed, `z-30`) sits above the bar's `z-10`: pass it
+ * `bottomOffset="3.75rem"` (the bar's height without its bottom padding, 53px fine / 57px coarse
+ * with default buttons; ChatFab adds the safe-area inset itself) to keep it clear of the bar.
  */
 export const StickyActionBar = React.forwardRef<HTMLDivElement, StickyActionBarProps>(
   ({ className, ...props }, ref) => (
