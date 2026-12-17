@@ -134,4 +134,21 @@ describe('BottomNavItem', () => {
     fireEvent.click(button)
     expect(onClick).toHaveBeenCalledOnce()
   })
+
+  it('accepts a button ref with asChild, and rejects children without it', () => {
+    const ref = React.createRef<HTMLButtonElement>()
+    render(
+      <BottomNavItem asChild ref={ref} icon={<svg />} label="More">
+        <button type="button" />
+      </BottomNavItem>,
+    )
+    expect(ref.current).toBe(screen.getByRole('button'))
+    const dropped = (
+      // @ts-expect-error children are only rendered with asChild
+      <BottomNavItem icon={<svg />} label="x" href="/x">
+        <i />
+      </BottomNavItem>
+    )
+    expect(dropped).toBeTruthy()
+  })
 })

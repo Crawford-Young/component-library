@@ -10,7 +10,7 @@ interface AppShellProps {
    * Phone navigation (#245), e.g. a `BottomNav`. When set, below `md` the sidebar is hidden, the
    * main is padded by the bar's height (64px plus the bottom safe-area inset) so the bar never
    * covers its last content, and the shell takes the dynamic viewport height. At `md` and up the
-   * layout is the same as without it. `null` / `false` count as absent.
+   * layout is the same as without it. Falsy values (`null`, `false`, `''`, `0`) count as absent.
    */
   readonly bottomNav?: React.ReactNode
 }
@@ -22,14 +22,14 @@ export function AppShell({
   className,
   bottomNav,
 }: AppShellProps): React.JSX.Element {
-  // `null` / `false` (a conditional `bottomNav`) keep the rail, like an absent prop.
-  const hasBottomNav = bottomNav !== undefined && bottomNav !== null && bottomNav !== false
+  // Falsy values (`null`, `false`, `''`, `0`: a conditional `bottomNav`) keep the rail, like an absent prop.
+  const hasBottomNav = Boolean(bottomNav)
   return (
     <div
       className={cn(
         'flex h-screen overflow-hidden bg-background',
         // 100vh is the large viewport on phones, taller than what shows under the browser bars.
-        hasBottomNav && 'h-dvh md:h-screen',
+        hasBottomNav && 'max-md:h-dvh',
         className,
       )}
     >

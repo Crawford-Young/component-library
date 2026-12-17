@@ -83,8 +83,24 @@ describe('AppShell', () => {
 
     it('sizes the shell to the dynamic viewport below md, the full screen at md and up', () => {
       const { container } = renderWithBottomNav('custom')
-      expect(container.firstChild).toHaveClass('h-dvh', 'md:h-screen', 'custom')
+      expect(container.firstChild).toHaveClass('h-screen', 'max-md:h-dvh', 'custom')
+      expect(container.firstChild).not.toHaveClass('md:h-screen')
+    })
+
+    it('lets a consumer h-full beat the full-screen height at md and up', () => {
+      const { container } = renderWithBottomNav('h-full')
+      expect(container.firstChild).toHaveClass('h-full', 'max-md:h-dvh')
       expect(container.firstChild).not.toHaveClass('h-screen')
+    })
+
+    it.each(['', 0])('treats bottomNav={%j} as absent, keeping the rail', (bottomNav) => {
+      const { container } = render(
+        <AppShell sidebar={<aside data-testid="sidebar" />} topbar={<div />} bottomNav={bottomNav}>
+          <p>content</p>
+        </AppShell>,
+      )
+      expect(screen.getByTestId('sidebar').parentElement).toBe(container.firstChild)
+      expect(container.firstChild).not.toHaveClass('max-md:h-dvh')
     })
   })
 })

@@ -54,6 +54,9 @@ test.describe('AppShell bottomNav at 390x844', () => {
       const box = (await link.boundingBox())!
       expect(box.width).toBeGreaterThanOrEqual(MIN_TARGET)
       expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET)
+      const icon = (await link.locator('span[aria-hidden="true"]').boundingBox())!
+      const label = (await link.locator('span:not([aria-hidden])').boundingBox())!
+      expect(icon.y + icon.height).toBeLessThanOrEqual(label.y)
     }
     await expect(bar.getByRole('link', { name: 'Goals' })).toHaveAttribute('aria-current', 'page')
     await expect(bar.locator('[aria-current]')).toHaveCount(1)

@@ -31,27 +31,36 @@ export const BottomNav = React.forwardRef<HTMLElement, BottomNavProps>(
 )
 BottomNav.displayName = 'BottomNav'
 
-export interface BottomNavItemProps extends React.AnchorHTMLAttributes<HTMLAnchorElement> {
+interface BottomNavItemBaseProps extends Omit<
+  React.AnchorHTMLAttributes<HTMLAnchorElement>,
+  'children'
+> {
   readonly icon: React.ReactNode
   /** Visible text under the icon; also the item's accessible name. */
   readonly label: React.ReactNode
   /** The current page: `aria-current="page"` and the accent icon pill. */
   readonly isActive?: boolean
-  /**
-   * Render the consumer's element (a framework Link, or a `<button>` for a non-route action)
-   * instead of an anchor. Item classes and `aria-current` merge onto it and the icon and label
-   * render inside it; the child owns navigation.
-   */
-  readonly asChild?: boolean
 }
 
+/**
+ * Without `asChild` the item is an `<a>` that renders only `icon` and `label`, so `children` are
+ * rejected. With it, the single child is the consumer's element (a framework Link, or a `<button>`
+ * for a non-route action): item classes and `aria-current` merge onto it, the icon and label
+ * render inside it, and the child owns navigation.
+ */
+export type BottomNavItemProps = BottomNavItemBaseProps &
+  (
+    | { readonly asChild: true; readonly children: React.ReactNode }
+    | { readonly asChild?: false; readonly children?: never }
+  )
+
 /** One tab: icon over label, at least 44px, filling its share of the bar. */
-export const BottomNavItem = React.forwardRef<HTMLAnchorElement, BottomNavItemProps>(
+export const BottomNavItem = React.forwardRef<HTMLElement, BottomNavItemProps>(
   ({ icon, label, isActive = false, asChild = false, className, children, ...props }, ref) => {
     const Comp = asChild ? Slot : 'a'
     return (
       <Comp
-        ref={ref}
+        ref={ref as React.Ref<HTMLAnchorElement>}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
           'group flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium motion-safe:transition-colors',
