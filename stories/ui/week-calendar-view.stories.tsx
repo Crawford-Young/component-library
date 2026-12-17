@@ -865,6 +865,63 @@ export const FourDayView: Story = {
   },
 }
 
+const THREE_DAY_PHONE_EVENTS: readonly CalendarEvent[] = [
+  {
+    id: 'p1',
+    title: 'Early run',
+    start: '2026-05-04T06:00:00',
+    end: '2026-05-04T07:00:00',
+    color: 'green',
+  },
+  {
+    id: 'p2',
+    title: 'Standup',
+    start: '2026-05-05T09:00:00',
+    end: '2026-05-05T09:30:00',
+    color: 'blue',
+  },
+  {
+    id: 'p3',
+    title: 'Planning',
+    start: '2026-05-06T10:00:00',
+    end: '2026-05-06T11:30:00',
+    color: 'violet',
+  },
+]
+
+export const ThreeDayPhone: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A read-only 3-day view for a phone (open at 390px): `dayCount={3}` with `hourStart={7}` and no mutation handlers, so chips show no drag or resize affordances. `hourStart` applies to read-only views like any other. The window still grows to fit every timed event, so Monday's 06:00 run pulls the first hour label up to 6am; set `fixedWindow` (see `ThreeDayPhoneFixed`) to hold it at 7am.",
+      },
+    },
+  },
+  args: {
+    dayCount: 3,
+    defaultWeekStart: WEEK,
+    hourStart: 7,
+    hourCount: 8,
+    events: THREE_DAY_PHONE_EVENTS,
+  },
+}
+
+export const ThreeDayPhoneFixed: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`ThreeDayPhone` with `fixedWindow`: the grid starts exactly at `hourStart={7}` even though read-only, and the 06:00 run, wholly outside, is counted in a marker above the grid instead of growing it.',
+      },
+    },
+  },
+  args: {
+    ...ThreeDayPhone.args,
+    fixedWindow: true,
+  },
+}
+
 export const WeekAlignDate: Story = {
   parameters: {
     docs: {
