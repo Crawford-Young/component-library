@@ -30,7 +30,9 @@
 // (`pass\u0009word`); token shapes (JWT, base64, `SECRET_PATTERNS`) written with escapes; a value
 // under an escaped name ends at a decoded space (`pass\u0077ord=my%20S3CRET`: `S3CRET` is kept);
 // an escaped name in prose with no `:` or `=` (`the pass\u0077ord is S3CRET`); and a form `+`
-// before the separator (`password+=+S3CRET`).
+// before the separator (`password+=+S3CRET`); more than 16 whitespace characters between a
+// name and its separator or between the separator and its value (a bound that keeps the scan
+// linear).
 
 export const REDACTED = '[redacted]'
 
@@ -1325,6 +1327,9 @@ function decode(text: string, start: number, end: number, letters: boolean): Rea
 // A name (a run of name characters, `[redacted]` included), up to 16 spaces or quotes (a JSON
 // key's closing quote), a `:` or `=`, and the spaces and line breaks after it, a form `+`
 // included. Starts only where a run starts.
+// Whitespace before a separator that main's passes do not read past (CR, VT, FF, NBSP, U+2028…):
+// a line name after it reads to the end of the line, as a header does (`x-api-key\v: Basic S`).
+const ODD_GAP = /[^\S \t]/
 const NORMALIZED_NAME = /(?<![\w.[\]/-])([\w.[\]/-]+)([\s"']{0,16})([:=])(?:\s|\+){0,16}/g
 const NAME_RUN = /[\w.[\]/-]+/g
 // A header name is read with any prefix (`XCookie`, `my_cookie`), and its value to the line end.
@@ -1620,7 +1625,7 @@ function nameValues(
     const spelled = escape < match.index + name.length
     const start = quote !== -1 && spelled ? nextVisible(reading, matched) : matched
     const lineName = LINE_NAME.test(name)
-    const header = HEADER_WORD.test(name) || (lineName && (escape < matched || gap.includes('\r')))
+    const header = HEADER_WORD.test(name) || (lineName && (escape < matched || ODD_GAP.test(gap)))
     const level = quote === -1 ? -1 : levels[match.index + name.length + quote]
     const first = chars.charAt(start)
     // A key ending in a marker (`"secret [redacted]":1`) names a string value only.

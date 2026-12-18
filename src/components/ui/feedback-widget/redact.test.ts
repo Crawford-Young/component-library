@@ -2392,6 +2392,11 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
     // #577: x-api-key with a CR before its colon reads to the end of the line, as Cookie does.
     'X-Api-Key\r: Basic S3CRETv',
     'x-api-key\t\r: a b S3CRETv',
+    'x-api-key\u000b: Basic S3CRETv',
+    'x-api-key\f: Basic S3CRETv',
+    'x-api-key\u00a0: Basic S3CRETv',
+    'x-api-key\u2028: Basic S3CRETv',
+    'X-Api-Key \u000b: Basic S3CRETv',
     // A line break after the separator is a gap.
     'token:\r\nS3CRETv',
     'token =\nS3CRETv',
