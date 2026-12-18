@@ -17,7 +17,7 @@ export default tseslint.config(
     rules: {
       ...reactPlugin.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
-      // react-hooks 7 compiler rules: each fix needs a behavioral rewrite; follow-up to re-enable
+      // react-hooks 7 compiler rules: each fix needs a behavioral rewrite; re-enable in #590
       'react-hooks/refs': 'off', // 7 findings
       'react-hooks/set-state-in-effect': 'off', // 9 findings
       'react-hooks/immutability': 'off', // 1 finding (split-text)
@@ -32,7 +32,7 @@ export default tseslint.config(
       ],
     },
     settings: {
-      // eslint-plugin-react 7.37.5 'detect' calls context.getFilename (removed in eslint 10); pin until a release supports 10
+      // eslint-plugin-react 7.37.5 'detect' calls context.getFilename (removed in eslint 10); pin until a release supports 10 (#591)
       react: { version: '19.0' },
     },
   },
