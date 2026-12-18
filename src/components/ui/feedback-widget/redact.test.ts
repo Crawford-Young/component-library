@@ -2396,6 +2396,13 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
     'x-api-key\f: Basic S3CRETv',
     'x-api-key\u00a0: Basic S3CRETv',
     'x-api-key\u2028: Basic S3CRETv',
+    'x-api-key         : Basic S3CRETv',
+    'x-api-key\t\t\t\t\t\t\t\t\t= Basic S3CRETv',
+    '{"log":"x-api-key         : Basic S3CRETv"}',
+    'x x-api-key:\nS3CRETv y',
+    'x-api-key:\r\nS3CRETv',
+    'x x-api-key:\n S3CRETv y',
+    'x-api-key=\nBasic S3CRETv',
     'X-Api-Key \u000b: Basic S3CRETv',
     // A line break after the separator is a gap.
     'token:\r\nS3CRETv',
