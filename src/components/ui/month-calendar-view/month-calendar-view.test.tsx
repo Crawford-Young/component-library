@@ -484,6 +484,29 @@ describe('MonthCalendarView selection', () => {
       expect(fireEvent.contextMenu(pill)).toBe(false)
     })
 
+    it('prevents a context menu that arrives while the long press is pending (#314)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'touch' })
+      act(() => {
+        vi.advanceTimersByTime(400)
+      })
+      expect(fireEvent.contextMenu(pill)).toBe(false)
+      // The contextmenu did not cancel the timer: the long press still fires.
+      expect(screen.queryByRole('button', { name: /selected/ })).not.toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(100)
+      })
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+    })
+
+    it('leaves a mouse right-click alone (#314)', () => {
+      setup()
+      const pill = screen.getByRole('button', { name: '9am Standup' })
+      fireEvent.pointerDown(pill, { pointerType: 'mouse' })
+      expect(fireEvent.contextMenu(pill)).toBe(true)
+    })
+
     it('leaves a keyboard context menu alone after a long press (#310)', () => {
       setup()
       const pill = screen.getByRole('button', { name: '9am Standup' })

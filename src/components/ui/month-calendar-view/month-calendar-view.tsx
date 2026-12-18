@@ -173,7 +173,8 @@ function EventPill({
         longPressFired.current = false
       }}
       onContextMenu={(e) => {
-        if (longPressFired.current) e.preventDefault()
+        // Also while the press is pending: Android can raise it before the timer (#314).
+        if (timer.current !== null || longPressFired.current) e.preventDefault()
       }}
       onPointerDown={(e) => {
         longPressFired.current = false
