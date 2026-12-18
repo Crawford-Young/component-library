@@ -29,30 +29,44 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          # Keep RELEASE_TOKEN out of .git/config for later steps. changesets/
-          # action v2 with push-with-git-cli authenticates each push itself
-          # with command-scoped http.extraheader from its github-token input.
+          # Checkout fetches with the default github.token; RELEASE_TOKEN never
+          # reaches this step. Persisting is off so no token lands in
+          # .git/config for later steps: changesets/action v2 with
+          # push-with-git-cli authenticates each push itself with
+          # command-scoped http.extraheader from its github-token input.
           persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
       - name: Install just
-        uses: extractions/setup-just@v4
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
       - name: Check npm supports trusted publishing
-        run: npx --yes semver@7 -r ">=11.5.1" "$(npm --version)"
+        # Downloads nothing: compares npm's own version to the 11.5.1 floor.
+        run: |
+          node -e '
+            const min = [11, 5, 1];
+            const have = process.argv[1].split(".").map(Number);
+            const ok = [0, 1, 2].reduce(
+              (r, i) => (r !== 0 ? r : Math.sign(have[i] - min[i])),
+              0,
+            ) >= 0;
+            if (!ok) {
+              console.error(`npm ${process.argv[1]} is older than 11.5.1; trusted publishing needs >=11.5.1`);
+              process.exit(1);
+            }
+          ' "$(npm --version)"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
