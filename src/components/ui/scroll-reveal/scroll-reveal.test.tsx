@@ -27,7 +27,8 @@ describe('ScrollReveal', () => {
 
   it('starts hidden (opacity 0)', () => {
     const { container } = render(<ScrollReveal>content</ScrollReveal>)
-    expect((container.firstChild as HTMLElement).style.opacity).toBe('0')
+    // framer-motion 15 renders an initial opacity of 0 as 0.001 (keeps the element observable)
+    expect((container.firstChild as HTMLElement).style.opacity).toBe('0.001')
   })
 
   it('merges custom className', () => {

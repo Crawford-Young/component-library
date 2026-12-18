@@ -23,10 +23,6 @@ overrides:
   source-map-js: 1.2.2
   js-yaml@3: 3.15.2
   js-yaml@4: 4.3.2
-  # esbuild: one shared 0.28.x for tsup and Storybook (vite 8 bundles with rolldown;
-  # esbuild is only its optional peer). Origin predates the
-  # available git history; keep the single-version pin.
-  esbuild: 0.28.1
   # fast-uri 3.1.9: GHSA-w74x-v6f9-j3xg, GHSA-xhq7-xmqj-769h, GHSA-wjr9-j795-jxcr,
   # GHSA-333x-w4r6-6crp (commitlint > ajv, dev only). Drop once ajv resolves
   # >=3.1.9 on its own.
@@ -41,15 +37,13 @@ overrides:
   # default. Drop once @storybook/react-vite depends on >=0.9 (10.6.10 still
   # pins ^0.7.0) or on the Storybook 11 upgrade (11.0 drops the plugin).
   '@storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript': 0.9.1
-  # postcss: one shared copy across autoprefixer, tsup and vite; the pin is
-  # moved by hand on each bump (#164, 055fdc0). No advisory is recorded for it.
-  postcss: 8.5.34
   # ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
   # once both resolve >=8.23.0 on their own.
   ws: 8.23.1
-  # axe-core 4.11.2: added (a6219f4) to match the axe build @axe-core/playwright
-  # injected, since two axe builds in one page fail with "Result for unknown
-  # rule". STALE since 5efcca8: the runner now resolves 4.14.1, so this pin no
-  # longer matches it. Value kept unchanged here (#184 is a move only); #188
-  # drops it or moves it to the runner's version.
-  '@storybook/addon-a11y>axe-core': 4.11.2
+  # axe-core 4.14.1: one axe build per page. Storybook's addon-a11y (range ^4.2.0) and
+  # @axe-core/playwright (e2e runner) both inject axe into the story iframe, and two
+  # builds fail with "Result for unknown rule" (originally pinned in a6219f4). Keep this
+  # equal to the version @axe-core/playwright resolves; move it with that package (#188).
+  # Other axe-core copies are separate pages/runtimes: jest-axe (4.12.1, unit tests),
+  # @types/jest-axe (3.5.6, types only), eslint-plugin-jsx-a11y (4.14.1, lint only).
+  '@storybook/addon-a11y>axe-core': 4.14.1

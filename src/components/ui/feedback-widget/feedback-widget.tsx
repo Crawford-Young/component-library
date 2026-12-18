@@ -112,6 +112,33 @@ const emptyDraft = (defaults: Partial<FeedbackDraft> | undefined): FeedbackDraft
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
+interface OpenGuard {
+  /** Claims the capture slot and remembers the focused element; false while one is in flight. */
+  readonly begin: () => boolean
+  readonly end: () => void
+  readonly restoreFocus: () => void
+}
+
+/** Capture-in-flight flag and the element to return focus to. The refs live inside this hook so
+    the stable handlers it returns can reach `renderTrigger` without reading refs during render. */
+function useOpenGuard(): OpenGuard {
+  const busy = React.useRef(false)
+  const returnFocus = React.useRef<HTMLElement | null>(null)
+  const begin = React.useCallback((): boolean => {
+    if (busy.current) return false
+    busy.current = true
+    returnFocus.current = document.activeElement as HTMLElement | null
+    return true
+  }, [])
+  const end = React.useCallback((): void => {
+    busy.current = false
+  }, [])
+  const restoreFocus = React.useCallback((): void => {
+    returnFocus.current?.focus()
+  }, [])
+  return React.useMemo(() => ({ begin, end, restoreFocus }), [begin, end, restoreFocus])
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function FeedbackWidget({
@@ -139,8 +166,7 @@ export function FeedbackWidget({
   const [draft, setDraft] = React.useState<FeedbackDraft>(() => emptyDraft(defaultValues))
   const [titleError, setTitleError] = React.useState(false)
   const [status, setStatus] = React.useState<Status>(IDLE)
-  const busyRef = React.useRef(false)
-  const returnFocusRef = React.useRef<HTMLElement | null>(null)
+  const guard = useOpenGuard()
   const titleRef = React.useRef<HTMLInputElement>(null)
   const ids = React.useId()
   const titleId = `${ids}-title`
@@ -151,9 +177,7 @@ export function FeedbackWidget({
   React.useEffect(() => capture.install(), [capture])
 
   const open = React.useCallback((): void => {
-    if (busyRef.current) return
-    busyRef.current = true
-    returnFocusRef.current = document.activeElement as HTMLElement | null
+    if (!guard.begin()) return
     setCapturing(true)
     // Context is read at click time, so the report shows the state the owner was looking at.
     const context = capture.snapshot(buildSha ?? null)
@@ -165,12 +189,12 @@ export function FeedbackWidget({
         },
       )
       .then((screenshot) => {
-        busyRef.current = false
+        guard.end()
         setSession({ context, screenshot, screenshotNote: 'unavailable' })
         setCapturing(false)
         setIsOpen(true)
       })
-  }, [capture, buildSha, captureScreenshot])
+  }, [capture, buildSha, captureScreenshot, guard])
 
   const openOnMount = React.useRef(defaultOpen)
   React.useEffect(() => {
@@ -262,7 +286,7 @@ export function FeedbackWidget({
             className="max-h-[90vh] overflow-y-auto"
             onCloseAutoFocus={(event) => {
               event.preventDefault()
-              returnFocusRef.current?.focus()
+              guard.restoreFocus()
             }}
           >
             <DialogHeader>
