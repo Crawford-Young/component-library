@@ -1,9 +1,22 @@
 import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useReducedMotionSafe } from '@/lib/use-reduced-motion-safe'
 import { StaggerReveal } from './stagger-reveal'
 
 vi.mock('@/lib/use-reduced-motion-safe', () => ({ useReducedMotionSafe: vi.fn(() => false) }))
+
+// happy-dom rejects Animation.finished when framer-motion 15 cancels a WAAPI animation on
+// unmount; removing animate() makes it fall back to its JS animation loop.
+let animateDescriptor: PropertyDescriptor | undefined
+
+beforeAll(() => {
+  animateDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')
+  Reflect.deleteProperty(Element.prototype, 'animate')
+})
+
+afterAll(() => {
+  if (animateDescriptor) Object.defineProperty(Element.prototype, 'animate', animateDescriptor)
+})
 
 beforeEach(() => {
   vi.mocked(useReducedMotionSafe).mockReturnValue(false)
@@ -40,7 +53,8 @@ describe('StaggerReveal', () => {
       </StaggerReveal>,
     )
     const item = (container.firstChild as HTMLElement).firstChild as HTMLElement
-    expect(item.style.opacity).toBe('0')
+    // framer-motion 15 renders an initial opacity of 0 as 0.001 (keeps the element observable)
+    expect(Number(item.style.opacity)).toBeLessThan(0.01)
   })
 
   it('merges custom className on the container', () => {
