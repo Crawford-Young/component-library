@@ -16,7 +16,14 @@ describe('Calendar', () => {
 
   it('opens month dropdown and selects an option', async () => {
     const user = userEvent.setup()
-    render(<Calendar mode="single" captionLayout="dropdown" fromYear={2020} toYear={2030} />)
+    render(
+      <Calendar
+        mode="single"
+        captionLayout="dropdown"
+        startMonth={new Date(2020, 0, 1)}
+        endMonth={new Date(2030, 11, 31)}
+      />,
+    )
     expect(screen.getByRole('grid')).toBeInTheDocument()
     const monthBtn = screen
       .getAllByRole('button')
@@ -35,7 +42,14 @@ describe('Calendar', () => {
 
   it('closes month dropdown when clicking outside', async () => {
     const user = userEvent.setup()
-    render(<Calendar mode="single" captionLayout="dropdown" fromYear={2020} toYear={2030} />)
+    render(
+      <Calendar
+        mode="single"
+        captionLayout="dropdown"
+        startMonth={new Date(2020, 0, 1)}
+        endMonth={new Date(2030, 11, 31)}
+      />,
+    )
     const monthBtn = screen
       .getAllByRole('button')
       .find((b) => b.getAttribute('aria-label')?.toLowerCase().startsWith('choose'))
