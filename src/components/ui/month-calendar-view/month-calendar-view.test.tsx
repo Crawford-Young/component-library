@@ -359,6 +359,36 @@ describe('MonthCalendarView selection', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('Escape that something else already handled keeps the selection', () => {
+    const swallow = (e: KeyboardEvent): void => e.preventDefault()
+    window.addEventListener('keydown', swallow)
+    const onChange = vi.fn()
+    setup({ defaultSelectedEventIds: ['a'], onSelectedEventIdsChange: onChange })
+    fireEvent.keyDown(window, { key: 'Escape', cancelable: true })
+    window.removeEventListener('keydown', swallow)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: sel('9am Standup') })).toBeInTheDocument()
+  })
+
+  it('Escape from a field outside the calendar keeps the selection', () => {
+    const onChange = vi.fn()
+    render(
+      <>
+        <input aria-label="elsewhere" />
+        <MonthCalendarView
+          date={DATE}
+          events={EVENTS}
+          defaultSelectedEventIds={['a']}
+          onSelectedEventIdsChange={onChange}
+        />
+      </>,
+    )
+    fireEvent.keyDown(screen.getByLabelText('elsewhere'), { key: 'Escape' })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('button', { name: sel('9am Standup') }), { key: 'Escape' })
+    expect(onChange).toHaveBeenCalledWith([])
+  })
+
   it('other keys leave the selection alone', async () => {
     setup({ defaultSelectedEventIds: ['a'] })
     await userEvent.keyboard('x')

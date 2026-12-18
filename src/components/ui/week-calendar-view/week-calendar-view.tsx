@@ -40,7 +40,11 @@ import {
   EMOJI_TITLE_CLAIM_EM,
   TITLE_CLAIM_EM,
 } from '@/components/ui/calendar-event-chip/title-claim'
-import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
+import {
+  escapeInScope,
+  gateLockedChange,
+  patchEvent,
+} from '@/components/ui/calendar-event-chip/selection'
 import { CalendarNavBar, type CalendarNavSource } from '@/components/ui/calendar-nav-bar'
 import { useDragState, type DragMode } from './drag'
 import { GhostEvent } from './ghost-event'
@@ -209,6 +213,8 @@ export interface WeekCalendarViewProps {
    * promise resolving `true`) applies the action to every event, locked ones included; `false`
    * applies it to the unlocked ones only, so a single locked event is left as it was. An async
    * answer is awaited with no optimistic change; an action without locked events never asks.
+   * A throw or a rejected promise counts as `false`, and the error is rethrown asynchronously
+   * (so it reaches `window` error reporting); return `false` to decline without an error.
    *
    * With it, a locked chip can be dragged and resized (each gated). Absent: locked chips cannot
    * be dragged or resized, selection actions and group drags skip them, and a chip's own popover
@@ -325,11 +331,9 @@ export interface WeekCalendarViewProps {
     readonly end: string
   }) => void
   /**
-   * Fires with the moved event. A lone drag-move emits `start` / `end` as offset-less LOCAL
-   * wall-clock text (`YYYY-MM-DDTHH:MM:SS`, parse with `new Date(text)` for browser-local time).
-   * A group move (several selected events) and the selection toolbar's move emit `toISOString()`
-   * instants (`...Z`) instead. Both name the same instant once parsed, so compare with
-   * `new Date(x).getTime()`, never as strings.
+   * Fires with the moved event. Every move (a lone drag-move, a group move of several selected
+   * events, and the selection toolbar's move) emits `start` / `end` as `toISOString()` instants
+   * (`...Z`). Compare times with `new Date(x).getTime()`, never as strings.
    */
   readonly onEventMove?: (event: CalendarEvent) => void
   /**
@@ -975,7 +979,7 @@ function movedStartSlot(currentSlot: number, slotOffset: number): number {
 }
 
 // Slot 96 (the bottom of the day) rolls over to the next day's 00:00:00 via setHours, the same
-// form a move to that instant yields through isoFromDate — never the `T24:00:00` spelling (#360).
+// local-text form a resize to that instant yields — never the `T24:00:00` spelling (#360).
 function slotToTime(slot: number, datePart: string): string {
   const d = new Date(`${datePart}T00:00:00`)
   d.setHours(Math.floor(slot / SLOTS_PER_HOUR), (slot % SLOTS_PER_HOUR) * SLOT_MINS)
@@ -1347,6 +1351,9 @@ export function WeekCalendarView({
   const swipeOriginRef = React.useRef<TouchOrigin | null>(null)
   const touchCreateRef = React.useRef<PendingTouchCreate | null>(null)
   const touchCreateArmedRef = React.useRef(false)
+  // The pointer that began the current gesture (a primary press, or the first while none is held).
+  const activePointerRef = React.useRef<number | null>(null)
+  const rootRef = React.useRef<HTMLDivElement | null>(null)
 
   function cancelTouchCreate(): void {
     if (touchCreateRef.current !== null) clearTimeout(touchCreateRef.current.timer)
@@ -1366,6 +1373,22 @@ export function WeekCalendarView({
     }
   }, [])
 
+  React.useEffect(() => {
+    // A press on a chip released outside the grid never reaches the grid's pointerup (only a
+    // create captures the pointer): cancel the pending or engaged move / resize, committing nothing.
+    function endPendingDrag(e: Event): void {
+      pendingDragRef.current = null
+      // A pointerup dispatched on `window` itself has no Node target: leave the drag alone.
+      if (e.target instanceof Node && !gridRef.current!.contains(e.target)) dragActions.reset()
+    }
+    window.addEventListener('pointerup', endPendingDrag)
+    window.addEventListener('pointercancel', endPendingDrag)
+    return () => {
+      window.removeEventListener('pointerup', endPendingDrag)
+      window.removeEventListener('pointercancel', endPendingDrag)
+    }
+  }, [dragActions])
+
   function startSwipe(e: React.PointerEvent): void {
     if (swipeActive && e.pointerType === 'touch') {
       swipeOriginRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
@@ -1384,7 +1407,11 @@ export function WeekCalendarView({
     handleDateChange(next, dx < 0 ? 'next' : 'prev')
   }
 
-  function handleTouchCancel(): void {
+  function handleTouchCancel(e: React.PointerEvent): void {
+    // A cancel from another finger or pen is not the active gesture's cancel.
+    const active = activePointerRef.current
+    if (active !== null && active !== e.pointerId) return
+    activePointerRef.current = null
     swipeOriginRef.current = null
     cancelTouchCreate()
     touchCreateArmedRef.current = false
@@ -1684,7 +1711,7 @@ export function WeekCalendarView({
     function onKey(e: KeyboardEvent): void {
       if (e.key === 'Escape') {
         // Escape that closed a popover or dialog elsewhere is already handled.
-        if (e.defaultPrevented) return
+        if (e.defaultPrevented || !escapeInScope(rootRef.current, e.target)) return
         dragActions.reset()
         if (selectedIds.length > 0) clearSelection()
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
@@ -1954,13 +1981,11 @@ export function WeekCalendarView({
         selectedIds.length > 1 && selectedIds.includes(dragged.id)
           ? selectedEvents.filter((e) => e.id !== dragged.id)
           : []
-      // A group reports every event as an instant (followers are shifted that way); a lone
-      // move keeps the local wall-clock string.
-      const format = group.length > 0 ? (d: Date): string => d.toISOString() : isoFromDate
+      // Stored times are real instants (see CLAUDE.md "Time semantics"), single move or group.
       const moved: CalendarEvent = {
         ...dragged,
-        start: format(newStart),
-        end: format(newEnd),
+        start: newStart.toISOString(),
+        end: newEnd.toISOString(),
       }
       const from = new Date(dragged.start)
       const dayDelta = localDayDiff(from, newStart)
@@ -2013,6 +2038,7 @@ export function WeekCalendarView({
 
   return (
     <div
+      ref={rootRef}
       className={cn(
         'flex flex-col overflow-auto rounded-md border bg-card text-card-foreground',
         className,
@@ -2021,6 +2047,12 @@ export function WeekCalendarView({
       aria-label={regionLabel(dayCount)}
       onPointerUp={swipeActive ? handleSwipeEnd : undefined}
       onPointerCancel={handleTouchCancel}
+      onPointerDownCapture={(e) => {
+        if (e.isPrimary || activePointerRef.current === null) activePointerRef.current = e.pointerId
+      }}
+      onPointerUpCapture={(e) => {
+        if (activePointerRef.current === e.pointerId) activePointerRef.current = null
+      }}
     >
       {!hideNav && (
         <CalendarNavBar

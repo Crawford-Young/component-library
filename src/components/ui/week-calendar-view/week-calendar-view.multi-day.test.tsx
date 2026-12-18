@@ -313,8 +313,8 @@ describe('WeekCalendarView whole-day first piece (#425)', () => {
     expect(onMove).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'hike',
-        start: '2026-05-04T01:00:00',
-        end: '2026-05-06T09:00:00',
+        start: new Date(2026, 4, 4, 1, 0).toISOString(),
+        end: new Date(2026, 4, 6, 9, 0).toISOString(),
       }),
     )
   })

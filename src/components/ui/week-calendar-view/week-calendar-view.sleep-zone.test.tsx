@@ -364,8 +364,8 @@ describe('WeekCalendarView sleep-band events without fixedWindow (#371)', () => 
     fireEvent.pointerUp(chip)
     expect(onEventMove).toHaveBeenCalledTimes(1)
     const moved = onEventMove.mock.calls[0][0] as CalendarEvent
-    expect(moved.start).toBe('2026-05-04T06:30:00')
-    expect(moved.end).toBe('2026-05-04T07:30:00')
+    expect(moved.start).toBe(new Date(2026, 4, 4, 6, 30).toISOString())
+    expect(moved.end).toBe(new Date(2026, 4, 4, 7, 30).toISOString())
   })
 
   it('resizes its end within the sleep band', () => {

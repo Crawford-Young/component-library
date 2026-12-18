@@ -10,7 +10,7 @@ type WallClockFields = readonly [number, number, number, number, number, number,
 /**
  * The local wall clock an event time stands for (#390), as `Date` constructor fields.
  *
- * Offsetless local text (what the create form and a lone drag write) is read from its written
+ * Offsetless local text (what the create form and a resize write) is read from its written
  * digits, as `fanOutCreate` steps it (#372): its digits are the viewer's local wall clock by
  * construction, and where that time does not exist (Santiago skips 00:00 on 6 Sep 2026) the
  * parsed `Date` reads 01:00, so its getters would carry 01:00 to every later day. Appending `Z`

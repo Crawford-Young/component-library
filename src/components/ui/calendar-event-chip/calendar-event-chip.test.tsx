@@ -567,23 +567,22 @@ describe('CalendarEventChip', () => {
     expect(onClick).toHaveBeenCalledWith(event)
   })
 
-  it('fires onClick on keydown Enter', () => {
+  it('Enter on the focused chip fires onClick once (the native click)', async () => {
     const onClick = vi.fn()
-    const { getByRole } = render(
-      <CalendarEventChip event={event} style={style} onClick={onClick} />,
-    )
-    const btn = getByRole('button', { name: /team standup/i })
-    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    render(<CalendarEventChip event={event} style={style} onClick={onClick} />)
+    const btn = screen.getByRole('button', { name: /team standup/i })
+    btn.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(onClick).toHaveBeenCalledTimes(1)
     expect(onClick).toHaveBeenCalledWith(event)
   })
 
-  it('fires onClick on keydown Space', () => {
+  it('Space on the focused chip fires onClick once', async () => {
     const onClick = vi.fn()
-    const { getByRole } = render(
-      <CalendarEventChip event={event} style={style} onClick={onClick} />,
-    )
-    const btn = getByRole('button', { name: /team standup/i })
-    btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    render(<CalendarEventChip event={event} style={style} onClick={onClick} />)
+    screen.getByRole('button', { name: /team standup/i }).focus()
+    await userEvent.keyboard(' ')
+    expect(onClick).toHaveBeenCalledTimes(1)
     expect(onClick).toHaveBeenCalledWith(event)
   })
 

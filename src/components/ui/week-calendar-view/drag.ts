@@ -140,7 +140,8 @@ export function useDragState(): [DragMode, DragActions] {
         })
       },
       reset() {
-        setMode({ type: 'idle' })
+        // Same state when already idle: a touch scroll cancels per event and must not re-render.
+        setMode((prev) => (prev.type === 'idle' ? prev : { type: 'idle' }))
       },
     }),
     [],
