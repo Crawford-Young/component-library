@@ -47,9 +47,10 @@ overrides:
   # ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
   # once both resolve >=8.23.0 on their own.
   ws: 8.23.1
-  # axe-core 4.11.2: added (a6219f4) to match the axe build @axe-core/playwright
-  # injected, since two axe builds in one page fail with "Result for unknown
-  # rule". STALE since 5efcca8: the runner now resolves 4.14.1, so this pin no
-  # longer matches it. Value kept unchanged here (#184 is a move only); #188
-  # drops it or moves it to the runner's version.
-  '@storybook/addon-a11y>axe-core': 4.11.2
+  # axe-core 4.14.1: one axe build per page. Storybook's addon-a11y (range ^4.2.0) and
+  # @axe-core/playwright (e2e runner) both inject axe into the story iframe, and two
+  # builds fail with "Result for unknown rule" (originally pinned in a6219f4). Keep this
+  # equal to the version @axe-core/playwright resolves; move it with that package (#188).
+  # Other axe-core copies are separate pages/runtimes: jest-axe (4.12.1, unit tests),
+  # @types/jest-axe (3.5.6, types only), eslint-plugin-jsx-a11y (4.14.1, lint only).
+  '@storybook/addon-a11y>axe-core': 4.14.1
