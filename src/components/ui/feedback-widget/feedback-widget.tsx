@@ -47,9 +47,9 @@ export interface FeedbackTriggerProps {
 
 /** Ctx handed to `renderTrigger` — versioned API per Extension conventions. */
 export interface FeedbackWidgetTriggerContext {
-  /** Captures the screenshot and context, then opens the form. */
+  /** Opens the form with the context snapshot, then captures the screenshot into it. */
   readonly open: () => void
-  /** True while the screenshot is being rendered. */
+  /** True while the screenshot is being rendered (the form is already open). */
   readonly capturing: boolean
   readonly triggerProps: FeedbackTriggerProps
 }
@@ -90,7 +90,7 @@ type Status =
 interface Session {
   readonly context: FeedbackContext
   readonly screenshot?: string
-  readonly screenshotNote: 'unavailable' | 'removed'
+  readonly screenshotNote: 'pending' | 'unavailable' | 'removed'
 }
 
 const IDLE: Status = { kind: 'idle' }
@@ -140,6 +140,8 @@ export function FeedbackWidget({
   const [titleError, setTitleError] = React.useState(false)
   const [status, setStatus] = React.useState<Status>(IDLE)
   const busyRef = React.useRef(false)
+  // Bumped on every open and close: a capture that settles under an older id is stale.
+  const captureIdRef = React.useRef(0)
   const returnFocusRef = React.useRef<HTMLElement | null>(null)
   const titleRef = React.useRef<HTMLInputElement>(null)
   const ids = React.useId()
@@ -154,9 +156,13 @@ export function FeedbackWidget({
     if (busyRef.current) return
     busyRef.current = true
     returnFocusRef.current = document.activeElement as HTMLElement | null
-    setCapturing(true)
     // Context is read at click time, so the report shows the state the owner was looking at.
     const context = capture.snapshot(buildSha ?? null)
+    captureIdRef.current += 1
+    const captureId = captureIdRef.current
+    setCapturing(true)
+    setSession({ context, screenshotNote: 'pending' })
+    setIsOpen(true)
     void captureScreenshot()
       .then(
         (shot): string | undefined => shot,
@@ -165,10 +171,9 @@ export function FeedbackWidget({
         },
       )
       .then((screenshot) => {
-        busyRef.current = false
+        if (captureId !== captureIdRef.current) return
         setSession({ context, screenshot, screenshotNote: 'unavailable' })
         setCapturing(false)
-        setIsOpen(true)
       })
   }, [capture, buildSha, captureScreenshot])
 
@@ -185,6 +190,9 @@ export function FeedbackWidget({
   // file the same report twice.
   function close(): void {
     if (status.kind === 'sending') return
+    captureIdRef.current += 1
+    busyRef.current = false
+    setCapturing(false)
     setIsOpen(false)
     if (status.kind === 'sent') setDraft(emptyDraft(undefined))
     setStatus(IDLE)
@@ -364,6 +372,10 @@ export function FeedbackWidget({
                         Remove screenshot
                       </Button>
                     </>
+                  ) : session.screenshotNote === 'pending' ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      Capturing screenshot…
+                    </p>
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       {session.screenshotNote === 'removed'

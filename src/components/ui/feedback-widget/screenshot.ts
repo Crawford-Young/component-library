@@ -63,6 +63,18 @@ function libraryStylesheetUrls(): string[] {
   return urls
 }
 
+/**
+ * The widget's own trigger and dialog content, plus the dialog's backdrop: Radix renders it as
+ * the sibling just before the content, and the dialog is open while the capture runs (#621).
+ */
+function isWidgetNode(node: Node): boolean {
+  if (!(node instanceof Element)) return false
+  return (
+    node.hasAttribute(FEEDBACK_WIDGET_ATTR) ||
+    node.nextElementSibling?.matches(`[role="dialog"][${FEEDBACK_WIDGET_ATTR}]`) === true
+  )
+}
+
 async function renderPng(
   root: HTMLElement | undefined,
   options: FeedbackScreenshotOptions,
@@ -75,7 +87,7 @@ async function renderPng(
     fetchRequestInit: SCREENSHOT_FETCH_INIT,
     imagePlaceholder: TRANSPARENT_PIXEL,
     onImageErrorHandler: () => undefined,
-    filter: (node: Node) => !(node instanceof Element && node.hasAttribute(FEEDBACK_WIDGET_ATTR)),
+    filter: (node: Node) => !isWidgetNode(node),
     ...(viewport
       ? {
           width: window.innerWidth,
