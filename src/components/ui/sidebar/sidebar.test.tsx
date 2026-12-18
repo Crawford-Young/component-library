@@ -273,8 +273,24 @@ describe('Sidebar', () => {
       expect(screen.getByRole('complementary').className).toContain('w-64')
     })
 
+    it('uncontrolled: a re-render after shrinking to phone width keeps the mount-time state', () => {
+      mockViewport(false)
+      const { rerender } = render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      mockViewport(true)
+      rerender(<Sidebar className="x">{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-64')
+    })
+
+    it('uncontrolled: a re-render after growing past the breakpoint stays collapsed', () => {
+      mockViewport(true)
+      const { rerender } = render(<Sidebar>{<span>nav</span>}</Sidebar>)
+      mockViewport(false)
+      rerender(<Sidebar className="x">{<span>nav</span>}</Sidebar>)
+      expect(screen.getByRole('complementary').className).toContain('w-14')
+    })
+
     // SSR and the hydration pass must render identically, so the viewport is never read during
-    // render — only in the post-mount effect, which renderToString never runs.
+    // render on the server or during hydration — only in the first client render after it.
     it('server render ignores the viewport and does not read matchMedia', () => {
       const spy = mockViewport(true)
       const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)

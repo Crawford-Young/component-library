@@ -17,12 +17,6 @@ export default tseslint.config(
     rules: {
       ...reactPlugin.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
-      // react-hooks 7 compiler rules: each fix needs a behavioral rewrite; re-enable in #590
-      'react-hooks/refs': 'off', // 7 findings
-      'react-hooks/set-state-in-effect': 'off', // 9 findings
-      'react-hooks/immutability': 'off', // 1 finding (split-text)
-      'react-hooks/preserve-manual-memoization': 'off', // 1 finding (week-calendar-view)
-      'react-hooks/incompatible-library': 'off', // 1 warning (data-table, TanStack useReactTable)
       'react/react-in-jsx-scope': 'off',
       'react/prop-types': 'off',
       'react/no-unknown-property': ['error', { ignore: ['cmdk-input-wrapper', 'cmdk-separator'] }],
@@ -34,6 +28,21 @@ export default tseslint.config(
     settings: {
       // eslint-plugin-react 7.37.5 'detect' calls context.getFilename (removed in eslint 10); pin until a release supports 10 (#591)
       react: { version: '19.0' },
+    },
+  },
+  {
+    // #590 part 2: after #614 and #608 merge
+    files: [
+      'src/components/ui/week-calendar-view/**',
+      'src/components/ui/calendar-event-chip/**',
+      'stories/ui/week-calendar-view.stories.tsx',
+      'src/components/ui/data-table/**',
+    ],
+    rules: {
+      'react-hooks/refs': 'off',
+      'react-hooks/set-state-in-effect': 'off',
+      'react-hooks/preserve-manual-memoization': 'off',
+      'react-hooks/incompatible-library': 'off',
     },
   },
   {
