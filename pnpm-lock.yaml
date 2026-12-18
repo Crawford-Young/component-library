@@ -18,7 +18,7 @@ overrides:
   '@storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript': 0.9.1
   postcss: 8.5.34
   ws: 8.23.1
-  '@storybook/addon-a11y>axe-core': 4.11.2
+  '@storybook/addon-a11y>axe-core': 4.14.1
 
 importers:
 
@@ -2617,10 +2617,6 @@ packages:
 
   axe-core@3.5.6:
     resolution: {integrity: sha512-LEUDjgmdJoA3LqklSTwKYqkjcZ4HKc4ddIYGSAiSkr46NTjzg2L9RNB+lekO9P7Dlpa87+hBtzc2Fzn/+GUWMQ==}
-    engines: {node: '>=4'}
-
-  axe-core@4.11.2:
-    resolution: {integrity: sha512-byD6KPdvo72y/wj2T/4zGEvvlis+PsZsn/yPS3pEO+sFpcrqRpX/TJCxvVaEsNeMrfQbCr7w163YqoD9IYwHXw==}
     engines: {node: '>=4'}
 
   axe-core@4.12.1:
@@ -6646,7 +6642,7 @@ snapshots:
   '@storybook/addon-a11y@10.6.10(storybook@10.6.10(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1))':
     dependencies:
       '@storybook/global': 5.0.0
-      axe-core: 4.11.2
+      axe-core: 4.14.1
       storybook: 10.6.10(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1)
 
   '@storybook/addon-docs@10.6.10(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(storybook@10.6.10(@types/react@19.3.3)(prettier@3.10.1)(react@19.3.1))':
@@ -7217,8 +7213,6 @@ snapshots:
       possible-typed-array-names: 1.1.0
 
   axe-core@3.5.6: {}
-
-  axe-core@4.11.2: {}
 
   axe-core@4.12.1: {}
 
