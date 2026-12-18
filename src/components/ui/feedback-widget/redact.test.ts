@@ -2303,6 +2303,39 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
     )
   })
 
+  // tok4 seeds 5 and 6: a header value the first pass hid ends at an escaped quote, and main's
+  // passes then read the marker as a key and the name after it as that key's value.
+  it.each([
+    `\\"password \\":\\"x y\\"\\\\\\"v\\"\\n\\\\\\"tok\\ten\\\\\\":aAuthorization = ${V}\\t\\\\\\":token\\\\\\":{\\\\\\"a\\\\\\":\\\\\\"${V}\\\\\\"}\n`,
+    `\\\\\\"Cookie\\u0009\\\\\\"::}\\\\Cookie= ${V}\\""token"\\\\"password \\":{\\"a\\":\\"${V}\\"}\\\\], `,
+  ])('hides at least what main hides in %j', (text) => {
+    expect(redactSecrets(text)).not.toContain(V)
+  })
+
+  // tok4 seeds 5 and 8: the secret sits under a name split by whitespace (`pass\u0009word`), out of
+  // scope per redact.ts's top comment. Only the floor of main's passes hides it; pinned as today's
+  // output so a change to that floor shows here.
+  it.each([
+    [
+      `\\\\\\"Cookie\\\\\\":\\tAuthorization : ${V}""pass\\u0009word": ["${V}"]{\\t`,
+      `\\\\\\"Cookie\\\\\\":\\\\\\"[redacted]\\\\\\"""[redacted]\\[redacted]": ["[redacted]"]{\\[redacted]`,
+    ],
+    [
+      `{, \\\\\\"Cookie\\u0009":\\nx-api-key = ${V}"\\\\\\"pass\\u0009word\\\\\\":\\\\\\"${V}\\\\\\"\\\\{\n`,
+      `{, \\\\\\"Cookie\\u0009":[redacted]"\\\\\\"[redacted]\\[redacted]\\\\\\":\\\\\\"[redacted]\\\\\\"\\\\{\n`,
+    ],
+    [
+      `\\\\\\"v\\\\\\"\\\\\\\\"Cookie\\\\\\": x-api-key= ${V}\\"\\"pass\\u0009word\\": {\\"a\\":\\"${V}\\"}\\n`,
+      `\\\\\\"v\\\\\\"\\\\\\\\"Cookie\\\\\\": [redacted]\\"\\"[redacted]\\[redacted]\\": {\\"[redacted]\\":\\"[redacted]\\"}\\[redacted]`,
+    ],
+    [
+      `token"\\"Cookie\\":Authorization : ${V}\\":token\\":\\"1\\"a"pass\\u0009word":\\t${V}`,
+      `[redacted]"\\"Cookie\\":[redacted]\\":[redacted]\\":\\"[redacted]\\"[redacted]"[redacted]\\[redacted]":\\[redacted]`,
+    ],
+  ])('keeps the main floor under a whitespace-split name in %j', (text, expected) => {
+    expect(redactSecrets(text)).toBe(expected)
+  })
+
   it('hides a generated secret under every escape shape in scope, keeping JSON valid', () => {
     // Fixed-seed texts: a credential name (one letter maybe a `\u00XX` escape), whitespace and
     // separators written raw, as JSON escapes or %-encoded, in each context the normalizer reads.

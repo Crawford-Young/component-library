@@ -21,7 +21,8 @@
 // of the text would break it, the tokens that reading touched are hidden whole.
 // It runs twice: before the regex passes (header names, and names an escape hides from them) and
 // after them, on their output (every credential name). It only adds markers; hiding more than
-// needed is accepted, a leak is not.
+// needed is accepted, a leak is not. Its result never keeps a word more often than the regex
+// passes alone keep it on the raw text (`redactText`).
 // Out of scope (read only as written): text encoded twice (`%2522`); a name and value split only
 // by an escaped space (`token\\ S3CRET`); a credential name split by whitespace
 // (`pass\u0009word`); token shapes (JWT, base64, `SECRET_PATTERNS`) written with escapes; a value
@@ -36,9 +37,10 @@ const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
 // the main thread inside every patched console.warn/error; its time about doubles as its input
-// does (measured for #596 in Bun and Node, repeated names included). The worst shape measured is
-// escaped credential keys repeated (`"v", token\t":`), read by the normalizer before and after the
-// other passes: ~170-240 ms at this cap, where 0.51.1 took ~20-30 ms.
+// does (measured for #596 in Bun and Node, repeated names included). At this cap, escaped
+// credential keys repeated (`"v", token\t":`) take ~200 ms, and a header value ending at an escaped
+// quote repeated, which reruns every pass to keep the regex passes' floor (`redactText`), ~350 ms;
+// 0.51.1 took ~20-30 ms.
 // At most 7,900 characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
@@ -1034,6 +1036,12 @@ interface Edit {
 }
 
 const PERCENT_ESCAPE_LENGTH = 3
+// A word, for the floor `redactText` keeps under main's passes: a run of letters and digits.
+const WORD = /[A-Za-z0-9]+/g
+// The words of the markers, which a redaction adds rather than keeps.
+const MARKER_WORDS = new Set(['redacted', 'unparseable', 'url'])
+// How many times `redactText` reruns to hide words its first pass kept from main's passes.
+const FLOOR_ROUNDS = 3
 const UNICODE_DIGITS = 4
 const FIRST_PRINTABLE = 0x20
 const IS_HEX = /^[0-9A-Fa-f]+$/
@@ -1687,8 +1695,8 @@ function applyEdits(text: string, edits: readonly Edit[]): string {
  * stays valid, else every string or scalar that reading touched is hidden whole (a key with its
  * value), so a document never hides less than the same text would.
  */
-function redactNormalized(text: string, full: boolean): string {
-  const prose: Edit[] = []
+function redactNormalized(text: string, full: boolean, also: readonly Edit[] = []): string {
+  const prose: Edit[] = [...also]
   decodedRanges(text, 0, text.length, prose, full)
   if (!isJson(text)) return applyEdits(text, prose)
   const edits = jsonEdits(text, full)
@@ -1707,10 +1715,48 @@ function redactNormalized(text: string, full: boolean): string {
   return applyEdits(text, [...edits, ...hidden.map((token) => ({ ...token, text: JSON_REDACTED }))])
 }
 
-/** The normalized pass before and after the regex passes (see the top of this module). */
+/** The regex passes, as main had them before the normalizer. */
+function redactPatterns(text: string): string {
+  return redactEscapedHex(redactPlainText(redactEncoded(text)))
+}
+
+/** The normalized pass before and after the regex passes, the first also hiding `also`. */
+function redactRead(text: string, also: readonly Edit[]): string {
+  return redactNormalized(redactPatterns(redactNormalized(text, false, also)), true)
+}
+
+/** How many times each word (`WORD`) occurs in `text`. */
+function wordCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const [word] of text.matchAll(WORD)) counts.set(word, (counts.get(word) ?? 0) + 1)
+  return counts
+}
+
+/**
+ * The normalized pass before and after the regex passes (see the top of this module). Its first
+ * pass changes the text the regex passes read, which can lose a name they read before
+ * (`Authorization = S3CRET\t\":token\":{…}`). So the result never keeps a word more often than
+ * those passes alone do: every occurrence of such a word is hidden in the first pass too, until
+ * none is left (at most `FLOOR_ROUNDS` reruns).
+ */
 function redactText(text: string): string {
-  const headers = redactNormalized(text, false)
-  return redactNormalized(redactEscapedHex(redactPlainText(redactEncoded(headers))), true)
+  let out = redactRead(text, [])
+  const patterns = redactPatterns(text)
+  if (patterns === text) return out
+  const left = wordCounts(patterns)
+  const words = new Set<string>()
+  for (let round = 0; round < FLOOR_ROUNDS; round += 1) {
+    const before = words.size
+    for (const [word, count] of wordCounts(out)) {
+      if (count > (left.get(word) ?? 0) && !MARKER_WORDS.has(word)) words.add(word)
+    }
+    if (words.size === before) return out
+    const also = [...text.matchAll(WORD)]
+      .filter(([word]) => words.has(word))
+      .map(({ index, 0: word }) => ({ start: index, end: index + word.length, text: REDACTED }))
+    out = redactRead(text, also)
+  }
+  return out
 }
 
 /**
