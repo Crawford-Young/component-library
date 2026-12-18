@@ -49,7 +49,7 @@ changeset:
 
 # Apply pending changesets (bump versions + update changelogs)
 version:
-    pnpm changeset version
+    pnpm changeset version --allow-no-changes
 
 # Publish to npm (normally handled by CI)
 publish:
