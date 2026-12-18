@@ -189,6 +189,7 @@ export function DataTable<TData>({
                 return (
                   <TableHead
                     key={header.id}
+                    colSpan={header.colSpan}
                     data-pinned={pinned || undefined}
                     className={cn(meta.className, pinned && cn(PINNED, 'z-20'))}
                     aria-sort={

@@ -251,8 +251,8 @@ const DatePicker = ({
             setOpen(false)
           }}
           captionLayout={captionLayout}
-          fromYear={fromYear}
-          toYear={toYear}
+          startMonth={new Date(fromYear, 0, 1)}
+          endMonth={new Date(toYear, 11, 31)}
           classNames={calendarClassNames}
           components={calendarComponents}
         />
@@ -339,8 +339,8 @@ const DateRangePicker = ({
           onSelect={onValueChange}
           numberOfMonths={2}
           captionLayout={captionLayout}
-          fromYear={fromYear}
-          toYear={toYear}
+          startMonth={new Date(fromYear, 0, 1)}
+          endMonth={new Date(toYear, 11, 31)}
           classNames={calendarClassNames}
           components={calendarComponents}
         />
