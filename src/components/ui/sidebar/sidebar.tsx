@@ -22,13 +22,15 @@ function getPreferCollapsed(): boolean {
   }
 }
 
-function getServerPreferCollapsed(): boolean {
-  return false
-}
-
-/** The preference is read once; nothing to subscribe to. */
+/** `true` on the client after hydration, `false` on the server and during hydration. */
 function subscribeNever(): () => void {
   return () => {}
+}
+function getClientSnapshot(): boolean {
+  return true
+}
+function getServerSnapshot(): boolean {
+  return false
 }
 
 export interface SidebarProps {
@@ -52,22 +54,19 @@ export function Sidebar({
   onCollapsedChange,
   className,
 }: SidebarProps): React.JSX.Element {
-  // The server snapshot is "expanded", so hydration matches the server; the client snapshot (phone
-  // width, or a stored wide-screen preference) applies in the pass right after, never during
-  // hydration. A toggle then pins the state; until then the preference decides.
-  const preferCollapsed = React.useSyncExternalStore(
-    subscribeNever,
-    getPreferCollapsed,
-    getServerPreferCollapsed,
-  )
-  const [toggled, setToggled] = React.useState<boolean | null>(null)
+  // Hydration renders expanded to match the server. The first client render after it reads the
+  // preference (phone width, or a stored wide-screen collapse) once and latches it, so a later
+  // viewport change never flips the sidebar on an unrelated re-render; a toggle replaces it.
+  const isClient = React.useSyncExternalStore(subscribeNever, getClientSnapshot, getServerSnapshot)
+  const [latched, setLatched] = React.useState<boolean | null>(null)
+  if (isClient && latched === null) setLatched(getPreferCollapsed())
   const controlled = collapsedProp !== undefined
-  const collapsed = controlled ? collapsedProp : (toggled ?? preferCollapsed)
+  const collapsed = controlled ? collapsedProp : (latched ?? false)
 
   function handleToggle(): void {
     const next = !collapsed
     if (!controlled) {
-      setToggled(next)
+      setLatched(next)
       try {
         localStorage.setItem('sidebar-collapsed', String(next))
       } catch {
