@@ -863,8 +863,9 @@ export function CalendarEventChip({
             onPointerUp={cancelLongPress}
             onPointerCancel={cancelLongPress}
             onContextMenu={(e) => {
-              // A long press raises the browser's context menu; the press already selected.
-              if (longPressFiredRef.current) e.preventDefault()
+              // A long press raises the browser's context menu, possibly before the select timer
+              // (Android holds ~400ms); suppress it while pending or after it fired (#314).
+              if (longPressRef.current !== null || longPressFiredRef.current) e.preventDefault()
             }}
             onPointerDown={(e) => {
               startLongPress(e)
