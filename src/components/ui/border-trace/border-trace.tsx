@@ -12,21 +12,19 @@ const DEFAULT_APPEAR_DELAY_MS = 150 // MOTION.fast — suppress the flash on sub
 
 /** True once `delayMs` has elapsed since the gate became active; false while waiting or inactive. */
 function useAppeared(active: boolean, delayMs: number): boolean {
-  const [appeared, setAppeared] = React.useState(delayMs <= 0 && active)
+  const [elapsed, setElapsed] = React.useState(false)
+  // A new wait (gate toggled or delay changed) restarts the clock: reset during render, not in an effect.
+  const [wait, setWait] = React.useState({ active, delayMs })
+  if (wait.active !== active || wait.delayMs !== delayMs) {
+    setWait({ active, delayMs })
+    setElapsed(false)
+  }
   React.useEffect(() => {
-    if (!active) {
-      setAppeared(false)
-      return
-    }
-    if (delayMs <= 0) {
-      setAppeared(true)
-      return
-    }
-    setAppeared(false)
-    const t = setTimeout(() => setAppeared(true), delayMs)
+    if (!active || delayMs <= 0) return
+    const t = setTimeout(() => setElapsed(true), delayMs)
     return () => clearTimeout(t)
   }, [active, delayMs])
-  return appeared
+  return active && (delayMs <= 0 || elapsed)
 }
 
 type ResolvePhase = 'idle' | 'expanding' | 'settled' | 'departing' | 'done'
@@ -45,16 +43,14 @@ function useResolvePhase(
   const [phase, setPhase] = React.useState<ResolvePhase>('idle')
   const completed = React.useRef(false)
   const cb = React.useRef(onResolveComplete)
-  cb.current = onResolveComplete
-
   React.useEffect(() => {
-    if (!resolved || !pending || phase !== 'idle') return
-    if (!appeared) {
-      setPhase('done')
-      return
-    }
-    setPhase(reduced ? 'settled' : 'expanding')
-  }, [resolved, pending, appeared, reduced, phase])
+    cb.current = onResolveComplete
+  })
+
+  // Latch on the first resolved=true seen while pending (derived during render, not in an effect).
+  if (resolved && pending && phase === 'idle') {
+    setPhase(!appeared ? 'done' : reduced ? 'settled' : 'expanding')
+  }
 
   React.useEffect(() => {
     if (phase === 'expanding' || phase === 'settled' || phase === 'departing') {
