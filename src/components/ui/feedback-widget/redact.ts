@@ -9,6 +9,22 @@
 // remaining regex either starts only at the beginning of a run (a captured non-run character or
 // `^` before it, so no two starts rescan the same run) or has bounded, non-overlapping
 // quantifiers. Input past a cap is dropped unscanned.
+//
+// The normalizer (#596) reads text the way a person reads it after decoding. In one pass it
+// decodes `%XX`, `\uXXXX` and JSON string escapes at any nesting level (a backslash run before a
+// character is one unit; the run of 2^L - 1 before a `"` gives its JSON level), and it reads
+// CR / CRLF / tab / whitespace around a `:` or `=` as a gap. On the decoded text it finds
+// credential names in JSON keys, headers, form and query names, prose, URL userinfo and HTML
+// `value` / `content` attributes. Each decoded character keeps the source span it came from (the
+// offset map, `Reading.from` / `to`), so a match hides whole source units and an escaped key keeps
+// its spelling. A JSON document stays valid: its strings are read one by one, and where a reading
+// of the text would break it, the tokens that reading touched are hidden whole.
+// It runs twice: before the regex passes (header names, and names an escape hides from them) and
+// after them, on their output (every credential name). It only adds markers; hiding more than
+// needed is accepted, a leak is not.
+// Out of scope: text encoded twice (`%2522`), a name and value split only by an escaped space
+// (`token\\ S3CRET`), a credential name split by whitespace (`pass\u0009word`), and token shapes
+// (JWT, base64, `SECRET_PATTERNS`) written with escapes; those are read only as written.
 
 export const REDACTED = '[redacted]'
 
@@ -17,9 +33,10 @@ const UNPARSEABLE_URL = '[unparseable url]'
 const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
-// the main thread inside every patched console.warn/error, linear in its input: about 230 ms per
-// MB in the worst shape measured (`%22 ` repeated, each run decoded and redacted on its own), so
-// up to ~35 ms at this cap. At most 7,900 characters are kept, so a larger scan only costs time.
+// the main thread inside every patched console.warn/error, linear in its input. The worst shapes
+// measured (#596, Bun) are escaped credential keys repeated (`"v", token\t":`), read by the
+// normalizer before and after the other passes: ~180 ms at this cap, where 0.51.1 took ~20 ms.
+// At most 7,900 characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
 const MAX_TOKEN_LOOKBACK = 512
@@ -97,6 +114,8 @@ const BACKSLASH = '\\'
 const NEWLINE = '\n'
 const JSON_SPACE = ' \t\r\n'
 // A scalar ends at whitespace, punctuation, a quote or a backslash (a quote of an outer string).
+// What ends a JSON scalar value after its key.
+const SCALAR_END = ',}]'
 const SCALAR_STOP = /[\s,"\\[\]{}]/
 // A quote, the name (optionally itself in deeper quotes: `"\"token\"":`), a quote of the same
 // level, any JSON whitespace, a colon. Groups: the opening backslash run, the deeper quote opening
@@ -154,6 +173,22 @@ function skipSpace(text: string, start: number): number {
  * that string and ends it too.
  */
 function scanContainer(text: string, start: number, level: number, json = false): number {
+  // A string a level deeper is read both ways, as one string (its brackets no container's, #595)
+  // and as text; the container goes on to the later end, hiding more where the two disagree.
+  return Math.max(
+    scanBrackets(text, start, level, json, true),
+    scanBrackets(text, start, level, json, false),
+  )
+}
+
+/** `scanContainer`'s scan, with strings deeper than `level` skipped whole or read through. */
+function scanBrackets(
+  text: string,
+  start: number,
+  level: number,
+  json: boolean,
+  skipDeeper: boolean,
+): number {
   let depth = 0
   let run = 0
   let i = start
@@ -167,9 +202,9 @@ function scanContainer(text: string, start: number, level: number, json = false)
     if (char === QUOTE) {
       const found = quoteLevel(run)
       if (found < level) return i - run
-      if (found === level) {
-        if (json) return i
-        i = scanString(text, i, level)
+      if (found === level && json) return i
+      if (found === level || skipDeeper) {
+        i = scanString(text, i, found)
         run = 0
         continue
       }
@@ -955,8 +990,697 @@ function redactEscapedHex(text: string): string {
   )
 }
 
+// --- Normalized pass: names read after every escape decodes (#596) ------------------------------
+//
+// The passes above read each shape where it is written. This one reads their output again with
+// its escapes decoded into a `Reading`: one character per unit of source, each unit a raw
+// character, a `%XX` escape, or a backslash run with the character it escapes (`\uXXXX` whole).
+// `from` / `to` keep every unit's source span, so a value found in the decoded text is cut out of
+// the original along whole units: no escape is ever split, and a JSON string stays valid at every
+// level. A `"` keeps its escape level (`quoteLevel` of its backslash run), so a quoted value
+// closes at a quote of its own level and stops at a lower one (the string around it closing).
+
+/** A stretch of source with its escapes decoded, each decoded character mapped back. */
+interface Reading {
+  /** The text read; `from` / `to` index into it. */
+  readonly source: string
+  readonly chars: string
+  /** Where each character's unit starts in the source. */
+  readonly from: readonly number[]
+  /** Where each character's unit ends in the source. */
+  readonly to: readonly number[]
+  /** The escape level of each `"`; -1 for every other character. */
+  readonly levels: readonly number[]
+  /** Whether each character was written as an escape (`%XX`, `\…`) rather than as itself. */
+  readonly escaped: readonly boolean[]
+  /** Whether each character was written as a `%XX` escape of its own. */
+  readonly percent: readonly boolean[]
+  /** Whether a one-letter escape (`\n`, `\t`…) was read, so a letter reading differs. */
+  readonly letters: boolean
+  /** The tables `nextStop` built for this reading, by kind. */
+  readonly stops: Map<string, Int32Array>
+}
+
+/** A source range to replace, with what replaces it. */
+interface Edit {
+  readonly start: number
+  readonly end: number
+  readonly text: string
+}
+
+const PERCENT_ESCAPE_LENGTH = 3
+const UNICODE_DIGITS = 4
+const FIRST_PRINTABLE = 0x20
+const IS_HEX = /^[0-9A-Fa-f]+$/
+const SPACE = ' '
+
+/** A decoded control character reads as a space: only a raw line break ends a line. */
+const printable = (char: string): string => (char.charCodeAt(0) < FIRST_PRINTABLE ? SPACE : char)
+
+/** The character at `i` (before `end`), with a `%XX` escape decoded, and where the next starts. */
+function atom(text: string, i: number, end: number): readonly [string, number] {
+  if (i >= end) return ['', i]
+  const hex = text.slice(i + 1, i + PERCENT_ESCAPE_LENGTH)
+  if (text.charAt(i) === '%' && i + PERCENT_ESCAPE_LENGTH <= end && IS_HEX.test(hex)) {
+    return [printable(String.fromCharCode(parseInt(hex, HEX_RADIX))), i + PERCENT_ESCAPE_LENGTH]
+  }
+  return [text.charAt(i), i + 1]
+}
+
+/** The character four (possibly `%XX`-written) hex digits at `start` spell, and their end. */
+function unicodeEscape(text: string, start: number, end: number): readonly [string, number] {
+  let digits = ''
+  let i = start
+  for (let n = 0; n < UNICODE_DIGITS; n += 1) {
+    const [digit, next] = atom(text, i, end)
+    digits += digit
+    i = next
+  }
+  return digits.length === UNICODE_DIGITS && IS_HEX.test(digits)
+    ? [printable(String.fromCharCode(parseInt(digits, HEX_RADIX))), i]
+    : ['', start]
+}
+
+/**
+ * `text` from `start` to `end` decoded: `%XX` once, then each backslash run (`%5C` counts) with
+ * the character after it as one unit, at any JSON level. A one-letter escape reads as a space,
+ * or as its letter when `letters` (so `x\\token` still reads `xtoken`); a run left at the end
+ * reads as nothing.
+ */
+function decode(text: string, start: number, end: number, letters: boolean): Reading {
+  const chars: string[] = []
+  const from: number[] = []
+  const to: number[] = []
+  const levels: number[] = []
+  const escaped: boolean[] = []
+  const percent: boolean[] = []
+  let sawLetter = false
+  const push = (char: string, unitStart: number, unitEnd: number, level: number): void => {
+    chars.push(char)
+    from.push(unitStart)
+    to.push(unitEnd)
+    levels.push(char === QUOTE ? level : -1)
+    escaped.push(unitEnd - unitStart > 1)
+    percent.push(unitEnd - unitStart === PERCENT_ESCAPE_LENGTH && text.charAt(unitStart) === '%')
+  }
+  let i = start
+  while (i < end) {
+    let [char, next] = atom(text, i, end)
+    if (char !== BACKSLASH) {
+      push(char, i, next, 0)
+      i = next
+      continue
+    }
+    let run = 0
+    while (char === BACKSLASH) {
+      run += 1
+      ;[char, next] = atom(text, next, end)
+    }
+    if (char === 'u') {
+      const [decoded, after] = unicodeEscape(text, next, end)
+      if (decoded !== '') {
+        push(decoded, i, after, quoteLevel(run))
+        i = after
+        continue
+      }
+    }
+    if (ESCAPE_LETTER.test(char)) {
+      sawLetter = true
+      push(letters ? char : SPACE, i, next, 0)
+    } else if (char !== '') push(char, i, next, quoteLevel(run))
+    i = next
+  }
+  return {
+    chars: chars.join(''),
+    from,
+    to,
+    levels,
+    escaped,
+    percent,
+    letters: sawLetter,
+    source: text,
+    stops: new Map(),
+  }
+}
+
+// A name (a run of name characters, `[redacted]` included), up to 16 spaces or quotes (a JSON
+// key's closing quote), a `:` or `=`, and the spaces after it, a form `+` included. Starts only
+// where a run starts.
+const NORMALIZED_NAME = /(?<![\w.[\]/-])([\w.[\]/-]+)([\s"']{0,16})([:=])(?:[^\S\n]|\+){0,16}/g
+const NAME_RUN = /[\w.[\]/-]+/g
+// A header name is read with any prefix (`XCookie`, `my_cookie`), and its value to the line end.
+const HEADER_WORD = /cookie|authorization/i
+// A name main's header-line pass reads to the line end.
+const LINE_NAME = /cookie|authorization|x-api-key/i
+// A character that can go on a base64 / hex token, so a marker it follows didn't end the token.
+const TAIL_CHAR = /[A-Za-z0-9+/_=-]/
+// A marker's tail that goes with it: a token joiner, after any form spaces (`+-zKLlW==`).
+const MARKER_TAIL = /^\+*[/_=-]/
+// What ends a value right after a marker, written as itself (an escaped one is part of the value).
+const MARKER_END = /[,;&+}\])"]/
+// A value starting with one of these is no value (`token: , next`, `{"password": }`).
+const NO_VALUE = /[,;}\])]/
+// What a JSON string can be followed by; a quote then anything else opens a value.
+const AFTER_STRING = /[,}\]:"]/
+// A quoted value holding only these is the gap between two JSON strings (`"token: ","x"`).
+const STRING_GAP = /[\s,:{}[\]]/
+const CARRIAGE_RETURN = '\r'
+const WHITESPACE = /\s/
+const LINE_SPACE = /[^\S\n]/
+const INNER_SPACE = /\S\s+\S/
+const ENCODED_REDACTED = encodeURIComponent(REDACTED)
+const VALUE_ATTRIBUTE = /^(?:value|content)$/i
+const NORMALIZED_TAG = /<[A-Za-z][^<]*/g
+const TAG_ATTRIBUTE = /(?<![\w:-])([\w:-]+)\s*=\s*/g
+const AUTHORITY_END = /[/?#\s"'<>\\]/
+const URL_SCHEME_END = '://'
+// A one-letter escape behind four or more backslashes (a `\n` two JSON levels down or deeper).
+const DEEP_LETTER_ESCAPE = /^(?:\\|%5[Cc]){4,}[bfnrt]$/
+const UNIT_BACKSLASH = /\\|%5[Cc]/g
+const ENCODED_HEX_RUN = /(?<![A-Za-z0-9])[0-9A-Fa-f]{32,}([A-Za-z0-9+/_=-]*)/g
+
+/** Whether `name` before `separator` names a credential, an earlier marker included (#511). */
+function namesCredential(name: string, separator: string): boolean {
+  return (
+    name.endsWith(REDACTED) ||
+    isProseCredential(name, true) ||
+    (separator === '=' && isSensitiveParamName(name))
+  )
+}
+
+/**
+ * For each index of `reading`, the first index at or after it where `stops` holds (the text's
+ * length when none does). Built once per `kind` and kept on the reading, so every scan below
+ * costs one lookup however many names start one: a value is never walked twice.
+ */
+function nextStop(reading: Reading, kind: string, stops: (i: number) => boolean): Int32Array {
+  const cached = reading.stops.get(kind)
+  if (cached !== undefined) return cached
+  const { length } = reading.chars
+  const next = new Int32Array(length + 1)
+  next[length] = length
+  for (let i = length - 1; i >= 0; i -= 1) next[i] = stops(i) ? i : next[i + 1]
+  reading.stops.set(kind, next)
+  return next
+}
+
+/** The first character at or after `start` that is not whitespace. */
+function nextVisible(reading: Reading, start: number): number {
+  const { chars } = reading
+  return nextStop(reading, 'visible', (i) => !WHITESPACE.test(chars.charAt(i)))[start]
+}
+
+/** The first character at or after `start` that is not a space or tab on the same line. */
+function nextOnLine(reading: Reading, start: number): number {
+  const { chars } = reading
+  return nextStop(reading, 'line', (i) => !LINE_SPACE.test(chars.charAt(i)))[start]
+}
+
+/** Whether `start` holds an earlier pass's marker that nothing of a value goes on after. */
+function isWholeMarker(reading: Reading, start: number): boolean {
+  const { chars, escaped } = reading
+  const next = start + REDACTED.length
+  const char = chars.charAt(next)
+  return (
+    chars.startsWith(REDACTED, start) &&
+    (next === chars.length || WHITESPACE.test(char) || (!escaped[next] && MARKER_END.test(char)))
+  )
+}
+
+/**
+ * Where the quoted value opening at `open` ends: a `"` value at its closing quote (a `"` of its
+ * own level) or a lower-level `"` (the string around it closed); a `'` value at a `'` or any `"`
+ * (it may sit in JSON); either at a raw line break when `lines`, else at `limit`.
+ */
+function quoteEnd(reading: Reading, open: number, limit: number, lines: boolean): number {
+  const { chars, levels } = reading
+  const quote = chars.charAt(open)
+  const level = levels[open]
+  const ends = nextStop(reading, `${quote}${level}${lines}`, (i) => {
+    const char = chars.charAt(i)
+    if (char === QUOTE) return quote === "'" || levels[i] <= level
+    return char === quote || (lines && isLineBreak(chars, i))
+  })
+  return Math.min(ends[open + 1], limit)
+}
+
+/** Whether the quoted value opening at `open` closes at `end` (rather than stopping there). */
+function closesAt(reading: Reading, open: number, end: number): boolean {
+  const { chars, levels } = reading
+  return (
+    end < chars.length &&
+    chars.charAt(end) === chars.charAt(open) &&
+    (chars.charAt(open) === "'" || levels[end] === levels[open])
+  )
+}
+
+/** Whether a raw line break (`\n`, or the `\r` of a `\r\n`) is at `i`. */
+function isLineBreak(chars: string, i: number): boolean {
+  const char = chars.charAt(i)
+  return char === NEWLINE || (char === CARRIAGE_RETURN && chars.charAt(i + 1) === NEWLINE)
+}
+
+/** Whether the quoted value from `open` to `end` holds only a gap between JSON strings. */
+function isStringGap(reading: Reading, open: number, end: number): boolean {
+  const { chars } = reading
+  return nextStop(reading, 'gap', (i) => !STRING_GAP.test(chars.charAt(i)))[open + 1] >= end
+}
+
+/** Where a header value at `start` ends: the line end or a quote that closes a JSON string. */
+function headerValueEnd(reading: Reading, start: number): number {
+  const { chars } = reading
+  return nextStop(reading, 'header', (i) => {
+    const char = chars.charAt(i)
+    if (char !== QUOTE) return char === NEWLINE
+    const after = nextVisible(reading, i + 1)
+    return after === chars.length || AFTER_STRING.test(chars.charAt(after))
+  })[start]
+}
+
+/**
+ * Where a bracketed value at `start` ends. After a quoted key (its quote at `level`) that is its
+ * closing bracket as `scanContainer` reads the source, but no later than the line end or a `"`
+ * of a lower level (the string around the key closed); after a bare name, as a header value
+ * ends. A bracket inside one already scanned ends where that one does, so no text is scanned
+ * twice.
+ */
+function bracketEnd(reading: Reading, start: number, level: number): number {
+  const { chars, levels } = reading
+  if (level === -1) return headerValueEnd(reading, start)
+  const line = nextStop(
+    reading,
+    `bracket${level}`,
+    (i) => chars.charAt(i) === NEWLINE || (levels[i] !== -1 && levels[i] < level),
+  )[start]
+  return Math.min(line, containerEnd(reading, start, level))
+}
+
+/**
+ * The unit after the bracket closing the one at `start`, as `scanContainer` reads the source. A
+ * bracket inside one already scanned ends where that one does, so no text is scanned twice.
+ */
+function containerEnd(reading: Reading, start: number, level: number): number {
+  let scanned = reading.stops.get('scanned')
+  if (!scanned) {
+    scanned = Int32Array.of(-1)
+    reading.stops.set('scanned', scanned)
+  }
+  const { from, source } = reading
+  if (start >= scanned[0]) scanned[0] = unitAt(reading, scanContainer(source, from[start], level))
+  return scanned[0]
+}
+
+/** The index of the first unit of `reading` starting at or after source offset `offset`. */
+function unitAt(reading: Reading, offset: number): number {
+  const { from } = reading
+  let low = 0
+  let high = from.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (from[middle] < offset) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+/** Where an unquoted value at `start` ends: whitespace, a quote, or a raw `&`. */
+function wordEnd(reading: Reading, start: number): number {
+  const { chars, escaped } = reading
+  return nextStop(reading, 'word', (i) => {
+    const char = chars.charAt(i)
+    return WHITESPACE.test(char) || char === QUOTE || (char === '&' && !escaped[i])
+  })[start]
+}
+
+/**
+ * The decoded range a credential name's value at `start` hides, as [start, end]; an empty range
+ * when there is none. A quoted value goes to its closing quote; one deeper than a quoted key is
+ * no value of it. A quote with only a JSON gap before the next string closes the string the name
+ * ends (`"token: ","x"`, no key `level`), so the next string is the value, unless it is a key. A
+ * marker with nothing after it is no value, and an unfinished one goes on as a word. A header
+ * value goes to its line end; a bracket as `bracketEnd` reads it; a word to its end.
+ */
+function valueRange(
+  reading: Reading,
+  start: number,
+  header: boolean,
+  level: number,
+): readonly [number, number] {
+  const { chars, levels } = reading
+  const first = chars.charAt(start)
+  if (first === QUOTE && level !== -1 && levels[start] > level) return [start, start]
+  if (first === QUOTE || first === "'") {
+    const end = quoteEnd(reading, start, chars.length, true)
+    if (level === -1 && first === QUOTE && isStringGap(reading, start, end)) {
+      // A gap left open (`"Cookie :": {` then a line break) is a key's quote: the value is no
+      // string, and the passes that read the brackets hide it.
+      if (!closesAt(reading, start, end)) return [start, start]
+      const next = quoteEnd(reading, end, chars.length, true)
+      const key = chars.charAt(nextVisible(reading, next + 1)) === ':'
+      return closesAt(reading, end, next) && key ? [start, start] : [end + 1, next]
+    }
+    return [start + 1, end]
+  }
+  if (isWholeMarker(reading, start)) return [start, start]
+  if (chars.startsWith(REDACTED, start)) return [start, wordEnd(reading, start)]
+  if (header) return [start, headerValueEnd(reading, start)]
+  if (NO_VALUE.test(first)) return [start, start]
+  if (first === '{' || first === '[') return [start, bracketEnd(reading, start, level)]
+  return [start, wordEnd(reading, start)]
+}
+
+/**
+ * Where the value at `start` of a name an earlier value hid ends, as main's passes read it: a
+ * bracketed value at its closing bracket in the source, any other at the line end as written.
+ */
+function hiddenNameEnd(reading: Reading, start: number, container: boolean, level: number): number {
+  const { chars, escaped } = reading
+  if (container) return containerEnd(reading, start, level)
+  return nextStop(reading, 'raw-line', (i) => chars.charAt(i) === NEWLINE && !escaped[i])[start]
+}
+
+/**
+ * Whether the unit at `i` is a letter or `\u` escape (`\t`, `\\n`, `\u0020`): written with
+ * something other than the character it reads as, and not as a `%XX`.
+ */
+function isLetterEscape(reading: Reading, i: number): boolean {
+  const { escaped, percent, chars, source, to } = reading
+  return escaped[i] && !percent[i] && source.charAt(to[i] - 1) !== chars.charAt(i)
+}
+
+/**
+ * Every credential name's value in `reading`, as decoded ranges. `full` reads every credential
+ * name. Without it (the pass before the regex passes) it reads header names (no bracketed value
+ * of a quoted header key: the key pass hides that whole), a name with an escape between it and its
+ * value (`sid\t=`), a key's value naming a credential itself (`"token":tokentoken\tS3CRET`, whose
+ * name the key pass would hide), and any name inside a value it already hid, whose value then runs
+ * to the line end or its closing bracket, as the regex passes would have read it.
+ */
+function nameValues(
+  reading: Reading,
+  add: (start: number, end: number) => void,
+  full: boolean,
+): void {
+  const { chars, levels } = reading
+  // Where the values this pass hid end: a name inside one has its value hidden here, since the
+  // passes after this one no longer see it (`"Cookie":"auth":S3CRET`, `Cookie: a\"pass\tword\":`).
+  let covered = -1
+  const hide = (from: number, to: number, marks = true): void => {
+    if (marks) covered = Math.max(covered, to)
+    add(from, to)
+  }
+  NORMALIZED_NAME.lastIndex = 0
+  for (let match = NORMALIZED_NAME.exec(chars); match;) {
+    const [whole, name, gap, separator] = match
+    const start = match.index + whole.length
+    const header = HEADER_WORD.test(name)
+    const quote = gap.indexOf(QUOTE)
+    const level = quote === -1 ? -1 : levels[match.index + name.length + quote]
+    const first = chars.charAt(start)
+    // A key ending in a marker (`"secret [redacted]":1`) names a string value only.
+    const hiddenKey = name.endsWith(REDACTED) && quote !== -1 && first !== QUOTE
+    const credential = namesCredential(name, separator) && !hiddenKey
+    const container = first === '{' || first === '['
+    const named = match.index + name.length
+    // An escape main's passes read as written (`sid \"\t:`, `password \n: \n`) before the value.
+    const escapedGap =
+      nextStop(reading, 'gap-escape', (i) => isLetterEscape(reading, i))[named] < start
+    // A header name keeps its value to the line end there, however much of it was hidden.
+    const hidden = match.index < covered && (start >= covered || LINE_NAME.test(name))
+    const early = (header && !(level !== -1 && container)) || (credential && escapedGap) || hidden
+    if (full ? header || credential : early) {
+      const [from, to] = valueRange(reading, start, header, level)
+      // Before main's passes, a quoted key's word value ends as a JSON scalar does, so their
+      // brackets still close; the pass after them reads the marker on as a word.
+      const scalar = !full && !header && level !== -1 && from === start && !container
+      const ends =
+        scalar && nextStop(reading, 'scalar', (i) => SCALAR_END.includes(chars.charAt(i)))
+      // A name this pass hid (`"token\t":x-api-key = S3CRET\n…`) loses main's reading of its
+      // value, which runs past written line breaks: its value goes on to the line end as written,
+      // or to its closing bracket.
+      const late = hidden && !full ? hiddenNameEnd(reading, start, container, level) : 0
+      const end = Math.max(late, ends ? Math.min(to, ends[from]) : to)
+      // A header's line value with no quote in or before it ends in the key it is in
+      // (`"Set-Cookie: x":`), whose name main's passes still read as the header's.
+      const quoted = nextStop(reading, 'quote', (i) => chars.charAt(i) === QUOTE)[start] < end
+      hide(from, end, !header || quoted)
+    } else if (credential) {
+      const end = wordEnd(reading, start)
+      const next = nextOnLine(reading, end)
+      const wordNamed = isProseCredential(chars.slice(start, end), false)
+      if (wordNamed && next > end) hide(...valueRange(reading, next, false, -1))
+    }
+    // A value is read for names too (`"token":aCookie: S3CRET`): its edit and theirs merge.
+    NORMALIZED_NAME.lastIndex = start
+    match = NORMALIZED_NAME.exec(chars)
+  }
+}
+
+/**
+ * The `value` / `content` attributes of every tag in `reading` another attribute names a
+ * credential. A double-quoted value holding only a JSON gap is the string around the tag
+ * closing (`value=","n":1`), not a value.
+ */
+function tagValues(reading: Reading, add: (start: number, end: number) => void): void {
+  const { chars } = reading
+  NORMALIZED_TAG.lastIndex = 0
+  for (const tag of chars.matchAll(NORMALIZED_TAG)) {
+    const end = tag.index + tag[0].length
+    const values: [number, number][] = []
+    let credential = false
+    const body = tag[0]
+    TAG_ATTRIBUTE.lastIndex = 0
+    for (let attr = TAG_ATTRIBUTE.exec(body); attr;) {
+      const start = tag.index + attr.index + attr[0].length
+      const first = chars.charAt(start)
+      const quoted = first === QUOTE || first === "'"
+      const close = quoted
+        ? quoteEnd(reading, start, end, true)
+        : Math.min(wordEnd(reading, start), end)
+      const range: [number, number] = quoted ? [start + 1, close] : [start, close]
+      if (first === QUOTE && isStringGap(reading, start, close)) range[1] = start
+      else if (VALUE_ATTRIBUTE.test(attr[1])) values.push(range)
+      else credential ||= isProseCredential(chars.slice(range[0], range[1]), true)
+      // After a value that never closed, the tag is read on from inside it (#504).
+      const closed = !quoted || closesAt(reading, start, close)
+      TAG_ATTRIBUTE.lastIndex = (closed ? Math.max(range[1], start + 1) : start + 1) - tag.index
+      attr = TAG_ATTRIBUTE.exec(body)
+    }
+    if (credential) for (const [from, to] of values) add(from, to)
+  }
+}
+
+/** The password of every URL's userinfo (`scheme://user:password@host`) in `reading`. */
+function userinfoValues(reading: Reading, add: (start: number, end: number) => void): void {
+  const { chars } = reading
+  for (let scheme = chars.indexOf(URL_SCHEME_END); scheme !== -1;) {
+    const start = scheme + URL_SCHEME_END.length
+    let colon = -1
+    let at = -1
+    let end = start
+    for (; end < chars.length && !AUTHORITY_END.test(chars.charAt(end)); end += 1) {
+      if (chars.charAt(end) === '@') at = end
+      else if (chars.charAt(end) === ':' && colon === -1) colon = end
+    }
+    if (colon !== -1 && colon < at) add(colon + 1, at)
+    scheme = chars.indexOf(URL_SCHEME_END, end)
+  }
+}
+
+/**
+ * Whether the character at `at` is a one-letter escape two or more JSON levels down: a run of
+ * 2^k backslashes (k >= 2) before the letter, inside a string whose quote (the latest `"` before
+ * it) is at level k or deeper. Anywhere else such a run is literal backslashes (`C:\\\\n…`).
+ */
+function isDeepEscape(text: string, reading: Reading, at: number): boolean {
+  if (at < 0) return false
+  const unit = text.slice(reading.from[at], reading.to[at])
+  if (!DEEP_LETTER_ESCAPE.test(unit)) return false
+  const run = unit.split(UNIT_BACKSLASH).length - 1
+  return quoteLevelBefore(reading, at) >= Math.floor(Math.log2(run))
+}
+
+/** The escape level of the latest `"` before `at` in `reading`; -1 when none is. */
+function quoteLevelBefore(reading: Reading, at: number): number {
+  const { chars, levels } = reading
+  let table = reading.stops.get('quoteBefore')
+  if (table === undefined) {
+    table = new Int32Array(chars.length + 1)
+    let level = -1
+    for (let i = 0; i < chars.length; i += 1) {
+      table[i] = level
+      if (chars.charAt(i) === QUOTE) level = levels[i]
+    }
+    reading.stops.set('quoteBefore', table)
+  }
+  return table[at]
+}
+
+/**
+ * Every run of 32+ hex digits some of which are `%XX`-written (`q=%30%31…`), or right after a
+ * one-letter escape two or more JSON levels down (`\\\\n<hex>`, where the hex pass stops reading),
+ * with its tail unless the tail names something. Before main's passes (`full` off) only a run
+ * written with `%XX` digits is read, so the hex pass never splits it from its tail (#560).
+ */
+function encodedHexValues(
+  text: string,
+  reading: Reading,
+  add: (start: number, end: number) => void,
+  full: boolean,
+): void {
+  const { chars, percent } = reading
+  for (const run of chars.matchAll(ENCODED_HEX_RUN)) {
+    const end = run.index + run[0].length
+    const digitsEnd = end - run[1].length
+    const deep = full && isDeepEscape(text, reading, run.index - 1)
+    if (!deep && !percent.slice(run.index, digitsEnd).includes(true)) continue
+    add(run.index, namesSomething(run[1]) ? digitsEnd : end)
+  }
+}
+
+/**
+ * The tail of each earlier marker that a token joiner starts (`[redacted]-abc9`, `[redacted]==`;
+ * a form `+` only right after an escape), unless it names something: the hex pass leaves it.
+ */
+function markerTails(reading: Reading, add: (start: number, end: number) => void): void {
+  const { chars, escaped } = reading
+  for (let at = chars.indexOf(REDACTED); at !== -1;) {
+    const after = at + REDACTED.length
+    let end = after
+    while (end < chars.length && TAIL_CHAR.test(chars.charAt(end))) end += 1
+    const tail = chars.slice(after, end)
+    const joined = !tail.startsWith('+') || escaped[at - 1] === true
+    if (MARKER_TAIL.test(tail) && joined && !namesSomething(tail)) add(at, end)
+    at = chars.indexOf(REDACTED, end)
+  }
+}
+
+/** Every source range `text` from `start` to `end` hides once decoded, both readings. */
+function decodedRanges(
+  text: string,
+  start: number,
+  end: number,
+  edits: Edit[],
+  full: boolean,
+): void {
+  const read = (reading: Reading, all: boolean): void => {
+    const { chars } = reading
+    // A unit written with a `%` (a `%XX`, or an escape like `%5Cn`) makes the marker percent-encoded.
+    const written = (i: number): boolean => text.charAt(reading.from[i]) === '%'
+    const add = (from: number, to: number): void => {
+      const marker = to - from === REDACTED.length && chars.startsWith(REDACTED, from)
+      if (nextVisible(reading, from) >= to || marker) return
+      const cut = { start: reading.from[from], end: reading.to[to - 1] }
+      const encoded = nextStop(reading, 'written', written)[from] < to
+      edits.push({ ...cut, text: encoded ? ENCODED_REDACTED : REDACTED })
+    }
+    nameValues(reading, add, full)
+    tagValues(reading, add)
+    if (!all) return
+    encodedHexValues(text, reading, add, full)
+    if (!full) return
+    userinfoValues(reading, add)
+    markerTails(reading, add)
+  }
+  const spaces = decode(text, start, end, false)
+  read(spaces, true)
+  if (spaces.letters) read(decode(text, start, end, true), false)
+}
+
+/** Whether a JSON key's decoded name, as one word, is a credential name or a header name. */
+function isCredentialKey(text: string, start: number, end: number, full: boolean): boolean {
+  const spaces = decode(text, start, end, false)
+  const readings = spaces.letters
+    ? [spaces.chars, decode(text, start, end, true).chars]
+    : [spaces.chars]
+  return readings.some((key) => {
+    const name = key.trim()
+    if (INNER_SPACE.test(name)) return false
+    if (HEADER_WORD.test(name)) return true
+    return full && [...name.matchAll(NAME_RUN)].some(([run]) => isCredentialName(run))
+  })
+}
+
+/**
+ * The edits for a JSON document: each string is read on its own, and a key whose decoded name is
+ * a credential (`"tok\u0065n"`, `"Cookie\t"`) loses its whole value, as `redactJson` does.
+ */
+function jsonEdits(text: string, full: boolean): Edit[] {
+  const edits: Edit[] = []
+  for (const token of jsonTokens(text)) {
+    if (text.charAt(token.start) !== QUOTE) continue
+    decodedRanges(text, token.start + 1, token.end - 1, edits, full)
+    const colon = skipSpace(text, token.end)
+    const key = text.charAt(colon) === ':'
+    if (!key || !isCredentialKey(text, token.start + 1, token.end - 1, full)) {
+      continue
+    }
+    const value = skipSpace(text, colon + 1)
+    const end = jsonValueEnd(text, value, 0)
+    if (text.slice(value, end) !== JSON_REDACTED) {
+      edits.push({ start: value, end, text: JSON_REDACTED })
+    }
+  }
+  return edits
+}
+
+/**
+ * `text` with every edit applied. Edits are sorted by start, a longer one first; one starting
+ * inside a key's replaced value is gone with it, and overlapping ranges merge into one marker.
+ */
+function applyEdits(text: string, edits: readonly Edit[]): string {
+  const sorted = [...edits].sort((a, b) => a.start - b.start || b.end - a.end)
+  const merged: Edit[] = []
+  for (const edit of sorted) {
+    const last = merged.at(-1)
+    if (last !== undefined && edit.start < last.end) {
+      if (edit.end > last.end && last.text !== JSON_REDACTED) {
+        merged[merged.length - 1] = { ...last, end: edit.end }
+      }
+      continue
+    }
+    merged.push(edit)
+  }
+  let out = ''
+  let last = 0
+  for (const edit of merged) {
+    out += text.slice(last, edit.start) + edit.text
+    last = edit.end
+  }
+  return out + text.slice(last)
+}
+
+/**
+ * The normalized pass; it only adds markers. Without `full` it reads header names and names an
+ * escape hides from the regex passes; with it, every credential name. A JSON document is read
+ * string by string (`jsonEdits`) and also as text, as `redactProse` does: kept where the document
+ * stays valid, else every string or scalar that reading touched is hidden whole (a key with its
+ * value), so a document never hides less than the same text would.
+ */
+function redactNormalized(text: string, full: boolean): string {
+  const prose: Edit[] = []
+  decodedRanges(text, 0, text.length, prose, full)
+  if (!isJson(text)) return applyEdits(text, prose)
+  const edits = jsonEdits(text, full)
+  const read = applyEdits(text, [...edits, ...prose])
+  if (isJson(read)) return read
+  const ranges = [...prose]
+    .sort((a, b) => a.start - b.start)
+    .map(({ start, end }) => ({ start, end, json: true }))
+  // A key hidden whole takes its value with it: no later pass reads its name any more.
+  const hidden = overlapping(jsonTokens(text), ranges).flatMap((token) => {
+    const colon = skipSpace(text, token.end)
+    if (text.charAt(colon) !== ':') return [token]
+    const value = skipSpace(text, colon + 1)
+    return [token, { start: value, end: jsonValueEnd(text, value, 0) }]
+  })
+  return applyEdits(text, [...edits, ...hidden.map((token) => ({ ...token, text: JSON_REDACTED }))])
+}
+
+/** The normalized pass before and after the regex passes (see the top of this module). */
 function redactText(text: string): string {
-  return redactEscapedHex(redactPlainText(redactEncoded(text)))
+  const headers = redactNormalized(text, false)
+  return redactNormalized(redactEscapedHex(redactPlainText(redactEncoded(headers))), true)
 }
 
 /**
