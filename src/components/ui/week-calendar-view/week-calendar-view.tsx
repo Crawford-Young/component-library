@@ -213,6 +213,8 @@ export interface WeekCalendarViewProps {
    * promise resolving `true`) applies the action to every event, locked ones included; `false`
    * applies it to the unlocked ones only, so a single locked event is left as it was. An async
    * answer is awaited with no optimistic change; an action without locked events never asks.
+   * A throw or a rejected promise counts as `false`, and the error is rethrown asynchronously
+   * (so it reaches `window` error reporting); return `false` to decline without an error.
    *
    * With it, a locked chip can be dragged and resized (each gated). Absent: locked chips cannot
    * be dragged or resized, selection actions and group drags skip them, and a chip's own popover
@@ -329,11 +331,9 @@ export interface WeekCalendarViewProps {
     readonly end: string
   }) => void
   /**
-   * Fires with the moved event. A lone drag-move emits `start` / `end` as offset-less LOCAL
-   * wall-clock text (`YYYY-MM-DDTHH:MM:SS`, parse with `new Date(text)` for browser-local time).
-   * A group move (several selected events) and the selection toolbar's move emit `toISOString()`
-   * instants (`...Z`) instead. Both name the same instant once parsed, so compare with
-   * `new Date(x).getTime()`, never as strings.
+   * Fires with the moved event. Every move (a lone drag-move, a group move of several selected
+   * events, and the selection toolbar's move) emits `start` / `end` as `toISOString()` instants
+   * (`...Z`). Compare times with `new Date(x).getTime()`, never as strings.
    */
   readonly onEventMove?: (event: CalendarEvent) => void
   /**
