@@ -5,9 +5,15 @@ import {
   formatConsoleArgs,
   isSensitiveParamName,
   redactAndTruncate,
+  redactPatterns,
   redactSecrets,
   redactUrl,
 } from './redact'
+
+// Generated-input tests run thousands of texts; under coverage on a shared runner they pass 5 s.
+const GENERATED_TEST_TIMEOUT_MS = 60_000
+// A hex run's tail after its first digit: `%30` + this is a 32-digit run.
+const HEX_TAIL = '123456789abcdef0123456789abcdef'
 
 describe('isSensitiveParamName', () => {
   it.each([
@@ -914,74 +920,78 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
     expect(redactSecrets(`token: "${S}" end`)).toBe(`token: ${REDACTED} end`)
   })
 
-  it('keeps every generated valid JSON document valid, hiding every marker main hides', () => {
-    // Fixed-seed documents built from credential words, markup and JSON punctuation, also nested
-    // one level as a JSON string; raw backslashes and newlines become escapes, so a key ends in an
-    // escaped backslash (#509) and a base64 run starts right after a `\n` escape (#514).
-    // Main's markers: a leading `#` makes the text no JSON document, so its prose is read as main
-    // reads it, and the later passes hide what main's hide (each oracle checked against main on
-    // 200,000+ generated documents of a similar shape).
-    const pieces = [
-      "name='password' ",
-      'value=',
-      "'",
-      '"',
-      'abc',
-      ' ',
-      '\n',
-      '\\',
-      ',',
-      ':',
-      '}',
-      '{',
-      '[',
-      ']',
-      '=',
-      ' is ',
-      'token',
-      'password',
-      'basid',
-      'xapikey',
-      S,
-      '1',
-      'true',
-    ]
-    let seed = 499
-    const rand = (n: number): number => {
-      seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
-      return Math.floor((seed / 0x7fffffff) * n)
-    }
-    const piece = (): string =>
-      Array.from({ length: 1 + rand(8) }, () => pieces[rand(pieces.length)]).join('')
-    const value = (depth: number): unknown => {
-      // The document itself is an array or object.
-      const kind = depth === 0 ? 3 + rand(2) : rand(depth > 2 ? 3 : 5)
-      if (kind === 0) return piece()
-      if (kind === 1) return rand(100)
-      if (kind === 2) return rand(2) === 0 ? null : true
-      if (kind === 3) return [value(depth + 1), value(depth + 1)]
-      return { [piece()]: value(depth + 1), [piece()]: value(depth + 1) }
-    }
-    const markers = (text: string): number => text.split(S).length - 1
-    const broken: string[] = []
-    const leaked: string[] = []
-    const docs = new Set<string>()
-    for (let doc = 0; doc < 5000; doc += 1) {
-      const json = JSON.stringify(value(0))
-      const text = rand(3) === 0 ? JSON.stringify({ log: json }) : json
-      docs.add(text)
-      const out = redactSecrets(text)
-      try {
-        JSON.parse(out)
-      } catch {
-        broken.push(text)
+  it(
+    'keeps every generated valid JSON document valid, hiding every marker main hides',
+    () => {
+      // Fixed-seed documents built from credential words, markup and JSON punctuation, also nested
+      // one level as a JSON string; raw backslashes and newlines become escapes, so a key ends in an
+      // escaped backslash (#509) and a base64 run starts right after a `\n` escape (#514).
+      // Main's markers: a leading `#` makes the text no JSON document, so its prose is read as main
+      // reads it, and the later passes hide what main's hide (each oracle checked against main on
+      // 200,000+ generated documents of a similar shape).
+      const pieces = [
+        "name='password' ",
+        'value=',
+        "'",
+        '"',
+        'abc',
+        ' ',
+        '\n',
+        '\\',
+        ',',
+        ':',
+        '}',
+        '{',
+        '[',
+        ']',
+        '=',
+        ' is ',
+        'token',
+        'password',
+        'basid',
+        'xapikey',
+        S,
+        '1',
+        'true',
+      ]
+      let seed = 499
+      const rand = (n: number): number => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
+        return Math.floor((seed / 0x7fffffff) * n)
       }
-      if (markers(out) > markers(redactSecrets(`#${text}`))) leaked.push(text)
-    }
-    expect(broken.slice(0, 3)).toEqual([])
-    expect(leaked.slice(0, 3)).toEqual([])
-    expect(docs.size).toBeGreaterThan(4800)
-  })
+      const piece = (): string =>
+        Array.from({ length: 1 + rand(8) }, () => pieces[rand(pieces.length)]).join('')
+      const value = (depth: number): unknown => {
+        // The document itself is an array or object.
+        const kind = depth === 0 ? 3 + rand(2) : rand(depth > 2 ? 3 : 5)
+        if (kind === 0) return piece()
+        if (kind === 1) return rand(100)
+        if (kind === 2) return rand(2) === 0 ? null : true
+        if (kind === 3) return [value(depth + 1), value(depth + 1)]
+        return { [piece()]: value(depth + 1), [piece()]: value(depth + 1) }
+      }
+      const markers = (text: string): number => text.split(S).length - 1
+      const broken: string[] = []
+      const leaked: string[] = []
+      const docs = new Set<string>()
+      for (let doc = 0; doc < 5000; doc += 1) {
+        const json = JSON.stringify(value(0))
+        const text = rand(3) === 0 ? JSON.stringify({ log: json }) : json
+        docs.add(text)
+        const out = redactSecrets(text)
+        try {
+          JSON.parse(out)
+        } catch {
+          broken.push(text)
+        }
+        if (markers(out) > markers(redactSecrets(`#${text}`))) leaked.push(text)
+      }
+      expect(broken.slice(0, 3)).toEqual([])
+      expect(leaked.slice(0, 3)).toEqual([])
+      expect(docs.size).toBeGreaterThan(4800)
+    },
+    GENERATED_TEST_TIMEOUT_MS,
+  )
 })
 
 describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
@@ -2303,85 +2313,211 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
     )
   })
 
-  // tok4 seeds 5 and 6: a header value the first pass hid ends at an escaped quote, and main's
-  // passes then read the marker as a key and the name after it as that key's value.
-  it.each([
-    `\\"password \\":\\"x y\\"\\\\\\"v\\"\\n\\\\\\"tok\\ten\\\\\\":aAuthorization = ${V}\\t\\\\\\":token\\\\\\":{\\\\\\"a\\\\\\":\\\\\\"${V}\\\\\\"}\n`,
-    `\\\\\\"Cookie\\u0009\\\\\\"::}\\\\Cookie= ${V}\\""token"\\\\"password \\":{\\"a\\":\\"${V}\\"}\\\\], `,
-  ])('hides at least what main hides in %j', (text) => {
-    expect(redactSecrets(text)).not.toContain(V)
+  // tok4 seeds 5, 6 and 8: a header value ends at an escaped quote, and a name after it is read as
+  // a key; the review of #596 wrote each with non-ASCII and punctuation-only secrets as well.
+  // Seed 5's first three and seed 8 put the secret under a name split by whitespace
+  // (`pass\u0009word`), out of scope (see the top of redact.ts): there only main's passes hide it.
+  it.each(
+    [
+      `\\"password \\":\\"x y\\"\\\\\\"v\\"\\n\\\\\\"tok\\ten\\\\\\":aAuthorization = $V\\t\\\\\\":token\\\\\\":{\\\\\\"a\\\\\\":\\\\\\"$V\\\\\\"}\n`,
+      `\\\\\\"Cookie\\u0009\\\\\\"::}\\\\Cookie= $V\\""token"\\\\"password \\":{\\"a\\":\\"$V\\"}\\\\], `,
+      `\\\\\\"Cookie\\\\\\":\\tAuthorization : $V""pass\\u0009word": ["$V"]{\\t`,
+      `{, \\\\\\"Cookie\\u0009":\\nx-api-key = $V"\\\\\\"pass\\u0009word\\\\\\":\\\\\\"$V\\\\\\"\\\\{\n`,
+      `\\\\\\"v\\\\\\"\\\\\\\\"Cookie\\\\\\": x-api-key= $V\\"\\"pass\\u0009word\\": {\\"a\\":\\"$V\\"}\\n`,
+      `token"\\"Cookie\\":Authorization : $V\\":token\\":\\"1\\"a"pass\\u0009word":\\t$V`,
+    ].flatMap((shape) =>
+      [V, 'Секрет', '~!@^*()', 'üñí', '日本語パス'].map((secret) => [
+        shape.split('$V').join(secret),
+        secret,
+      ]),
+    ),
+  )('hides what main hides in %j (secret %j)', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
   })
 
-  // tok4 seeds 5 and 8: the secret sits under a name split by whitespace (`pass\u0009word`), out of
-  // scope per redact.ts's top comment. Only the floor of main's passes hides it; pinned as today's
-  // output so a change to that floor shows here.
+  // Review of #596: a hex run main hides whole once it is read as written, and values main hides
+  // whatever characters they hold.
   it.each([
-    [
-      `\\\\\\"Cookie\\\\\\":\\tAuthorization : ${V}""pass\\u0009word": ["${V}"]{\\t`,
-      `\\\\\\"Cookie\\\\\\":\\\\\\"[redacted]\\\\\\"""[redacted]\\[redacted]": ["[redacted]"]{\\[redacted]`,
-    ],
-    [
-      `{, \\\\\\"Cookie\\u0009":\\nx-api-key = ${V}"\\\\\\"pass\\u0009word\\\\\\":\\\\\\"${V}\\\\\\"\\\\{\n`,
-      `{, \\\\\\"Cookie\\u0009":[redacted]"\\\\\\"[redacted]\\[redacted]\\\\\\":\\\\\\"[redacted]\\\\\\"\\\\{\n`,
-    ],
-    [
-      `\\\\\\"v\\\\\\"\\\\\\\\"Cookie\\\\\\": x-api-key= ${V}\\"\\"pass\\u0009word\\": {\\"a\\":\\"${V}\\"}\\n`,
-      `\\\\\\"v\\\\\\"\\\\\\\\"Cookie\\\\\\": [redacted]\\"\\"[redacted]\\[redacted]\\": {\\"[redacted]\\":\\"[redacted]\\"}\\[redacted]`,
-    ],
-    [
-      `token"\\"Cookie\\":Authorization : ${V}\\":token\\":\\"1\\"a"pass\\u0009word":\\t${V}`,
-      `[redacted]"\\"Cookie\\":[redacted]\\":[redacted]\\":\\"[redacted]\\"[redacted]"[redacted]\\[redacted]":\\[redacted]`,
-    ],
-  ])('keeps the main floor under a whitespace-split name in %j', (text, expected) => {
-    expect(redactSecrets(text)).toBe(expected)
+    [`q=%30${HEX_TAIL}MyS3cretToken`, 'MyS3cretToken'],
+    [`%30${HEX_TAIL}${V}id`, V],
+    [`{"url":"/cb?state=%30${HEX_TAIL}MyS3cretToken"}`, 'MyS3cretToken'],
+    [`GET /cb?state=%30${HEX_TAIL}MyS3cretToken HTTP/1.1`, 'MyS3cretToken'],
+    ['key\\u003dsecret Пароль2024', 'Пароль'],
+    ['key\\u003dsecret p@$$w0rd!', '@$$'],
+    ['{"msg":"api\\u005fkey\\u003dsecret Пароль2024"}', 'Пароль'],
+    ['note: key\\u003dpassword Пароль2024', 'Пароль'],
+    ['Cookie":Authorization":[Пароль2024', 'Пароль'],
+    ['Cookie":Authorization":[p@$$w0rd!', '@$$'],
+    ['x Cookie":Authorization":[Секрет y', 'Секрет'],
+    // The review's fuzzer, minimized.
+    ['{"":"СекретCookie%3DCookie="}', 'Секрет'],
+    ['key\\u003dsecret Секрет', 'Секрет'],
+    ['{"":"Секрет\\\\dx-api-key= ["}', 'Секрет'],
+    ['{"":"Секретx-api-key\\u003dsecret="}', 'Секрет'],
+    ['{"":"СекретAuthorization-:{"}', 'Секрет'],
+  ])('hides what main hides in %j', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
   })
 
-  it('hides a generated secret under every escape shape in scope, keeping JSON valid', () => {
-    // Fixed-seed texts: a credential name (one letter maybe a `\u00XX` escape), whitespace and
-    // separators written raw, as JSON escapes or %-encoded, in each context the normalizer reads.
-    let seed = 596
-    const rand = (n: number): number => {
-      seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
-      return Math.floor((seed / 0x7fffffff) * n)
-    }
-    const pick = (items: readonly string[]): string => items[rand(items.length)] ?? ''
-    const unicode = (ch: string): string => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
-    const names = ['token', 'password', 'api_key', 'secret', 'sid', 'access_token', 'auth']
-    const headers = ['Cookie', 'Authorization', 'XCookie', 'my_cookie', '_Authorization', '1Cookie']
-    const spell = (name: string): string => {
-      if (rand(2) === 0) return name
-      const at = rand(name.length)
-      return `${name.slice(0, at)}${unicode(name.charAt(at))}${name.slice(at + 1)}`
-    }
-    const space = (): string => pick(['', ' ', '\\t', '\\u0009', '\\r', '\\u0020', ' \\n'])
-    const sep = (ch: string): string =>
-      pick([ch, unicode(ch), `\\u${unicode(ch).slice(2).toUpperCase()}`])
-    const quote = (): string => pick(['"', "'"])
-    const shapes: readonly (() => string)[] = [
-      () =>
-        `{"a":1,"${spell(pick(names))}${pick(['', '\\t', ' ', '\\u0009', '\\n'])}"${pick(['', ' ', '\t', '\n '])}:${pick(['', ' ', '\t'])}"${V}","b":2}`,
-      () => `{"a":"x ${spell(pick(names))}${space()}${sep(pick([':', '=']))}${space()}${V} y"}`,
-      () => `{"a":"${pick(['', 'x\\n'])}${pick(headers)}${space()}${sep(':')} Basic ${V}"}`,
-      () => `${pick(headers)}${pick(['', '\r', ' '])}: Basic ${V}`,
-      () => {
-        const gap = pick(['%20', '+'])
-        return `q=a${gap}${pick(headers)}%3A${gap}Basic${gap}${V}`
-      },
-      () => `a=1&${pick(['api%2Bkey', 'api+key', 'token', 'passcode', 'device_code'])}=${V}&b=2`,
-      () => {
-        const q = quote()
-        const v = quote()
-        return `<input name=${q}${pick(names)}${q}${pick([' ', '\n', '\t'])}${pick(['value', 'content'])}=${v}${V}${v}>`
-      },
-      () => `${pick(['postgres', 'scheme', 'https'])}://user:${V}@host/x`,
-      () => `postgres%3A%2F%2Fuser%3A${V}%40host`,
-    ]
-    const bad: string[] = []
-    for (let doc = 0; doc < 1500; doc += 1) {
-      bad.push(...failures(shapes[rand(shapes.length)]?.() ?? '', [V]))
-    }
-    expect(bad.slice(0, 5)).toEqual([])
+  it(
+    'never keeps a secret main hides, whatever characters it holds',
+    () => {
+      // Fixed-seed texts from credential names, escapes and separators around a secret of any
+      // characters; main's passes (`redactPatterns`, as on main) are the oracle.
+      const pieces = [
+        'token',
+        'password',
+        'Cookie',
+        'Authorization',
+        'x-api-key',
+        'api_key',
+        'sid',
+        'secret',
+        'pass\\u0077ord',
+        'tok\\u0065n',
+        'Bearer ',
+        'Basic ',
+        'code',
+        ':',
+        '=',
+        ': ',
+        '"',
+        "'",
+        '\\"',
+        '\\\\\\"',
+        '\\',
+        '\\t',
+        '\\n',
+        '\\u003a',
+        '\\u003d',
+        '%3A',
+        '%3D',
+        '%22',
+        '%20',
+        '+',
+        '&',
+        '?',
+        '/',
+        '://',
+        '@',
+        ' ',
+        '\n',
+        '\t',
+        '{',
+        '}',
+        '[',
+        ']',
+        ',',
+        'a',
+        'value=',
+        '<input name="password" ',
+        '>',
+        REDACTED,
+        `c0ffee${HEX_TAIL}`,
+        '%30%31%32',
+        '$S',
+        '$S',
+      ]
+      const secrets = [V, 'Секрет', '日本語パス', 'p@$$w0rd!', '~!@^*()']
+      let seed = 133
+      const rand = (n: number): number => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
+        return Math.floor((seed / 0x7fffffff) * n)
+      }
+      const count = (text: string, secret: string): number => text.split(secret).length - 1
+      const kept: string[] = []
+      for (let doc = 0; doc < 3000; doc += 1) {
+        const secret = secrets[rand(secrets.length)] ?? V
+        const raw = Array.from({ length: 2 + rand(14) }, () => pieces[rand(pieces.length)])
+          .join('')
+          .split('$S')
+          .join(secret)
+        const text = rand(3) === 0 ? JSON.stringify({ log: raw }) : raw
+        if (count(redactSecrets(text), secret) > count(redactPatterns(text), secret))
+          kept.push(text)
+      }
+      expect(kept.slice(0, 3)).toEqual([])
+    },
+    GENERATED_TEST_TIMEOUT_MS,
+  )
+
+  // Where the normalized reading still shows what main's passes hide, that part becomes a marker.
+  it('never leaves a backslash escaping a marker it adds', () => {
+    const out = redactSecrets(`api_keyBasic \\u003aAuthorizationapi_key${V}%22`)
+    expect(out).not.toContain(V)
+    expect(out).not.toMatch(/\\(?:\[|%5B)/)
   })
+
+  it('keeps a JSON document valid where a marker it adds would break it', () => {
+    const out = redactSecrets(`{"Cookie": "Cookie: ${V}", "a": 1}`)
+    expect(out).not.toContain(V)
+    expect(() => JSON.parse(out) as unknown).not.toThrow()
+  })
+
+  it('keeps multi-byte characters beside a value it hides in an encoded run', () => {
+    const kept = '%C3%A9%E6%97%A5%F0%9F%98%80'
+    const out = redactSecrets(`q=%7B%22note%22%3A%22${kept}%22%2C%22token%22%3A%22${V}%22%7D`)
+    expect(out).not.toContain(V)
+    expect(out).toContain(`%22note%22%3A%22${kept}%22`)
+  })
+
+  it(
+    'hides a generated secret under every escape shape in scope, keeping JSON valid',
+    () => {
+      // Fixed-seed texts: a credential name (one letter maybe a `\u00XX` escape), whitespace and
+      // separators written raw, as JSON escapes or %-encoded, in each context the normalizer reads.
+      let seed = 596
+      const rand = (n: number): number => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
+        return Math.floor((seed / 0x7fffffff) * n)
+      }
+      const pick = (items: readonly string[]): string => items[rand(items.length)] ?? ''
+      const unicode = (ch: string): string => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+      const names = ['token', 'password', 'api_key', 'secret', 'sid', 'access_token', 'auth']
+      const headers = [
+        'Cookie',
+        'Authorization',
+        'XCookie',
+        'my_cookie',
+        '_Authorization',
+        '1Cookie',
+      ]
+      const spell = (name: string): string => {
+        if (rand(2) === 0) return name
+        const at = rand(name.length)
+        return `${name.slice(0, at)}${unicode(name.charAt(at))}${name.slice(at + 1)}`
+      }
+      const space = (): string => pick(['', ' ', '\\t', '\\u0009', '\\r', '\\u0020', ' \\n'])
+      const sep = (ch: string): string =>
+        pick([ch, unicode(ch), `\\u${unicode(ch).slice(2).toUpperCase()}`])
+      const quote = (): string => pick(['"', "'"])
+      const shapes: readonly (() => string)[] = [
+        () =>
+          `{"a":1,"${spell(pick(names))}${pick(['', '\\t', ' ', '\\u0009', '\\n'])}"${pick(['', ' ', '\t', '\n '])}:${pick(['', ' ', '\t'])}"${V}","b":2}`,
+        () => `{"a":"x ${spell(pick(names))}${space()}${sep(pick([':', '=']))}${space()}${V} y"}`,
+        () => `{"a":"${pick(['', 'x\\n'])}${pick(headers)}${space()}${sep(':')} Basic ${V}"}`,
+        () => `${pick(headers)}${pick(['', '\r', ' '])}: Basic ${V}`,
+        () => {
+          const gap = pick(['%20', '+'])
+          return `q=a${gap}${pick(headers)}%3A${gap}Basic${gap}${V}`
+        },
+        () => `a=1&${pick(['api%2Bkey', 'api+key', 'token', 'passcode', 'device_code'])}=${V}&b=2`,
+        () => {
+          const q = quote()
+          const v = quote()
+          return `<input name=${q}${pick(names)}${q}${pick([' ', '\n', '\t'])}${pick(['value', 'content'])}=${v}${V}${v}>`
+        },
+        () => `${pick(['postgres', 'scheme', 'https'])}://user:${V}@host/x`,
+        () => `postgres%3A%2F%2Fuser%3A${V}%40host`,
+      ]
+      const bad: string[] = []
+      for (let doc = 0; doc < 1500; doc += 1) {
+        bad.push(...failures(shapes[rand(shapes.length)]?.() ?? '', [V]))
+      }
+      expect(bad.slice(0, 5)).toEqual([])
+    },
+    GENERATED_TEST_TIMEOUT_MS,
+  )
 })
 
 // One copy below is about this many characters once stringified twice.

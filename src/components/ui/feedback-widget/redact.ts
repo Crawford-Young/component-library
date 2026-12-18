@@ -21,8 +21,10 @@
 // of the text would break it, the tokens that reading touched are hidden whole.
 // It runs twice: before the regex passes (header names, and names an escape hides from them) and
 // after them, on their output (every credential name). It only adds markers; hiding more than
-// needed is accepted, a leak is not. Its result never keeps a word more often than the regex
-// passes alone keep it on the raw text (`redactText`).
+// needed is accepted, a leak is not. `redactText` also runs the regex passes alone on the raw
+// text, as main had them, and every pass tracks the source span each character it keeps shows,
+// so any character the normalized reading keeps that the regex passes alone hide becomes a marker
+// too: the result never hides less than main's passes do.
 // Out of scope (read only as written): text encoded twice (`%2522`); a name and value split only
 // by an escaped space (`token\\ S3CRET`); a credential name split by whitespace
 // (`pass\u0009word`); token shapes (JWT, base64, `SECRET_PATTERNS`) written with escapes; a value
@@ -37,10 +39,10 @@ const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
 // the main thread inside every patched console.warn/error; its time about doubles as its input
-// does (measured for #596 in Bun and Node, repeated names included). At this cap, escaped
-// credential keys repeated (`"v", token\t":`) take ~200 ms, and a header value ending at an escaped
-// quote repeated, which reruns every pass to keep the regex passes' floor (`redactText`), ~350 ms;
-// 0.51.1 took ~20-30 ms.
+// does (measured for #596 in Bun and Node, repeated names included). At this cap, `%22 ` repeated
+// takes ~170 ms in Bun and ~510 ms in Node (0.51.1: ~120 / ~420 ms); every other shape measured
+// takes at most ~220 ms in either (escaped credential keys repeated, `"v", token\t":`), where 0.51.1
+// took at most ~55 ms.
 // At most 7,900 characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
@@ -237,10 +239,84 @@ function jsonValueEnd(text: string, start: number, level: number): number {
   return i
 }
 
-/** Every credential-named key loses its whole value, whatever its type, nesting or level. */
-function redactJson(text: string): string {
+// --- Tracked text: which source characters a result still shows --------------------------------
+//
+// Every pass returns its replacements as edits on its input, and `apply` carries, for each
+// character of the result, the source span it shows. `redactText` uses that to hide every source
+// character either of its two readings hides (#596), so its result never hides less than main's
+// passes do on the raw text.
+
+/** A range of a pass's input to replace; with `shows`, the new text still shows that range. */
+interface Edit {
+  readonly start: number
+  readonly end: number
+  readonly text: string
+  readonly shows?: boolean
+}
+
+/** Text with, for each character, the source span [from, to) it shows; -1 where it shows none. */
+interface Tracked {
+  readonly text: string
+  readonly from: Int32Array
+  readonly to: Int32Array
+}
+
+/** `text` as its own source: each character shows itself. */
+function source(text: string): Tracked {
+  const from = new Int32Array(text.length)
+  const to = new Int32Array(text.length)
+  for (let i = 0; i < text.length; i += 1) {
+    from[i] = i
+    to[i] = i + 1
+  }
+  return { text, from, to }
+}
+
+/** `text` with `edits` (sorted by start, disjoint) applied. */
+function splice(text: string, edits: readonly Edit[]): string {
   let out = ''
   let last = 0
+  for (const edit of edits) {
+    out += text.slice(last, edit.start) + edit.text
+    last = edit.end
+  }
+  return out + text.slice(last)
+}
+
+/**
+ * `input` with `edits` (sorted by start, disjoint) applied: text between them keeps its spans, and
+ * an edit's characters show nothing, or with `shows` whatever its range showed. Only
+ * `reencodedEdits` writes `shows`, over the units of one character that a marker never holds
+ * (every marker is written as it would be re-encoded), so the range's spans run from its first
+ * character's start to its last one's end.
+ */
+function apply(input: Tracked, edits: readonly Edit[]): Tracked {
+  if (edits.length === 0) return input
+  let length = input.text.length
+  for (const edit of edits) length += edit.text.length - (edit.end - edit.start)
+  const from = new Int32Array(length)
+  const to = new Int32Array(length)
+  let out = 0
+  let last = 0
+  const keep = (end: number): void => {
+    from.set(input.from.subarray(last, end), out)
+    to.set(input.to.subarray(last, end), out)
+    out += end - last
+  }
+  for (const edit of edits) {
+    keep(edit.start)
+    from.fill(edit.shows === true ? input.from[edit.start] : -1, out, out + edit.text.length)
+    to.fill(edit.shows === true ? input.to[edit.end - 1] : -1, out, out + edit.text.length)
+    out += edit.text.length
+    last = edit.end
+  }
+  keep(input.text.length)
+  return { text: splice(input.text, edits), from, to }
+}
+
+/** Every credential-named key loses its whole value, whatever its type, nesting or level. */
+function jsonKeyEdits(text: string): Edit[] {
+  const edits: Edit[] = []
   JSON_KEY.lastIndex = 0
   for (let key = JSON_KEY.exec(text); key; key = JSON_KEY.exec(text)) {
     const [match, open, wrapOpen, name, wrapClose, close] = key
@@ -252,11 +328,10 @@ function redactJson(text: string): string {
     if (end === valueStart) continue
     // A quote of this level: the close run less any escaped backslashes ending the name.
     const quote = `${BACKSLASH.repeat(2 ** level - 1)}"`
-    out += `${text.slice(last, valueStart)}${quote}${REDACTED}${quote}`
-    last = end
+    edits.push({ start: valueStart, end, text: `${quote}${REDACTED}${quote}` })
     JSON_KEY.lastIndex = end
   }
-  return out + text.slice(last)
+  return edits
 }
 
 // --- HTML: `<input name="password" value="…">` ------------------------------------------------
@@ -299,22 +374,21 @@ function unclosedValueEnd(value: string): number {
 }
 
 /**
- * The redacted form of a quoted HTML value, or undefined to keep it: one holding only spaces, or,
+ * How much of a quoted HTML value to redact, or undefined to keep it: one holding only spaces, or,
  * unless the tag is `bare` (in no JSON string), a double-quoted one whose opening quote may close a
  * JSON string. A value with no closing quote is redacted only as far as `unclosedValueEnd`.
  */
-function redactHtmlValue(
+function htmlValueEnd(
   quote: string,
   value: string,
   close: string,
   bare: boolean,
-): string | undefined {
+): number | undefined {
   if (!bare && quote === QUOTE && AFTER_JSON_STRING.test(value.charAt(skipSpace(value, 0)))) {
     return undefined
   }
   const end = close === '' ? unclosedValueEnd(value) : value.length
-  if (value.slice(0, end).trim() === '') return undefined
-  return `${quote}${REDACTED}${value.slice(end)}${close}`
+  return value.slice(0, end).trim() === '' ? undefined : end
 }
 
 /**
@@ -327,20 +401,26 @@ function isBareTag(tag: string): boolean {
 }
 
 /** Quoted `value` / `content` attributes of a tag whose `name`, `type` or `id` is a credential. */
-function redactHtml(text: string): string {
-  return text.replace(HTML_TAG, (tag) => {
-    if (![...tag.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))) return tag
-    const bare = isBareTag(tag)
-    const pattern = bare ? BARE_HTML_VALUE_ATTR : HTML_VALUE_ATTR
-    return tag.replace(pattern, (attr: string, prefix: string, ...groups: string[]) => {
-      const [doubleOpen, doubleValue, doubleClose, singleOpen, singleValue, singleClose] = groups
-      const value =
+function htmlEdits(text: string): Edit[] {
+  const edits: Edit[] = []
+  for (const tag of text.matchAll(HTML_TAG)) {
+    const [markup] = tag
+    if (![...markup.matchAll(HTML_NAME_ATTR)].some((attr) => isCredentialName(attr[2]))) continue
+    const bare = isBareTag(markup)
+    for (const attr of markup.matchAll(bare ? BARE_HTML_VALUE_ATTR : HTML_VALUE_ATTR)) {
+      const [, prefix, doubleOpen, doubleValue, doubleClose, singleOpen, singleValue, singleClose] =
+        attr
+      const [quote, value, close] =
         doubleOpen === undefined
-          ? redactHtmlValue(singleOpen, singleValue, singleClose, bare)
-          : redactHtmlValue(doubleOpen, doubleValue, doubleClose, bare)
-      return value === undefined ? attr : `${prefix}${value}`
-    })
-  })
+          ? [singleOpen, singleValue, singleClose]
+          : [doubleOpen, doubleValue, doubleClose]
+      const end = htmlValueEnd(quote, value, close, bare)
+      if (end === undefined) continue
+      const start = tag.index + attr.index + prefix.length + quote.length
+      edits.push({ start, end: start + end, text: REDACTED })
+    }
+  }
+  return edits
 }
 
 // --- Prose: `name: value`, `name = value`, `name is value`, `name value` ------------------------
@@ -527,18 +607,18 @@ function proseValues(text: string, json: boolean): ProseValue[] {
 }
 
 /**
- * `text` with each value replaced, as a JSON string where it is one; a value starting inside the
- * one before it is already gone.
+ * Edits replacing each value, as a JSON string where it is one; a value starting inside the one
+ * before it is already gone.
  */
-function replaceValues(text: string, values: readonly ProseValue[]): string {
-  let out = ''
+function valueEdits(values: readonly ProseValue[]): Edit[] {
+  const edits: Edit[] = []
   let last = 0
   for (const value of values) {
     if (value.start < last) continue
-    out += text.slice(last, value.start) + (value.json ? JSON_REDACTED : REDACTED)
+    edits.push({ start: value.start, end: value.end, text: value.json ? JSON_REDACTED : REDACTED })
     last = value.end
   }
-  return out + text.slice(last)
+  return edits
 }
 
 const JSON_PUNCTUATION = `${JSON_SPACE}{}[],:`
@@ -576,13 +656,12 @@ function overlapping(tokens: readonly ProseValue[], ranges: readonly ProseValue[
  * Both lists are sorted, so the sort only merges two runs; a JSON-aware value starting where a
  * hidden token does is that same token (a container value starts at its bracket).
  */
-function redactProse(text: string): string {
+function proseEdits(text: string): Edit[] {
   const prose = proseValues(text, false)
-  const read = replaceValues(text, prose)
-  if (!isJson(text) || isJson(read)) return read
+  const read = valueEdits(prose)
+  if (!isJson(text) || isJson(splice(text, read))) return read
   const hidden = overlapping(jsonTokens(text), prose)
-  const values = [...hidden, ...proseValues(text, true)].sort((a, b) => a.start - b.start)
-  return replaceValues(text, values)
+  return valueEdits([...hidden, ...proseValues(text, true)].sort((a, b) => a.start - b.start))
 }
 
 // --- Token shapes and query pairs -------------------------------------------------------------
@@ -628,16 +707,16 @@ function headerLineEnd(text: string, start: number, end: number): number {
  * Credential header lines outside a JSON document, redacted to their line end, or past it to the
  * end of a key's value that starts on the line (`headerLineEnd`); a header in that value is gone.
  */
-function redactHeaderLines(text: string): string {
-  let out = ''
+function headerLineEdits(text: string): Edit[] {
+  const edits: Edit[] = []
   let last = 0
   for (const line of text.matchAll(HEADER_LINE)) {
     const start = line.index
     if (start < last) continue
-    out += `${text.slice(last, start)}${line[1]}: ${REDACTED}`
     last = headerLineEnd(text, start, start + line[0].length)
+    edits.push({ start: start + line[1].length, end: last, text: `: ${REDACTED}` })
   }
-  return out + text.slice(last)
+  return edits
 }
 
 /**
@@ -651,12 +730,12 @@ function redactHeaderLines(text: string): string {
  * `\u` escape (`\a`, `\c`, `\p`, `\s`, `\x` are no escapes), so its string never ends in a cut
  * escape.
  */
-function redactHeaders(text: string, json: boolean): string {
-  if (!json) return redactHeaderLines(text)
+function headerEdits(text: string, json: boolean): Edit[] {
+  if (!json) return headerLineEdits(text)
   const lines = [...text.matchAll(HEADER_LINE)]
-  if (lines.length === 0) return text
+  if (lines.length === 0) return []
   const tokens = jsonTokens(text)
-  let out = ''
+  const edits: Edit[] = []
   let last = 0
   let t = 0
   for (const line of lines) {
@@ -666,29 +745,39 @@ function redactHeaders(text: string, json: boolean): string {
     // The string the header starts in, then each token after it up to the line end; a key's
     // value goes whole.
     while (tokens[t].end <= start) t += 1
-    out += `${text.slice(last, start)}${line[1]}: ${REDACTED}${QUOTE}`
     last = tokens[t].end
+    edits.push({ start: start + line[1].length, end: last, text: `: ${REDACTED}${QUOTE}` })
     for (t += 1; ; t += 1) {
       const value = keyValueStart(text, last)
       if (value !== -1) {
-        out += `${text.slice(last, value)}${JSON_REDACTED}`
         last = jsonValueEnd(text, value, 0)
+        edits.push({ start: value, end: last, text: JSON_REDACTED })
         while (t < tokens.length && tokens[t].start < last) t += 1
       }
       if (t === tokens.length || tokens[t].start >= end) break
-      out += `${text.slice(last, tokens[t].start)}${JSON_REDACTED}`
+      edits.push({ start: tokens[t].start, end: tokens[t].end, text: JSON_REDACTED })
       last = tokens[t].end
     }
   }
-  return out + text.slice(last)
+  return edits
 }
 
-const SECRET_PATTERNS: readonly (readonly [RegExp, string])[] = [
-  [/(\bBearer\s{1,8})[A-Za-z0-9\-._~+/]+=*/gi, `$1${REDACTED}`],
-  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, REDACTED],
+// Each pattern's group 1, when it has one, stays; the rest of a match is redacted.
+const SECRET_PATTERNS: readonly RegExp[] = [
+  /(\bBearer\s{1,8})[A-Za-z0-9\-._~+/]+=*/gi,
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g,
   // Starts only where a base64url run starts: `eyJ-eyJ-…` would otherwise rescan the run per `-`.
-  [/(^|[^\w-])eyJ[\w-]+\.[\w-]+\.[\w-]+/g, `$1${REDACTED}`],
+  /(^|[^\w-])eyJ[\w-]+\.[\w-]+\.[\w-]+/g,
 ]
+
+/** Each `pattern` match redacted, but for its group 1 (`SECRET_PATTERNS`). */
+function secretEdits(text: string, pattern: RegExp): Edit[] {
+  return [...text.matchAll(pattern)].map((match) => ({
+    start: match.index + (match[1] ?? '').length,
+    end: match.index + match[0].length,
+    text: REDACTED,
+  }))
+}
 
 // A query-style pair; group 1 is the character before the name, so a name always starts a run.
 // The value ends before an escaped quote (a backslash run only counts with no quote after it), so
@@ -751,11 +840,9 @@ const namesSomething = (tail: string): boolean => TAIL_NAME.test(tail)
  * around an encoded run (`%22<hex>-xsid hunter2`), and the marker would leave that value without
  * its name. A hex run inside a kept tail is still hidden on its own (`<hex>-session-<hex>`).
  */
-function keptTail(run: string): readonly [string, string] {
+function keptTail(run: string): string {
   const start = run.search(TAIL_START)
-  if (start === -1 || !namesSomething(run.slice(start))) return ['', '']
-  const tail = run.slice(start)
-  return [tail, tail.replace(HEX_DIGITS, REDACTED)]
+  return start === -1 || !namesSomething(run.slice(start)) ? '' : run.slice(start)
 }
 
 const looksRandom = (run: string): boolean =>
@@ -764,50 +851,59 @@ const looksRandom = (run: string): boolean =>
 const ESCAPE_LETTER = /^[bfnrt]/
 
 /**
- * A redacted run with the backslashes before it. In captured JSON (`json`) an odd backslash run
- * before an escape letter is the text's own escape, a control character and never part of a
+ * How much of a matched run stays before its redaction. In captured JSON (`json`) an odd backslash
+ * run before an escape letter is the text's own escape, a control character and never part of a
  * token, so it stays. Any other run goes with the token: it is a literal backslash (outside JSON
  * the letter after one starts the token, as main hid it), a `\u` escape whose digits are in the
  * run, or an escape a JSON level down, and on its own it would escape the `[` of the redaction.
  */
-function redactRun(match: string, slashes: string, json: boolean): string {
-  const escape =
-    json && slashes.length % 2 === 1 ? ESCAPE_LETTER.exec(match.slice(slashes.length)) : null
-  return escape ? `${slashes}${escape[0]}${REDACTED}` : REDACTED
+function runKept(match: string, slashes: string, json: boolean): number {
+  const escape = json && slashes.length % 2 === 1 && ESCAPE_LETTER.test(match.slice(slashes.length))
+  return escape ? slashes.length + 1 : 0
 }
 
 /**
  * Redacts each `pattern` run (group 1 its backslashes, group 2 a `%XX` escape it starts in) that
- * `secret` accepts, but for the end of it that `kept` returns (as written, then as shown); the
- * `%XX` escape goes with a redacted run (#542). Backslash escapes count only
+ * `secret` accepts, but for the end of it that `kept` returns, whose hex runs are hidden on their
+ * own; the `%XX` escape goes with a redacted run (#542). Backslash escapes count only
  * when the captured text was JSON (`captured`) too: an earlier pass that replaces the invalid part
  * of a document leaves JSON whose backslashes were literal as captured, so the letter after one
- * still starts the token. Whether `text` is JSON is read once per pass, so the pass stays linear.
+ * still starts the token. Whether `input` is JSON is read once per pass, so the pass stays linear.
  * In a JSON document a number holding a run is replaced whole, as `"[redacted]"`: a run is only
  * part of a number (`-`, `1.`, `E+5` around it), and those parts left beside the marker would not
  * be JSON (#520). Runs in strings are replaced as before.
  */
 function redactRuns(
-  text: string,
+  input: Tracked,
   pattern: RegExp,
   secret: (run: string) => boolean,
   captured: boolean,
-  kept: (run: string) => readonly [string, string] = () => ['', ''],
-): string {
-  const json = captured && isJson(text)
-  const replace = (input: string): string =>
-    input.replace(pattern, (match, slashes: string, escape: string | undefined) => {
-      const run = match.slice(slashes.length + (escape ?? '').length)
-      if (!secret(run)) return match
-      const [end, shown] = kept(run)
-      return `${redactRun(match.slice(0, match.length - end.length), slashes, json)}${shown}`
-    })
-  if (!json) return replace(text)
-  const numbers = jsonTokens(text).filter((token) => {
-    const scalar = text.slice(token.start, token.end)
-    return text.charAt(token.start) !== QUOTE && replace(scalar) !== scalar
-  })
-  return replace(replaceValues(text, numbers))
+  kept: (run: string) => string = () => '',
+): Tracked {
+  const json = captured && isJson(input.text)
+  const runEdits = (text: string): Edit[] => {
+    const edits: Edit[] = []
+    for (const found of text.matchAll(pattern)) {
+      const [match, slashes] = found
+      const run = match.slice(slashes.length + (found[2] ?? '').length)
+      if (!secret(run)) continue
+      const tail = kept(run)
+      const end = found.index + match.length - tail.length
+      edits.push({ start: found.index + runKept(match, slashes, json), end, text: REDACTED })
+      for (const hex of tail.matchAll(HEX_DIGITS)) {
+        edits.push({ start: end + hex.index, end: end + hex.index + hex[0].length, text: REDACTED })
+      }
+    }
+    return edits
+  }
+  const { text } = input
+  if (!json) return apply(input, runEdits(text))
+  const numbers = jsonTokens(text).filter(
+    (token) =>
+      text.charAt(token.start) !== QUOTE && runEdits(text.slice(token.start, token.end)).length > 0,
+  )
+  const hidden = apply(input, valueEdits(numbers))
+  return apply(hidden, runEdits(hidden.text))
 }
 
 // Characters a secret token can contain; a cut never stops inside a run of them if it can help.
@@ -823,15 +919,30 @@ function cutAtTokenBoundary(text: string, max: number): string {
 }
 
 /** Redacts `text`; `form` when it is a decoded form run, whose spaces are re-encoded as `+`. */
-function redactPlainText(text: string, form = false): string {
-  const captured = isJson(text)
-  let out = redactHeaders(text, captured)
-  for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
+/** Each query pair with a sensitive name loses its value (`code=` too, unlike JSON keys). */
+function queryEdits(text: string): Edit[] {
+  const edits: Edit[] = []
+  for (const pair of text.matchAll(QUERY_PAIR)) {
+    const [match, before, name] = pair
+    if (!isSensitiveParamName(name)) continue
+    const start = pair.index + before.length + name.length + 1
+    edits.push({ start, end: pair.index + match.length, text: REDACTED })
+  }
+  return edits
+}
+
+/** `input` with the edits `pass` finds in its text applied. */
+const step = (input: Tracked, pass: (text: string) => Edit[]): Tracked =>
+  apply(input, pass(input.text))
+
+/** Redacts `input`; `form` when it is a decoded form run, whose spaces are re-encoded as `+`. */
+function redactPlainText(input: Tracked, form = false): Tracked {
+  const captured = isJson(input.text)
+  let out = step(input, (text) => headerEdits(text, captured))
+  for (const pattern of SECRET_PATTERNS) out = step(out, (text) => secretEdits(text, pattern))
   // JSON fields keep `"code": "E_X"` (credential names only); query pairs also scrub `code=`.
-  out = redactJson(redactHtml(out)).replace(QUERY_PAIR, (pair, before: string, name: string) =>
-    isSensitiveParamName(name) ? `${before}${name}=${REDACTED}` : pair,
-  )
-  out = redactRuns(redactProse(out), form ? FORM_HEX_RUN : HEX_RUN, () => true, captured, keptTail)
+  out = step(step(step(step(out, htmlEdits), jsonKeyEdits), queryEdits), proseEdits)
+  out = redactRuns(out, form ? FORM_HEX_RUN : HEX_RUN, () => true, captured, keptTail)
   return redactRuns(out, BASE64_RUN, looksRandom, captured)
 }
 
@@ -875,25 +986,101 @@ function escapeBefore(encoded: string, clean: string): string {
  * it (#535 review). In a JSON document a run after a JSON escape leaves the escape whole
  * (`escapeBefore`).
  */
-function redactEncoded(text: string): string {
+function redactEncoded(input: Tracked): Tracked {
+  const { text } = input
   const json = isJson(text)
-  return text.replace(ENCODED_RUN, (run, before: string, encoded: string, offset: number) => {
-    if (!ENCODED_QUOTE.test(encoded)) return run
+  const edits: Edit[] = []
+  for (const found of text.matchAll(ENCODED_RUN)) {
+    const [, before, encoded] = found
+    if (!ENCODED_QUOTE.test(encoded)) continue
     const form = encoded.includes('+')
     let decoded: string
     try {
       decoded = decodeURIComponent(form ? encoded.replace(PLUS, ' ') : encoded)
     } catch {
-      return run
+      continue
     }
-    const clean = redactPlainText(decoded, form)
-    if (clean === decoded) return run
-    const reencoded = encodeURIComponent(clean)
+    const clean = redactPlainText(source(decoded), form)
+    if (clean.text === decoded) continue
+    const start = found.index + before.length
     // In valid JSON an odd backslash run before a run character escapes it (`\b`, `\f`, `\n`,
     // `\r`, `\t`, `\u`): no other run character may follow one.
-    const escaped = json && backslashesBefore(text, offset + before.length) % 2 === 1
-    return `${escaped ? escapeBefore(encoded, clean) : before}${form ? reencoded.replace(ENCODED_SPACE, '+') : reencoded}`
-  })
+    const escaped = json && backslashesBefore(text, start) % 2 === 1
+    const lead = escaped ? escapeBefore(encoded, clean.text) : before
+    if (lead !== before) edits.push({ start: found.index, end: start, text: lead })
+    const starts = encodedStarts(encoded, decoded.length)
+    edits.push(...reencodedEdits(text, start, encoded, starts, clean, form))
+  }
+  return apply(input, edits)
+}
+
+// The length of a UTF-8 sequence by its lead byte: 4 from F0, 3 from E0, 2 from C0, else 1.
+const UTF8_LEADS: readonly (readonly [number, number])[] = [
+  [0xf0, 4],
+  [0xe0, 3],
+  [0xc0, 2],
+]
+// A UTF-8 sequence this long decodes to a surrogate pair.
+const UTF8_PAIR_LENGTH = 4
+
+/**
+ * Where each UTF-16 unit of `encoded`, once decoded (`length` units), starts in it, plus its
+ * length at the end. Both units of a surrogate pair start where their sequence does.
+ */
+function encodedStarts(encoded: string, length: number): Int32Array {
+  const starts = new Int32Array(length + 1)
+  let unit = 0
+  for (let i = 0; i < encoded.length;) {
+    let bytes = 1
+    if (encoded.charAt(i) === '%') {
+      const lead = parseInt(encoded.slice(i + 1, i + PERCENT_ESCAPE_LENGTH), HEX_RADIX)
+      bytes = UTF8_LEADS.find(([min]) => lead >= min)?.[1] ?? 1
+    }
+    const units = bytes === UTF8_PAIR_LENGTH ? 2 : 1
+    for (let n = 0; n < units; n += 1) {
+      starts[unit] = i
+      unit += 1
+    }
+    i += encoded.charAt(i) === '%' ? bytes * PERCENT_ESCAPE_LENGTH : 1
+  }
+  starts[length] = encoded.length
+  return starts
+}
+
+/**
+ * Edits writing `clean`, the redacted decoding of the `encoded` run at `start` of `text` (each
+ * decoded unit starting at `starts`), back over it, re-encoded (a space as `+` in a `form` run): a kept character written as it was stays
+ * untouched, one written differently shows the units it decoded from, a written one (a marker)
+ * shows nothing, and the units of every character the redaction dropped go.
+ */
+function reencodedEdits(
+  text: string,
+  start: number,
+  encoded: string,
+  starts: Int32Array,
+  clean: Tracked,
+  form: boolean,
+): Edit[] {
+  const edits: Edit[] = []
+  let at = start
+  let i = 0
+  for (const char of clean.text) {
+    const written = encodeURIComponent(char)
+    const shown = form ? written.replace(ENCODED_SPACE, '+') : written
+    if (clean.from[i] === -1) edits.push({ start: at, end: at, text: shown })
+    else {
+      const unitStart = start + starts[clean.from[i]]
+      const unitEnd = start + starts[clean.to[i + char.length - 1]]
+      if (unitStart > at) edits.push({ start: at, end: unitStart, text: '' })
+      if (text.slice(unitStart, unitEnd) !== shown) {
+        edits.push({ start: unitStart, end: unitEnd, text: shown, shows: true })
+      }
+      at = unitEnd
+    }
+    i += char.length
+  }
+  if (at < start + encoded.length) edits.push({ start: at, end: start + encoded.length, text: '' })
+  return edits
 }
 
 // A 32+ hex run right after a `\n`, `\t` or `\r` escape or a `\u` escape's four digits (#533),
@@ -963,20 +1150,26 @@ function keptAsNumber(escape: string, run: number, hex: string): boolean {
  * A quote match (a backslash run and a quote, each `width` long, no group set) only records its
  * backslash run, so the pass stays one linear scan.
  */
-function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: string): string {
+function escapedHexEdits(text: string, pattern: RegExp, width: number, marker: string): Edit[] {
+  const edits: Edit[] = []
   let quote = 0
-  return text.replace(pattern, (match, slashes: string | undefined, escape: string | undefined) => {
+  for (const found of text.matchAll(pattern)) {
+    const [match] = found
+    const slashes: string | undefined = found[1]
+    const escape: string | undefined = found[2]
     if (slashes === undefined || escape === undefined) {
       quote = match.length / width - 1
-      return match
+      continue
     }
     const run = slashes.length / width
+    const start = found.index + slashes.length + escape.length
     // Encoded digits (`%31`) read as the digits they encode.
     const hex = decodeURIComponent(match.slice(slashes.length + escape.length))
-    return endsInEscape(run, quote) && !partOfEscape(escape) && !keptAsNumber(escape, run, hex)
-      ? `${slashes}${escape}${marker}`
-      : match
-  })
+    if (endsInEscape(run, quote) && !partOfEscape(escape) && !keptAsNumber(escape, run, hex)) {
+      edits.push({ start, end: found.index + match.length, text: marker })
+    }
+  }
+  return edits
 }
 
 /**
@@ -987,13 +1180,10 @@ function hideEscapedHex(text: string, pattern: RegExp, width: number, marker: st
  * pass over the finished output, it only rewrites hex digits still visible there, so it never
  * shows anything the passes before it hid (#527).
  */
-function redactEscapedHex(text: string): string {
-  const plain = hideEscapedHex(text, ESCAPED_HEX, 1, REDACTED)
-  return hideEscapedHex(
-    plain,
-    URL_ESCAPED_HEX,
-    ENCODED_BACKSLASH_LENGTH,
-    encodeURIComponent(REDACTED),
+function redactEscapedHex(input: Tracked): Tracked {
+  const plain = step(input, (text) => escapedHexEdits(text, ESCAPED_HEX, 1, REDACTED))
+  return step(plain, (text) =>
+    escapedHexEdits(text, URL_ESCAPED_HEX, ENCODED_BACKSLASH_LENGTH, encodeURIComponent(REDACTED)),
   )
 }
 
@@ -1028,20 +1218,7 @@ interface Reading {
   readonly stops: Map<string, Int32Array>
 }
 
-/** A source range to replace, with what replaces it. */
-interface Edit {
-  readonly start: number
-  readonly end: number
-  readonly text: string
-}
-
 const PERCENT_ESCAPE_LENGTH = 3
-// A word, for the floor `redactText` keeps under main's passes: a run of letters and digits.
-const WORD = /[A-Za-z0-9]+/g
-// The words of the markers, which a redaction adds rather than keeps.
-const MARKER_WORDS = new Set(['redacted', 'unparseable', 'url'])
-// How many times `redactText` reruns to hide words its first pass kept from main's passes.
-const FLOOR_ROUNDS = 3
 const UNICODE_DIGITS = 4
 const FIRST_PRINTABLE = 0x20
 const IS_HEX = /^[0-9A-Fa-f]+$/
@@ -1663,10 +1840,10 @@ function jsonEdits(text: string, full: boolean): Edit[] {
 }
 
 /**
- * `text` with every edit applied. Edits are sorted by start, a longer one first; one starting
- * inside a key's replaced value is gone with it, and overlapping ranges merge into one marker.
+ * `edits` sorted by start, a longer one first, and made disjoint: one starting inside a key's
+ * replaced value is gone with it, and overlapping ranges merge into one marker.
  */
-function applyEdits(text: string, edits: readonly Edit[]): string {
+function mergeEdits(edits: readonly Edit[]): Edit[] {
   const sorted = [...edits].sort((a, b) => a.start - b.start || b.end - a.end)
   const merged: Edit[] = []
   for (const edit of sorted) {
@@ -1679,29 +1856,24 @@ function applyEdits(text: string, edits: readonly Edit[]): string {
     }
     merged.push(edit)
   }
-  let out = ''
-  let last = 0
-  for (const edit of merged) {
-    out += text.slice(last, edit.start) + edit.text
-    last = edit.end
-  }
-  return out + text.slice(last)
+  return merged
 }
 
 /**
  * The normalized pass; it only adds markers. Without `full` it reads header names and names an
  * escape hides from the regex passes; with it, every credential name. A JSON document is read
- * string by string (`jsonEdits`) and also as text, as `redactProse` does: kept where the document
+ * string by string (`jsonEdits`) and also as text, as `proseEdits` does: kept where the document
  * stays valid, else every string or scalar that reading touched is hidden whole (a key with its
  * value), so a document never hides less than the same text would.
  */
-function redactNormalized(text: string, full: boolean, also: readonly Edit[] = []): string {
-  const prose: Edit[] = [...also]
+function redactNormalized(input: Tracked, full: boolean): Tracked {
+  const { text } = input
+  const prose: Edit[] = []
   decodedRanges(text, 0, text.length, prose, full)
-  if (!isJson(text)) return applyEdits(text, prose)
+  if (!isJson(text)) return apply(input, mergeEdits(prose))
   const edits = jsonEdits(text, full)
-  const read = applyEdits(text, [...edits, ...prose])
-  if (isJson(read)) return read
+  const read = mergeEdits([...edits, ...prose])
+  if (isJson(splice(text, read))) return apply(input, read)
   const ranges = [...prose]
     .sort((a, b) => a.start - b.start)
     .map(({ start, end }) => ({ start, end, json: true }))
@@ -1712,51 +1884,89 @@ function redactNormalized(text: string, full: boolean, also: readonly Edit[] = [
     const value = skipSpace(text, colon + 1)
     return [token, { start: value, end: jsonValueEnd(text, value, 0) }]
   })
-  return applyEdits(text, [...edits, ...hidden.map((token) => ({ ...token, text: JSON_REDACTED }))])
+  const whole = hidden.map((token) => ({ ...token, text: JSON_REDACTED }))
+  return apply(input, mergeEdits([...edits, ...whole]))
 }
 
 /** The regex passes, as main had them before the normalizer. */
-function redactPatterns(text: string): string {
-  return redactEscapedHex(redactPlainText(redactEncoded(text)))
+function patternPasses(input: Tracked): Tracked {
+  return redactEscapedHex(redactPlainText(redactEncoded(input)))
 }
 
-/** The normalized pass before and after the regex passes, the first also hiding `also`. */
-function redactRead(text: string, also: readonly Edit[]): string {
-  return redactNormalized(redactPatterns(redactNormalized(text, false, also)), true)
-}
-
-/** How many times each word (`WORD`) occurs in `text`. */
-function wordCounts(text: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const [word] of text.matchAll(WORD)) counts.set(word, (counts.get(word) ?? 0) + 1)
-  return counts
+/** The regex passes on `text`, as main had them (exported as the tests' oracle). */
+export function redactPatterns(text: string): string {
+  return patternPasses(source(text)).text
 }
 
 /**
- * The normalized pass before and after the regex passes (see the top of this module). Its first
- * pass changes the text the regex passes read, which can lose a name they read before
- * (`Authorization = S3CRET\t\":token\":{…}`). So the result never keeps a word more often than
- * those passes alone do: every occurrence of such a word is hidden in the first pass too, until
- * none is left (at most `FLOOR_ROUNDS` reruns).
+ * For each source offset, how many source characters before it `result` shows, so whether it
+ * shows a span whole is one subtraction.
+ */
+function shownBefore(result: Tracked, length: number): Int32Array {
+  const open = new Int32Array(length + 1)
+  for (let i = 0; i < result.text.length; i += 1) {
+    if (result.from[i] === -1) continue
+    open[result.from[i]] += 1
+    open[result.to[i]] -= 1
+  }
+  const before = new Int32Array(length + 1)
+  let depth = 0
+  for (let i = 0; i < length; i += 1) {
+    depth += open[i]
+    before[i + 1] = before[i] + (depth > 0 ? 1 : 0)
+  }
+  return before
+}
+
+const ENCODED_UNIT = /%[0-9A-Fa-f]{2}/
+
+/**
+ * `read` with every character that shows a source character `shown` (`shownBefore`) does not
+ * hidden: each run of them becomes one marker, percent-encoded where the run held a `%XX` escape.
+ * Where that leaves a JSON document invalid, every string or scalar a run touched is hidden whole
+ * instead, as `"[redacted]"`.
+ */
+function hideUnshown(read: Tracked, shown: Int32Array): string {
+  const { text, from, to } = read
+  const leaks = (i: number): boolean =>
+    from[i] !== -1 && shown[to[i]] - shown[from[i]] < to[i] - from[i]
+  const edits: Edit[] = []
+  let done = 0
+  for (let i = 0; i < text.length; i += 1) {
+    if (!leaks(i)) continue
+    let end = i + 1
+    while (end < text.length && leaks(end)) end += 1
+    // An odd backslash run before the run would escape its marker, so the marker takes it too.
+    // Only the backslashes since the marker before it count: that marker replaces the rest.
+    let slashes = i
+    while (slashes > done && text.charAt(slashes - 1) === '\\') slashes -= 1
+    const start = (i - slashes) % 2 === 1 ? slashes : i
+    const marker = ENCODED_UNIT.test(text.slice(start, end)) ? ENCODED_REDACTED : REDACTED
+    edits.push({ start, end, text: marker })
+    done = end
+    i = end - 1
+  }
+  if (edits.length === 0) return text
+  const out = splice(text, edits)
+  if (!isJson(text) || isJson(out)) return out
+  const ranges = edits.map(({ start, end }) => ({ start, end, json: true }))
+  return splice(text, valueEdits(overlapping(jsonTokens(text), ranges)))
+}
+
+/**
+ * Hides every source character either reading hides (see the top of this module): main's regex
+ * passes on the raw text, and the normalized pass around them (header names and escaped names
+ * first, then every credential name on their output). The result of the second reading is kept,
+ * and any character it still shows that the first hides becomes a marker, so the result never
+ * hides less than main's passes do. Where the first normalized pass hides nothing, the second
+ * reading starts from main's result, so it needs no markers.
  */
 function redactText(text: string): string {
-  let out = redactRead(text, [])
-  const patterns = redactPatterns(text)
-  if (patterns === text) return out
-  const left = wordCounts(patterns)
-  const words = new Set<string>()
-  for (let round = 0; round < FLOOR_ROUNDS; round += 1) {
-    const before = words.size
-    for (const [word, count] of wordCounts(out)) {
-      if (count > (left.get(word) ?? 0) && !MARKER_WORDS.has(word)) words.add(word)
-    }
-    if (words.size === before) return out
-    const also = [...text.matchAll(WORD)]
-      .filter(([word]) => words.has(word))
-      .map(({ index, 0: word }) => ({ start: index, end: index + word.length, text: REDACTED }))
-    out = redactRead(text, also)
-  }
-  return out
+  const raw = source(text)
+  const main = patternPasses(raw)
+  const first = redactNormalized(raw, false)
+  if (first === raw) return redactNormalized(main, true).text
+  return hideUnshown(redactNormalized(patternPasses(first), true), shownBefore(main, text.length))
 }
 
 /**
