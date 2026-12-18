@@ -7,6 +7,30 @@ import { SidebarContext } from './sidebar-context'
 /** Below Tailwind's `md` breakpoint (768px). */
 const MOBILE_MEDIA_QUERY = '(max-width: 767px)'
 
+/** Phone width collapses by default; a stored 'true' collapses on a wide screen. Both only ever
+    collapse, so a stored 'false' never expands over the phone default. */
+function getPreferCollapsed(): boolean {
+  // jsdom (a common consumer test env) has no matchMedia at all.
+  if (typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
+    return true
+  }
+  // localStorage can throw in privacy modes.
+  try {
+    return localStorage.getItem('sidebar-collapsed') === 'true'
+  } catch {
+    return false
+  }
+}
+
+function getServerPreferCollapsed(): boolean {
+  return false
+}
+
+/** The preference is read once; nothing to subscribe to. */
+function subscribeNever(): () => void {
+  return () => {}
+}
+
 export interface SidebarProps {
   readonly header?: React.ReactNode
   readonly collapsedHeader?: React.ReactNode
@@ -28,34 +52,22 @@ export function Sidebar({
   onCollapsedChange,
   className,
 }: SidebarProps): React.JSX.Element {
-  // Start expanded so the first client render matches the server; the stored preference is read
-  // after mount (an effect), never during render, or a stored 'true' mismatches on hydration.
-  const [internalCollapsed, setInternalCollapsed] = React.useState(false)
-  React.useEffect(() => {
-    // localStorage can throw in privacy modes.
-    try {
-      if (localStorage.getItem('sidebar-collapsed') === 'true') setInternalCollapsed(true)
-    } catch {
-      // keep the expanded default
-    }
-  }, [])
-  // Phone-width default: start collapsed below the md breakpoint. Read in an effect, not during
-  // render, so SSR and the hydration pass stay identical; the stored preference is a wide-screen
-  // one and is never overwritten here. Both effects only ever collapse, so their order does not
-  // matter: a stored 'false' never expands over the phone default.
-  // jsdom (a common consumer test env) has no matchMedia at all.
-  React.useEffect(() => {
-    if (typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
-      setInternalCollapsed(true)
-    }
-  }, [])
+  // The server snapshot is "expanded", so hydration matches the server; the client snapshot (phone
+  // width, or a stored wide-screen preference) applies in the pass right after, never during
+  // hydration. A toggle then pins the state; until then the preference decides.
+  const preferCollapsed = React.useSyncExternalStore(
+    subscribeNever,
+    getPreferCollapsed,
+    getServerPreferCollapsed,
+  )
+  const [toggled, setToggled] = React.useState<boolean | null>(null)
   const controlled = collapsedProp !== undefined
-  const collapsed = controlled ? collapsedProp : internalCollapsed
+  const collapsed = controlled ? collapsedProp : (toggled ?? preferCollapsed)
 
   function handleToggle(): void {
     const next = !collapsed
     if (!controlled) {
-      setInternalCollapsed(next)
+      setToggled(next)
       try {
         localStorage.setItem('sidebar-collapsed', String(next))
       } catch {
