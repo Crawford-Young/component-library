@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openStory } from './story'
 
-// #210: overlays (and disclosures) must not animate when the viewer asks for reduced motion. Their open/close
-// keyframes used to win over `motion-reduce:animate-none` on specificity (a data-attribute
-// variant outranks a bare class), so they ran anyway; now the animations are `motion-safe:`.
-// The config already sets reducedMotion: 'reduce'; it is set again here so the spec says so.
+// #210: overlays (and disclosures) must not animate when the viewer asks for reduced motion.
+// Their open/close keyframes used to win over `motion-reduce:animate-none` on specificity (a
+// data-attribute variant outranks a bare class), so they ran anyway; now the animations are
+// `motion-safe:`. The config already sets reducedMotion: 'reduce'; it is set again here so the
+// spec says so.
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 interface Overlay {
@@ -171,4 +172,19 @@ test.describe('with no reduced-motion preference', () => {
       .poll(() => runningAnimations(page))
       .toContainEqual(expect.stringMatching(/^enter /))
   })
+
+  // #235: the `motion-safe:` scoping must not have switched the height animations off for
+  // everyone; both disclosures still animate their height on open with no preference set.
+  for (const { name, id, keyframes } of [
+    { name: 'Accordion', id: 'disclosure-accordion--default', keyframes: 'accordion-down' },
+    { name: 'Collapsible', id: 'disclosure-collapsible--default', keyframes: 'collapsible-down' },
+  ]) {
+    test(`${name} still animates its height open`, async ({ page }) => {
+      await openStory(page, id)
+      await clickFirstButton(page)
+      await expect
+        .poll(() => runningAnimations(page))
+        .toContainEqual(expect.stringMatching(new RegExp(`^${keyframes} `)))
+    })
+  }
 })

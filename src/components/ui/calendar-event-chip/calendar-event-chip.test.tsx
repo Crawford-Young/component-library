@@ -1241,6 +1241,28 @@ describe('inline complete circle', () => {
       )
     })
 
+    it("the popover's lock button swaps LockOpen and Lock with the locked state (#235)", async () => {
+      const { rerender } = render(
+        <CalendarEventChip event={event} style={style} onToggleLock={vi.fn()} />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: /^Team standup/ }))
+      const dialog = screen.getByRole('dialog')
+      const open = within(dialog).getByRole('button', { name: 'Lock event' }).querySelector('svg')
+      expect(open).toHaveClass('lucide-lock-open')
+      rerender(
+        <CalendarEventChip
+          event={{ ...event, locked: true }}
+          style={style}
+          onToggleLock={vi.fn()}
+        />,
+      )
+      const closed = within(screen.getByRole('dialog'))
+        .getByRole('button', { name: 'Unlock event' })
+        .querySelector('svg')
+      expect(closed).toHaveClass('lucide-lock')
+      expect(closed).not.toHaveClass('lucide-lock-open')
+    })
+
     it('clicking the lock button calls onToggleLock with the event and does not open the popover', async () => {
       const onToggleLock = vi.fn()
       render(<CalendarEventChip event={event} style={style} onToggleLock={onToggleLock} />)
