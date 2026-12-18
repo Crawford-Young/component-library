@@ -47,12 +47,10 @@ jobs:
         run: just build
 
       - name: Create release PR or publish to npm
-        # v2 needs Changesets CLI v3 and renames these inputs (publish-script,
-        # pr-title, commit-message). Stay on v1 until @changesets/cli moves to 3.
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
-          publish: pnpm changeset publish
-          title: 'chore: version packages'
-          commit: 'chore: version packages'
-        env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          publish-script: pnpm changeset publish
+          pr-title: 'chore: version packages'
+          commit-message: 'chore: version packages'
+          push-with-git-cli: true
