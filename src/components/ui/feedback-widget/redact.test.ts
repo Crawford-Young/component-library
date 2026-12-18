@@ -2303,6 +2303,23 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
     expect(failures(text, [V])).toEqual([])
   })
 
+  // #613: a JSON string holding JSON that does not parse is read as prose, not as a document.
+  it.each([
+    `{"log":"{\\"token\\": \\"${V}\\", oops"}`,
+    `{"log":"{\\"password\\":\\"${V}\\",}"}`,
+    `{"log":"{\\"token\\": ${V}}"}`,
+    `{"log":"{\\"api_key\\":\\"${V}"}`,
+    `{"log":"[{\\"secret\\":\\"${V}\\"]"}`,
+    `{"log":"{'token': '${V}'}"}`,
+    `{"log":"{\\"tok\\\\u0065n\\":\\"${V}\\",,}"}`,
+  ])('hides a credential in a JSON string holding malformed JSON: %j', (text) => {
+    // The row is what it says: a valid document whose string holds the secret in invalid JSON.
+    const inner = (JSON.parse(text) as { readonly log: string }).log
+    expect(inner).toContain(V)
+    expect(() => JSON.parse(inner) as unknown).toThrow()
+    expect(failures(text, [V])).toEqual([])
+  })
+
   it('hides a value after an escaped tab whole, leaving no stray bracket', () => {
     const out = redactSecrets(`{"a":"password:\\t${V}"}`)
     expect((JSON.parse(out) as { readonly a: string }).a).toMatch(/^password:\t?\[redacted\]$/)
@@ -2520,10 +2537,13 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
   })
 
   it(
-    'hides a generated secret under every escape shape in scope, keeping JSON valid',
+    'hides a generated secret under combined escape shapes in scope at random depth, keeping JSON valid',
     () => {
-      // Fixed-seed texts: a credential name (one letter maybe a `\u00XX` escape), whitespace and
-      // separators written raw, as JSON escapes or %-encoded, in each context the normalizer reads.
+      // Fixed-seed texts: a credential name (up to two letters as `\u00XX` escapes), a gap of up
+      // to two whitespace units and a separator, each written raw, as JSON escapes or %-encoded,
+      // in each context the normalizer reads. Up to three such shapes go on one text, which is
+      // then nested up to two levels deeper (JSON strings, prose in one, a %-encoded query value)
+      // before `failures` nests it up to three more (#613).
       let seed = 596
       const rand = (n: number): number => {
         seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
@@ -2541,13 +2561,22 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
         '1Cookie',
       ]
       const spell = (name: string): string => {
-        if (rand(2) === 0) return name
-        const at = rand(name.length)
-        return `${name.slice(0, at)}${unicode(name.charAt(at))}${name.slice(at + 1)}`
+        const letters = Array.from(name)
+        for (let escapes = rand(3); escapes > 0; escapes -= 1) {
+          const at = rand(letters.length)
+          letters[at] = unicode(name.charAt(at))
+        }
+        return letters.join('')
       }
-      const space = (): string => pick(['', ' ', '\\t', '\\u0009', '\\r', '\\u0020', ' \\n'])
+      const gapUnits = [' ', '\\t', '\\u0009', '\\r', '\\u0020', ' \\n']
+      const space = (): string => Array.from({ length: rand(3) }, () => pick(gapUnits)).join('')
       const sep = (ch: string): string =>
-        pick([ch, unicode(ch), `\\u${unicode(ch).slice(2).toUpperCase()}`])
+        pick([
+          ch,
+          unicode(ch),
+          `\\u${unicode(ch).slice(2).toUpperCase()}`,
+          `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+        ])
       const quote = (): string => pick(['"', "'"])
       const shapes: readonly (() => string)[] = [
         () =>
@@ -2568,9 +2597,28 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
         () => `${pick(['postgres', 'scheme', 'https'])}://user:${V}@host/x`,
         () => `postgres%3A%2F%2Fuser%3A${V}%40host`,
       ]
+      const shape = (): string => shapes[rand(shapes.length)]?.() ?? ''
+      const joiners = [' ', '\n', ' | ', '\\n', ', ']
+      const wrappers: readonly ((text: string) => string)[] = [
+        (text) => JSON.stringify({ log: text }),
+        (text) => `{"a":"x ${JSON.stringify(text).slice(1, -1)} y","n":1}`,
+        (text) => `[${JSON.stringify(text)},"z"]`,
+        (text) => `log: ${JSON.stringify(text)}`,
+        // Text encoded twice (`%2522`) or an escape split across encodings is out of scope.
+        (text) => (/[%\\]/.test(text) ? text : `q=${encodeURIComponent(text)}&x=1`),
+      ]
+      const MAX_EXTRA_SHAPES = 2
+      const MAX_DEPTH = 2
       const bad: string[] = []
       for (let doc = 0; doc < 1500; doc += 1) {
-        bad.push(...failures(shapes[rand(shapes.length)]?.() ?? '', [V]))
+        let text = shape()
+        for (let more = rand(MAX_EXTRA_SHAPES + 1); more > 0; more -= 1) {
+          text += pick(joiners) + shape()
+        }
+        for (let depth = rand(MAX_DEPTH + 1); depth > 0; depth -= 1) {
+          text = wrappers[rand(wrappers.length)]?.(text) ?? text
+        }
+        bad.push(...failures(text, [V]))
       }
       expect(bad.slice(0, 5)).toEqual([])
     },
