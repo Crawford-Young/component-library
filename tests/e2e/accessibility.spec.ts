@@ -402,8 +402,10 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
   expect(results.violations).toEqual([])
 })
 
-// #153: tone colours used as TEXT (success / warning) failed contrast in the light theme. The
-// loop above runs dark only, so check every story that sets tone text in light as well.
+// Light-theme sweep. #153: tone colours used as TEXT (success / warning) failed contrast in the
+// light theme, and the loop above runs dark only. The list holds those tone-text stories plus
+// stories whose light colours differ from dark by construction (calendar, DataTable pinned /
+// empty states, ...); each entry's own comment says why it is here.
 const lightToneStories = [
   // #249: compact size in a phone column.
   { name: 'TimeInput Compact', id: 'ui-timeinput--compact' },

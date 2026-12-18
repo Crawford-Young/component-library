@@ -92,7 +92,11 @@ export interface AgentNodeRingBaseProps {
   readonly nudgeAt?: number
   readonly hardStopAt?: number
   readonly size?: AgentNodeRingSize
-  /** Draws the selection ring. On the interactive node it is also `aria-pressed`. */
+  /**
+   * Draws the selection ring. On the interactive node it is also `aria-pressed`; a static node
+   * (`interactive={false}`) has no pressed state, so it adds sr-only "selected" text right after
+   * the name, round and dense alike.
+   */
   readonly selected?: boolean
   /**
    * Needs-you halo width (and gap) in px, default 2. On a zoomable canvas pass
@@ -209,11 +213,11 @@ export const AgentNodeRing = React.forwardRef<
       >
         <StatusDot data-slot="dot" state={state} className="size-full" />
         <span className="sr-only">
-          {name}, {label}
+          {name}
+          {!interactive && selected && ', selected'}, {label}
           {context !== undefined && `, context ${percent}%`}
           {charge !== undefined && <>, {charge}</>}
           {cost !== undefined && <>, {cost}</>}
-          {!interactive && selected && ', selected'}
         </span>
       </Root>
     )
