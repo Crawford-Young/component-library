@@ -2,10 +2,10 @@
 import 'vitest'
 
 declare module 'vitest' {
-  // Declaration merging requires the same type parameter defaults as vitest's own `Assertion<T = any>`.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  interface Assertion<T = any> {
-    toHaveNoViolations(): T
+  // Declaration merging requires vitest 5's exact type parameters (names included), so T stays unused.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface Assertion<R extends void | Promise<void> = void, T = unknown> {
+    toHaveNoViolations(): R
   }
   interface AsymmetricMatchersContaining {
     toHaveNoViolations(): void
