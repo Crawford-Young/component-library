@@ -103,8 +103,8 @@ afterEach(() => {
 
 describe('FeedbackWidget — screenshotScope', () => {
   it.each<[FeedbackWidgetProps['screenshotScope'], () => HTMLElement]>([
-    [undefined, () => document.documentElement],
-    ['viewport', () => document.documentElement],
+    [undefined, () => document.body],
+    ['viewport', () => document.body],
     ['page', () => document.body],
   ])('scope %s renders the matching root through the default capture', async (scope, root) => {
     const user = userEvent.setup()
@@ -136,28 +136,106 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     expect(capture.release).toHaveBeenCalledTimes(1)
   })
 
-  it('takes the screenshot and context first, then opens the dialog', async () => {
+  it('opens the dialog first, then fills in the screenshot when the capture resolves', async () => {
     const shot = deferred<string>()
     const captureScreenshot = vi.fn(() => shot.promise)
     const { user, capture } = setup({ captureScreenshot, buildSha: 'abc1234' })
 
     await user.click(screen.getByRole('button', { name: 'Report' }))
 
-    const busy = screen.getByRole('button', { name: 'Capturing…' })
-    expect(busy).toBeDisabled()
-    expect(busy).toHaveAttribute('aria-busy', 'true')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'Report a problem' })
+    expect(dialog).toHaveAttribute(FEEDBACK_WIDGET_ATTR)
     expect(captureScreenshot).toHaveBeenCalledTimes(1)
     expect(capture.snapshot).toHaveBeenCalledWith('abc1234')
+    expect(screen.getByRole('status')).toHaveTextContent('Capturing screenshot…')
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send report' })).toBeEnabled()
 
     await act(async () => shot.resolve(SHOT))
 
-    const dialog = await screen.findByRole('dialog', { name: 'Report a problem' })
-    expect(dialog).toHaveAttribute(FEEDBACK_WIDGET_ATTR)
     expect(screen.getByRole('img', { name: 'Screenshot of the page' })).toHaveAttribute('src', SHOT)
+    expect(screen.getByRole('status')).toHaveTextContent('Screenshot ready.')
     expect(
       screen.getByText('Also sends 2 network requests, 1 console line and the route /week.'),
     ).toBeInTheDocument()
+  })
+
+  it('sends without a screenshot when submitted while the capture is pending', async () => {
+    const shot = deferred<string>()
+    const { user, onSubmit } = setup({ captureScreenshot: vi.fn(() => shot.promise) })
+    await openDialog(user)
+    await user.type(screen.getByLabelText('Title (required)'), 'Slow page')
+
+    await user.click(screen.getByRole('button', { name: 'Send report' }))
+
+    await screen.findByText('Report sent.')
+    const report: FeedbackReport = onSubmit.mock.calls[0]![0]
+    expect(report).not.toHaveProperty('screenshot')
+    expect(report.title).toBe('Slow page')
+    await act(async () => shot.resolve(SHOT))
+    expect(screen.getByText('Report sent.')).toBeInTheDocument()
+  })
+
+  it('ignores a capture that settles after the dialog was closed', async () => {
+    const shot = deferred<string>()
+    const { user } = setup({ captureScreenshot: vi.fn(() => shot.promise) })
+    await openDialog(user)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await act(async () => shot.resolve(SHOT))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Report' })).toBeEnabled()
+  })
+
+  it('does not apply a stale capture to a reopened dialog', async () => {
+    const first = deferred<string>()
+    const second = deferred<string>()
+    const captureScreenshot = vi
+      .fn<() => Promise<string>>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+    const { user } = setup({ captureScreenshot })
+    await openDialog(user)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await openDialog(user)
+
+    await act(async () => first.resolve('data:image/png;base64,STALE'))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Capturing screenshot…')
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+
+    await act(async () => second.resolve(SHOT))
+
+    expect(screen.getByRole('img', { name: 'Screenshot of the page' })).toHaveAttribute('src', SHOT)
+  })
+
+  it('keeps the dialog and its overlay out of the screenshot through the capture filter', async () => {
+    const user = userEvent.setup()
+    render(<FeedbackWidget onSubmit={vi.fn()} capture={fakeCapture()} />)
+    const dialog = await openDialog(user)
+    const overlay = dialog.previousElementSibling as HTMLElement
+    const page = document.createElement('main')
+    document.body.append(page)
+
+    const options = toPng.mock.calls[0]?.[1] as { filter: (node: Node) => boolean }
+
+    // Radix's backdrop: a full-screen fixed layer sharing the dialog's open state.
+    expect(overlay).toHaveClass('fixed', 'inset-0')
+    expect(overlay).toHaveAttribute('data-state', 'open')
+    expect(overlay).not.toHaveAttribute('role')
+    expect(options.filter(dialog)).toBe(false)
+    expect(options.filter(overlay)).toBe(false)
+    expect(options.filter(screen.getByRole('button', { name: 'Report', hidden: true }))).toBe(false)
+    expect(options.filter(page)).toBe(true)
+    // A page element just before the trigger is not the dialog's backdrop.
+    const beforeTrigger = document.createElement('div')
+    screen.getByRole('button', { name: 'Report', hidden: true }).before(beforeTrigger)
+    expect(options.filter(beforeTrigger)).toBe(true)
+    beforeTrigger.remove()
+    page.remove()
   })
 
   it('opens without a screenshot when capture fails', async () => {

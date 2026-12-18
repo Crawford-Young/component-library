@@ -16,9 +16,10 @@ const meta: Meta<typeof FeedbackWidget> = {
     docs: {
       description: {
         component:
-          'Owner-only "Report" button. A click renders a screenshot of the visible viewport (`html-to-image`, a ' +
-          'lazy chunk loaded on first use; `screenshotScope="page"` takes the whole page) and snapshots the capture buffers (last 50 fetch/XHR calls and ' +
-          'console errors/warnings, redacted), then opens the form. `onSubmit` receives a ' +
+          'Owner-only "Report" button. A click snapshots the capture buffers (last 50 fetch/XHR calls and ' +
+          'console errors/warnings, redacted) and opens the form at once; the screenshot of the visible viewport ' +
+          '(`html-to-image`, a lazy chunk loaded on first use; `screenshotScope="page"` takes the whole page) ' +
+          'renders after, with the form open, and fills in when ready. `onSubmit` receives a ' +
           '`FeedbackReport` for the app to post to its own admin-gated route, which files the issue ' +
           'with `@crawfordyoung/ui/feedback-server`. No AI anywhere in the path.',
       },

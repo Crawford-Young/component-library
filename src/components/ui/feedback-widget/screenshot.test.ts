@@ -15,6 +15,7 @@ interface PngOptions {
   readonly width?: number
   readonly height?: number
   readonly style?: Record<string, string>
+  readonly backgroundColor?: string
   readonly pixelRatio: number
   readonly cacheBust: boolean
   readonly filter: (node: Node) => boolean
@@ -47,7 +48,7 @@ describe('captureFeedbackScreenshot', () => {
     await expect(captureFeedbackScreenshot()).resolves.toBe('data:image/png;base64,AAAA')
 
     const [node, options] = toPng.mock.calls[0] as [HTMLElement, PngOptions]
-    expect(node).toBe(document.documentElement)
+    expect(node).toBe(document.body)
     expect(options.width).toBe(800)
     expect(options.height).toBe(600)
     // Margins, not a transform: a transform makes the clone the containing block of `position:
@@ -79,7 +80,11 @@ describe('captureFeedbackScreenshot', () => {
     const [node, options] = toPng.mock.calls[0] as [HTMLElement, PngOptions]
     expect(node).toBe(document.body)
     expect(options.width).toBeUndefined()
-    expect(options.style).toBeUndefined()
+    expect(options.style).toEqual({
+      overflow: 'visible',
+      overflowX: 'visible',
+      overflowY: 'visible',
+    })
     expect(options.pixelRatio).toBe(2)
   })
 
@@ -106,6 +111,93 @@ describe('captureFeedbackScreenshot', () => {
     toPng.mockRejectedValue(new Error('tainted canvas'))
 
     await expect(captureFeedbackScreenshot()).rejects.toThrow('tainted canvas')
+  })
+})
+
+describe('captureFeedbackScreenshot — clone overrides', () => {
+  afterEach(() => {
+    document.body.removeAttribute('data-scroll-locked')
+    document.body.removeAttribute('style')
+    document.documentElement.removeAttribute('style')
+    document.body.replaceChildren()
+  })
+
+  it('unclips the cloned body and keeps the live scroll lock in place', async () => {
+    document.body.setAttribute('data-scroll-locked', '1')
+    let during: string | null = 'unset'
+    toPng.mockImplementation(async () => {
+      during = document.body.getAttribute('data-scroll-locked')
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    const style = (toPng.mock.calls[0]?.[1] as PngOptions).style
+    expect(style).toMatchObject({
+      overflow: 'visible',
+      overflowX: 'visible',
+      overflowY: 'visible',
+    })
+    expect(during).toBe('1')
+    expect(document.body.getAttribute('data-scroll-locked')).toBe('1')
+  })
+
+  it("keeps the body's own margins and its laid-out width", async () => {
+    Object.defineProperty(window, 'scrollX', { value: 0, configurable: true, writable: true })
+    Object.defineProperty(window, 'scrollY', { value: 100, configurable: true, writable: true })
+    document.body.style.margin = '8px'
+    const rect = vi
+      .spyOn(document.body, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(8, -92, 640, 10))
+
+    try {
+      await captureFeedbackScreenshot()
+    } finally {
+      rect.mockRestore()
+    }
+
+    const style = (toPng.mock.calls[0]?.[1] as PngOptions).style
+    expect(style?.marginLeft).toBe('8px')
+    expect(style?.marginTop).toBe('-92px')
+    expect(style?.width).toBe('640px')
+  })
+
+  it.each<[string, string, string, string | undefined]>([
+    ['the root background', 'rgb(1, 2, 3)', 'rgb(4, 5, 6)', 'rgb(1, 2, 3)'],
+    ['the body background when the root has none', '', 'rgb(4, 5, 6)', 'rgb(4, 5, 6)'],
+    ['no background when neither has one', '', '', undefined],
+  ])('fills the viewport shot with %s', async (_, root, body, expected) => {
+    document.documentElement.style.backgroundColor = root
+    document.body.style.backgroundColor = body
+
+    await captureFeedbackScreenshot()
+
+    const options = toPng.mock.calls[0]?.[1] as PngOptions
+    expect(options.backgroundColor).toBe(expected)
+    expect(options.style?.backgroundColor).toBe(getComputedStyle(document.body).backgroundColor)
+  })
+
+  it('keeps the body background over a different root background', async () => {
+    document.documentElement.style.backgroundColor = 'rgb(0, 0, 255)'
+    document.body.style.backgroundColor = 'rgb(255, 255, 255)'
+
+    await captureFeedbackScreenshot()
+
+    const options = toPng.mock.calls[0]?.[1] as PngOptions
+    expect(options.backgroundColor).toBe('rgb(0, 0, 255)')
+    expect(options.style?.backgroundColor).toBe('rgb(255, 255, 255)')
+  })
+
+  it('renders a given root as is, with no overrides', async () => {
+    const root = document.createElement('section')
+
+    await captureFeedbackScreenshot(root)
+
+    const [node, options] = toPng.mock.calls[0] as [HTMLElement, PngOptions]
+    expect(node).toBe(root)
+    expect(options.style).toBeUndefined()
+    expect(options.width).toBeUndefined()
+    expect(options.backgroundColor).toBeUndefined()
   })
 })
 

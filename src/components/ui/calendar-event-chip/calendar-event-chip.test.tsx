@@ -1756,6 +1756,38 @@ describe('multi-select (company-ops#33)', () => {
     expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
   })
 
+  it('suppresses a contextmenu that arrives while the touch long press is pending (#314)', () => {
+    vi.useFakeTimers(TIMERS)
+    const onSelectToggle = vi.fn()
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={onSelectToggle} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(400))
+    expect(fireEvent.contextMenu(trigger)).toBe(false)
+    // The contextmenu did not cancel the timer: the select still fires.
+    expect(onSelectToggle).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(100))
+    expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
+  })
+
+  it('leaves a mouse right-click and an idle contextmenu alone (#314)', () => {
+    vi.useFakeTimers(TIMERS)
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    expect(fireEvent.contextMenu(trigger)).toBe(true)
+    fireEvent.pointerDown(trigger, { pointerType: 'mouse', clientX: 10, clientY: 10 })
+    expect(fireEvent.contextMenu(trigger)).toBe(true)
+  })
+
+  it('leaves the contextmenu alone once the pending press is cancelled (#314)', () => {
+    vi.useFakeTimers(TIMERS)
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+    expect(fireEvent.contextMenu(trigger)).toBe(true)
+  })
+
   it('a key press after a long press lets the keyboard context menu through', () => {
     vi.useFakeTimers(TIMERS)
     render(<CalendarEventChip event={event} style={style} onSelectToggle={vi.fn()} />)
