@@ -1715,6 +1715,8 @@ export function WeekCalendarView({
         dragActions.reset()
         if (selectedIds.length > 0) clearSelection()
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+        // Undo in a field elsewhere on the page is that field's own.
+        if (!escapeInScope(rootRef.current, e.target)) return
         const history = deletedHistoryRef.current
         if (history.length > 0) {
           const last = history[history.length - 1]

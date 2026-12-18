@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { WeekCalendarView } from './week-calendar-view'
@@ -91,6 +92,44 @@ describe('Escape clears the selection only for this calendar', () => {
     expect(onChange).not.toHaveBeenCalled()
     fireEvent.keyDown(screen.getByRole('button', { name: /standup/i }), { key: 'Escape' })
     expect(onChange).toHaveBeenCalledWith([])
+  })
+})
+
+describe('Ctrl/Cmd+Z restores a deleted event only for this calendar (#615)', () => {
+  async function renderAfterDelete(): Promise<void> {
+    render(
+      <>
+        <input aria-label="elsewhere" />
+        <WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventDelete={vi.fn()} />
+      </>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /standup/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+    expect(screen.queryByRole('button', { name: /standup/i })).not.toBeInTheDocument()
+  }
+
+  it('leaves native undo alone in a field outside the calendar', async () => {
+    await renderAfterDelete()
+    const notAllowed = fireEvent.keyDown(screen.getByLabelText('elsewhere'), {
+      key: 'z',
+      ctrlKey: true,
+    })
+    expect(notAllowed).toBe(true)
+    expect(screen.queryByRole('button', { name: /standup/i })).not.toBeInTheDocument()
+  })
+
+  it('restores on Cmd+Z from body and prevents default', async () => {
+    await renderAfterDelete()
+    const notPrevented = fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    expect(notPrevented).toBe(false)
+    expect(screen.getByRole('button', { name: /standup/i })).toBeInTheDocument()
+  })
+
+  it('restores on Ctrl+Z from inside the calendar', async () => {
+    await renderAfterDelete()
+    const grid = document.querySelector<HTMLElement>('[data-drag-cell]')!
+    fireEvent.keyDown(grid, { key: 'z', ctrlKey: true })
+    expect(screen.getByRole('button', { name: /standup/i })).toBeInTheDocument()
   })
 })
 
