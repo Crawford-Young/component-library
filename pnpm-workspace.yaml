@@ -23,10 +23,6 @@ overrides:
   source-map-js: 1.2.2
   js-yaml@3: 3.15.2
   js-yaml@4: 4.3.2
-  # esbuild: one shared 0.28.x for tsup and Storybook (vite 8 bundles with rolldown;
-  # esbuild is only its optional peer). Origin predates the
-  # available git history; keep the single-version pin.
-  esbuild: 0.28.1
   # fast-uri 3.1.9: GHSA-w74x-v6f9-j3xg, GHSA-xhq7-xmqj-769h, GHSA-wjr9-j795-jxcr,
   # GHSA-333x-w4r6-6crp (commitlint > ajv, dev only). Drop once ajv resolves
   # >=3.1.9 on its own.
@@ -41,9 +37,6 @@ overrides:
   # default. Drop once @storybook/react-vite depends on >=0.9 (10.6.10 still
   # pins ^0.7.0) or on the Storybook 11 upgrade (11.0 drops the plugin).
   '@storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript': 0.9.1
-  # postcss: one shared copy across autoprefixer, tsup and vite; the pin is
-  # moved by hand on each bump (#164, 055fdc0). No advisory is recorded for it.
-  postcss: 8.5.34
   # ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
   # once both resolve >=8.23.0 on their own.
   ws: 8.23.1
