@@ -22,14 +22,15 @@
 // It runs twice: before the regex passes (header names, and names an escape hides from them) and
 // after them, on their output (every credential name). It only adds markers; hiding more than
 // needed is accepted, a leak is not. `redactText` also runs the regex passes alone on the raw
-// text, as main had them, and every pass tracks the source span each character it keeps shows,
+// text, as 0.51.1 had them, and every pass tracks the source span each character it keeps shows,
 // so any character the normalized reading keeps that the regex passes alone hide becomes a marker
-// too: the result never hides less than main's passes do.
+// too: the result never hides less than 0.51.1's passes do.
 // Out of scope (read only as written): text encoded twice (`%2522`); a name and value split only
 // by an escaped space (`token\\ S3CRET`); a credential name split by whitespace
 // (`pass\u0009word`); token shapes (JWT, base64, `SECRET_PATTERNS`) written with escapes; a value
 // under an escaped name ends at a decoded space (`pass\u0077ord=my%20S3CRET`: `S3CRET` is kept);
-// and an escaped name in prose with no `:` or `=` (`the pass\u0077ord is S3CRET`).
+// an escaped name in prose with no `:` or `=` (`the pass\u0077ord is S3CRET`); and a form `+`
+// before the separator (`password+=+S3CRET`).
 
 export const REDACTED = '[redacted]'
 
@@ -39,10 +40,10 @@ const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
 // the main thread inside every patched console.warn/error; its time about doubles as its input
-// does (measured for #596 in Bun and Node, repeated names included). At this cap, `%22 ` repeated
-// takes ~170 ms in Bun and ~510 ms in Node (0.51.1: ~120 / ~420 ms); every other shape measured
-// takes at most ~220 ms in either (escaped credential keys repeated, `"v", token\t":`), where 0.51.1
-// took at most ~55 ms.
+// does (measured for #596 in Bun and Node 22, repeated names included). At this cap, `%22 `
+// repeated takes ~190 ms in Bun and ~510 to ~640 ms in Node (type stripping / tsx; 0.51.1: ~140 /
+// ~450 to ~490 ms); every other shape measured takes at most ~270 ms in any of them (escaped
+// credential keys repeated, `"v", token\t":`), where 0.51.1 took at most ~60 ms.
 // At most 7,900 characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
@@ -1322,14 +1323,15 @@ function decode(text: string, start: number, end: number, letters: boolean): Rea
 }
 
 // A name (a run of name characters, `[redacted]` included), up to 16 spaces or quotes (a JSON
-// key's closing quote), a `:` or `=`, and the spaces after it, a form `+` included. Starts only
-// where a run starts.
-const NORMALIZED_NAME = /(?<![\w.[\]/-])([\w.[\]/-]+)([\s"']{0,16})([:=])(?:[^\S\n]|\+){0,16}/g
+// key's closing quote), a `:` or `=`, and the spaces and line breaks after it, a form `+`
+// included. Starts only where a run starts.
+const NORMALIZED_NAME = /(?<![\w.[\]/-])([\w.[\]/-]+)([\s"']{0,16})([:=])(?:\s|\+){0,16}/g
 const NAME_RUN = /[\w.[\]/-]+/g
 // A header name is read with any prefix (`XCookie`, `my_cookie`), and its value to the line end.
 const HEADER_WORD = /cookie|authorization/i
 // A name main's header-line pass reads to the line end: as a header here only where an escape
-// in it or its separator keeps main's passes from reading it (`X-Api-Key\u003a S3CRET`).
+// in it or its separator, or a CR before the separator, keeps main's passes from reading it
+// (`X-Api-Key\u003a S3CRET`, `X-Api-Key\r: Basic S3CRET`).
 const LINE_NAME = /cookie|authorization|x-api-key/i
 // A character that can go on a base64 / hex token, so a marker it follows didn't end the token.
 const TAIL_CHAR = /[A-Za-z0-9+/_=-]/
@@ -1618,7 +1620,7 @@ function nameValues(
     const spelled = escape < match.index + name.length
     const start = quote !== -1 && spelled ? nextVisible(reading, matched) : matched
     const lineName = LINE_NAME.test(name)
-    const header = HEADER_WORD.test(name) || (lineName && escape < matched)
+    const header = HEADER_WORD.test(name) || (lineName && (escape < matched || gap.includes('\r')))
     const level = quote === -1 ? -1 : levels[match.index + name.length + quote]
     const first = chars.charAt(start)
     // A key ending in a marker (`"secret [redacted]":1`) names a string value only.
@@ -1629,9 +1631,14 @@ function nameValues(
     // An escape main's passes read as written (`sid \"\t:`, `password \n: \n`) before the value.
     const escapedGap =
       nextStop(reading, 'gap-escape', (i) => isLetterEscape(reading, i))[named] < start
+    // An escaped separator after a space (`token %3A S3CRET`), which main's passes read as the value.
+    const encodedSeparator = escaped[named + gap.length] && quote === -1 && /\s/.test(gap)
     // A header name keeps its value to the line end there, however much of it was hidden.
     const hidden = match.index < covered && (start >= covered || lineName)
-    const early = (header && !(level !== -1 && container)) || (credential && escapedGap) || hidden
+    const early =
+      (header && !(level !== -1 && container)) ||
+      (credential && (escapedGap || encodedSeparator || (spelled && quote !== -1))) ||
+      hidden
     if (full ? header || credential : early) {
       const [from, to] = valueRange(reading, start, header, level)
       // Before main's passes, a quoted key's word value ends as a JSON scalar does, so their

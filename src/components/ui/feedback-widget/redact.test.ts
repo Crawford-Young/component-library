@@ -901,10 +901,10 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
   })
 
   it('leaves what neither reading touches, and earlier redactions, as they are', () => {
-    // As on main, a prose value never starts on the next line.
-    expect(redactSecrets(`{"basid":\n "${S}"}`)).toBe(`{"basid":\n "${S}"}`)
+    // A line break after the separator is a gap: a value on the next line is read (#596).
+    expect(redactSecrets(`{"basid":\n "${S}"}`)).toBe(`{"basid":\n ${quoted}}`)
     expect(redactSecrets(`{"basid":\n "${S}","t":{"a":"token: ","b":1}}`)).toBe(
-      `{"basid":\n "${S}","t":{"a":${quoted},${quoted}:1}}`,
+      `{"basid":\n ${quoted},"t":{"a":${quoted},${quoted}:1}}`,
     )
     expect(redactSecrets(JSON.stringify({ '"token': S }))).toBe(`{"\\"token":${quoted}}`)
     const done = `{"basid":${quoted}}`
@@ -2374,6 +2374,29 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
     `{"Cookie\\u0009":[\\"auth\\":\\"a]${V}\\"]`,
   ])('runs the passes of 0.51.1 unchanged on a container holding deeper strings: %j', (text) => {
     expect(redactPatterns(text)).toBe(redactSecrets051(text))
+  })
+
+  const escapedKey = '{"log":"{\\"my\\\\u005ftoken \\":\\"S3CRETv\\"}"}'
+  it.each([
+    // #581: a quoted key spelled with an escape, a space before its closing quote.
+    escapedKey,
+    '{"log":"{\\"client\\\\u005fsecret \\":\\"S3CRETv\\"}"}',
+    '{"log":"{\\"acce\\\\u0073s_token \\":\\"S3CRETv\\"}"}',
+    '{"log":"{\\"cli\\\\u0065nt_secret \\":\\"S3CRETv\\"}"}',
+    JSON.stringify({ a: escapedKey }),
+    'log {\\"ac\\u0063ess_token \\":\\"S3CRETv\\"}',
+    // #583: an encoded separator after a space.
+    'token %3A S3CRETv',
+    'api_key %3D S3CRETv',
+    'msg token %3A S3CRETv',
+    // #577: x-api-key with a CR before its colon reads to the end of the line, as Cookie does.
+    'X-Api-Key\r: Basic S3CRETv',
+    'x-api-key\t\r: a b S3CRETv',
+    // A line break after the separator is a gap.
+    'token:\r\nS3CRETv',
+    'token =\nS3CRETv',
+  ])('hides a value the normalizer reads in %j', (text) => {
+    expect(redactSecrets(text)).not.toContain('S3CRETv')
   })
 
   it(
