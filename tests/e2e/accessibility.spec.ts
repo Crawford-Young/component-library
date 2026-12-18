@@ -92,6 +92,47 @@ const stories = [
   { name: 'WeekCalendarView PhoneWidth', id: 'data-weekcalendarview--phone-width' },
   // #222: every chip handler wired; tests/e2e/calendar-a11y.spec.ts adds target-size, both themes.
   { name: 'WeekCalendarView QuickActions', id: 'data-weekcalendarview--quick-actions' },
+  // #179: the remaining WeekCalendarView stories, dark here and light in lightToneStories.
+  {
+    name: 'WeekCalendarView AllDay',
+    id: 'data-weekcalendarview--all-day',
+  },
+  {
+    name: 'WeekCalendarView AllHoursToggle',
+    id: 'data-weekcalendarview--all-hours-toggle',
+  },
+  {
+    name: 'WeekCalendarView CreateEventPopoverActivityPickerNoNewActivity',
+    id: 'data-weekcalendarview--create-event-popover-activity-picker-no-new-activity',
+  },
+  {
+    name: 'WeekCalendarView CustomDisplay',
+    id: 'data-weekcalendarview--custom-display',
+  },
+  {
+    name: 'WeekCalendarView HoverShrinkCreate',
+    id: 'data-weekcalendarview--hover-shrink-create',
+  },
+  {
+    name: 'WeekCalendarView Interactive',
+    id: 'data-weekcalendarview--interactive',
+  },
+  {
+    name: 'WeekCalendarView Overlapping',
+    id: 'data-weekcalendarview--overlapping',
+  },
+  {
+    name: 'WeekCalendarView PerDayWindowsFullDay',
+    id: 'data-weekcalendarview--per-day-windows-full-day',
+  },
+  {
+    name: 'WeekCalendarView SleepMode',
+    id: 'data-weekcalendarview--sleep-mode',
+  },
+  {
+    name: 'WeekCalendarView Use24h',
+    id: 'data-weekcalendarview--use-24-h',
+  },
   { name: 'Kbd', id: 'display-kbd--default' },
   { name: 'HoverCard', id: 'overlays-hovercard--default' },
   { name: 'NumberInput', id: 'inputs-numberinput--default' },
@@ -502,6 +543,47 @@ const lightToneStories = [
   {
     name: 'WeekCalendarView ThreeDayPhoneFixed',
     id: 'data-weekcalendarview--three-day-phone-fixed',
+  },
+  // #179: the remaining WeekCalendarView stories, light theme.
+  {
+    name: 'WeekCalendarView AllDay',
+    id: 'data-weekcalendarview--all-day',
+  },
+  {
+    name: 'WeekCalendarView AllHoursToggle',
+    id: 'data-weekcalendarview--all-hours-toggle',
+  },
+  {
+    name: 'WeekCalendarView CreateEventPopoverActivityPickerNoNewActivity',
+    id: 'data-weekcalendarview--create-event-popover-activity-picker-no-new-activity',
+  },
+  {
+    name: 'WeekCalendarView CustomDisplay',
+    id: 'data-weekcalendarview--custom-display',
+  },
+  {
+    name: 'WeekCalendarView HoverShrinkCreate',
+    id: 'data-weekcalendarview--hover-shrink-create',
+  },
+  {
+    name: 'WeekCalendarView Interactive',
+    id: 'data-weekcalendarview--interactive',
+  },
+  {
+    name: 'WeekCalendarView Overlapping',
+    id: 'data-weekcalendarview--overlapping',
+  },
+  {
+    name: 'WeekCalendarView PerDayWindowsFullDay',
+    id: 'data-weekcalendarview--per-day-windows-full-day',
+  },
+  {
+    name: 'WeekCalendarView SleepMode',
+    id: 'data-weekcalendarview--sleep-mode',
+  },
+  {
+    name: 'WeekCalendarView Use24h',
+    id: 'data-weekcalendarview--use-24-h',
   },
 ]
 

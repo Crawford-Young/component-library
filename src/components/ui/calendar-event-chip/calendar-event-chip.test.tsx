@@ -44,13 +44,13 @@ describe('CalendarEventChip', () => {
 
   it('trigger name comes from content: no aria-label, starts with title, includes time range', () => {
     render(<CalendarEventChip event={event} style={style} />)
-    const btn = screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i })
+    const btn = screen.getByRole('button', { name: 'Team standup 9:00 , 9:00–9:30 AM' })
     expect(btn).not.toHaveAttribute('aria-label')
   })
 
   it('short chip (no visible time) still exposes the time range, sr-only and after visible text', () => {
     render(<CalendarEventChip event={event} style={{ ...style, height: '3%' }} />)
-    const btn = screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i })
+    const btn = screen.getByRole('button', { name: 'Team standup 9:00 , 9:00–9:30 AM' })
     expect(btn).not.toHaveAttribute('aria-label')
     const srRange = Array.from(btn.querySelectorAll('.sr-only')).find((el) =>
       /9:00–9:30 AM/.test(el.textContent ?? ''),
@@ -66,9 +66,9 @@ describe('CalendarEventChip', () => {
   it('expanded chip shows the full time range visibly and in the name', () => {
     render(<CalendarEventChip event={event} style={style} expanded />)
     expect(screen.getByText('9:00–9:30 AM', { selector: ':not(.sr-only)' })).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i }),
-    ).not.toHaveAttribute('aria-label')
+    expect(screen.getByRole('button', { name: 'Team standup 9:00–9:30 AM' })).not.toHaveAttribute(
+      'aria-label',
+    )
   })
 
   it('chip with location keeps the time range after the visible location in its name', () => {
@@ -79,7 +79,7 @@ describe('CalendarEventChip', () => {
       />,
     )
     expect(
-      screen.getByRole('button', { name: /^team standup\b.*room 5.*9:00–9:30 am/i }),
+      screen.getByRole('button', { name: 'Team standup 9:00 Room 5 , 9:00–9:30 AM' }),
     ).toBeInTheDocument()
   })
 
@@ -649,7 +649,7 @@ describe('CalendarEventChip', () => {
 
     it('chip name contains the 24h time range when use24h is set', () => {
       render(<CalendarEventChip event={event} style={style} use24h />)
-      const btn = screen.getByRole('button', { name: /^team standup\b.*09:00–09:30/i })
+      const btn = screen.getByRole('button', { name: 'Team standup 09:00 , 09:00–09:30' })
       expect(btn).not.toHaveAttribute('aria-label')
     })
 
@@ -674,7 +674,7 @@ describe('CalendarEventChip', () => {
     it('defaults to 12h format when use24h is omitted', () => {
       render(<CalendarEventChip event={event} style={style} />)
       expect(
-        screen.getByRole('button', { name: /^team standup\b.*9:00–9:30 am/i }),
+        screen.getByRole('button', { name: 'Team standup 9:00 , 9:00–9:30 AM' }),
       ).toBeInTheDocument()
     })
   })
@@ -1419,7 +1419,9 @@ describe('inline complete circle', () => {
       const { container } = render(
         <CalendarEventChip event={{ ...event, streak: 3 }} style={style} />,
       )
-      expect(screen.getByRole('button', { name: /^team standup\b.*3-day streak/i })).toBeVisible()
+      expect(
+        screen.getByRole('button', { name: 'Team standup 9:00 3-day streak , 9:00–9:30 AM' }),
+      ).toBeVisible()
       expect(container.querySelector('[aria-label*="streak"]')).toBeNull()
       expect(
         Array.from(container.querySelectorAll('.sr-only')).some((el) =>
@@ -1649,7 +1651,9 @@ describe('multi-select (company-ops#33)', () => {
 
   it('a selected chip draws a ring and names itself ", selected" without aria-pressed', () => {
     const { container } = render(<CalendarEventChip event={event} style={style} selected />)
-    const trigger = screen.getByRole('button', { name: /team standup.*, selected$/i })
+    const trigger = screen.getByRole('button', {
+      name: 'Team standup 9:00 , 9:00–9:30 AM , selected',
+    })
     expect(trigger).not.toHaveAttribute('aria-pressed')
     expect((container.firstChild as HTMLElement).className).toContain('ring-2')
   })
@@ -2401,7 +2405,7 @@ describe('text-less narrow chips (#289)', () => {
   it('keeps the text in the accessible name: clipped, never display:none or aria-hidden', () => {
     render(<CalendarEventChip event={tall} style={gridStyle} />)
     const trigger = screen.getByRole('button', { name: /^team standup/i })
-    expect(trigger).toHaveAccessibleName(/^Team standup.*9:00.*9:00–10:00 AM/)
+    expect(trigger).toHaveAccessibleName('Team standup 9:00 Room 4 , 9:00–10:00 AM')
     for (const el of trigger.querySelectorAll('*')) {
       expect(el.className).not.toMatch(/@container\(max-width:[\d.]+px\)\]:(hidden|invisible)/)
     }
