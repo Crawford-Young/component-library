@@ -54,7 +54,7 @@ describe('StaggerReveal', () => {
     )
     const item = (container.firstChild as HTMLElement).firstChild as HTMLElement
     // framer-motion 15 renders an initial opacity of 0 as 0.001 (keeps the element observable)
-    expect(Number(item.style.opacity)).toBeLessThan(0.01)
+    expect(item.style.opacity).toBe('0.001')
   })
 
   it('merges custom className on the container', () => {
