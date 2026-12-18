@@ -1378,7 +1378,8 @@ export function WeekCalendarView({
     // create captures the pointer): cancel the pending or engaged move / resize, committing nothing.
     function endPendingDrag(e: Event): void {
       pendingDragRef.current = null
-      if (!gridRef.current!.contains(e.target as Node)) dragActions.reset()
+      // A pointerup dispatched on `window` itself has no Node target: leave the drag alone.
+      if (e.target instanceof Node && !gridRef.current!.contains(e.target)) dragActions.reset()
     }
     window.addEventListener('pointerup', endPendingDrag)
     window.addEventListener('pointercancel', endPendingDrag)
@@ -1386,7 +1387,7 @@ export function WeekCalendarView({
       window.removeEventListener('pointerup', endPendingDrag)
       window.removeEventListener('pointercancel', endPendingDrag)
     }
-  }, [])
+  }, [dragActions])
 
   function startSwipe(e: React.PointerEvent): void {
     if (swipeActive && e.pointerType === 'touch') {

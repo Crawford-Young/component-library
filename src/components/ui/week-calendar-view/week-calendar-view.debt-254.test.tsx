@@ -133,6 +133,17 @@ describe('an engaged mouse chip move released outside the grid', () => {
   })
 })
 
+describe('a pointerup dispatched on window itself', () => {
+  it('leaves an engaged move alone (window is not a Node)', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { pointerType: 'mouse', clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 160 })
+    expect(() => fireEvent.pointerUp(window, { pointerType: 'mouse' })).not.toThrow()
+    expect(ghostCount()).toBeGreaterThan(0)
+  })
+})
+
 describe('a mouse chip resize released outside the grid', () => {
   it('is cancelled: no onEventResize on the next grid release', () => {
     const onEventResize = vi.fn()
