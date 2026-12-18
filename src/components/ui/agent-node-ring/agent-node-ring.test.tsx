@@ -665,6 +665,16 @@ describe('AgentNodeRing - interactive={false}', () => {
     expect(plain.container.textContent).not.toContain('selected')
   })
 
+  it('places "selected" right after the name on a static node, round and dense (#235)', () => {
+    const round = render(<AgentNodeRing interactive={false} name="nm" state="working" selected />)
+    expect(round.container.textContent).toMatch(/nm.*selected.*working/i)
+    round.unmount()
+    const dense = render(
+      <AgentNodeRing interactive={false} name="nm" size="dense" state="working" selected />,
+    )
+    expect(dense.container.textContent).toMatch(/nm, selected, working/i)
+  })
+
   it('compiles with a runtime boolean and renders the matching element', () => {
     const flags: readonly boolean[] = [true, false]
     const { container } = render(

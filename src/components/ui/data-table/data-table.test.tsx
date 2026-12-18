@@ -211,6 +211,23 @@ describe('DataTable', () => {
     expect(screen.getByText('Name')).toBeInTheDocument()
   })
 
+  it('spans a grouped header over its leaf columns (#235)', () => {
+    const groupedColumns: ColumnDef<Person>[] = [
+      {
+        id: 'info',
+        header: 'Info',
+        columns: [
+          { accessorKey: 'name', header: 'Name' },
+          { accessorKey: 'age', header: 'Age' },
+        ],
+      },
+      { accessorKey: 'role', header: 'Role' },
+    ]
+    render(<DataTable columns={groupedColumns} data={data} />)
+    expect(screen.getByRole('columnheader', { name: 'Info' })).toHaveAttribute('colspan', '2')
+    expect(screen.getByRole('columnheader', { name: 'Role' })).toHaveAttribute('colspan', '1')
+  })
+
   it('sorts from the keyboard through a header button and reports aria-sort', async () => {
     const user = userEvent.setup()
     render(<DataTable columns={columns} data={data} />)

@@ -48,13 +48,14 @@ export function ProgressLine({ active, className, label = 'Loading' }: ProgressL
   const reducedMotion = useReducedMotionSafe()
   const [phase, setPhase] = React.useState<Phase>('idle')
 
-  React.useEffect(() => {
-    if (active) {
-      setPhase('fill')
-      return
-    }
-    setPhase((prev) => (prev === 'fill' || prev === 'crawl' ? 'complete' : prev))
-  }, [active])
+  // Follow `active` edges during render (not in an effect): rising starts the fill; falling
+  // completes it (while active the phase is always fill or crawl). Starts false so an
+  // initially-active line fills at once.
+  const [wasActive, setWasActive] = React.useState(false)
+  if (wasActive !== active) {
+    setWasActive(active)
+    setPhase(active ? 'fill' : 'complete')
+  }
 
   React.useEffect(() => {
     const flow = PHASE_FLOW[phase]
