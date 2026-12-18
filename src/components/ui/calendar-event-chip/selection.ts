@@ -75,7 +75,8 @@ export type ConfirmLockedChange = (ctx: LockedChangeContext) => boolean | Promis
 /**
  * Decides which of `events` an action may change, then calls `apply` with them once. No locked
  * event: all of them, without asking. Otherwise `confirm` gets the locked ones; `true` applies
- * all, `false` (or a rejected promise) only the unlocked ones, and with no `confirm` locked events
+ * all, `false` (or a throw or rejection, which is also rethrown asynchronously so error reporting sees
+ * it) only the unlocked ones, and with no `confirm` locked events
  * are skipped. An async answer is awaited before `apply` runs, so nothing changes optimistically.
  */
 export function gateLockedChange(
@@ -99,13 +100,36 @@ export function gateLockedChange(
   let answer: boolean | Promise<boolean>
   try {
     answer = confirm({ action, events: locked })
-  } catch {
+  } catch (error) {
     // A confirm that throws synchronously refuses, like a rejected promise.
     settle(false)
+    reportAsync(error)
     return
   }
   if (typeof answer === 'boolean') settle(answer)
-  else void answer.then(settle, () => settle(false))
+  else
+    void answer.then(settle, (error: unknown) => {
+      settle(false)
+      reportAsync(error)
+    })
+}
+
+/**
+ * Whether an Escape keydown belongs to the calendar rooted at `root`: it came from inside it, or
+ * from nowhere in particular (the window, the document or `body`, i.e. nothing is focused). An
+ * Escape in a field elsewhere on the page must not clear this calendar's selection.
+ */
+export function escapeInScope(root: Element | null, target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return true
+  if (target === document.body || target === document.documentElement) return true
+  return root !== null && root.contains(target)
+}
+
+/** Rethrows off the call stack so window error reporting sees it without breaking the gate. */
+function reportAsync(error: unknown): void {
+  setTimeout(() => {
+    throw error
+  }, 0)
 }
 
 /**

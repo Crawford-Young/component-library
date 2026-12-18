@@ -199,6 +199,19 @@ describe('useDragState', () => {
     expect(result.current[0].type).toBe('idle')
   })
 
+  it('reset from idle does not re-render (touch scroll cancels call it per event)', () => {
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders += 1
+      return useDragState()
+    })
+    const before = renders
+    act(() => result.current[1].reset())
+    act(() => result.current[1].reset())
+    expect(renders).toBe(before)
+    expect(result.current[0].type).toBe('idle')
+  })
+
   it('updateSlot is a no-op when in idle mode', () => {
     const { result } = renderHook(() => useDragState())
     // mode starts idle; calling updateSlot should leave it idle

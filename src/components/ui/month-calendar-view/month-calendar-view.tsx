@@ -12,7 +12,11 @@ import {
   type EventSelectionContext,
 } from '@/components/ui/calendar-event-chip'
 import { armClickGuard } from '@/components/ui/calendar-event-chip/click-guard'
-import { gateLockedChange, patchEvent } from '@/components/ui/calendar-event-chip/selection'
+import {
+  escapeInScope,
+  gateLockedChange,
+  patchEvent,
+} from '@/components/ui/calendar-event-chip/selection'
 
 export type { LockedChangeContext } from '@/components/ui/calendar-event-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -74,7 +78,9 @@ export interface MonthCalendarViewProps {
    * `editSelected` → `'edit'`, a patch that only flips `locked` included) touches locked events,
    * with just those events. `true` (or a promise resolving `true`) acts on every selected event;
    * `false` only on the unlocked ones. An async answer is awaited with no optimistic change. Never
-   * called for a selection without locked events. Absent: locked events are always skipped.
+   * called for a selection without locked events. Absent: locked events are always skipped. A
+   * throw or a rejected promise counts as `false`, and the error is rethrown asynchronously (so it
+   * reaches `window` error reporting); return `false` to decline without an error.
    */
   readonly confirmLockedChange?: ConfirmLockedChange
   /** Root `aria-label`. Default "Month calendar". */
@@ -253,11 +259,20 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
       onChange: onSelectedEventIdsChange,
     })
     const { clear, toggle, ids } = selection
+    const rootRef = React.useRef<HTMLDivElement | null>(null)
+    React.useImperativeHandle(ref, () => rootRef.current!, [])
     const hasSelection = ids.length > 0
 
     React.useEffect(() => {
       const onKey = (e: KeyboardEvent): void => {
-        if (e.key === 'Escape' && !e.defaultPrevented && hasSelection) clear()
+        if (
+          e.key === 'Escape' &&
+          !e.defaultPrevented &&
+          hasSelection &&
+          escapeInScope(rootRef.current, e.target)
+        ) {
+          clear()
+        }
       }
       window.addEventListener('keydown', onKey)
       return () => window.removeEventListener('keydown', onKey)
@@ -363,7 +378,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
 
     return (
       <div
-        ref={ref}
+        ref={rootRef}
         role="region"
         aria-label={ariaLabel}
         className={cn('relative flex w-full min-w-0 flex-col gap-2', className)}

@@ -43,12 +43,10 @@ const UNPARSEABLE_URL = '[unparseable url]'
 const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
-// the main thread inside every patched console.warn/error; its time about doubles as its input
-// does (measured for #596 in Bun and Node 22, repeated names included). At this cap, `%22 `
-// repeated takes ~190 ms in Bun and ~510 to ~640 ms in Node (type stripping / tsx; 0.51.1: ~140 /
-// ~450 to ~490 ms); every other shape measured takes at most ~270 ms in any of them (escaped
-// credential keys repeated, `"v", token\t":`), where 0.51.1 took at most ~60 ms.
-// At most 7,900 characters are kept, so a larger scan only costs time.
+// the main thread inside every patched console.warn/error, so its time is linear in its input,
+// repeated names included: the `redactSecrets — linear time` tests time the known slow shapes at
+// two sizes and fail when the larger costs more than linear growth allows. At most 7,900
+// characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
 const MAX_TOKEN_LOOKBACK = 512
@@ -182,7 +180,8 @@ function skipSpace(text: string, start: number): number {
 // main's passes run for the floor `redactText` keeps, which read them as text, as 0.51.1 did.
 // `disagreed` records whether the two reads ended a container differently since `patternPasses`
 // started, so a run of main's passes where they never did is also the deeper run. Redaction is
-// synchronous: only `patternPasses` sets this, and it restores `deeper` before it returns.
+// synchronous: only `patternPasses` sets this, and it restores `deeper` (in a `finally`) before
+// it returns or throws.
 const containerScan = { deeper: true, disagreed: false }
 
 /**
@@ -595,8 +594,10 @@ function proseValues(text: string, json: boolean): ProseValue[] {
   PROSE_NAME.lastIndex = 0
   for (let match = PROSE_NAME.exec(text); match; match = PROSE_NAME.exec(text)) {
     const start = match.index + match[0].length
-    // Resume on the separator's last character (never a name character) so the value can be
-    // read as the next name: `the password is x`.
+    // Resume on the separator's last character (never a name character), not past the value:
+    // until this match hides a value, that value is unread text that may be the next name (`the
+    // password is x`, `field: token: x`), and skipping it would show that name's value. Only a
+    // value this pass hides is skipped (below), since nothing in it is shown.
     PROSE_NAME.lastIndex = start - 1
     // Group 4 is the `:` or `=` separator; it is absent for `name value` and `name is value`.
     const assigned = match[4] !== undefined
@@ -684,8 +685,15 @@ function proseEdits(text: string): Edit[] {
 // (`x\nCookie:`, `x\u000aCookie:`, where the escape leaves no boundary, #529, #556), and the space
 // before its separator may be written as a JSON escape at any level (`\t`, `\u0009`, `\u0020`, or
 // `\\t` one level down: #526, #532, #557).
-const HEADER_LINE =
-  /(?:\b|(?<=\\(?:[bfnrt]|u[0-9a-f]{4})))(proxy-authorization|authorization|set-cookie|cookie|x-api-key)(?:[ \t]|\\+t|\\+u00(?:09|20)){0,8}[:=][^\n]*/gi
+// The gap it reads before the separator: up to HEADER_GAP_MAX of these characters (regex class
+// source), each also as such an escape. The normalizer's line-name gate (`ODD_GAP`, `LONG_GAP`)
+// is built from the same two, so it reads exactly the gaps this does not.
+const HEADER_GAP_CHARS = String.raw` \t`
+const HEADER_GAP_MAX = 8
+const HEADER_LINE = new RegExp(
+  String.raw`(?:\b|(?<=\\(?:[bfnrt]|u[0-9a-f]{4})))(proxy-authorization|authorization|set-cookie|cookie|x-api-key)(?:[${HEADER_GAP_CHARS}]|\\+t|\\+u00(?:09|20)){0,${HEADER_GAP_MAX}}[:=][^\n]*`,
+  'gi',
+)
 
 /**
  * Where the value of a JSON key whose closing quote ends right before `start` begins; -1 when that
@@ -1331,10 +1339,11 @@ function decode(text: string, start: number, end: number, letters: boolean): Rea
 // included. Starts only where a run starts.
 // Whitespace before a separator that main's passes do not read past (CR, VT, FF, NBSP, U+2028…):
 // a line name after it reads to the end of the line, as a header does (`x-api-key\v: Basic S`).
-const ODD_GAP = /[^\S \t]/
-// An unquoted line name main's header-line pass does not read either: more than 8 spaces or tabs
-// before its separator (main allows 8), or a line break after it (`x-api-key:\nS3CRET`).
-const LONG_GAP = /^[ \t]{9,}$/
+const ODD_GAP = new RegExp(String.raw`[^\S${HEADER_GAP_CHARS}]`)
+// An unquoted line name main's header-line pass does not read either: more of its gap characters
+// before its separator than it allows (HEADER_GAP_MAX), or a line break after it
+// (`x-api-key:\nS3CRET`).
+const LONG_GAP = new RegExp(`^[${HEADER_GAP_CHARS}]{${HEADER_GAP_MAX + 1},}$`)
 const AFTER_BREAK = /[\n\r]/
 const NORMALIZED_NAME = /(?<![\w.[\]/-])([\w.[\]/-]+)([\s"']{0,16})([:=])(?:\s|\+){0,16}/g
 const NAME_RUN = /[\w.[\]/-]+/g
@@ -1934,9 +1943,11 @@ function redactNormalized(input: Tracked, full: boolean): Tracked {
 function patternPasses(input: Tracked, deeper = false): Tracked {
   containerScan.deeper = deeper
   containerScan.disagreed = false
-  const out = redactEscapedHex(redactPlainText(redactEncoded(input)))
-  containerScan.deeper = true
-  return out
+  try {
+    return redactEscapedHex(redactPlainText(redactEncoded(input)))
+  } finally {
+    containerScan.deeper = true
+  }
 }
 
 /** The regex passes on `text`, as main had them (exported as the tests' oracle). */

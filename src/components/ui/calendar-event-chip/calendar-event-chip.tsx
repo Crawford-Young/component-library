@@ -850,9 +850,8 @@ export function CalendarEventChip({
                 // Default-prevented keydown never activates the button, so no click follows.
                 e.preventDefault()
                 onSelectToggle(event)
-                return
               }
-              onClick?.(event)
+              // Otherwise the native click the key raises reaches `onClick` once.
             }}
             onPointerMove={(e) => {
               const pending = longPressRef.current

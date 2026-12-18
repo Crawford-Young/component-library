@@ -5,7 +5,6 @@ import { WeekCalendarView, type WeekCalendarViewProps } from '@/components/ui/we
 
 // #351: a move whose start would land before 00:00 clamps there and keeps its duration.
 // happy-dom has no column rects, so the drop day is column 0 (Sun 2026-05-03).
-const VALID_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/
 
 function renderWeek(events: CalendarEvent[], extra: Partial<WeekCalendarViewProps> = {}) {
   return render(<WeekCalendarView defaultWeekStart="2026-05-04" events={events} {...extra} />)
@@ -24,9 +23,8 @@ describe('WeekCalendarView move above midnight (#351)', () => {
     fireEvent.pointerUp(chip)
     expect(onEventMove).toHaveBeenCalledTimes(1)
     const moved = onEventMove.mock.calls[0][0] as CalendarEvent
-    expect(moved.start).toMatch(VALID_ISO)
-    expect(moved.start).toBe('2026-05-03T00:00:00')
-    expect(moved.end).toBe('2026-05-03T11:00:00')
+    expect(moved.start).toBe(new Date(2026, 4, 3, 0, 0).toISOString())
+    expect(moved.end).toBe(new Date(2026, 4, 3, 11, 0).toISOString())
   })
 
   it('fixedWindow: a top-cut chip dragged up clamps at 00:00 with its full duration', () => {
@@ -40,8 +38,8 @@ describe('WeekCalendarView move above midnight (#351)', () => {
     fireEvent.pointerMove(chip, { clientY: 0, clientX: 100 })
     fireEvent.pointerUp(chip)
     const moved = onEventMove.mock.calls[0][0] as CalendarEvent
-    expect(moved.start).toBe('2026-05-03T00:00:00')
-    expect(moved.end).toBe('2026-05-03T10:00:00')
+    expect(moved.start).toBe(new Date(2026, 4, 3, 0, 0).toISOString())
+    expect(moved.end).toBe(new Date(2026, 4, 3, 10, 0).toISOString())
   })
 
   it('the move ghost shows the clamped position during the drag', () => {
@@ -72,8 +70,8 @@ describe('WeekCalendarView window past 24 h (#354)', () => {
     fireEvent.pointerMove(chip, { clientY: 5000, clientX: 100 })
     fireEvent.pointerUp(chip)
     const moved = onEventMove.mock.calls[0][0] as CalendarEvent
-    expect(moved.start).toMatch(VALID_ISO)
-    expect(moved.end).toMatch(VALID_ISO)
+    expect(moved.start).toBe(new Date(2026, 4, 3, 23, 0).toISOString())
+    expect(moved.end).toBe(new Date(2026, 4, 4, 0, 0).toISOString())
   })
 
   it('a dayWindows window with sleep 26 is capped too', () => {
@@ -91,8 +89,8 @@ describe('WeekCalendarView window past 24 h (#354)', () => {
     fireEvent.pointerMove(chip, { clientY: 5000, clientX: 100 })
     fireEvent.pointerUp(chip)
     const moved = onEventMove.mock.calls[0][0] as CalendarEvent
-    expect(moved.start).toMatch(VALID_ISO)
-    expect(moved.end).toMatch(VALID_ISO)
+    expect(moved.start).toBe(new Date(2026, 4, 3, 23, 45).toISOString())
+    expect(moved.end).toBe(new Date(2026, 4, 4, 0, 45).toISOString())
   })
 
   it('a resize-end dragged to the bottom ends at midnight', () => {
