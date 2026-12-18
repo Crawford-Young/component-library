@@ -5,9 +5,16 @@ import {
   formatConsoleArgs,
   isSensitiveParamName,
   redactAndTruncate,
+  redactPatterns,
   redactSecrets,
   redactUrl,
 } from './redact'
+import { redactSecrets as redactSecrets051 } from '../../../../tests/fixtures/redact-0.51.1'
+
+// Generated-input tests run thousands of texts; under coverage on a shared runner they pass 5 s.
+const GENERATED_TEST_TIMEOUT_MS = 60_000
+// A hex run's tail after its first digit: `%30` + this is a 32-digit run.
+const HEX_TAIL = '123456789abcdef0123456789abcdef'
 
 describe('isSensitiveParamName', () => {
   it.each([
@@ -894,10 +901,10 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
   })
 
   it('leaves what neither reading touches, and earlier redactions, as they are', () => {
-    // As on main, a prose value never starts on the next line.
-    expect(redactSecrets(`{"basid":\n "${S}"}`)).toBe(`{"basid":\n "${S}"}`)
+    // A line break after the separator is a gap: a value on the next line is read (#596).
+    expect(redactSecrets(`{"basid":\n "${S}"}`)).toBe(`{"basid":\n ${quoted}}`)
     expect(redactSecrets(`{"basid":\n "${S}","t":{"a":"token: ","b":1}}`)).toBe(
-      `{"basid":\n "${S}","t":{"a":${quoted},${quoted}:1}}`,
+      `{"basid":\n ${quoted},"t":{"a":${quoted},${quoted}:1}}`,
     )
     expect(redactSecrets(JSON.stringify({ '"token': S }))).toBe(`{"\\"token":${quoted}}`)
     const done = `{"basid":${quoted}}`
@@ -914,74 +921,78 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
     expect(redactSecrets(`token: "${S}" end`)).toBe(`token: ${REDACTED} end`)
   })
 
-  it('keeps every generated valid JSON document valid, hiding every marker main hides', () => {
-    // Fixed-seed documents built from credential words, markup and JSON punctuation, also nested
-    // one level as a JSON string; raw backslashes and newlines become escapes, so a key ends in an
-    // escaped backslash (#509) and a base64 run starts right after a `\n` escape (#514).
-    // Main's markers: a leading `#` makes the text no JSON document, so its prose is read as main
-    // reads it, and the later passes hide what main's hide (each oracle checked against main on
-    // 200,000+ generated documents of a similar shape).
-    const pieces = [
-      "name='password' ",
-      'value=',
-      "'",
-      '"',
-      'abc',
-      ' ',
-      '\n',
-      '\\',
-      ',',
-      ':',
-      '}',
-      '{',
-      '[',
-      ']',
-      '=',
-      ' is ',
-      'token',
-      'password',
-      'basid',
-      'xapikey',
-      S,
-      '1',
-      'true',
-    ]
-    let seed = 499
-    const rand = (n: number): number => {
-      seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
-      return Math.floor((seed / 0x7fffffff) * n)
-    }
-    const piece = (): string =>
-      Array.from({ length: 1 + rand(8) }, () => pieces[rand(pieces.length)]).join('')
-    const value = (depth: number): unknown => {
-      // The document itself is an array or object.
-      const kind = depth === 0 ? 3 + rand(2) : rand(depth > 2 ? 3 : 5)
-      if (kind === 0) return piece()
-      if (kind === 1) return rand(100)
-      if (kind === 2) return rand(2) === 0 ? null : true
-      if (kind === 3) return [value(depth + 1), value(depth + 1)]
-      return { [piece()]: value(depth + 1), [piece()]: value(depth + 1) }
-    }
-    const markers = (text: string): number => text.split(S).length - 1
-    const broken: string[] = []
-    const leaked: string[] = []
-    const docs = new Set<string>()
-    for (let doc = 0; doc < 5000; doc += 1) {
-      const json = JSON.stringify(value(0))
-      const text = rand(3) === 0 ? JSON.stringify({ log: json }) : json
-      docs.add(text)
-      const out = redactSecrets(text)
-      try {
-        JSON.parse(out)
-      } catch {
-        broken.push(text)
+  it(
+    'keeps every generated valid JSON document valid, hiding every marker main hides',
+    () => {
+      // Fixed-seed documents built from credential words, markup and JSON punctuation, also nested
+      // one level as a JSON string; raw backslashes and newlines become escapes, so a key ends in an
+      // escaped backslash (#509) and a base64 run starts right after a `\n` escape (#514).
+      // Main's markers: a leading `#` makes the text no JSON document, so its prose is read as main
+      // reads it, and the later passes hide what main's hide (each oracle checked against main on
+      // 200,000+ generated documents of a similar shape).
+      const pieces = [
+        "name='password' ",
+        'value=',
+        "'",
+        '"',
+        'abc',
+        ' ',
+        '\n',
+        '\\',
+        ',',
+        ':',
+        '}',
+        '{',
+        '[',
+        ']',
+        '=',
+        ' is ',
+        'token',
+        'password',
+        'basid',
+        'xapikey',
+        S,
+        '1',
+        'true',
+      ]
+      let seed = 499
+      const rand = (n: number): number => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
+        return Math.floor((seed / 0x7fffffff) * n)
       }
-      if (markers(out) > markers(redactSecrets(`#${text}`))) leaked.push(text)
-    }
-    expect(broken.slice(0, 3)).toEqual([])
-    expect(leaked.slice(0, 3)).toEqual([])
-    expect(docs.size).toBeGreaterThan(4800)
-  })
+      const piece = (): string =>
+        Array.from({ length: 1 + rand(8) }, () => pieces[rand(pieces.length)]).join('')
+      const value = (depth: number): unknown => {
+        // The document itself is an array or object.
+        const kind = depth === 0 ? 3 + rand(2) : rand(depth > 2 ? 3 : 5)
+        if (kind === 0) return piece()
+        if (kind === 1) return rand(100)
+        if (kind === 2) return rand(2) === 0 ? null : true
+        if (kind === 3) return [value(depth + 1), value(depth + 1)]
+        return { [piece()]: value(depth + 1), [piece()]: value(depth + 1) }
+      }
+      const markers = (text: string): number => text.split(S).length - 1
+      const broken: string[] = []
+      const leaked: string[] = []
+      const docs = new Set<string>()
+      for (let doc = 0; doc < 5000; doc += 1) {
+        const json = JSON.stringify(value(0))
+        const text = rand(3) === 0 ? JSON.stringify({ log: json }) : json
+        docs.add(text)
+        const out = redactSecrets(text)
+        try {
+          JSON.parse(out)
+        } catch {
+          broken.push(text)
+        }
+        if (markers(out) > markers(redactSecrets(`#${text}`))) leaked.push(text)
+      }
+      expect(broken.slice(0, 3)).toEqual([])
+      expect(leaked.slice(0, 3)).toEqual([])
+      expect(docs.size).toBeGreaterThan(4800)
+    },
+    GENERATED_TEST_TIMEOUT_MS,
+  )
 })
 
 describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
@@ -1263,6 +1274,7 @@ describe('redactSecrets — an escaped hex run one JSON level down (#539)', () =
       nest(JSON.stringify({ p: `C:\\n${HEX}` })),
       JSON.stringify({ a: JSON.stringify({ b: 1 }), p: `C:\\n${HEX}` }),
       `C:\\\\n${HEX} in plain text`,
+      `C:\\\\\\\\n${HEX} and D:\\\\\\\\n${HEX} in plain text`,
       `a %22%5c%5cn${HEX} b`,
       nest(JSON.stringify({ b: `\n${REDACTED}` })),
     ]
@@ -1423,15 +1435,21 @@ describe('redactSecrets — percent-encoded hex digits after an encoded escape (
     )
   })
 
-  it('keeps what the written-digit pass keeps', () => {
-    const kept = [
-      `a %5cn${percent(HEX.slice(1))} b`,
-      `a %5c%5cn${DIGITS} b`,
-      `a %5cn${DIGITS}g b`,
-      `q=%5cu0061${DIGITS}`,
-      `q=%5cu0020${percent('1234567890'.repeat(4))}`,
-    ]
-    for (const text of kept) expect(redactSecrets(text)).toBe(text)
+  it('keeps a run too short to be a token', () => {
+    const text = `a %5cn${percent(HEX.slice(1))} b`
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  // #560: a run of 32+ hex digits written with `%XX` is hidden with its tail wherever it stands,
+  // so what the written-digit pass keeps (a word character after it, a 33rd digit, no escape
+  // before it) is hidden here too; the owner ruled over-redaction acceptable.
+  it.each([
+    [`a %5cn${DIGITS}g b`, `a %5cn${ENCODED} b`],
+    [`q=%5cu0061${DIGITS}`, `q=${ENCODED}`],
+    [`q=%5cu0020${percent('1234567890'.repeat(4))}`, `q=%5cu0020${ENCODED}`],
+    [`a %5c%5cn${DIGITS} b`, `a %5c%5cn${ENCODED} b`],
+  ])('hides the percent-written run in %s', (text, clean) => {
+    expect(redactSecrets(text)).toBe(clean)
   })
 })
 
@@ -1496,7 +1514,7 @@ describe('redactSecrets — hex tails never hide a credential name (#534, #535, 
     for (const e of ['%5cn', '%5Ct', '%5Cr', '%5Cb', '%5cu0020']) {
       expect(redactSecrets(`x ${e}${HEX}%65%33_uWLn-n y`)).not.toContain(HEX)
     }
-    expect(redactSecrets(`x %5cn${HEX}%65%33_uWLn-n y`)).toBe(`x %5cn${ENCODED}%65%33_uWLn-n y`)
+    expect(redactSecrets(`x %5cn${HEX}%65%33_uWLn-n y`)).toBe(`x %5cn${ENCODED} y`)
   })
 })
 
@@ -2070,6 +2088,496 @@ describe('redactSecrets — long JSON numbers stay valid JSON (#520)', () => {
   })
 })
 
+describe('redactSecrets — names are read after escapes decode (#596)', () => {
+  const V = 'S3CRETv'
+  const HEX = 'c0ffee0123456789abcdef0123456789abcdef'
+  const HEX31 = '0123456789abcdef0123456789abcde'
+  const DIGITS40 = '0123456789'.repeat(4)
+
+  /** `text` with every character percent-encoded. */
+  const percent = (text: string): string =>
+    Array.from(text, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`).join('')
+
+  const parses = (text: string): boolean => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * `text` as written (level 0), JSON-stringified under `log` one to three times (levels 1-3), and
+   * pretty-printed inside a document, so every escape in it is also met one, two and three levels deep.
+   */
+  function forms(text: string): readonly string[] {
+    const out = [text]
+    let nested = text
+    for (let level = 1; level <= 3; level += 1) {
+      nested = JSON.stringify({ log: nested })
+      out.push(nested)
+    }
+    out.push(JSON.stringify({ log: text, n: 1 }, null, 2))
+    if (parses(text)) out.push(JSON.stringify(JSON.parse(text), null, 2))
+    return out
+  }
+
+  /** Each form that keeps a fragment of a secret, or that was JSON and no longer parses. */
+  function failures(text: string, secrets: readonly string[]): readonly string[] {
+    const bad: string[] = []
+    for (const input of forms(text)) {
+      const out = redactSecrets(input)
+      if (secrets.some((secret) => out.includes(secret))) bad.push(`leak: ${input} -> ${out}`)
+      if (parses(input) && !parses(out)) bad.push(`invalid: ${input} -> ${out}`)
+    }
+    return bad
+  }
+
+  it.each<readonly [string, string, readonly string[]]>([
+    ['#480', `<input name="password" value="${V}">`, [V]],
+    ['#480', `{"html":"<input name=\\"password\\" value=\\"${V}\\">"}`, [V]],
+    ['#488', 'msg=%22hi%22%20password%3A%20S3%26CRETv', ['CRETv']],
+    ['#488', 'msg=%22hi%22%20token%3DS3%26CRETv', ['CRETv']],
+    ['#488', 'msg=%22hi%22%20token%3DS3%23CRETv', ['CRETv']],
+    ['#488', 'msg=%22hi%22%20token%3DS3%3BCRETv', ['CRETv']],
+    ['#488', 'msg=%22hi%22%20token%3DS3%27CRETv', ['CRETv']],
+    ['#489', `log /cb?a=/b?code=${V}&s=%22x%22`, [V]],
+    ['#489', `GET /a?f=%22a%22&next=%2Fcb%3Fcode%3D${V}`, [V]],
+    ['#489', `GET /a?f=%22a%22&next=%2Fcb%3Fdevice_code%3D${V}`, [V]],
+    ['#489', `GET /a?f=%22a%22&next=%2Fcb%3Fcode_verifier%3D${V}`, [V]],
+    ['#489', `log /cb?a=/b?passcode=${V}&s=%22x%22`, [V]],
+    ['#493', `<meta name='password' content="${V}">`, [V]],
+    ['#493', `<meta name='password'\ncontent="${V}">`, [V]],
+    ['#493', `<meta name=password\tcontent="${V}">`, [V]],
+    ['#504', `<input class="x" name='password' value='abc\nvalue="${V}">`, [V]],
+    ['#504', `<meta class="x" name='password' content='abc\ncontent="${V}">`, [V]],
+    ['#504', `<input class="x" name="password" value="abc\nvalue='${V}'>`, [V]],
+    ['#510', `["token: ","${V}"]`, [V]],
+    ['#510', `{"log":["password: ","${V}"]}`, [V]],
+    ['#511', `content='token': ${V}`, [V]],
+    ['#511', `<meta content='token': ${V}>`, [V]],
+    ['#560', `{"a":"\\n${HEX}-abc9"}`, ['abc9', '89abcdef01']],
+    ['#560', `%5Cn${HEX}-abc9`, ['abc9', '89abcdef01']],
+    ['#560', `%5Cn${percent(DIGITS40)}+abc9`, ['abc9', percent('789012')]],
+    ['#560', `q=${percent(DIGITS40)}`, [percent('789012')]],
+    ['#560', `{"a":"\\n${percent(DIGITS40)}"}`, [percent('789012')]],
+    ['#560', `%22%5Cb${HEX}+-zKLlW==`, ['zKLlW', '==']],
+    ['#566', `postgres://user:${V}@host/db`, [V]],
+    ['#566', `scheme://user:${V}@host`, [V]],
+    ['#566', `postgres%3A%2F%2Fuser%3A${V}%40host`, [V]],
+    ['#567', `%22%5Cb${HEX}%38+-8U4`, ['8U4']],
+    ['#572', `x %5cn${percent('c0ffee1234567890abc')}${HEX31} y`, [HEX31.slice(-12)]],
+    ['#572', `%22x %5cn${percent('c0ffee1234567890abc')}${HEX31} y%22`, [HEX31.slice(-12)]],
+    ['#572', `x %5cn${percent('c0ffe')}${HEX31} y`, [HEX31.slice(-12)]],
+    ['#574', `%7B%22token%22%3A%22abc%22%7D+api%2Bkey=${V}`, [V]],
+    ['#574', `a=1&api+key=${V}&b=2`, [V]],
+    ['#576', `{"a":"Cookie\\u003a Basic ${V}"}`, [V]],
+    ['#576', `{"a":"Cookie\\u003d Basic ${V}"}`, [V]],
+    ['#576', `{"a":"Cookie\\u003A Basic ${V}"}`, [V]],
+    ['#576', `{"a":"Authorization\\u003a Basic ${V}"}`, [V]],
+    ['#576', `{"a":"Cookie \\u003a Basic ${V}"}`, [V]],
+    ['#576', `{"a":"x\\nX-Api-Key\\u003d ${V}"}`, [V]],
+    ['#577', `{"a":"Cookie\\r: Basic ${V}"}`, [V]],
+    ['#577', `{"a":"Cookie\\u000d: Basic ${V}"}`, [V]],
+    ['#577', `{"a":"Cookie\\r\\n: Basic ${V}"}`, [V]],
+    ['#577', `{"a":"Cookie\\r\\u003a Basic ${V}"}`, [V]],
+    ['#577', `Cookie\r: Basic ${V}`, [V]],
+    ['#577', `Cookie\r\n: Basic ${V}`, [V]],
+    ['#577', `Cookie\r\n= Basic ${V}`, [V]],
+    ['#581', `{"Cookie\t":"Basic ${V}"}`, [V]],
+    ['#581', `{"Cookie\\t":"Basic ${V}"}`, [V]],
+    ['#581', `{"Cookie\\\\t":"Basic ${V}"}`, [V]],
+    ['#581', `{"Cookie\\u0009":"Basic ${V}"}`, [V]],
+    ['#581', `{"authorization\\t":"Basic ${V}"}`, [V]],
+    ['#581', `{"Cookie \\t ":"Basic ${V}"}`, [V]],
+    ['#581', `{"token\\t":{"a":"${V}"}}`, [V]],
+    ['#581', `{"token\\t":["${V}"]}`, [V]],
+    ['#581', `{"\\ttoken":"${V}"}`, [V]],
+    ['#581', `{"token\\r\\n":"${V}"}`, [V]],
+    ['#581', `{"token\\b\\f":"${V}"}`, [V]],
+    ['#581', `{"token\\/":"${V}"}`, [V]],
+    ['#583', `{"a":"x sid\\t=${V}"}`, [V]],
+    ['#583', `{"a":"x token\\u003a${V}"}`, [V]],
+    ['#583', `x sid\\u003d ${V}`, [V]],
+    ['#584', `q=a%20Cookie%3A%20Basic%20${V}`, [V]],
+    ['#584', `q=a+Cookie%3A+Basic+${V}`, [V]],
+    ['#585', `{"tok\\u0065n":"${V}"}`, [V]],
+    ['#585', `{"p\\u0061ssword":"${V}"}`, [V]],
+    ['#586', `{"token" \t: "${V}"}`, [V]],
+    ['#586', `{"token":\t"${V}"}`, [V]],
+    ['#586', `{"token"\n:\r"${V}"}`, [V]],
+    ['#587', `{"api\\\\key":"${V}"}`, [V]],
+    ['#587', `{"api\\/key":"${V}"}`, [V]],
+    ['#587', `{"x\\\\token":"${V}"}`, [V]],
+    ['#587', `{"token\\"":"${V}"}`, [V]],
+    ['#588', `x "token":tokentoken\t${V}`, [V]],
+    ['#588', `x "token":tokentoken\\t${V}`, [V]],
+    ['#592', `1Cookie: Basic ${V}`, [V]],
+    ['#592', `XCookie: Basic ${V}`, [V]],
+    ['#592', `my_cookie: Basic ${V}`, [V]],
+    ['#592', `_Authorization: Basic ${V}`, [V]],
+    ['#595', `{"token":{\\"token\\":\\"a}${V}\\"}`, [V]],
+    ['#595', `{"token\\t":{\\"password\\":\\"a} ${V} more\\"}`, [V]],
+    ['#595', `{"Cookie\\u0009":[\\"auth\\":\\"a]${V}\\"]`, [V]],
+    // The la4 regression: a hidden value's closing quote must not take the next key's name.
+    ['la4', `{"token":"v"\\"token\\":\\"${V}\\"}`, [V]],
+    ['la4', `{"token":"v"\\"password\\":\\"${V} more\\"}`, [V]],
+    ['la4', `{"a":"v"\\"token\\":\\"${V}\\"}`, [V]],
+    ['la4', `{"token":1"\\"token\\":\\"${V}\\"}`, [V]],
+    ['la4', `{"token":"v""token":"${V}"}`, [V]],
+    ['la4', `"token":aCookie : ${V}`, [V]],
+    ['la4', `"token":aCookie: ${V}`, [V]],
+    // Shapes the probes found while building the normalizer (tok4, fuzz2, fuzz3).
+    ['probe', `\\"Cookie\\":"auth":${V}`, [V]],
+    ['probe', `"token\\t":x-api-key = ${V}\nnext`, [V]],
+    ['probe', `"Cookie :": {\n "z": "${V}"\n}`, [V]],
+    ['probe', `", Authorization:\\t": {\n "z": "${V}"\n}`, [V]],
+    ['probe', `", Authorization:\t": {\n "z": "${V}"\n}`, [V]],
+    ['probe', `[token\n\\":token\\": ${V}a`, [V]],
+    ['probe', `x y"token\\t":\\nx-api-key: ${V}\\n"pass\\u0009word":{"a":"${V}"}`, [V]],
+    [
+      'probe',
+      `"Cookie\\u0009\\\\\\":\\"Cookie = ${V}:\\"1\\"\\"\\\\\\"pass\\u0009word\\\\\\": ${V}"x y\\\\`,
+      [V],
+    ],
+    [
+      'probe',
+      `\\"Cookie\\u0009\\":[\\\\x-api-key : ${V}\\\\"x y"\\""pass\\u0009word": ["${V}"]a`,
+      [V],
+    ],
+    [
+      'probe',
+      `\\\\\\"Cookie\\\\\\":\n\\"password \\":\\t${V}\\n\\\\\\"pass\\u0009word\\\\\\": {\\\\\\"a\\\\\\":\\\\\\"${V}\\\\\\"}, x-api-key\\r: ${V}"]\n`,
+      [V],
+    ],
+    ['probe', `\\"tok\\ten\\":\\"token\\"tokenax-api-key = ${V}token\\nv\\":token": ${V}\\"`, [V]],
+  ])('%s: %j hides its secret at levels 0-3 and pretty-printed', (_issue, text, secrets) => {
+    expect(failures(text, secrets)).toEqual([])
+  })
+
+  it('cuts the original characters, so an escaped key keeps its spelling', () => {
+    expect(redactSecrets(`{"tok\\u0065n":"${V}"}`)).toBe(`{"tok\\u0065n":"${REDACTED}"}`)
+    expect(redactSecrets(`{"a":"Cookie\\u003a Basic ${V}"}`)).toBe(
+      `{"a":"Cookie\\u003a ${REDACTED}"}`,
+    )
+    expect(redactSecrets(`{"Cookie\\t":"Basic ${V}"}`)).toBe(`{"Cookie\\t":"${REDACTED}"}`)
+    expect(redactSecrets(JSON.stringify({ log: `{"tok\\u0065n":"${V}","next":"keep"}` }))).toBe(
+      JSON.stringify({ log: `{"tok\\u0065n":"${REDACTED}","next":"keep"}` }),
+    )
+  })
+
+  it('reads a `\\u` not followed by four hex digits as written', () => {
+    expect(redactSecrets(`C:\\users token: ${V}`)).toBe(`C:\\users token: ${REDACTED}`)
+    expect(redactSecrets(`{"a":"C:\\\\users\\\\x token: ${V}"}`)).toBe(
+      `{"a":"C:\\\\users\\\\x token: ${REDACTED}"}`,
+    )
+  })
+
+  it('keeps the tail of a percent-written hex run when the tail names something', () => {
+    const run = percent(DIGITS40)
+    const marker = encodeURIComponent(REDACTED)
+    expect(redactSecrets(`q=${run}-token=${V}`)).toBe(`q=${marker}-token=${REDACTED}`)
+    expect(redactSecrets(`q=${run}_password`)).toBe(`q=${marker}_password`)
+  })
+
+  it('keeps the keys after a hidden value', () => {
+    const doc = JSON.stringify({ log: JSON.stringify({ token: 'v"x', next: 'keep', n: 1 }) })
+    const out = redactSecrets(doc)
+    expect(JSON.parse(JSON.parse(out).log as string)).toEqual({
+      token: REDACTED,
+      next: 'keep',
+      n: 1,
+    })
+  })
+
+  // Review of #596: an escaped key in prose, its value pretty-printed or on the next line.
+  it.each([
+    `request body {\n  "pass\\u0077ord": {\n    "v": "${V}"\n  },\n  "next": "keep"\n}`,
+    `request body {\n  "Cookie\\t": {\n    "v": "${V}"\n  },\n  "next": "keep"\n}`,
+    `request body {\n  "tok\\u0065n": [\n    "${V}",\n    "x"\n  ],\n  "next": "keep"\n}`,
+    `body={\n  "pass\\u0077ord": {\n    "v": "${V}"\n  }\n}`,
+    `body: {"tok\\u0065n":\n"${V}"}`,
+    `x "pass\\u0077ord":\n  "${V}"`,
+  ])('hides the multi-line value of the escaped key in %j', (text) => {
+    expect(failures(text, [V])).toEqual([])
+  })
+
+  it('hides a value after an escaped tab whole, leaving no stray bracket', () => {
+    const out = redactSecrets(`{"a":"password:\\t${V}"}`)
+    expect((JSON.parse(out) as { readonly a: string }).a).toMatch(/^password:\t?\[redacted\]$/)
+  })
+
+  it('hides an escaped x-api-key header value to the line end', () => {
+    expect(redactSecrets(`X-Api-Key\\u003a ${V} tail${V}\nnext`)).toBe(
+      `X-Api-Key\\u003a ${REDACTED}\nnext`,
+    )
+  })
+
+  // tok4 seeds 5, 6 and 8: a header value ends at an escaped quote, and a name after it is read as
+  // a key; the review of #596 wrote each with non-ASCII and punctuation-only secrets as well.
+  // Seed 5's first three and seed 8 put the secret under a name split by whitespace
+  // (`pass\u0009word`), out of scope (see the top of redact.ts): there only main's passes hide it.
+  it.each(
+    [
+      `\\"password \\":\\"x y\\"\\\\\\"v\\"\\n\\\\\\"tok\\ten\\\\\\":aAuthorization = $V\\t\\\\\\":token\\\\\\":{\\\\\\"a\\\\\\":\\\\\\"$V\\\\\\"}\n`,
+      `\\\\\\"Cookie\\u0009\\\\\\"::}\\\\Cookie= $V\\""token"\\\\"password \\":{\\"a\\":\\"$V\\"}\\\\], `,
+      `\\\\\\"Cookie\\\\\\":\\tAuthorization : $V""pass\\u0009word": ["$V"]{\\t`,
+      `{, \\\\\\"Cookie\\u0009":\\nx-api-key = $V"\\\\\\"pass\\u0009word\\\\\\":\\\\\\"$V\\\\\\"\\\\{\n`,
+      `\\\\\\"v\\\\\\"\\\\\\\\"Cookie\\\\\\": x-api-key= $V\\"\\"pass\\u0009word\\": {\\"a\\":\\"$V\\"}\\n`,
+      `token"\\"Cookie\\":Authorization : $V\\":token\\":\\"1\\"a"pass\\u0009word":\\t$V`,
+    ].flatMap((shape) =>
+      [V, 'Секрет', '~!@^*()', 'üñí', '日本語パス'].map((secret) => [
+        shape.split('$V').join(secret),
+        secret,
+      ]),
+    ),
+  )('hides what main hides in %j (secret %j)', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
+  })
+
+  // Review of #596: a hex run main hides whole once it is read as written, and values main hides
+  // whatever characters they hold.
+  it.each([
+    [`q=%30${HEX_TAIL}MyS3cretToken`, 'MyS3cretToken'],
+    [`%30${HEX_TAIL}${V}id`, V],
+    [`{"url":"/cb?state=%30${HEX_TAIL}MyS3cretToken"}`, 'MyS3cretToken'],
+    [`GET /cb?state=%30${HEX_TAIL}MyS3cretToken HTTP/1.1`, 'MyS3cretToken'],
+    ['key\\u003dsecret Пароль2024', 'Пароль'],
+    ['key\\u003dsecret p@$$w0rd!', '@$$'],
+    ['{"msg":"api\\u005fkey\\u003dsecret Пароль2024"}', 'Пароль'],
+    ['note: key\\u003dpassword Пароль2024', 'Пароль'],
+    ['Cookie":Authorization":[Пароль2024', 'Пароль'],
+    ['Cookie":Authorization":[p@$$w0rd!', '@$$'],
+    ['x Cookie":Authorization":[Секрет y', 'Секрет'],
+    // The review's fuzzer, minimized.
+    ['{"":"СекретCookie%3DCookie="}', 'Секрет'],
+    ['key\\u003dsecret Секрет', 'Секрет'],
+    ['{"":"Секрет\\\\dx-api-key= ["}', 'Секрет'],
+    ['{"":"Секретx-api-key\\u003dsecret="}', 'Секрет'],
+    ['{"":"СекретAuthorization-:{"}', 'Секрет'],
+    // Review of 08db8ce: a name glued after a container whose deeper string holds a bracket.
+    ['password: [\\"]\\"]token W9xLp', 'W9xLp'],
+    ['{"log":"password: [\\"]\\"]token W9xLp"}', 'W9xLp'],
+    ['password: {\\"a\\":\\"}\\"}token W9xLp', 'W9xLp'],
+    ['pwd = [\\"]\\"]secret W9xLp end', 'W9xLp'],
+    ['password: [\\"]\\"]Cookie W9xLp', 'W9xLp'],
+    ['password: [\\"]\\"]token is W9xLp', 'W9xLp'],
+  ])('hides what main hides in %j', (text, secret) => {
+    expect(redactSecrets(text)).not.toContain(secret)
+  })
+
+  it.each([
+    'password: [\\"]\\"]token W9xLp',
+    'password: {\\"a\\":\\"}\\"}token W9xLp',
+    `{"token":{\\"token\\":\\"a}${V}\\"}`,
+    `{"Cookie\\u0009":[\\"auth\\":\\"a]${V}\\"]`,
+  ])('runs the passes of 0.51.1 unchanged on a container holding deeper strings: %j', (text) => {
+    expect(redactPatterns(text)).toBe(redactSecrets051(text))
+  })
+
+  const escapedKey = '{"log":"{\\"my\\\\u005ftoken \\":\\"S3CRETv\\"}"}'
+  it.each([
+    // #581: a quoted key spelled with an escape, a space before its closing quote.
+    escapedKey,
+    '{"log":"{\\"client\\\\u005fsecret \\":\\"S3CRETv\\"}"}',
+    '{"log":"{\\"acce\\\\u0073s_token \\":\\"S3CRETv\\"}"}',
+    '{"log":"{\\"cli\\\\u0065nt_secret \\":\\"S3CRETv\\"}"}',
+    JSON.stringify({ a: escapedKey }),
+    'log {\\"ac\\u0063ess_token \\":\\"S3CRETv\\"}',
+    // #583: an encoded separator after a space.
+    'token %3A S3CRETv',
+    'api_key %3D S3CRETv',
+    'msg token %3A S3CRETv',
+    // #577: x-api-key with a CR before its colon reads to the end of the line, as Cookie does.
+    'X-Api-Key\r: Basic S3CRETv',
+    'x-api-key\t\r: a b S3CRETv',
+    'x-api-key\u000b: Basic S3CRETv',
+    'x-api-key\f: Basic S3CRETv',
+    'x-api-key\u00a0: Basic S3CRETv',
+    'x-api-key\u2028: Basic S3CRETv',
+    'x-api-key         : Basic S3CRETv',
+    'x-api-key\t\t\t\t\t\t\t\t\t= Basic S3CRETv',
+    '{"log":"x-api-key         : Basic S3CRETv"}',
+    'x x-api-key:\nS3CRETv y',
+    'x-api-key:\r\nS3CRETv',
+    'x x-api-key:\n S3CRETv y',
+    'x-api-key=\nBasic S3CRETv',
+    'X-Api-Key \u000b: Basic S3CRETv',
+    // A line break after the separator is a gap.
+    'token:\r\nS3CRETv',
+    'token =\nS3CRETv',
+  ])('hides a value the normalizer reads in %j', (text) => {
+    expect(redactSecrets(text)).not.toContain('S3CRETv')
+  })
+
+  it(
+    'never keeps a secret 0.51.1 hides, whose passes it runs unchanged',
+    () => {
+      // Fixed-seed texts from credential names, escapes and separators around a secret of any
+      // characters; a frozen copy of 0.51.1's redactor is the oracle, and `redactPatterns` (the
+      // passes the result never hides less than) must equal it, plain and percent-encoded.
+      const pieces = [
+        'token',
+        'password',
+        'Cookie',
+        'Authorization',
+        'x-api-key',
+        'api_key',
+        'sid',
+        'secret',
+        'pass\\u0077ord',
+        'tok\\u0065n',
+        'Bearer ',
+        'Basic ',
+        'code',
+        ':',
+        '=',
+        ': ',
+        '"',
+        "'",
+        '\\"',
+        '\\\\\\"',
+        '\\',
+        '\\t',
+        '\\n',
+        '\\u003a',
+        '\\u003d',
+        '%3A',
+        '%3D',
+        '%22',
+        '%20',
+        '+',
+        '&',
+        '?',
+        '/',
+        '://',
+        '@',
+        ' ',
+        '\n',
+        '\t',
+        '{',
+        '}',
+        '[',
+        ']',
+        ',',
+        'a',
+        'value=',
+        '<input name="password" ',
+        '>',
+        REDACTED,
+        `c0ffee${HEX_TAIL}`,
+        '%30%31%32',
+        '$S',
+        '$S',
+      ]
+      const secrets = [V, 'Секрет', '日本語パス', 'p@$$w0rd!', '~!@^*()']
+      let seed = 133
+      const rand = (n: number): number => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
+        return Math.floor((seed / 0x7fffffff) * n)
+      }
+      const count = (text: string, secret: string): number => text.split(secret).length - 1
+      const kept: string[] = []
+      const drifted: string[] = []
+      for (let doc = 0; doc < 3000; doc += 1) {
+        const secret = secrets[rand(secrets.length)] ?? V
+        const raw = Array.from({ length: 2 + rand(14) }, () => pieces[rand(pieces.length)])
+          .join('')
+          .split('$S')
+          .join(secret)
+        const text = rand(3) === 0 ? JSON.stringify({ log: raw }) : raw
+        if (count(redactSecrets(text), secret) > count(redactSecrets051(text), secret))
+          kept.push(text)
+        for (const form of [text, encodeURIComponent(text)]) {
+          if (redactPatterns(form) !== redactSecrets051(form)) drifted.push(form)
+        }
+      }
+      expect(kept.slice(0, 3)).toEqual([])
+      expect(drifted.slice(0, 3)).toEqual([])
+    },
+    GENERATED_TEST_TIMEOUT_MS,
+  )
+
+  // Where the normalized reading still shows what main's passes hide, that part becomes a marker.
+  it('never leaves a backslash escaping a marker it adds', () => {
+    const out = redactSecrets(`api_keyBasic \\u003aAuthorizationapi_key${V}%22`)
+    expect(out).not.toContain(V)
+    expect(out).not.toMatch(/\\(?:\[|%5B)/)
+  })
+
+  it('keeps a JSON document valid where a marker it adds would break it', () => {
+    const out = redactSecrets(`{"Cookie": "Cookie: ${V}", "a": 1}`)
+    expect(out).not.toContain(V)
+    expect(() => JSON.parse(out) as unknown).not.toThrow()
+  })
+
+  it('keeps multi-byte characters beside a value it hides in an encoded run', () => {
+    const kept = '%C3%A9%E6%97%A5%F0%9F%98%80'
+    const out = redactSecrets(`q=%7B%22note%22%3A%22${kept}%22%2C%22token%22%3A%22${V}%22%7D`)
+    expect(out).not.toContain(V)
+    expect(out).toContain(`%22note%22%3A%22${kept}%22`)
+  })
+
+  it(
+    'hides a generated secret under every escape shape in scope, keeping JSON valid',
+    () => {
+      // Fixed-seed texts: a credential name (one letter maybe a `\u00XX` escape), whitespace and
+      // separators written raw, as JSON escapes or %-encoded, in each context the normalizer reads.
+      let seed = 596
+      const rand = (n: number): number => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff
+        return Math.floor((seed / 0x7fffffff) * n)
+      }
+      const pick = (items: readonly string[]): string => items[rand(items.length)] ?? ''
+      const unicode = (ch: string): string => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+      const names = ['token', 'password', 'api_key', 'secret', 'sid', 'access_token', 'auth']
+      const headers = [
+        'Cookie',
+        'Authorization',
+        'XCookie',
+        'my_cookie',
+        '_Authorization',
+        '1Cookie',
+      ]
+      const spell = (name: string): string => {
+        if (rand(2) === 0) return name
+        const at = rand(name.length)
+        return `${name.slice(0, at)}${unicode(name.charAt(at))}${name.slice(at + 1)}`
+      }
+      const space = (): string => pick(['', ' ', '\\t', '\\u0009', '\\r', '\\u0020', ' \\n'])
+      const sep = (ch: string): string =>
+        pick([ch, unicode(ch), `\\u${unicode(ch).slice(2).toUpperCase()}`])
+      const quote = (): string => pick(['"', "'"])
+      const shapes: readonly (() => string)[] = [
+        () =>
+          `{"a":1,"${spell(pick(names))}${pick(['', '\\t', ' ', '\\u0009', '\\n'])}"${pick(['', ' ', '\t', '\n '])}:${pick(['', ' ', '\t'])}"${V}","b":2}`,
+        () => `{"a":"x ${spell(pick(names))}${space()}${sep(pick([':', '=']))}${space()}${V} y"}`,
+        () => `{"a":"${pick(['', 'x\\n'])}${pick(headers)}${space()}${sep(':')} Basic ${V}"}`,
+        () => `${pick(headers)}${pick(['', '\r', ' '])}: Basic ${V}`,
+        () => {
+          const gap = pick(['%20', '+'])
+          return `q=a${gap}${pick(headers)}%3A${gap}Basic${gap}${V}`
+        },
+        () => `a=1&${pick(['api%2Bkey', 'api+key', 'token', 'passcode', 'device_code'])}=${V}&b=2`,
+        () => {
+          const q = quote()
+          const v = quote()
+          return `<input name=${q}${pick(names)}${q}${pick([' ', '\n', '\t'])}${pick(['value', 'content'])}=${v}${V}${v}>`
+        },
+        () => `${pick(['postgres', 'scheme', 'https'])}://user:${V}@host/x`,
+        () => `postgres%3A%2F%2Fuser%3A${V}%40host`,
+      ]
+      const bad: string[] = []
+      for (let doc = 0; doc < 1500; doc += 1) {
+        bad.push(...failures(shapes[rand(shapes.length)]?.() ?? '', [V]))
+      }
+      expect(bad.slice(0, 5)).toEqual([])
+    },
+    GENERATED_TEST_TIMEOUT_MS,
+  )
+})
+
 // One copy below is about this many characters once stringified twice.
 const NESTED_COPY_LENGTH = 32
 
@@ -2313,6 +2821,39 @@ describe('redactSecrets — linear time', () => {
     ['url-encoded quotes after stray %', (n) => 'a%%22'.repeat(n / 5)],
     ['stray % runs', (n) => '%'.repeat(n)],
     ['nested JSON with credentials', nestedCredentials],
+    // The normalized pass (#596).
+    ['escaped letters in names', (n) => 'tok\\u0065n=a '.repeat(n / 13)],
+    ['escaped separators after names', (n) => 'token\\u003a'.repeat(n / 11)],
+    ['unclosed quoted prose values', (n) => 'token: "a '.repeat(n / 10)],
+    ['an unclosed quote after a name', (n) => `token: "${'a'.repeat(n)}`],
+    ['gap-only quoted values', (n) => 'token: ","'.repeat(n / 10)],
+    ['gap-only quoted values, escaped', (n) => 'token: \\",\\"'.repeat(n / 12)],
+    ['quoted markers then words', (n) => '"[redacted]" a'.repeat(n / 14)],
+    ['markers then tails', (n) => '[redacted]a'.repeat(n / 11)],
+    ['header names', (n) => 'Cookie: '.repeat(n / 8)],
+    ['header names, escaped', (n) => 'Cookie\\u003a '.repeat(n / 13)],
+    ['url schemes', (n) => 'a://'.repeat(n / 4)],
+    ['an authority of colons', (n) => `a://${'u:'.repeat(n / 2)}`],
+    ['percent-encoded digits', (n) => '%30'.repeat(n / 3)],
+    ['percent-encoded digit runs', (n) => `${'%30'.repeat(40)} `.repeat(n / 121)],
+    ['html value attributes', (n) => `<a name="token" ${"value='".repeat(n / 7)}`],
+    [
+      'html tags in a JSON string',
+      (n) => `["${'<a name=\\"token\\" value=\\"a\\">'.repeat(n / 32)}"]`,
+    ],
+    ['escaped JSON keys', (n) => `{${'"tok\\u0065n":1,'.repeat(n / 16)}"a":1}`],
+    [
+      'nested escaped JSON keys',
+      (n) => JSON.stringify({ log: `{${'"tok\\u0065n":"a",'.repeat(n / 22)}"b":1}` }),
+    ],
+    ['nested quoted credential values', (n) => `{"log":"${'token: \\"a\\" '.repeat(n / 14)}"}`],
+    // A name whose value is the next name, repeated (review of #596).
+    ['repeated names after colons', (n) => 'token:'.repeat(n / 6)],
+    ['repeated names after equals', (n) => 'token='.repeat(n / 6)],
+    ['repeated short names', (n) => 'pwd:'.repeat(n / 4)],
+    ['repeated names before escaped tabs', (n) => 'token:\\t'.repeat(n / 8)],
+    ['repeated names before dashes', (n) => 'secret:x-'.repeat(n / 9)],
+    ['repeated escaped names', (n) => 'tok\\u0065n:'.repeat(n / 11)],
   ])(
     '%s takes time linear in its length',
     (_label, make) => {
