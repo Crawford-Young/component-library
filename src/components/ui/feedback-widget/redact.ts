@@ -173,19 +173,27 @@ function skipSpace(text: string, start: number): number {
   return i
 }
 
+// How a container's strings a level deeper are read (#595): both ways (`deeper`), except while
+// main's passes run for the floor `redactText` keeps, which read them as text, as 0.51.1 did.
+// `disagreed` records whether the two reads ended a container differently since `patternPasses`
+// started, so a run of main's passes where they never did is also the deeper run. Redaction is
+// synchronous: only `patternPasses` sets this, and it restores `deeper` before it returns.
+const containerScan = { deeper: true, disagreed: false }
+
 /**
  * End of the object or array opening at `start`, whose strings are at escape `level`; brackets
  * in strings don't count, and a lower-level quote (the string around it closed) ends it. A
  * `json` value is a prose value in a string of a JSON document, so its first level-0 quote closes
- * that string and ends it too.
+ * that string and ends it too. A string a level deeper is read as text, or (`containerScan.deeper`)
+ * both as text and as one string, its brackets no container's; the container then goes on to the
+ * later end, hiding more where the two disagree.
  */
 function scanContainer(text: string, start: number, level: number, json = false): number {
-  // A string a level deeper is read both ways, as one string (its brackets no container's, #595)
-  // and as text; the container goes on to the later end, hiding more where the two disagree.
-  return Math.max(
-    scanBrackets(text, start, level, json, true),
-    scanBrackets(text, start, level, json, false),
-  )
+  const asText = scanBrackets(text, start, level, json, false)
+  const skipped = scanBrackets(text, start, level, json, true)
+  if (skipped <= asText) return asText
+  containerScan.disagreed = true
+  return containerScan.deeper ? skipped : asText
 }
 
 /** `scanContainer`'s scan, with strings deeper than `level` skipped whole or read through. */
@@ -1479,7 +1487,16 @@ function containerEnd(reading: Reading, start: number, level: number): number {
     reading.stops.set('scanned', scanned)
   }
   const { from, source } = reading
-  if (start >= scanned[0]) scanned[0] = unitAt(reading, scanContainer(source, from[start], level))
+  if (start >= scanned[0]) {
+    // A string a level deeper is read both ways, as one string (its brackets no container's, #595)
+    // and as text; the container goes on to the later end, hiding more where the two disagree.
+    const at = from[start]
+    const end = Math.max(
+      scanBrackets(source, at, level, false, false),
+      scanBrackets(source, at, level, false, true),
+    )
+    scanned[0] = unitAt(reading, end)
+  }
   return scanned[0]
 }
 
@@ -1888,9 +1905,16 @@ function redactNormalized(input: Tracked, full: boolean): Tracked {
   return apply(input, mergeEdits([...edits, ...whole]))
 }
 
-/** The regex passes, as main had them before the normalizer. */
-function patternPasses(input: Tracked): Tracked {
-  return redactEscapedHex(redactPlainText(redactEncoded(input)))
+/**
+ * The regex passes, as main had them before the normalizer; `deeper` reads a container's deeper
+ * strings both ways (`scanContainer`), as the normalized reading does.
+ */
+function patternPasses(input: Tracked, deeper = false): Tracked {
+  containerScan.deeper = deeper
+  containerScan.disagreed = false
+  const out = redactEscapedHex(redactPlainText(redactEncoded(input)))
+  containerScan.deeper = true
+  return out
 }
 
 /** The regex passes on `text`, as main had them (exported as the tests' oracle). */
@@ -1958,15 +1982,20 @@ function hideUnshown(read: Tracked, shown: Int32Array): string {
  * passes on the raw text, and the normalized pass around them (header names and escaped names
  * first, then every credential name on their output). The result of the second reading is kept,
  * and any character it still shows that the first hides becomes a marker, so the result never
- * hides less than main's passes do. Where the first normalized pass hides nothing, the second
- * reading starts from main's result, so it needs no markers.
+ * hides less than main's passes do. Where the first normalized pass hides nothing and main's
+ * passes read every container as the normalized reading does, the second reading starts from
+ * main's result, so it needs no markers.
  */
 function redactText(text: string): string {
   const raw = source(text)
   const main = patternPasses(raw)
+  const deeperToo = !containerScan.disagreed
   const first = redactNormalized(raw, false)
-  if (first === raw) return redactNormalized(main, true).text
-  return hideUnshown(redactNormalized(patternPasses(first), true), shownBefore(main, text.length))
+  if (first === raw && deeperToo) return redactNormalized(main, true).text
+  return hideUnshown(
+    redactNormalized(patternPasses(first, true), true),
+    shownBefore(main, text.length),
+  )
 }
 
 /**

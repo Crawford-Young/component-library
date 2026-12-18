@@ -9,6 +9,7 @@ import {
   redactSecrets,
   redactUrl,
 } from './redact'
+import { redactSecrets as redactSecrets051 } from '../../../../tests/fixtures/redact-0.51.1'
 
 // Generated-input tests run thousands of texts; under coverage on a shared runner they pass 5 s.
 const GENERATED_TEST_TIMEOUT_MS = 60_000
@@ -2355,15 +2356,32 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
     ['{"":"Секрет\\\\dx-api-key= ["}', 'Секрет'],
     ['{"":"Секретx-api-key\\u003dsecret="}', 'Секрет'],
     ['{"":"СекретAuthorization-:{"}', 'Секрет'],
+    // Review of 08db8ce: a name glued after a container whose deeper string holds a bracket.
+    ['password: [\\"]\\"]token W9xLp', 'W9xLp'],
+    ['{"log":"password: [\\"]\\"]token W9xLp"}', 'W9xLp'],
+    ['password: {\\"a\\":\\"}\\"}token W9xLp', 'W9xLp'],
+    ['pwd = [\\"]\\"]secret W9xLp end', 'W9xLp'],
+    ['password: [\\"]\\"]Cookie W9xLp', 'W9xLp'],
+    ['password: [\\"]\\"]token is W9xLp', 'W9xLp'],
   ])('hides what main hides in %j', (text, secret) => {
     expect(redactSecrets(text)).not.toContain(secret)
   })
 
+  it.each([
+    'password: [\\"]\\"]token W9xLp',
+    'password: {\\"a\\":\\"}\\"}token W9xLp',
+    `{"token":{\\"token\\":\\"a}${V}\\"}`,
+    `{"Cookie\\u0009":[\\"auth\\":\\"a]${V}\\"]`,
+  ])('runs the passes of 0.51.1 unchanged on a container holding deeper strings: %j', (text) => {
+    expect(redactPatterns(text)).toBe(redactSecrets051(text))
+  })
+
   it(
-    'never keeps a secret main hides, whatever characters it holds',
+    'never keeps a secret 0.51.1 hides, whose passes it runs unchanged',
     () => {
       // Fixed-seed texts from credential names, escapes and separators around a secret of any
-      // characters; main's passes (`redactPatterns`, as on main) are the oracle.
+      // characters; a frozen copy of 0.51.1's redactor is the oracle, and `redactPatterns` (the
+      // passes the result never hides less than) must equal it, plain and percent-encoded.
       const pieces = [
         'token',
         'password',
@@ -2426,6 +2444,7 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
       }
       const count = (text: string, secret: string): number => text.split(secret).length - 1
       const kept: string[] = []
+      const drifted: string[] = []
       for (let doc = 0; doc < 3000; doc += 1) {
         const secret = secrets[rand(secrets.length)] ?? V
         const raw = Array.from({ length: 2 + rand(14) }, () => pieces[rand(pieces.length)])
@@ -2433,10 +2452,14 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
           .split('$S')
           .join(secret)
         const text = rand(3) === 0 ? JSON.stringify({ log: raw }) : raw
-        if (count(redactSecrets(text), secret) > count(redactPatterns(text), secret))
+        if (count(redactSecrets(text), secret) > count(redactSecrets051(text), secret))
           kept.push(text)
+        for (const form of [text, encodeURIComponent(text)]) {
+          if (redactPatterns(form) !== redactSecrets051(form)) drifted.push(form)
+        }
       }
       expect(kept.slice(0, 3)).toEqual([])
+      expect(drifted.slice(0, 3)).toEqual([])
     },
     GENERATED_TEST_TIMEOUT_MS,
   )
