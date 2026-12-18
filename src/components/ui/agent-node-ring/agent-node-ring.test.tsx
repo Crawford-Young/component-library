@@ -5,13 +5,6 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { AgentNodeState } from '../agent-node-card'
 import { AgentNodeRing, agentNodeRingVariants, type AgentNodeRingSize } from '.'
 
-declare module 'vitest' {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
-  interface Assertion<T = any> {
-    toHaveNoViolations(): void
-  }
-}
-
 expect.extend(toHaveNoViolations)
 
 const SIZES: readonly AgentNodeRingSize[] = ['root', 'default', 'dense']
