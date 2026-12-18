@@ -54,8 +54,13 @@ export function SplitText({ text, className, delayMs = 0 }: SplitTextProps): Rea
   const charStepSec = STAGGER.charMs / MS_PER_SECOND
   const baseDelaySec = delayMs / MS_PER_SECOND
 
-  // Running index of the current glyph across every word — deviation (1).
-  let charIndex = 0
+  // Index of each word's first glyph across the whole text — deviation (1).
+  const wordStarts: number[] = []
+  let total = 0
+  for (const word of words) {
+    wordStarts.push(total)
+    total += word.length
+  }
 
   return (
     <span className={className}>
@@ -63,8 +68,7 @@ export function SplitText({ text, className, delayMs = 0 }: SplitTextProps): Rea
       {words.map((word, wi) => (
         <span key={wi} aria-hidden="true" className="inline-block overflow-hidden">
           {word.split('').map((char, ci) => {
-            const delaySec = baseDelaySec + charIndex * charStepSec
-            charIndex += 1
+            const delaySec = baseDelaySec + (wordStarts[wi] + ci) * charStepSec
             return (
               <motion.span
                 key={ci}
