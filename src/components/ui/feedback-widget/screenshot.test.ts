@@ -146,9 +146,12 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
     Object.defineProperty(window, 'scrollX', { value: 0, configurable: true, writable: true })
     Object.defineProperty(window, 'scrollY', { value: 100, configurable: true, writable: true })
     document.body.style.margin = '8px'
-    vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, -92, 640, 10))
+    const rect = vi
+      .spyOn(document.body, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(8, -92, 640, 10))
 
     await captureFeedbackScreenshot()
+    rect.mockRestore()
 
     const style = (toPng.mock.calls[0]?.[1] as PngOptions).style
     expect(style?.marginLeft).toBe('8px')
@@ -166,7 +169,20 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
 
     await captureFeedbackScreenshot()
 
-    expect((toPng.mock.calls[0]?.[1] as PngOptions).backgroundColor).toBe(expected)
+    const options = toPng.mock.calls[0]?.[1] as PngOptions
+    expect(options.backgroundColor).toBe(expected)
+    expect(options.style?.backgroundColor).toBe(getComputedStyle(document.body).backgroundColor)
+  })
+
+  it('keeps the body background over a different root background', async () => {
+    document.documentElement.style.backgroundColor = 'rgb(0, 0, 255)'
+    document.body.style.backgroundColor = 'rgb(255, 255, 255)'
+
+    await captureFeedbackScreenshot()
+
+    const options = toPng.mock.calls[0]?.[1] as PngOptions
+    expect(options.backgroundColor).toBe('rgb(0, 0, 255)')
+    expect(options.style?.backgroundColor).toBe('rgb(255, 255, 255)')
   })
 
   it('renders a given root as is, with no overrides', async () => {

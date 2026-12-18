@@ -24,8 +24,8 @@ export interface FeedbackScreenshotOptions {
  * default only the visible viewport (`document.body` shifted by the scroll offset and cropped to
  * the window size, on the page's canvas colour); `{ scope: 'page' }` renders the whole body. Both
  * override a body scroll lock on the clone only; the live page is never modified. A given `root`
- * is always rendered whole, as is. Cloning runs on the main thread: on a dense page the page can
- * lag for a moment while the capture runs. The library is a regular dependency (as an optional peer it broke consumer
+ * is always rendered whole, as is. Cloning runs on the main thread: on a dense page the page (and an
+ * open dialog) can stop responding until the clone finishes. The library is a regular dependency (as an optional peer it broke consumer
  * builds that never use the widget: bundlers resolve the import even in unused chunks) loaded with
  * a dynamic `import()` on first capture, so apps that never open the widget never download it.
  * While it runs, the feedback capture leaves out html-to-image's own requests and the warns and
@@ -83,7 +83,8 @@ const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 /**
  * The canvas colour the live page shows behind its content: the root's background, else the
  * body's (CSS propagates either to the canvas). The clone gets no such propagation, so without it
- * any area the shifted body box does not cover would come out transparent.
+ * any area the shifted body box does not cover would come out transparent. html-to-image also
+ * paints this colour on the root clone, so `viewportOptions` restores the body's own background.
  */
 function canvasBackground(): string | undefined {
   for (const element of [document.documentElement, document.body]) {
@@ -101,7 +102,11 @@ function canvasBackground(): string | undefined {
  * Overriding it on the clone leaves the live lock, its scrollbar compensation and any nested lock
  * untouched while the capture runs.
  */
-const UNLOCKED_BODY = { overflow: 'visible', overflowX: 'visible', overflowY: 'visible' }
+const UNLOCKED_BODY: Readonly<Record<string, string>> = {
+  overflow: 'visible',
+  overflowX: 'visible',
+  overflowY: 'visible',
+}
 
 function viewportOptions(): Partial<Parameters<typeof import('html-to-image').toPng>[1]> {
   const body = document.body
@@ -112,8 +117,11 @@ function viewportOptions(): Partial<Parameters<typeof import('html-to-image').to
     backgroundColor: canvasBackground(),
     style: {
       ...UNLOCKED_BODY,
-      // The live body's laid-out width (under the lock it already excludes the scrollbar gap), not
-      // the frame width html-to-image would otherwise write onto the root.
+      // html-to-image writes `backgroundColor` onto the root clone; `style` is applied after it,
+      // so the body keeps its own colour while the canvas around it gets the page's.
+      backgroundColor: getComputedStyle(body).backgroundColor,
+      // The live body's laid-out width, not the frame width html-to-image would otherwise write
+      // onto the root box (descendants keep their own computed widths either way).
       width: `${body.getBoundingClientRect().width}px`,
       // Not a transform: that would make the clone the containing block of `position: fixed`
       // elements, placing them at the top of the document (cropped out) instead of the viewport.
