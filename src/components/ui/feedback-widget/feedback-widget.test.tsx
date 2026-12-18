@@ -154,7 +154,7 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     await act(async () => shot.resolve(SHOT))
 
     expect(screen.getByRole('img', { name: 'Screenshot of the page' })).toHaveAttribute('src', SHOT)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Screenshot ready')
     expect(
       screen.getByText('Also sends 2 network requests, 1 console line and the route /week.'),
     ).toBeInTheDocument()

@@ -109,6 +109,57 @@ describe('captureFeedbackScreenshot', () => {
   })
 })
 
+describe('captureFeedbackScreenshot — body scroll lock', () => {
+  function mountDialog(): HTMLElement {
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute(FEEDBACK_WIDGET_ATTR, '')
+    document.body.append(dialog)
+    return dialog
+  }
+
+  afterEach(() => {
+    document.body.removeAttribute('data-scroll-locked')
+    document.body.replaceChildren()
+  })
+
+  it('lifts the lock while rendering and restores it with the dialog still open', async () => {
+    document.body.setAttribute('data-scroll-locked', '1')
+    mountDialog()
+    let during: string | null = 'unset'
+    toPng.mockImplementation(async () => {
+      during = document.body.getAttribute('data-scroll-locked')
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    expect(during).toBeNull()
+    expect(document.body.getAttribute('data-scroll-locked')).toBe('1')
+  })
+
+  it('does not restore the lock when the dialog closed mid-capture', async () => {
+    document.body.setAttribute('data-scroll-locked', '1')
+    const dialog = mountDialog()
+    toPng.mockImplementation(async () => {
+      dialog.remove()
+      return 'data:image/png;base64,AAAA'
+    })
+
+    await captureFeedbackScreenshot()
+
+    expect(document.body.hasAttribute('data-scroll-locked')).toBe(false)
+  })
+
+  it('leaves the body alone when it is not locked', async () => {
+    mountDialog()
+
+    await captureFeedbackScreenshot()
+
+    expect(document.body.hasAttribute('data-scroll-locked')).toBe(false)
+  })
+})
+
 // html-to-image 1.11.13 (lib/dataurl.js) warns these when an inlined resource fails to load.
 const NOT_FOUND_WARN = 'Resource "https://cdn.example.com/avatar.png?1765540800000" not found'
 const FETCH_FAILED_WARN =

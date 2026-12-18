@@ -372,17 +372,19 @@ export function FeedbackWidget({
                         Remove screenshot
                       </Button>
                     </>
-                  ) : session.screenshotNote === 'pending' ? (
-                    <p role="status" className="text-sm text-muted-foreground">
-                      Capturing screenshot…
-                    </p>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      {session.screenshotNote === 'removed'
-                        ? 'No screenshot will be sent.'
-                        : 'Screenshot unavailable.'}
-                    </p>
-                  )}
+                  ) : null}
+                  <p
+                    role="status"
+                    className={session.screenshot ? 'sr-only' : 'text-sm text-muted-foreground'}
+                  >
+                    {session.screenshot
+                      ? 'Screenshot ready'
+                      : session.screenshotNote === 'pending'
+                        ? 'Capturing screenshot…'
+                        : session.screenshotNote === 'removed'
+                          ? 'No screenshot will be sent.'
+                          : 'Screenshot unavailable.'}
+                  </p>
                 </div>
 
                 <p className="text-xs text-muted-foreground">

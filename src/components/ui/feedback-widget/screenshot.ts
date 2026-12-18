@@ -75,11 +75,45 @@ function isWidgetNode(node: Node): boolean {
   )
 }
 
+const SCROLL_LOCK_ATTR = 'data-scroll-locked'
+
+/**
+ * The open dialog's scroll lock (react-remove-scroll) sets `overflow: hidden !important` on the
+ * body through this attribute, and html-to-image clones both: on a `html, body { height: 100% }`
+ * page the clone is clipped to the body box and everything below the viewport height minus the
+ * scroll offset renders blank. Lifts it for the capture and returns the restore, which only puts
+ * it back while the widget dialog is still mounted: a dialog closed mid-capture has already
+ * removed the lock, and re-adding it would freeze the page's scroll.
+ */
+function liftScrollLock(): () => void {
+  const value = document.body.getAttribute(SCROLL_LOCK_ATTR)
+  if (value === null) return () => undefined
+  document.body.removeAttribute(SCROLL_LOCK_ATTR)
+  return () => {
+    if (document.querySelector(`[role="dialog"][${FEEDBACK_WIDGET_ATTR}]`) !== null) {
+      document.body.setAttribute(SCROLL_LOCK_ATTR, value)
+    }
+  }
+}
+
 async function renderPng(
   root: HTMLElement | undefined,
   options: FeedbackScreenshotOptions,
 ): Promise<string> {
   const { toPng } = await import('html-to-image')
+  const restoreScrollLock = liftScrollLock()
+  try {
+    return await render(toPng, root, options)
+  } finally {
+    restoreScrollLock()
+  }
+}
+
+async function render(
+  toPng: typeof import('html-to-image').toPng,
+  root: HTMLElement | undefined,
+  options: FeedbackScreenshotOptions,
+): Promise<string> {
   const viewport = root === undefined && (options.scope ?? 'viewport') === 'viewport'
   return toPng(root ?? (viewport ? document.documentElement : document.body), {
     pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
