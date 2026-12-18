@@ -44,7 +44,7 @@ const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
 // the main thread inside every patched console.warn/error, so its time is linear in its input,
-// repeated names included: the `redactSecrets — linear time` tests time each known slow shape at
+// repeated names included: the `redactSecrets — linear time` tests time the known slow shapes at
 // two sizes and fail when the larger costs more than linear growth allows. At most 7,900
 // characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
