@@ -22,9 +22,11 @@
 // It runs twice: before the regex passes (header names, and names an escape hides from them) and
 // after them, on their output (every credential name). It only adds markers; hiding more than
 // needed is accepted, a leak is not.
-// Out of scope: text encoded twice (`%2522`), a name and value split only by an escaped space
-// (`token\\ S3CRET`), a credential name split by whitespace (`pass\u0009word`), and token shapes
-// (JWT, base64, `SECRET_PATTERNS`) written with escapes; those are read only as written.
+// Out of scope (read only as written): text encoded twice (`%2522`); a name and value split only
+// by an escaped space (`token\\ S3CRET`); a credential name split by whitespace
+// (`pass\u0009word`); token shapes (JWT, base64, `SECRET_PATTERNS`) written with escapes; a value
+// under an escaped name ends at a decoded space (`pass\u0077ord=my%20S3CRET`: `S3CRET` is kept);
+// and an escaped name in prose with no `:` or `=` (`the pass\u0077ord is S3CRET`).
 
 export const REDACTED = '[redacted]'
 
@@ -33,9 +35,10 @@ const UNPARSEABLE_URL = '[unparseable url]'
 const DEFAULT_BASE = 'http://localhost'
 
 // Text past this many characters is dropped unscanned and counted as truncated. Redaction runs on
-// the main thread inside every patched console.warn/error, linear in its input. The worst shapes
-// measured (#596, Bun) are escaped credential keys repeated (`"v", token\t":`), read by the
-// normalizer before and after the other passes: ~180 ms at this cap, where 0.51.1 took ~20 ms.
+// the main thread inside every patched console.warn/error; its time about doubles as its input
+// does (measured for #596 in Bun and Node, repeated names included). The worst shape measured is
+// escaped credential keys repeated (`"v", token\t":`), read by the normalizer before and after the
+// other passes: ~170-240 ms at this cap, where 0.51.1 took ~20-30 ms.
 // At most 7,900 characters are kept, so a larger scan only costs time.
 const MAX_REDACT_INPUT = 150_000
 // How far a cut walks back looking for the end of the previous token before it cuts hard.
@@ -113,9 +116,9 @@ const QUOTE = '"'
 const BACKSLASH = '\\'
 const NEWLINE = '\n'
 const JSON_SPACE = ' \t\r\n'
-// A scalar ends at whitespace, punctuation, a quote or a backslash (a quote of an outer string).
 // What ends a JSON scalar value after its key.
 const SCALAR_END = ',}]'
+// A scalar ends at whitespace, punctuation, a quote or a backslash (a quote of an outer string).
 const SCALAR_STOP = /[\s,"\\[\]{}]/
 // A quote, the name (optionally itself in deeper quotes: `"\"token\"":`), a quote of the same
 // level, any JSON whitespace, a colon. Groups: the opening backslash run, the deeper quote opening
@@ -344,6 +347,8 @@ function redactHtml(text: string): string {
 // (over-redaction like `token expired` is accepted).
 const PROSE_SUFFIX =
   /(?:password|passwd|passphrase|token|secret|api[_-]?key|sid|pwd|jwt|otp|cookie|signature)s?$/i
+// More characters than PROSE_SUFFIX's longest match (`passphrases`, 11).
+const PROSE_SUFFIX_SPAN = 16
 // Group 1 is the character before the name (empty at the start), so a name always starts a run;
 // group 3 is a quote closing the name and group 4 the `:` or `=` separator.
 const PROSE_NAME =
@@ -1130,7 +1135,8 @@ const NORMALIZED_NAME = /(?<![\w.[\]/-])([\w.[\]/-]+)([\s"']{0,16})([:=])(?:[^\S
 const NAME_RUN = /[\w.[\]/-]+/g
 // A header name is read with any prefix (`XCookie`, `my_cookie`), and its value to the line end.
 const HEADER_WORD = /cookie|authorization/i
-// A name main's header-line pass reads to the line end.
+// A name main's header-line pass reads to the line end: as a header here only where an escape
+// in it or its separator keeps main's passes from reading it (`X-Api-Key\u003a S3CRET`).
 const LINE_NAME = /cookie|authorization|x-api-key/i
 // A character that can go on a base64 / hex token, so a marker it follows didn't end the token.
 const TAIL_CHAR = /[A-Za-z0-9+/_=-]/
@@ -1267,6 +1273,8 @@ function headerValueEnd(reading: Reading, start: number): number {
 function bracketEnd(reading: Reading, start: number, level: number): number {
   const { chars, levels } = reading
   if (level === -1) return headerValueEnd(reading, start)
+  // A key in text as written (`body {\n  "pass\u0077ord": {\n…`) is pretty-printed JSON there.
+  if (level === 0) return containerEnd(reading, start, level)
   const line = nextStop(
     reading,
     `bracket${level}`,
@@ -1343,9 +1351,17 @@ function valueRange(
   }
   if (isWholeMarker(reading, start)) return [start, start]
   if (chars.startsWith(REDACTED, start)) return [start, wordEnd(reading, start)]
-  if (header) return [start, headerValueEnd(reading, start)]
+  const bracket = first === '{' || first === '['
+  if (header) {
+    const line = headerValueEnd(reading, start)
+    // A quoted header key's bracket (`"Cookie\t": {` then a line break) may close lines later.
+    return [
+      start,
+      bracket && level !== -1 ? Math.max(line, bracketEnd(reading, start, level)) : line,
+    ]
+  }
   if (NO_VALUE.test(first)) return [start, start]
-  if (first === '{' || first === '[') return [start, bracketEnd(reading, start, level)]
+  if (bracket) return [start, bracketEnd(reading, start, level)]
   return [start, wordEnd(reading, start)]
 }
 
@@ -1381,7 +1397,7 @@ function nameValues(
   add: (start: number, end: number) => void,
   full: boolean,
 ): void {
-  const { chars, levels } = reading
+  const { chars, levels, escaped } = reading
   // Where the values this pass hid end: a name inside one has its value hidden here, since the
   // passes after this one no longer see it (`"Cookie":"auth":S3CRET`, `Cookie: a\"pass\tword\":`).
   let covered = -1
@@ -1392,9 +1408,15 @@ function nameValues(
   NORMALIZED_NAME.lastIndex = 0
   for (let match = NORMALIZED_NAME.exec(chars); match;) {
     const [whole, name, gap, separator] = match
-    const start = match.index + whole.length
-    const header = HEADER_WORD.test(name)
     const quote = gap.indexOf(QUOTE)
+    // A quoted key written with an escape, which main's passes cannot read, may have its value
+    // on a later line (`"pass\u0077ord":\n  "S3CRET"`).
+    const matched = match.index + whole.length
+    const escape = nextStop(reading, 'escaped', (i) => escaped[i])[match.index]
+    const spelled = escape < match.index + name.length
+    const start = quote !== -1 && spelled ? nextVisible(reading, matched) : matched
+    const lineName = LINE_NAME.test(name)
+    const header = HEADER_WORD.test(name) || (lineName && escape < matched)
     const level = quote === -1 ? -1 : levels[match.index + name.length + quote]
     const first = chars.charAt(start)
     // A key ending in a marker (`"secret [redacted]":1`) names a string value only.
@@ -1406,7 +1428,7 @@ function nameValues(
     const escapedGap =
       nextStop(reading, 'gap-escape', (i) => isLetterEscape(reading, i))[named] < start
     // A header name keeps its value to the line end there, however much of it was hidden.
-    const hidden = match.index < covered && (start >= covered || LINE_NAME.test(name))
+    const hidden = match.index < covered && (start >= covered || lineName)
     const early = (header && !(level !== -1 && container)) || (credential && escapedGap) || hidden
     if (full ? header || credential : early) {
       const [from, to] = valueRange(reading, start, header, level)
@@ -1423,11 +1445,19 @@ function nameValues(
       // A header's line value with no quote in or before it ends in the key it is in
       // (`"Set-Cookie: x":`), whose name main's passes still read as the header's.
       const quoted = nextStop(reading, 'quote', (i) => chars.charAt(i) === QUOTE)[start] < end
-      hide(from, end, !header || quoted)
+      // An escape between a bare name's separator and its word value goes with it: main's passes
+      // would read it (`password:\t[redacted]`) as the start of a value ending in the marker's
+      // `]`. After a quoted key (`password \":\t`) they read on to the line end, so it stays.
+      const separated = named + gap.length + separator.length
+      const cut = escapedGap && from === start && !header && quote === -1 ? separated : from
+      hide(cut, end, !header || quoted)
     } else if (credential) {
       const end = wordEnd(reading, start)
       const next = nextOnLine(reading, end)
-      const wordNamed = isProseCredential(chars.slice(start, end), false)
+      // Only the word's end can name (PROSE_SUFFIX is anchored there): reading all of it per
+      // match is quadratic in a run of names (`token:token:…`) on engines without that shortcut.
+      const tail = chars.slice(Math.max(start, end - PROSE_SUFFIX_SPAN), end)
+      const wordNamed = isProseCredential(tail, false)
       if (wordNamed && next > end) hide(...valueRange(reading, next, false, -1))
     }
     // A value is read for names too (`"token":aCookie: S3CRET`): its edit and theirs merge.

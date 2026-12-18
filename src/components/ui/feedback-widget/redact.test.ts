@@ -2235,6 +2235,12 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
       `\\"Cookie\\u0009\\":[\\\\x-api-key : ${V}\\\\"x y"\\""pass\\u0009word": ["${V}"]a`,
       [V],
     ],
+    [
+      'probe',
+      `\\\\\\"Cookie\\\\\\":\n\\"password \\":\\t${V}\\n\\\\\\"pass\\u0009word\\\\\\": {\\\\\\"a\\\\\\":\\\\\\"${V}\\\\\\"}, x-api-key\\r: ${V}"]\n`,
+      [V],
+    ],
+    ['probe', `\\"tok\\ten\\":\\"token\\"tokenax-api-key = ${V}token\\nv\\":token": ${V}\\"`, [V]],
   ])('%s: %j hides its secret at levels 0-3 and pretty-printed', (_issue, text, secrets) => {
     expect(failures(text, secrets)).toEqual([])
   })
@@ -2272,6 +2278,29 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
       next: 'keep',
       n: 1,
     })
+  })
+
+  // Review of #596: an escaped key in prose, its value pretty-printed or on the next line.
+  it.each([
+    `request body {\n  "pass\\u0077ord": {\n    "v": "${V}"\n  },\n  "next": "keep"\n}`,
+    `request body {\n  "Cookie\\t": {\n    "v": "${V}"\n  },\n  "next": "keep"\n}`,
+    `request body {\n  "tok\\u0065n": [\n    "${V}",\n    "x"\n  ],\n  "next": "keep"\n}`,
+    `body={\n  "pass\\u0077ord": {\n    "v": "${V}"\n  }\n}`,
+    `body: {"tok\\u0065n":\n"${V}"}`,
+    `x "pass\\u0077ord":\n  "${V}"`,
+  ])('hides the multi-line value of the escaped key in %j', (text) => {
+    expect(failures(text, [V])).toEqual([])
+  })
+
+  it('hides a value after an escaped tab whole, leaving no stray bracket', () => {
+    const out = redactSecrets(`{"a":"password:\\t${V}"}`)
+    expect((JSON.parse(out) as { readonly a: string }).a).toMatch(/^password:\t?\[redacted\]$/)
+  })
+
+  it('hides an escaped x-api-key header value to the line end', () => {
+    expect(redactSecrets(`X-Api-Key\\u003a ${V} tail${V}\nnext`)).toBe(
+      `X-Api-Key\\u003a ${REDACTED}\nnext`,
+    )
   })
 
   it('hides a generated secret under every escape shape in scope, keeping JSON valid', () => {
@@ -2591,6 +2620,13 @@ describe('redactSecrets — linear time', () => {
       (n) => JSON.stringify({ log: `{${'"tok\\u0065n":"a",'.repeat(n / 22)}"b":1}` }),
     ],
     ['nested quoted credential values', (n) => `{"log":"${'token: \\"a\\" '.repeat(n / 14)}"}`],
+    // A name whose value is the next name, repeated (review of #596).
+    ['repeated names after colons', (n) => 'token:'.repeat(n / 6)],
+    ['repeated names after equals', (n) => 'token='.repeat(n / 6)],
+    ['repeated short names', (n) => 'pwd:'.repeat(n / 4)],
+    ['repeated names before escaped tabs', (n) => 'token:\\t'.repeat(n / 8)],
+    ['repeated names before dashes', (n) => 'secret:x-'.repeat(n / 9)],
+    ['repeated escaped names', (n) => 'tok\\u0065n:'.repeat(n / 11)],
   ])(
     '%s takes time linear in its length',
     (_label, make) => {
