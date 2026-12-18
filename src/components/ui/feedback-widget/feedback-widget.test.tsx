@@ -103,8 +103,8 @@ afterEach(() => {
 
 describe('FeedbackWidget — screenshotScope', () => {
   it.each<[FeedbackWidgetProps['screenshotScope'], () => HTMLElement]>([
-    [undefined, () => document.documentElement],
-    ['viewport', () => document.documentElement],
+    [undefined, () => document.body],
+    ['viewport', () => document.body],
     ['page', () => document.body],
   ])('scope %s renders the matching root through the default capture', async (scope, root) => {
     const user = userEvent.setup()
@@ -154,7 +154,7 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     await act(async () => shot.resolve(SHOT))
 
     expect(screen.getByRole('img', { name: 'Screenshot of the page' })).toHaveAttribute('src', SHOT)
-    expect(screen.getByRole('status')).toHaveTextContent('Screenshot ready')
+    expect(screen.getByRole('status')).toHaveTextContent('Screenshot ready.')
     expect(
       screen.getByText('Also sends 2 network requests, 1 console line and the route /week.'),
     ).toBeInTheDocument()
@@ -222,7 +222,10 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
 
     const options = toPng.mock.calls[0]?.[1] as { filter: (node: Node) => boolean }
 
-    expect(overlay).toBeInstanceOf(HTMLElement)
+    // Radix's backdrop: a full-screen fixed layer sharing the dialog's open state.
+    expect(overlay).toHaveClass('fixed', 'inset-0')
+    expect(overlay).toHaveAttribute('data-state', 'open')
+    expect(overlay).not.toHaveAttribute('role')
     expect(options.filter(dialog)).toBe(false)
     expect(options.filter(overlay)).toBe(false)
     expect(options.filter(screen.getByRole('button', { name: 'Report', hidden: true }))).toBe(false)

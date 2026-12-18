@@ -21,9 +21,11 @@ export interface FeedbackScreenshotOptions {
 
 /**
  * Renders the page to a PNG data URL with `html-to-image`, at `min(devicePixelRatio, 2)`. By
- * default only the visible viewport (the document shifted by the scroll offset and cropped to the
- * window size); `{ scope: 'page' }` renders the whole `document.body`. A given `root` is always
- * rendered whole. The library is a regular dependency (as an optional peer it broke consumer
+ * default only the visible viewport (`document.body` shifted by the scroll offset and cropped to
+ * the window size, on the page's canvas colour); `{ scope: 'page' }` renders the whole body. Both
+ * override a body scroll lock on the clone only; the live page is never modified. A given `root`
+ * is always rendered whole, as is. Cloning runs on the main thread: on a dense page the page can
+ * lag for a moment while the capture runs. The library is a regular dependency (as an optional peer it broke consumer
  * builds that never use the widget: bundlers resolve the import even in unused chunks) loaded with
  * a dynamic `import()` on first capture, so apps that never open the widget never download it.
  * While it runs, the feedback capture leaves out html-to-image's own requests and the warns and
@@ -75,24 +77,49 @@ function isWidgetNode(node: Node): boolean {
   )
 }
 
-const SCROLL_LOCK_ATTR = 'data-scroll-locked'
+// What `getComputedStyle` reports for an unset background.
+const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 
 /**
- * The open dialog's scroll lock (react-remove-scroll) sets `overflow: hidden !important` on the
- * body through this attribute, and html-to-image clones both: on a `html, body { height: 100% }`
- * page the clone is clipped to the body box and everything below the viewport height minus the
- * scroll offset renders blank. Lifts it for the capture and returns the restore, which only puts
- * it back while the widget dialog is still mounted: a dialog closed mid-capture has already
- * removed the lock, and re-adding it would freeze the page's scroll.
+ * The canvas colour the live page shows behind its content: the root's background, else the
+ * body's (CSS propagates either to the canvas). The clone gets no such propagation, so without it
+ * any area the shifted body box does not cover would come out transparent.
  */
-function liftScrollLock(): () => void {
-  const value = document.body.getAttribute(SCROLL_LOCK_ATTR)
-  if (value === null) return () => undefined
-  document.body.removeAttribute(SCROLL_LOCK_ATTR)
-  return () => {
-    if (document.querySelector(`[role="dialog"][${FEEDBACK_WIDGET_ATTR}]`) !== null) {
-      document.body.setAttribute(SCROLL_LOCK_ATTR, value)
-    }
+function canvasBackground(): string | undefined {
+  for (const element of [document.documentElement, document.body]) {
+    const color = getComputedStyle(element).backgroundColor
+    if (color !== '' && color !== TRANSPARENT) return color
+  }
+  return undefined
+}
+
+/**
+ * Clone-only overrides on the body, the capture root. The open dialog's scroll lock
+ * (react-remove-scroll) gives the live body `overflow: hidden !important`; html-to-image copies
+ * that computed value onto the clone, and in the clone it no longer propagates to the viewport,
+ * so on a `html, body { height: 100% }` page everything past the body box rendered blank (#621).
+ * Overriding it on the clone leaves the live lock, its scrollbar compensation and any nested lock
+ * untouched while the capture runs.
+ */
+const UNLOCKED_BODY = { overflow: 'visible', overflowX: 'visible', overflowY: 'visible' }
+
+function viewportOptions(): Partial<Parameters<typeof import('html-to-image').toPng>[1]> {
+  const body = document.body
+  const { marginLeft, marginTop } = getComputedStyle(body)
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    backgroundColor: canvasBackground(),
+    style: {
+      ...UNLOCKED_BODY,
+      // The live body's laid-out width (under the lock it already excludes the scrollbar gap), not
+      // the frame width html-to-image would otherwise write onto the root.
+      width: `${body.getBoundingClientRect().width}px`,
+      // Not a transform: that would make the clone the containing block of `position: fixed`
+      // elements, placing them at the top of the document (cropped out) instead of the viewport.
+      marginLeft: `${(parseFloat(marginLeft) || 0) - window.scrollX}px`,
+      marginTop: `${(parseFloat(marginTop) || 0) - window.scrollY}px`,
+    },
   }
 }
 
@@ -101,38 +128,16 @@ async function renderPng(
   options: FeedbackScreenshotOptions,
 ): Promise<string> {
   const { toPng } = await import('html-to-image')
-  const restoreScrollLock = liftScrollLock()
-  try {
-    return await render(toPng, root, options)
-  } finally {
-    restoreScrollLock()
-  }
-}
-
-async function render(
-  toPng: typeof import('html-to-image').toPng,
-  root: HTMLElement | undefined,
-  options: FeedbackScreenshotOptions,
-): Promise<string> {
   const viewport = root === undefined && (options.scope ?? 'viewport') === 'viewport'
-  return toPng(root ?? (viewport ? document.documentElement : document.body), {
+  const scoped =
+    root !== undefined ? {} : viewport ? viewportOptions() : { style: { ...UNLOCKED_BODY } }
+  return toPng(root ?? document.body, {
     pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
     cacheBust: true,
     fetchRequestInit: SCREENSHOT_FETCH_INIT,
     imagePlaceholder: TRANSPARENT_PIXEL,
     onImageErrorHandler: () => undefined,
     filter: (node: Node) => !isWidgetNode(node),
-    ...(viewport
-      ? {
-          width: window.innerWidth,
-          height: window.innerHeight,
-          style: {
-            // Not a transform: that would make the clone the containing block of `position: fixed`
-            // elements, placing them at the top of the document (cropped out) instead of the viewport.
-            marginLeft: `${-window.scrollX}px`,
-            marginTop: `${-window.scrollY}px`,
-          },
-        }
-      : {}),
+    ...scoped,
   })
 }

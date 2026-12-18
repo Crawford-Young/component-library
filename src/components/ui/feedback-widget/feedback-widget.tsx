@@ -378,7 +378,7 @@ export function FeedbackWidget({
                     className={session.screenshot ? 'sr-only' : 'text-sm text-muted-foreground'}
                   >
                     {session.screenshot
-                      ? 'Screenshot ready'
+                      ? 'Screenshot ready.'
                       : session.screenshotNote === 'pending'
                         ? 'Capturing screenshot…'
                         : session.screenshotNote === 'removed'
