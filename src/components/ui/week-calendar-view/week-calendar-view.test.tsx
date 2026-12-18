@@ -1281,7 +1281,7 @@ describe('overlap layout', () => {
 })
 
 describe('event keyboard accessibility', () => {
-  it('calls onEventClick when Enter key is pressed on event', () => {
+  it('calls onEventClick once when Enter is pressed on a focused event', async () => {
     const handler = vi.fn()
     render(
       <WeekCalendarView
@@ -1290,12 +1290,13 @@ describe('event keyboard accessibility', () => {
         onEventClick={handler}
       />,
     )
-    const eventChip = screen.getByRole('button', { name: /team standup/i })
-    fireEvent.keyDown(eventChip, { key: 'Enter' })
+    screen.getByRole('button', { name: /team standup/i }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(handler).toHaveBeenCalledTimes(1)
     expect(handler).toHaveBeenCalledWith(events[0])
   })
 
-  it('calls onEventClick when Space key is pressed on event', () => {
+  it('calls onEventClick once when Space is pressed on a focused event', async () => {
     const handler = vi.fn()
     render(
       <WeekCalendarView
@@ -1304,8 +1305,9 @@ describe('event keyboard accessibility', () => {
         onEventClick={handler}
       />,
     )
-    const eventChip = screen.getByRole('button', { name: /team standup/i })
-    fireEvent.keyDown(eventChip, { key: ' ' })
+    screen.getByRole('button', { name: /team standup/i }).focus()
+    await userEvent.keyboard(' ')
+    expect(handler).toHaveBeenCalledTimes(1)
     expect(handler).toHaveBeenCalledWith(events[0])
   })
 })

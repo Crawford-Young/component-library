@@ -17,6 +17,12 @@ describe('CalendarViewSwitcher', () => {
     expect(screen.getByRole('radio', { name: 'Week' })).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('lets a consumer aria-label override the default name', () => {
+    render(<CalendarViewSwitcher value="week" onValueChange={() => {}} aria-label="Switch view" />)
+    expect(screen.getByRole('radiogroup', { name: 'Switch view' })).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'Calendar view' })).not.toBeInTheDocument()
+  })
+
   it('calls onValueChange with the picked view', async () => {
     const onValueChange = vi.fn()
     render(<CalendarViewSwitcher value="week" onValueChange={onValueChange} />)

@@ -1,12 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { CalendarEvent } from './calendar-event-chip'
 import { gateLockedChange, useEventSelection } from './selection'
 
-describe('gateLockedChange', () => {
-  const free: CalendarEvent = { id: 'f', title: 'Free', start: 's', end: 'e' }
-  const fixed: CalendarEvent = { ...free, id: 'x', title: 'Fixed', locked: true }
+const free: CalendarEvent = { id: 'f', title: 'Free', start: 's', end: 'e' }
+const fixed: CalendarEvent = { ...free, id: 'x', title: 'Fixed', locked: true }
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('gateLockedChange', () => {
   it('applies every event without asking when none is locked', () => {
     const confirm = vi.fn(() => false)
     const apply = vi.fn()
@@ -54,11 +58,42 @@ describe('gateLockedChange', () => {
   })
 
   it('treats a rejected async answer as false', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const apply = vi.fn()
     gateLockedChange(() => Promise.reject(new Error('closed')), 'delete', [free, fixed], apply)
     await Promise.resolve()
     await Promise.resolve()
     expect(apply).toHaveBeenCalledExactlyOnceWith([free])
+    expect(() => vi.runAllTimers()).toThrow('closed')
+  })
+})
+
+describe('gateLockedChange error reporting', () => {
+  it('rethrows a throwing confirm asynchronously and still applies the unlocked events', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const apply = vi.fn()
+    const boom = new Error('confirm blew up')
+    gateLockedChange(
+      () => {
+        throw boom
+      },
+      'move',
+      [free, fixed],
+      apply,
+    )
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free])
+    expect(() => vi.runAllTimers()).toThrow(boom)
+  })
+
+  it('rethrows a rejected confirm asynchronously', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const apply = vi.fn()
+    const boom = new Error('rejected')
+    gateLockedChange(() => Promise.reject(boom), 'delete', [free, fixed], apply)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(apply).toHaveBeenCalledExactlyOnceWith([free])
+    expect(() => vi.runAllTimers()).toThrow(boom)
   })
 })
 

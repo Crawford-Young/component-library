@@ -1166,7 +1166,7 @@ describe('multi-select', () => {
         dragToThursdayTen(chip('Charlie'))
         expect(confirm).toHaveBeenCalledExactlyOnceWith({ action: 'move', events: [CHARLIE] })
         expect(onMove).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ id: 'c', start: '2026-05-07T10:00:00' }),
+          expect.objectContaining({ id: 'c', start: new Date(2026, 4, 7, 10, 0).toISOString() }),
         )
         expect(columnIndexOf(chip('Charlie'))).toBe(1)
       })
@@ -1426,6 +1426,7 @@ describe('pointercancel clears every drag mode', () => {
 
 describe('a confirmLockedChange that throws', () => {
   it('counts as a refusal and the drag still resets', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const locked: CalendarEvent = {
       id: 'l1',
       title: 'Locked one',
@@ -1451,6 +1452,8 @@ describe('a confirmLockedChange that throws', () => {
     fireEvent.pointerUp(cell, { clientX: 100, clientY: 124 })
     expect(onEventMove).not.toHaveBeenCalled()
     expect(document.querySelectorAll('[data-testid="ghost-event"]')).toHaveLength(0)
+    // Reported to the window's error handling, off the call stack.
+    expect(() => vi.runAllTimers()).toThrow('boom')
   })
 })
 
