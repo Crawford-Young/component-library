@@ -1374,9 +1374,11 @@ export function WeekCalendarView({
   }, [])
 
   React.useEffect(() => {
-    // A press on a chip released outside the grid never reaches the grid's pointerup.
-    function endPendingDrag(): void {
+    // A press on a chip released outside the grid never reaches the grid's pointerup (only a
+    // create captures the pointer): cancel the pending or engaged move / resize, committing nothing.
+    function endPendingDrag(e: Event): void {
       pendingDragRef.current = null
+      if (!gridRef.current!.contains(e.target as Node)) dragActions.reset()
     }
     window.addEventListener('pointerup', endPendingDrag)
     window.addEventListener('pointercancel', endPendingDrag)

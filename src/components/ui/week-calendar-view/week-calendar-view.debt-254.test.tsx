@@ -104,3 +104,47 @@ describe('a mouse chip drag released outside the grid', () => {
     expect(ghostCount()).toBe(0)
   })
 })
+
+describe('an engaged mouse chip move released outside the grid', () => {
+  it('is cancelled: no ghost, and the next grid click does not commit the move', () => {
+    const onEventMove = vi.fn()
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { pointerType: 'mouse', clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 160 })
+    expect(ghostCount()).toBeGreaterThan(0)
+    fireEvent.pointerUp(document.body, { pointerType: 'mouse' })
+    expect(ghostCount()).toBe(0)
+    fireEvent.pointerDown(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 300 })
+    fireEvent.pointerUp(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 300 })
+    expect(onEventMove).not.toHaveBeenCalled()
+  })
+
+  it('is cancelled by a pointercancel outside the grid too', () => {
+    const onEventMove = vi.fn()
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { pointerType: 'mouse', clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 160 })
+    fireEvent.pointerCancel(document.body, { pointerType: 'mouse' })
+    expect(ghostCount()).toBe(0)
+    fireEvent.pointerUp(cells()[0], { pointerType: 'mouse' })
+    expect(onEventMove).not.toHaveBeenCalled()
+  })
+})
+
+describe('a mouse chip resize released outside the grid', () => {
+  it('is cancelled: no onEventResize on the next grid release', () => {
+    const onEventResize = vi.fn()
+    render(
+      <WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventResize={onEventResize} />,
+    )
+    const handle = document.querySelector<HTMLElement>('[data-resize="end"]')
+    expect(handle).not.toBeNull()
+    fireEvent.pointerDown(handle!, { pointerType: 'mouse', clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 200 })
+    fireEvent.pointerUp(document.body, { pointerType: 'mouse' })
+    fireEvent.pointerUp(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 200 })
+    expect(onEventResize).not.toHaveBeenCalled()
+  })
+})
