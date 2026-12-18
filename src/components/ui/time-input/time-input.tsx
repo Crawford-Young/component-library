@@ -132,7 +132,9 @@ export function TimeInput({
   const hourRef = useRef<HTMLInputElement>(null)
   const minuteRef = useRef<HTMLInputElement>(null)
   const onChangeRef = useRef(onChange)
-  onChangeRef.current = onChange
+  useEffect(() => {
+    onChangeRef.current = onChange
+  })
 
   const parsed12 = !use24h ? parse12h(value) : { hour: 12, minute: 0, ampm: 'AM' as const }
   const parsedMil = use24h ? parseMilitary(value) : { hour: 0, minute: 0 }
@@ -160,7 +162,9 @@ export function TimeInput({
   }, [hour, minute, use24h])
 
   const stateRef = useRef({ hour, minute, ampm, use24h })
-  stateRef.current = { hour, minute, ampm, use24h }
+  useEffect(() => {
+    stateRef.current = { hour, minute, ampm, use24h }
+  })
 
   const hourLabel = label !== undefined ? `${label} hour` : 'Hour'
   const minuteLabel = label !== undefined ? `${label} minute` : 'Minute'
