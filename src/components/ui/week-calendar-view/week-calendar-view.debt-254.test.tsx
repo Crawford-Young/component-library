@@ -139,7 +139,7 @@ describe('a pointerup dispatched on window itself', () => {
     const chip = screen.getByRole('button', { name: /standup/i })
     fireEvent.pointerDown(chip, { pointerType: 'mouse', clientX: 100, clientY: 100 })
     fireEvent.pointerMove(cells()[0], { pointerType: 'mouse', clientX: 100, clientY: 160 })
-    expect(() => fireEvent.pointerUp(window, { pointerType: 'mouse' })).not.toThrow()
+    fireEvent.pointerUp(window, { pointerType: 'mouse' })
     expect(ghostCount()).toBeGreaterThan(0)
   })
 })
