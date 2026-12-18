@@ -24,10 +24,11 @@ export interface FeedbackScreenshotOptions {
  * default only the visible viewport (`document.body` shifted by the scroll offset and cropped to
  * the window size, on the page's canvas colour); `{ scope: 'page' }` renders the whole body. Both
  * override a body scroll lock on the clone only; the live page is never modified. A given `root`
- * is always rendered whole, as is. Cloning runs on the main thread: on a dense page the page (and an
- * open dialog) can stop responding until the clone finishes. The library is a regular dependency (as an optional peer it broke consumer
- * builds that never use the widget: bundlers resolve the import even in unused chunks) loaded with
- * a dynamic `import()` on first capture, so apps that never open the widget never download it.
+ * is always rendered whole, as is. Cloning runs on the main thread: on a dense page the page (and
+ * an open dialog) can stop responding until the clone finishes. The library is a regular
+ * dependency (as an optional peer it broke consumer builds that never use the widget: bundlers
+ * resolve the import even in unused chunks) loaded with a dynamic `import()` on first capture, so
+ * apps that never open the widget never download it.
  * While it runs, the feedback capture leaves out html-to-image's own requests and the warns and
  * errors that name a URL it fetched or read (#273, #328); the app's own requests and lines stay.
  */
