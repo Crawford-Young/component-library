@@ -8,21 +8,35 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+# No workflow-wide grants: each job declares its own, so a job added later
+# starts with none instead of inheriting id-token: write.
+permissions: {}
 
 jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    # id-token: write is scoped to this job (GitHub grants permissions per job,
+    # not per step). Splitting publish into its own job (changesets/action/
+    # select-mode + /publish) would drop it from version-PR runs only: the
+    # publish job still needs pnpm install + build, and npm trusted publishing
+    # binds to the workflow file, not the job, so install scripts there could
+    # mint the same OIDC token. Not worth a second install/build and a new,
+    # untested publish path; revisit if the version and publish paths diverge.
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          # Keep RELEASE_TOKEN out of .git/config for later steps. changesets/
+          # action v2 with push-with-git-cli authenticates each push itself
+          # with command-scoped http.extraheader from its github-token input.
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -47,7 +61,7 @@ jobs:
         run: just build
 
       - name: Create release PR or publish to npm
-        uses: changesets/action@v2
+        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           github-token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
           publish-script: pnpm changeset publish
