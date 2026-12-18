@@ -47,9 +47,9 @@ export interface FeedbackTriggerProps {
 
 /** Ctx handed to `renderTrigger` — versioned API per Extension conventions. */
 export interface FeedbackWidgetTriggerContext {
-  /** Captures the screenshot and context, then opens the form. */
+  /** Opens the form with the context snapshot, then captures the screenshot into it. */
   readonly open: () => void
-  /** True while the screenshot is being rendered. */
+  /** True while the screenshot is being rendered (the form is already open). */
   readonly capturing: boolean
   readonly triggerProps: FeedbackTriggerProps
 }
@@ -90,7 +90,7 @@ type Status =
 interface Session {
   readonly context: FeedbackContext
   readonly screenshot?: string
-  readonly screenshotNote: 'unavailable' | 'removed'
+  readonly screenshotNote: 'pending' | 'unavailable' | 'removed'
 }
 
 const IDLE: Status = { kind: 'idle' }
@@ -113,30 +113,42 @@ const emptyDraft = (defaults: Partial<FeedbackDraft> | undefined): FeedbackDraft
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
 interface OpenGuard {
-  /** Claims the capture slot and remembers the focused element; false while one is in flight. */
-  readonly begin: () => boolean
+  /** Claims the capture slot, remembers the focused element and returns this capture's id; null
+      while the dialog is already open or opening. */
+  readonly begin: () => number | null
+  /** Whether a capture that settles under `id` still belongs to the open dialog. */
+  readonly isCurrent: (id: number) => boolean
+  /** Frees the slot and makes any capture still in flight stale (the dialog closed). */
   readonly end: () => void
   readonly restoreFocus: () => void
 }
 
-/** Capture-in-flight flag and the element to return focus to. The refs live inside this hook so
-    the stable handlers it returns can reach `renderTrigger` without reading refs during render. */
+/** Open-dialog flag, capture id and the element to return focus to. The refs live inside this
+    hook so the stable handlers it returns can reach `renderTrigger` without reading refs during
+    render. The id is bumped on every open and close: a capture under an older id is stale. */
 function useOpenGuard(): OpenGuard {
   const busy = React.useRef(false)
+  const captureId = React.useRef(0)
   const returnFocus = React.useRef<HTMLElement | null>(null)
-  const begin = React.useCallback((): boolean => {
-    if (busy.current) return false
+  const begin = React.useCallback((): number | null => {
+    if (busy.current) return null
     busy.current = true
     returnFocus.current = document.activeElement as HTMLElement | null
-    return true
+    captureId.current += 1
+    return captureId.current
   }, [])
+  const isCurrent = React.useCallback((id: number): boolean => id === captureId.current, [])
   const end = React.useCallback((): void => {
     busy.current = false
+    captureId.current += 1
   }, [])
   const restoreFocus = React.useCallback((): void => {
     returnFocus.current?.focus()
   }, [])
-  return React.useMemo(() => ({ begin, end, restoreFocus }), [begin, end, restoreFocus])
+  return React.useMemo(
+    () => ({ begin, isCurrent, end, restoreFocus }),
+    [begin, isCurrent, end, restoreFocus],
+  )
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -177,10 +189,13 @@ export function FeedbackWidget({
   React.useEffect(() => capture.install(), [capture])
 
   const open = React.useCallback((): void => {
-    if (!guard.begin()) return
-    setCapturing(true)
+    const captureId = guard.begin()
+    if (captureId === null) return
     // Context is read at click time, so the report shows the state the owner was looking at.
     const context = capture.snapshot(buildSha ?? null)
+    setCapturing(true)
+    setSession({ context, screenshotNote: 'pending' })
+    setIsOpen(true)
     void captureScreenshot()
       .then(
         (shot): string | undefined => shot,
@@ -189,10 +204,9 @@ export function FeedbackWidget({
         },
       )
       .then((screenshot) => {
-        guard.end()
+        if (!guard.isCurrent(captureId)) return
         setSession({ context, screenshot, screenshotNote: 'unavailable' })
         setCapturing(false)
-        setIsOpen(true)
       })
   }, [capture, buildSha, captureScreenshot, guard])
 
@@ -209,6 +223,8 @@ export function FeedbackWidget({
   // file the same report twice.
   function close(): void {
     if (status.kind === 'sending') return
+    guard.end()
+    setCapturing(false)
     setIsOpen(false)
     if (status.kind === 'sent') setDraft(emptyDraft(undefined))
     setStatus(IDLE)
@@ -388,13 +404,19 @@ export function FeedbackWidget({
                         Remove screenshot
                       </Button>
                     </>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      {session.screenshotNote === 'removed'
-                        ? 'No screenshot will be sent.'
-                        : 'Screenshot unavailable.'}
-                    </p>
-                  )}
+                  ) : null}
+                  <p
+                    role="status"
+                    className={session.screenshot ? 'sr-only' : 'text-sm text-muted-foreground'}
+                  >
+                    {session.screenshot
+                      ? 'Screenshot ready.'
+                      : session.screenshotNote === 'pending'
+                        ? 'Capturing screenshot…'
+                        : session.screenshotNote === 'removed'
+                          ? 'No screenshot will be sent.'
+                          : 'Screenshot unavailable.'}
+                  </p>
                 </div>
 
                 <p className="text-xs text-muted-foreground">
