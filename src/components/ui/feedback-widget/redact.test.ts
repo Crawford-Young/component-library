@@ -877,8 +877,9 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
     expect(redactSecrets(`{"msg":"invalid token ","code":401}`)).toBe(
       `{"msg":${quoted},${quoted}:401}`,
     )
+    // Over-redaction is accepted (owner ruling 2026-12-17): a name closing its container names the next value.
     expect(redactSecrets(`{"a":["token:"],"b":[1, "x"]}`)).toBe(
-      `{"a":[${quoted}],${quoted}:[1, "x"]}`,
+      `{"a":[${quoted}],${quoted}:[1, "${REDACTED}"]}`,
     )
     expect(redactSecrets('"password: "')).toBe(quoted)
     expect(redactSecrets(`{"my basid:":"${S}","n":1}`)).toBe(`{${quoted}:${quoted},"n":1}`)
@@ -1048,6 +1049,187 @@ describe('redactSecrets — a chained name and the JSON element after a credenti
     const out = redactSecrets(text)
     expect(out).not.toContain(S)
     expect(parses(out)).toBe(true)
+  })
+})
+
+describe('redactSecrets — residual chained and nested shapes (#631 review)', () => {
+  const S = 'S3CRET'
+  const parses = (text: string): boolean => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+  /** Redacts `text`, asserting the secret is gone and a JSON document stays one. */
+  const expectHidden = (text: string): void => {
+    const out = redactSecrets(text)
+    expect(out).not.toContain(S)
+    if (parses(text)) expect(parses(out), out).toBe(true)
+  }
+
+  it.each([
+    '["token: pwd:","S3CRET"]',
+    '["token = pwd =","S3CRET"]',
+    '["token: pwd =","S3CRET"]',
+    '["token is pwd is","S3CRET"]',
+    '["token: pwd is","S3CRET"]',
+    '{"a":"token: pwd:","b":"S3CRET"}',
+    '{"a":"token is pwd is","b":"S3CRET"}',
+    '{"log":["token: pwd:","S3CRET"],"n":1}',
+    '{"a":{"b":"token: pwd:"},"c":"S3CRET"}',
+  ])('(a) hides the next JSON string after a chained name ending a string: %j', expectHidden)
+
+  it.each([
+    '{"a":"token:","b":["S3CRET"]}',
+    '{"a":"token:","b":{"c":"S3CRET"}}',
+    '{"a":"token:","b":[{"c":["S3CRET"]}]}',
+    '["token is","S3CRET"]',
+    '["token IS",["S3CRET"]]',
+    '["token:",{"c":"S3CRET","d":5}]',
+    '["password =",[1,"S3CRET",true]]',
+    '{"token is":"S3CRET"}',
+    '[["token:"],"S3CRET"]',
+  ])('(b) hides a nested value after a credential word ending a string: %j', expectHidden)
+
+  it.each([
+    formatConsoleArgs(['payload', ['token:', 'x S3CRET']]),
+    formatConsoleArgs(['payload', { a: 'token:', b: ['S3CRET'] }]),
+    formatConsoleArgs(['[', { a: 'token: pwd:', b: 'S3CRET' }, ']']),
+    formatConsoleArgs(['{ a', ['token is', 'S3CRET']]),
+    'Error: bad request ["token:","x S3CRET"] at handler',
+    '{"body":"{\\"token\\":\\"S3CRET\\"}"}',
+    JSON.stringify({ body: JSON.stringify(['token:', 'x S3CRET']) }),
+    JSON.stringify({ body: JSON.stringify({ a: 'token: pwd:', b: 'S3CRET' }) }),
+    JSON.stringify({ body: JSON.stringify({ inner: JSON.stringify(['token is', 'S3CRET']) }) }),
+    JSON.stringify({ body: `payload ${JSON.stringify(['token:', 'x S3CRET'])}` }),
+  ])('(c) hides a secret in JSON inside a console line or a JSON string: %j', expectHidden)
+
+  it.each([
+    'msg=token%20is%20pwd%20is%20S3CRET',
+    'msg=token+is+pwd+is+S3CRET',
+    'msg=token%20IS%20pwd%20Is%20S3CRET',
+    '/api?msg=token%20is%20S3CRET&n=1',
+    'token IS pwd IS S3CRET',
+    'token Is S3CRET',
+    'the TOKEN iS S3CRET',
+    'token: pwd Is S3CRET',
+    JSON.stringify({ msg: 'msg=token%20is%20pwd%20is%20S3CRET' }),
+    JSON.stringify({ msg: 'token IS pwd IS S3CRET' }),
+  ])('(d) hides a value after a URL-encoded or any-case `is` chain: %j', expectHidden)
+
+  // Each shape as a JSON value or a line of text, read through every wrapping a report carries it
+  // in. A text shape written URL-encoded already skips the URL-encoded wrapping: that would be
+  // text encoded twice, out of scope.
+  const shapes: readonly (readonly [string, unknown])[] = [
+    ['(a) chained colon', ['token: pwd:', S]],
+    ['(a) chained equals', ['token = pwd =', S]],
+    ['(a) chained is', ['token is pwd is', S]],
+    ['(a) in an object value', { a: 'token: pwd:', b: S }],
+    ['(b) array after a key', { a: 'token:', b: [S] }],
+    ['(b) object after a key', { a: 'token:', b: { c: S } }],
+    ['(b) is then a string', ['token is', S]],
+    ['(c) prose element', ['token:', `x ${S}`]],
+    ['(c) JSON in a JSON string', { body: JSON.stringify({ token: S }) }],
+    ['(c) chain in a JSON string', { body: JSON.stringify(['token: pwd:', S]) }],
+    ['(d) is chain', `token is pwd is ${S}`],
+    ['(d) upper-case IS', `token IS pwd IS ${S}`],
+    ['(d) mixed-case Is', `token Is pwd iS ${S}`],
+    ['(d) URL-encoded chain', `msg=token%20is%20pwd%20is%20${S}`],
+    ['(d) form-encoded chain', `msg=token+IS+pwd+Is+${S}`],
+  ]
+  const plain = (value: unknown): string =>
+    typeof value === 'string' ? value : JSON.stringify(value)
+  const wrappings: readonly (readonly [string, (value: unknown) => string])[] = [
+    ['plain', plain],
+    ['JSON string', (value) => JSON.stringify(plain(value))],
+    ['JSON array', (value) => JSON.stringify(['log', value, 1])],
+    ['nested object', (value) => JSON.stringify({ outer: { inner: value }, n: 1 })],
+    ['JSON string value', (value) => JSON.stringify({ body: plain(value) })],
+    ['console multi-arg', (value) => formatConsoleArgs(['payload', value, 'done'])],
+    ['URL-encoded', (value) => `/api?q=${encodeURIComponent(plain(value))}&n=1`],
+    ['form-encoded', (value) => `q=${encodeURIComponent(plain(value)).replace(/%20/g, '+')}&n=1`],
+  ]
+  const encodedText = (value: unknown): boolean => typeof value === 'string' && /%20|\+/.test(value)
+  const table = shapes.flatMap(([shape, value]) =>
+    wrappings
+      .filter(([wrapping]) => !(encodedText(value) && wrapping.endsWith('encoded')))
+      .map(([wrapping, wrap]) => [shape, wrapping, wrap(value)] as const),
+  )
+
+  it.each(table)('%s, %s: %j', (_shape, _wrapping, text) => {
+    expectHidden(text)
+  })
+
+  it('keeps a JSON document valid and its unrelated values shown', () => {
+    const out = redactSecrets('{"a":"token: pwd:","b":"S3CRET","c":"kept"}')
+    expect(parses(out)).toBe(true)
+    expect(out).toContain('"c":"kept"')
+  })
+
+  it('keeps the document valid when the value a name points at holds an empty string', () => {
+    expectHidden('{"a":"token: pwd:","b":["", "S3CRET"]}')
+  })
+
+  it.each([
+    formatConsoleArgs([['token: pwd:'], S]),
+    formatConsoleArgs([{ msg: 'token is' }, { v: S }]),
+    formatConsoleArgs([['token:'], ['x', S]]),
+    formatConsoleArgs([['token:'], `[${S}]`]),
+    JSON.stringify([JSON.stringify(['token: pwd:']), S]),
+    JSON.stringify({ a: JSON.stringify({ m: 'token is' }), b: S }),
+    JSON.stringify({ a: `log ${JSON.stringify(['token:'])}`, b: [S] }),
+    JSON.stringify({ a: JSON.stringify('token: pwd:'), b: S }),
+    JSON.stringify({ a: 'q=%5B%22token%3A%22%5D', b: S }),
+    formatConsoleArgs(['note', { msg: 'token is' }, S, 'tail']),
+  ])('(c) carries a name ending a document, argument or string to the next value: %j', expectHidden)
+
+  const pad = 'z'.repeat(3000)
+  const named = JSON.stringify({ a: 'token:', b: { c: S } })
+  it.each([
+    formatConsoleArgs([`{"a":{"b":{"c":{"d":[${pad}`, { a: 'token:', b: { c: S } }]),
+    formatConsoleArgs([`{"a":{"b":{"c":{"d":[${pad}`, { a: 'token: pwd:', b: S }]),
+    formatConsoleArgs([`{"a":{"b":{"c":{"d":[${pad}`, { body: JSON.stringify({ token: S }) }]),
+    `[[[[[ ${pad} msg=token%20is%20pwd%20is%20${S}`,
+    `[[[[[[[[[[ ${named}`,
+    `${'['.repeat(400)} ${named}`,
+    `${'['.repeat(1200)} ${named}`,
+    `${'{'.repeat(1200)} ${pad} ${named}`,
+    `[ "it\\"s ${pad} ${named}`,
+    `he said "[" ${JSON.stringify({ a: 'token:', b: S })}`,
+  ])('reads JSON after brackets that never close: %j', expectHidden)
+
+  // A response body cut at the cap: its outer containers never close.
+  const cut = (node: unknown): string =>
+    JSON.stringify({
+      data: { viewer: { repos: { edges: [{ node }, { node: { blob: 'y'.repeat(160_000) } }] } } },
+    })
+  it.each([
+    cut({ a: 'token:', b: { c: S } }),
+    cut({ a: 'token: pwd:', b: S }),
+    cut({ body: JSON.stringify({ token: S }) }),
+    cut({ msg: `msg=token%20is%20pwd%20is%20${S}` }),
+  ])('reads the closed values of a body cut at the cap: %#', (text) => {
+    expect(redactSecrets(text)).not.toContain(S)
+  })
+
+  it.each([
+    'password IS \nS3CRET',
+    'token Is pwd Is S3CRET',
+    'token IS S3CRET',
+    '{"a":"token IS S3CRET"}',
+    'msg=token%20IS%20S3CRET',
+  ])('reads `is` in any case beside the passes of 0.51.1, unchanged: %j', (text) => {
+    expect(redactPatterns(text)).toBe(redactSecrets051(text))
+  })
+
+  it.each([
+    ['password IS \nS3CRET', 'IS'],
+    ['token Is pwd Is S3CRET', 'Is'],
+  ])('still hides what 0.51.1 hides in %j', (text, word) => {
+    expect(redactSecrets051(text)).not.toContain(word)
+    expect(redactSecrets(text)).not.toContain(word)
   })
 })
 
@@ -2958,6 +3140,31 @@ describe('redactSecrets — linear time', () => {
     ['repeated names before escaped tabs', (n) => 'token:\\t'.repeat(n / 8)],
     ['repeated names before dashes', (n) => 'secret:x-'.repeat(n / 9)],
     ['repeated escaped names', (n) => 'tok\\u0065n:'.repeat(n / 11)],
+    // The structure pass (#631 review).
+    ['brackets that never close', (n) => '{ '.repeat(n / 2)],
+    ['open brackets', (n) => '['.repeat(n)],
+    ['JSON embedded in text', (n) => 'a ["token:","x"] '.repeat(n / 17)],
+    [
+      'chained names ending JSON strings',
+      (n) => JSON.stringify(Array(Math.floor(n / 14)).fill('token: pwd:')),
+    ],
+    [
+      'JSON in JSON strings',
+      (n) => JSON.stringify(Array(Math.floor(n / 24)).fill('{"token":"a"}')),
+    ],
+    ['URL-encoded is chains', (n) => 'token%20is%20'.repeat(n / 13)],
+    [
+      'credential keys nested in each other',
+      (n) => '{"token":'.repeat(n / 10) + '1' + '}'.repeat(n / 10),
+    ],
+    [
+      'credential words nested in arrays',
+      (n) => '["token:",'.repeat(n / 11) + '1' + ']'.repeat(n / 11),
+    ],
+    ['nested brackets holding no JSON', (n) => `z ${'[a'.repeat(n / 4)}${']'.repeat(n / 4)}`],
+    ['brackets closed by the wrong kind', (n) => '['.repeat(n / 2) + '}'.repeat(n / 2)],
+    ['escaped quotes in an open bracket', (n) => `["${'\\"'.repeat(n / 2)}`],
+    ['JSON after open brackets', (n) => `${'[ '.repeat(n / 4)}${'["token:","x"] '.repeat(n / 30)}`],
   ])(
     '%s takes time linear in its length',
     (_label, make) => {
