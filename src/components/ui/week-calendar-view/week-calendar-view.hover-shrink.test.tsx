@@ -186,6 +186,30 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
     expect(chipRoot(/standup/i).style.width).toBe('calc(100% - 2px)')
   })
 
+  it('restores instead of throwing when the shrunk chip’s day column unmounts (#263)', () => {
+    mockChipRect()
+    const friday: CalendarEvent = {
+      id: 'f',
+      title: 'Friday sync',
+      start: '2026-05-08T09:00:00',
+      end: '2026-05-08T10:00:00',
+    }
+    const props = { defaultWeekStart: WED, onEventCreate: vi.fn(), hoverShrinkCreate: true }
+    const { rerender } = render(<WeekCalendarView {...props} dayCount={4} events={[friday]} />)
+    enter(strips()[0])
+    expect(chipRoot(/friday sync/i).style.width).toBe('calc(70% - 2px)')
+    // Only the first day remains: the shrunk chip's column (index 2) is gone.
+    rerender(<WeekCalendarView {...props} dayCount={1} events={[friday]} />)
+    const onError = vi.fn((e: ErrorEvent) => e.preventDefault())
+    window.addEventListener('error', onError)
+    fireEvent.pointerMove(grid(), { clientX: 150, clientY: 70, pointerId: 1 })
+    window.removeEventListener('error', onError)
+    expect(onError).not.toHaveBeenCalled()
+    // Bringing the day back must not resurrect a stale shrink.
+    rerender(<WeekCalendarView {...props} dayCount={4} events={[friday]} />)
+    expect(chipRoot(/friday sync/i).style.width).toBe('calc(100% - 2px)')
+  })
+
   it('measures the slot against the column without its border (#263)', () => {
     mockRects()
     // The day column's 1px right border: percentage widths resolve against 101px of its 102px.

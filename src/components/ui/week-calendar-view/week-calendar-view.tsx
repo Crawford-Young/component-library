@@ -1973,16 +1973,21 @@ export function WeekCalendarView({
   function handleGridPointerMove(e: React.PointerEvent): void {
     if (shrunk !== null && dragMode.type === 'idle') {
       // Against the column's live position: the grid may have scrolled since the hover.
-      const column = dayColRefs.current[shrunk.dayIdx]!.getBoundingClientRect()
-      const left = column.left + shrunk.left
-      const top = column.top + shrunk.top
-      if (
-        e.clientX < left ||
-        e.clientX > left + shrunk.width ||
-        e.clientY < top ||
-        e.clientY > top + shrunk.height
-      ) {
+      const column = dayColRefs.current[shrunk.dayIdx]?.getBoundingClientRect()
+      if (column === undefined) {
+        // The column unmounted while shrunk (fewer days): nothing to hit-test, restore.
         setShrunk(null)
+      } else {
+        const left = column.left + shrunk.left
+        const top = column.top + shrunk.top
+        if (
+          e.clientX < left ||
+          e.clientX > left + shrunk.width ||
+          e.clientY < top ||
+          e.clientY > top + shrunk.height
+        ) {
+          setShrunk(null)
+        }
       }
     }
     const touchPending = touchCreateRef.current
