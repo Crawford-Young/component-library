@@ -14,6 +14,10 @@ updates:
       # barrel import throws. Drop this with the DataTable v9 migration.
       - dependency-name: '@tanstack/react-table'
         update-types: ['version-update:semver-major']
+      # Types track the Node major CI runs (node-version: 22 in ci.yml).
+      # Move this with the CI Node version, not ahead of it.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
