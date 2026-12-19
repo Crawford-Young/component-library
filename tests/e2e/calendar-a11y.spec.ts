@@ -470,7 +470,7 @@ for (const width of [1280, 1600]) {
       page,
     }) => {
       await showStory(page, DENSE_WEEK, '09090b', true)
-      const waters = page.getByRole('button', { name: /^Water\s*,\s*10:00/ })
+      const waters = page.getByRole('button', { name: /^Water\b/ })
       const before = await waters.count()
       // Monday is the leftmost day carrying a 10:00 Water.
       const tens = page.getByRole('button', { name: /^Water\s*,\s*10:00/ })
