@@ -52,7 +52,7 @@ async function longPress(page: Page, cdp: CDPSession, target: Locator): Promise<
 
 function water(page: Page): Locator {
   // Monday's column comes first in the DOM.
-  return page.getByRole('button', { name: /^Water\s*10:00/ }).first()
+  return page.getByRole('button', { name: /^Water\s*,\s*10:00/ }).first()
 }
 
 test.describe('long press select on a 1024px touch screen #280', () => {
@@ -84,7 +84,7 @@ test.describe('long press select on a 1024px touch screen #280', () => {
     await expect(page.getByRole('toolbar', { name: 'Selected events' })).toContainText('1 selected')
 
     // Straight after the release, an ordinary tap on another chip opens its popover.
-    const stretch = page.getByRole('button', { name: /^Stretch\s*6:30/ })
+    const stretch = page.getByRole('button', { name: /^Stretch\s*,\s*6:30/ })
     await touchStart(cdp, await centreOf(stretch))
     await touchEnd(cdp)
     await expect(page.getByRole('dialog', { name: 'Stretch' })).toBeVisible()
@@ -100,7 +100,7 @@ test.describe('long press select on a 1024px touch screen #280', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
     await page.waitForTimeout(EXPIRY_WAIT_MS)
     // A click with no pointerdown before it (as assistive tech sends) would disarm nothing else.
-    await page.getByRole('button', { name: /^Stretch\s*6:30/ }).evaluate((el) => {
+    await page.getByRole('button', { name: /^Stretch\s*,\s*6:30/ }).evaluate((el) => {
       ;(el as HTMLElement).click()
     })
     await expect(page.getByRole('dialog', { name: 'Stretch' })).toBeVisible()

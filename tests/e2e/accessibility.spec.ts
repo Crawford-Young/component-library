@@ -587,6 +587,25 @@ const lightToneStories = [
     name: 'WeekCalendarView Use24h',
     id: 'data-weekcalendarview--use-24-h',
   },
+  // #604: the WeekCalendarView stories that only had a dark entry.
+  {
+    name: 'WeekCalendarView CreateEventPopover',
+    id: 'data-weekcalendarview--create-event-popover',
+  },
+  {
+    name: 'WeekCalendarView CreateEventPopoverActivityPicker',
+    id: 'data-weekcalendarview--create-event-popover-activity-picker',
+  },
+  { name: 'WeekCalendarView DayView', id: 'data-weekcalendarview--day-view' },
+  { name: 'WeekCalendarView DuplicateAction', id: 'data-weekcalendarview--duplicate-action' },
+  { name: 'WeekCalendarView EditAndDelete', id: 'data-weekcalendarview--edit-and-delete' },
+  { name: 'WeekCalendarView FourDayView', id: 'data-weekcalendarview--four-day-view' },
+  { name: 'WeekCalendarView PerDayWindows', id: 'data-weekcalendarview--per-day-windows' },
+  { name: 'WeekCalendarView PhoneWidth', id: 'data-weekcalendarview--phone-width' },
+  { name: 'WeekCalendarView QuickActions', id: 'data-weekcalendarview--quick-actions' },
+  { name: 'WeekCalendarView ResyncToken', id: 'data-weekcalendarview--resync-token' },
+  { name: 'WeekCalendarView Selection', id: 'data-weekcalendarview--selection' },
+  { name: 'WeekCalendarView TouchSwipe', id: 'data-weekcalendarview--touch-swipe' },
 ]
 
 for (const { name, id } of lightToneStories) {

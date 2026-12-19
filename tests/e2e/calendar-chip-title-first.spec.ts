@@ -15,7 +15,6 @@ const TRIGGERS = '[class*="[container-type:inline-size]"] > button'
 /** The story's one-line chip whose title fits 120px alone but not beside its time. */
 const TITLE = 'Water the garden'
 /** Its start time and the time range its accessible name keeps. */
-const TIME = '9:30'
 const RANGE = '9:30–9:45 AM'
 /** Chip widths the story draws, px. */
 const ALONE_PX = 120
@@ -84,9 +83,7 @@ for (const viewport of VIEWPORTS) {
         expect(narrow.time, 'time at 120px').toBe('gone')
         // The fixture is what the test claims: the title fits alone, but not beside its time.
         expect(narrow.timeRoomPx!).toBeLessThan(-RULE_MARGIN_PX)
-        await expect(alone).toHaveAccessibleName(
-          new RegExp(`^${TITLE}\\s*${TIME}\\s*,\\s*${RANGE}$`),
-        )
+        await expect(alone).toHaveAccessibleName(new RegExp(`^${TITLE}\\s*,\\s*${RANGE}$`))
 
         const wide = await chipText(at(chips, BESIDE_PX))
         expect(wide.truncated, 'title cut at 240px').toBe(false)
