@@ -2212,9 +2212,12 @@ function stringLayer(layer: Tracked, token: ProseValue): Tracked {
   return decodeLayer(layer, token.start + 1, token.end - 1, (i) => {
     if (text.charAt(i) !== BACKSLASH) return [text.charAt(i), i + 1]
     const letter = text.charAt(i + 1)
-    if (letter !== 'u') return [JSON_ESCAPES[letter] ?? letter, i + 2]
+    if (letter !== 'u') return [JSON_ESCAPES[letter] ?? letter, i + SIMPLE_ESCAPE_LENGTH]
     const end = i + UNICODE_ESCAPE_END
-    return [String.fromCharCode(parseInt(text.slice(i + 2, end), HEX_RADIX)), end]
+    return [
+      String.fromCharCode(parseInt(text.slice(i + SIMPLE_ESCAPE_LENGTH, end), HEX_RADIX)),
+      end,
+    ]
   })
 }
 
