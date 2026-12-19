@@ -28,7 +28,9 @@ describe('WeekCalendarView midnight end (#360)', () => {
     fireEvent.pointerDown(handle, { clientY: 100, clientX: 100 })
     fireEvent.pointerMove(handle, { clientY: 5000, clientX: 100 })
     fireEvent.pointerUp(handle)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-05T00:00:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(
+      new Date('2026-05-05T00:00:00').toISOString(),
+    )
   })
 
   it('a resize-end to a mid-day slot is unchanged', () => {
@@ -45,7 +47,9 @@ describe('WeekCalendarView midnight end (#360)', () => {
     fireEvent.pointerMove(handle, { clientY: 0, clientX: 100 })
     fireEvent.pointerUp(handle)
     // the window's first slot is 08:00, so the end lands on 08:15, after the 08:00 start
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-04T08:15:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(
+      new Date('2026-05-04T08:15:00').toISOString(),
+    )
   })
 
   it('the resize-end ghost of a midnight-ending event reaches the column bottom', () => {

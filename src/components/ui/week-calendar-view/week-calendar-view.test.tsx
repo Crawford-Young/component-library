@@ -175,7 +175,7 @@ describe('WeekCalendarView', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: /team standup/i }))
     expect(handler).toHaveBeenCalledOnce()
-    expect(handler).toHaveBeenCalledWith(events[0])
+    expect(handler).toHaveBeenCalledWith(events[0], expect.objectContaining({ source: events[0] }))
   })
 })
 
@@ -1293,7 +1293,7 @@ describe('event keyboard accessibility', () => {
     screen.getByRole('button', { name: /team standup/i }).focus()
     await userEvent.keyboard('{Enter}')
     expect(handler).toHaveBeenCalledTimes(1)
-    expect(handler).toHaveBeenCalledWith(events[0])
+    expect(handler).toHaveBeenCalledWith(events[0], expect.objectContaining({ source: events[0] }))
   })
 
   it('calls onEventClick once when Space is pressed on a focused event', async () => {
@@ -1308,7 +1308,7 @@ describe('event keyboard accessibility', () => {
     screen.getByRole('button', { name: /team standup/i }).focus()
     await userEvent.keyboard(' ')
     expect(handler).toHaveBeenCalledTimes(1)
-    expect(handler).toHaveBeenCalledWith(events[0])
+    expect(handler).toHaveBeenCalledWith(events[0], expect.objectContaining({ source: events[0] }))
   })
 })
 
