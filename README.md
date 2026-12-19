@@ -179,6 +179,8 @@ Peer dependencies:
 pnpm add react react-dom tailwindcss
 ```
 
+Tailwind `^3.4 || ^4`: the classes use `has-*` variants, which Tailwind added in 3.4.
+
 Some components require additional peer deps:
 
 | Component                                                      | Extra peer dep              |
