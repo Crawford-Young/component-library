@@ -198,3 +198,55 @@ describe('a mouse chip resize released outside the grid', () => {
     expect(onEventResize).not.toHaveBeenCalled()
   })
 })
+
+describe('a second finger released outside the grid (#617)', () => {
+  const FIRST = { pointerType: 'touch', pointerId: 7, isPrimary: true } as const
+  const SECOND = { pointerType: 'touch', pointerId: 8, isPrimary: false } as const
+
+  it('leaves the first finger pending chip drag alone, then ends it on its own release', () => {
+    render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { ...FIRST, clientX: 100, clientY: 100 })
+    fireEvent.pointerDown(document.body, { ...SECOND, clientX: 5, clientY: 5 })
+    fireEvent.pointerUp(document.body, SECOND)
+    fireEvent.pointerMove(cells()[0], { ...FIRST, clientX: 100, clientY: 160 })
+    expect(ghostCount()).toBeGreaterThan(0)
+    fireEvent.pointerUp(document.body, FIRST)
+    expect(ghostCount()).toBe(0)
+  })
+})
+
+describe('Escape / Ctrl+Z scope (#617)', () => {
+  it('counts a keydown on documentElement or on window itself as in scope', () => {
+    const onChange = vi.fn()
+    render(
+      <>
+        <input aria-label="elsewhere" />
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT]}
+          defaultSelectedEventIds={['e1']}
+          onSelectedEventIdsChange={onChange}
+          selectionToolbar={() => <span>tools</span>}
+        />
+      </>,
+    )
+    fireEvent.keyDown(document.documentElement, { key: 'Escape' })
+    expect(onChange).toHaveBeenCalledWith([])
+  })
+
+  it('counts a non-Element target (window) as in scope', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[EVENT]}
+        defaultSelectedEventIds={['e1']}
+        onSelectedEventIdsChange={onChange}
+        selectionToolbar={() => <span>tools</span>}
+      />,
+    )
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onChange).toHaveBeenCalledWith([])
+  })
+})
