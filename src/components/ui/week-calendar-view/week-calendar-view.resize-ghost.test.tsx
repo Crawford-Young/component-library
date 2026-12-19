@@ -81,7 +81,7 @@ describe('WeekCalendarView resize ghost matches the commit (#387)', () => {
     )
     expect(ghost[0]).toBeCloseTo(TEN_SIXTEEN)
     expect(ghost[1]).toBeCloseTo(TEN_SIXTEEN + 1)
-    expect(committed?.end).toBe('2026-05-04T10:25:00')
+    expect(committed?.end).toBe(new Date('2026-05-04T10:25:00').toISOString())
   })
 
   it('an unmoved end press on 09:00-10:10 draws the original event', () => {
@@ -116,7 +116,7 @@ describe('WeekCalendarView resize ghost matches the commit (#387)', () => {
     )
     expect(ghost[0]).toBeCloseTo(NINE_FIFTY_FIVE)
     expect(ghost[1]).toBeCloseTo(TEN_SIXTEEN)
-    expect(committed?.start).toBe('2026-05-04T09:55:00')
+    expect(committed?.start).toBe(new Date('2026-05-04T09:55:00').toISOString())
   })
 
   it('a start dragged past a 09:00-10:10 end draws the committed 09:55', () => {
@@ -127,7 +127,7 @@ describe('WeekCalendarView resize ghost matches the commit (#387)', () => {
       60,
     )
     expect(ghost[0]).toBeCloseTo(NINE_FIFTY_FIVE)
-    expect(committed?.start).toBe('2026-05-04T09:55:00')
+    expect(committed?.start).toBe(new Date('2026-05-04T09:55:00').toISOString())
   })
 
   it('an end dragged to a slot draws that slot boundary', () => {
@@ -138,7 +138,7 @@ describe('WeekCalendarView resize ghost matches the commit (#387)', () => {
       47,
     )
     expect(ghost).toEqual([40, 48])
-    expect(committed?.end).toBe('2026-05-04T12:00:00')
+    expect(committed?.end).toBe(new Date('2026-05-04T12:00:00').toISOString())
   })
 
   it('an unmoved end press on a later-day end draws to the column bottom', () => {
@@ -185,7 +185,7 @@ describe('WeekCalendarView resize ghost on DST days (#387)', () => {
       '2026-03-08',
     )
     expect(ghost).toEqual([38, 44])
-    expect(committed?.start).toBe('2026-03-08T09:30:00')
+    expect(committed?.start).toBe(new Date('2026-03-08T09:30:00').toISOString())
   })
 
   it('an end dragged down on the fall-back day draws the committed end', () => {
@@ -197,6 +197,6 @@ describe('WeekCalendarView resize ghost on DST days (#387)', () => {
       '2026-11-01',
     )
     expect(ghost).toEqual([40, 48])
-    expect(committed?.end).toBe('2026-11-01T12:00:00')
+    expect(committed?.end).toBe(new Date('2026-11-01T12:00:00').toISOString())
   })
 })

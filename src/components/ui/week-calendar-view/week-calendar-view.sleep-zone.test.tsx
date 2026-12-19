@@ -137,7 +137,7 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
     await userEvent.click(marker(BEFORE_MON))
     const list = screen.getByRole('dialog', { name: 'Monday 4, before 9am' })
     await userEvent.click(within(list).getByRole('button', { name: /dawn swim/i }))
-    expect(onEventClick).toHaveBeenCalledWith(SWIM)
+    expect(onEventClick).toHaveBeenCalledWith(SWIM, expect.objectContaining({ source: SWIM }))
     expect(screen.getByRole('dialog', { name: 'Dawn swim' })).toBeInTheDocument()
   })
 
@@ -376,6 +376,8 @@ describe('WeekCalendarView sleep-band events without fixedWindow (#371)', () => 
     fireEvent.pointerMove(handle, { clientY: 100, clientX: 100 })
     fireEvent.pointerUp(handle)
     expect(onEventResize).toHaveBeenCalledTimes(1)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-04T08:00:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(
+      new Date('2026-05-04T08:00:00').toISOString(),
+    )
   })
 })

@@ -252,7 +252,14 @@ export interface WeekCalendarViewProps {
   readonly fixedWindow?: boolean
   readonly hourHeight?: number
   readonly use24h?: boolean
-  readonly onEventClick?: (event: CalendarEvent) => void
+  /**
+   * Fires when a chip is clicked. `event` is the piece the view drew, exactly as before: for a
+   * continuation on a later day its id is `<id>:overflow:<date>` with that day's clipped
+   * `start` / `end`, for a series instance `<id>:recur:<date>`. `info` (#383) names what the piece
+   * is: the stored event and the whole occurrence it belongs to, with their real ids and times.
+   * A callback that takes one argument keeps working.
+   */
+  readonly onEventClick?: (event: CalendarEvent, info: CalendarEventClickInfo) => void
   /**
    * Fires with the edited event. A popover save emits `start` / `end` as `toISOString()`
    * instants (`...Z`); a recurrence-select drag and a selection-toolbar edit emit the input strings
@@ -337,9 +344,9 @@ export interface WeekCalendarViewProps {
    */
   readonly onEventMove?: (event: CalendarEvent) => void
   /**
-   * Fires with the resized event. The edge that moved is offset-less LOCAL wall-clock text
-   * (`YYYY-MM-DDTHH:MM:SS`, parse with `new Date(text)` for browser-local time); the other edge
-   * is the event's input string, unchanged. A resize that ends where it began fires nothing.
+   * Fires with the resized event. The edge that moved is a `toISOString()` instant (`...Z`,
+   * #399; compare with `new Date(x).getTime()`); the other edge is the event's input string,
+   * unchanged. A resize that ends where it began fires nothing.
    */
   readonly onEventResize?: (event: CalendarEvent) => void
   readonly onEventRestore?: (event: CalendarEvent) => void
@@ -659,6 +666,26 @@ interface PieceSource {
   readonly key: string
 }
 
+/**
+ * What `onEventClick` says about the clicked piece, beside the piece itself (#383). Versioned
+ * API: fields are only ever added.
+ */
+export interface CalendarEventClickInfo {
+  /** The event as stored in `events`, with its real id, `start` and `end`. */
+  readonly source: CalendarEvent
+  /**
+   * The whole occurrence the piece belongs to, never clipped to a day. A plain event, or a
+   * continuation of one, is the stored event itself (`source`). A series instance (and each
+   * continuation of one) is that instance: the series' times moved onto its day, under the
+   * view's `<id>:recur:<date>` id.
+   */
+  readonly occurrence: CalendarEvent
+  /** The piece is a later day's continuation of a multi-day occurrence. */
+  readonly isOverflow: boolean
+  /** The occurrence is a series instance (`recurrenceDays`), not the stored event's own. */
+  readonly isRecurrence: boolean
+}
+
 /** Every piece the view draws, and what each one is, keyed by the piece object itself (#460). */
 interface DrawnPieces {
   readonly allDay: readonly CalendarEvent[]
@@ -870,15 +897,6 @@ function extendHourWindow(base: HourWindow, events: readonly CalendarEvent[]): H
   return { hourStart: first, hourCount: last - first }
 }
 
-function isoFromDate(d: Date): string {
-  const y = d.getFullYear()
-  const mo = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  const h = String(d.getHours()).padStart(2, '0')
-  const mi = String(d.getMinutes()).padStart(2, '0')
-  return `${y}-${mo}-${dd}T${h}:${mi}:00`
-}
-
 function eventDurationSlots(event: CalendarEvent): number {
   const ms = new Date(event.end).getTime() - new Date(event.start).getTime()
   return Math.round(ms / (SLOT_MINS * MS_PER_MINUTE))
@@ -978,12 +996,12 @@ function movedStartSlot(currentSlot: number, slotOffset: number): number {
   return Math.max(0, currentSlot - slotOffset)
 }
 
-// Slot 96 (the bottom of the day) rolls over to the next day's 00:00:00 via setHours, the same
-// local-text form a resize to that instant yields — never the `T24:00:00` spelling (#360).
+// The instant (`toISOString()`, #399) of a slot on local day `datePart`. Slot 96 (the bottom of
+// the day) rolls over to the next day's 00:00 via setHours — never the `T24:00:00` spelling (#360).
 function slotToTime(slot: number, datePart: string): string {
   const d = new Date(`${datePart}T00:00:00`)
   d.setHours(Math.floor(slot / SLOTS_PER_HOUR), (slot % SLOTS_PER_HOUR) * SLOT_MINS)
-  return isoFromDate(d)
+  return d.toISOString()
 }
 
 // An end slot: an event ending at exact local midnight of a later local day than its start ends at
@@ -1032,7 +1050,7 @@ function resizedEnd(drag: ResizeDrag, days: Date[]): string {
   if (!drag.moved) return drag.event.end
   const end = slotToTime(resizeSlot(drag) + 1, resizeDateStr(drag, days))
   const earliest = new Date(new Date(drag.event.start).getTime() + SLOT_MINS * MS_PER_MINUTE)
-  return new Date(end) < earliest ? isoFromDate(earliest) : end
+  return new Date(end) < earliest ? earliest.toISOString() : end
 }
 
 /** Two ISO strings name the same instant, whatever format each is written in. */
@@ -1054,7 +1072,7 @@ function resizedStart(drag: ResizeDrag, days: Date[]): string {
       new Date(`${dateStr}T00:00:00`).getTime(),
     ),
   )
-  return new Date(start) > latest ? isoFromDate(latest) : start
+  return new Date(start) > latest ? latest.toISOString() : start
 }
 
 // The fractional slot of an instant on the column day `dateStr`, read off its local wall clock
@@ -1593,7 +1611,19 @@ export function WeekCalendarView({
       use24h,
       selected: selection.isSelected(originalId),
       onSelectToggle: selectionEnabled ? () => toggleSelection(originalId) : undefined,
-      onClick: onEventClick,
+      onClick:
+        onEventClick === undefined
+          ? undefined
+          : (piece) => {
+              const { whole } = pieceSource(piece)
+              const source = localEvents.find((e) => e.id === originalId)!
+              onEventClick(piece, {
+                source,
+                occurrence: whole,
+                isOverflow,
+                isRecurrence: whole !== source,
+              })
+            },
       onEdit:
         isOverflow || onEventEdit === undefined
           ? undefined
@@ -2004,7 +2034,7 @@ export function WeekCalendarView({
     } else if (dragMode.type === 'resizing-end') {
       const end = resizedEnd(dragMode, days)
       // A resize that ends where it began is not a change: no callback, no locked prompt (#392).
-      // Compared as instants: the commit is local text, the stored edge may be a Z instant.
+      // Compared as instants: the stored edge may be written in any offset.
       if (!sameInstant(end, dragMode.event.end)) {
         gateOne('edit', dragMode.event, () => handleEventResize({ ...dragMode.event, end }))
       }

@@ -105,6 +105,8 @@ describe('WeekCalendarView window past 24 h (#354)', () => {
     fireEvent.pointerMove(handle as Element, { clientY: 5000, clientX: 100 })
     fireEvent.pointerUp(handle as Element)
     expect(onEventResize).toHaveBeenCalledTimes(1)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-05T00:00:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(
+      new Date('2026-05-05T00:00:00').toISOString(),
+    )
   })
 })

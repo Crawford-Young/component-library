@@ -227,6 +227,7 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     await userEvent.click(within(list).getByRole('button', { name: /^Festival/ }))
     expect(onEventClick).toHaveBeenCalledWith(
       expect.objectContaining({ id: expect.stringMatching(/^c4:overflow:/), title: 'Festival' }),
+      expect.objectContaining({ isOverflow: true }),
     )
     const popover = screen.getByRole('dialog', { name: 'Festival' })
     // #427: the whole event's range under the standalone "Continues all day" line.

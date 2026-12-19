@@ -166,6 +166,7 @@ describe('WeekCalendarView fixedWindow (#338)', () => {
     fireEvent.click(screen.getByRole('button', { name: /early shift/i }))
     expect(onEventClick).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'top', start: '2026-05-04T07:30:00' }),
+      expect.objectContaining({ isOverflow: false }),
     )
   })
 

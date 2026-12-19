@@ -57,7 +57,7 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     fireEvent.pointerUp(document.querySelector('[data-resize="end"]') as Element)
     const resized = onEventResize.mock.calls[0][0] as CalendarEvent
     expect(resized.start).toBe('2026-05-04T10:00:00')
-    expect(resized.end).toBe('2026-05-04T10:15:00')
+    expect(resized.end).toBe(new Date('2026-05-04T10:15:00').toISOString())
   })
 
   it('resize-start dragged below the end starts one slot before it', () => {
@@ -69,7 +69,7 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     expect(parseFloat(ghost.style.height)).toBeCloseTo((1 / 96) * 100)
     fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
     const resized = onEventResize.mock.calls[0][0] as CalendarEvent
-    expect(resized.start).toBe('2026-05-04T10:45:00')
+    expect(resized.start).toBe(new Date('2026-05-04T10:45:00').toISOString())
     expect(resized.end).toBe('2026-05-04T11:00:00')
   })
 
@@ -78,7 +78,9 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     renderWeek({ onEventResize })
     drag('end', 5000)
     fireEvent.pointerUp(document.querySelector('[data-resize="end"]') as Element)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-05T00:00:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(
+      new Date('2026-05-05T00:00:00').toISOString(),
+    )
   })
 
   it('resize-start of an overnight event ending the next day is not clamped by its slot', () => {
@@ -89,7 +91,9 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     })
     drag('start', 5000)
     fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T23:45:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe(
+      new Date('2026-05-04T23:45:00').toISOString(),
+    )
   })
 
   it('the resize-end ghost follows the clamp', () => {
@@ -113,7 +117,9 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     renderWeek({ onEventResize, events: [{ ...EVENT, start: '2026-05-04T10:10:00' }] })
     drag('end', 0)
     fireEvent.pointerUp(document.querySelector('[data-resize="end"]') as Element)
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-04T10:25:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(
+      new Date('2026-05-04T10:25:00').toISOString(),
+    )
   })
 
   it('resize-start below a sub-slot end leaves at least a slot before it', () => {
@@ -125,7 +131,9 @@ describe('WeekCalendarView resize clamp (#365)', () => {
     drag('start', 5000)
     fireEvent.pointerUp(document.querySelector('[data-resize="start"]') as Element)
     // One slot duration before the real end (#388), not the end's slot rounded down (09:45).
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T09:55:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe(
+      new Date('2026-05-04T09:55:00').toISOString(),
+    )
   })
 
   it('resize-start of an event ending in the first slot stays on its day', () => {
