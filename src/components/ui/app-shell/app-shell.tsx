@@ -2,7 +2,7 @@ import * as React from 'react'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
-interface AppShellProps {
+export interface AppShellProps {
   readonly sidebar: React.ReactNode
   readonly topbar: React.ReactNode
   readonly children: React.ReactNode

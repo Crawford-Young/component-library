@@ -17,7 +17,9 @@ export interface ChatFabProps {
    * `--chat-fab-bottom-offset` custom property on the button. Absent, the placement is unchanged
    * (`bottom-6`, no inline style); a non-finite number or blank string counts as absent. A string
    * must carry a unit: a unitless `'64'` is an invalid length, so `bottom` falls back to `auto`.
-   * The inline `bottom` overrides a `bottom-*` class passed in `className`. Ignored for
+   * The `bottom` is a class, so a responsive `className` wins at its breakpoint: over a `BottomNav`
+   * (`md:hidden`) pass `className="md:bottom-6"` to drop the lift from `md` up. A non-responsive
+   * `bottom-*` or `inset-*` in `className` replaces the lift at every width. Ignored for
    * `position="static"`. Pass the bar's height; if the bar already pads for the safe area, pass
    * its height without that padding.
    */
@@ -26,8 +28,10 @@ export interface ChatFabProps {
 }
 
 const BOTTOM_OFFSET_VAR = '--chat-fab-bottom-offset'
-// Inline, not a Tailwind arbitrary class: a class built from the var name is never emitted.
-const OFFSET_BOTTOM = `calc(1.5rem + var(${BOTTOM_OFFSET_VAR}) + env(safe-area-inset-bottom, 0px))`
+// Written out in full: Tailwind only emits a class it finds as a literal in the source.
+// The var name inside must match BOTTOM_OFFSET_VAR; change the two together.
+const OFFSET_BOTTOM =
+  'bottom-[calc(1.5rem+var(--chat-fab-bottom-offset)+env(safe-area-inset-bottom,0px))]'
 
 /** A usable offset as a CSS length, or undefined for absent, non-finite or blank values. */
 function toLength(value: number | string | undefined): string | undefined {
@@ -50,13 +54,11 @@ export function ChatFab({
       aria-label={label}
       onClick={onClick}
       style={
-        length === undefined
-          ? undefined
-          : ({ [BOTTOM_OFFSET_VAR]: length, bottom: OFFSET_BOTTOM } as React.CSSProperties)
+        length === undefined ? undefined : ({ [BOTTOM_OFFSET_VAR]: length } as React.CSSProperties)
       }
       className={cn(
         position === 'fixed'
-          ? `fixed ${length === undefined ? 'bottom-6 ' : ''}right-6 z-30`
+          ? `fixed ${length === undefined ? 'bottom-6' : OFFSET_BOTTOM} right-6 z-30`
           : 'static',
         'flex h-14 w-14 items-center justify-center rounded-full',
         'bg-accent text-accent-foreground',

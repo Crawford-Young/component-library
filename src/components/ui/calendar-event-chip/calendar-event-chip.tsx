@@ -186,6 +186,12 @@ export interface CalendarEventChipProps {
    * confirms locked changes itself (`confirmLockedChange`); default `false`, a locked chip is fixed.
    */
   readonly allowLockedDrag?: boolean
+  /**
+   * Shows the grab cursor while `onMoveStart` is set and the chip is draggable. Default `true`. A
+   * view that arms `onMoveStart` for something other than a plain move (shift+drag recurrence
+   * select) passes `false`, so the cursor does not promise a move the drag cannot do.
+   */
+  readonly grabCursor?: boolean
   readonly renderPopover?: (event: CalendarEvent) => React.ReactNode
   readonly className?: string
   readonly use24h?: boolean
@@ -616,6 +622,7 @@ export function CalendarEventChip({
   onMoveStart,
   onResizeStart,
   allowLockedDrag = false,
+  grabCursor = true,
   renderPopover,
   className,
   use24h = false,
@@ -837,7 +844,7 @@ export function CalendarEventChip({
               FOCUS_BANDS,
               HAS_HANDOFF,
               fit.reach,
-              onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
+              grabCursor && onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
             )}
             onClick={(e) => {
               // preventDefault also stops the Radix trigger's own open toggle, which runs after

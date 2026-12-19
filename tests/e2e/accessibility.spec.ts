@@ -292,6 +292,7 @@ const stories = [
   },
   { name: 'ChatPanel WithActions', id: 'overlays-chatpanel--with-actions' },
   { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
+  { name: 'ChatFab LiftedBelowMd', id: 'overlays-chatfab--lifted-below-md' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
   { name: 'ColorSwatchPicker', id: 'primitives-colorswatchpicker--default' },
@@ -541,6 +542,7 @@ const lightToneStories = [
   { name: 'AppShell StaticOverflow', id: 'layout-appshell--static-overflow' },
   // #251: the FAB lifted above a sticky bottom bar, light theme.
   { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
+  { name: 'ChatFab LiftedBelowMd', id: 'overlays-chatfab--lifted-below-md' },
   { name: 'WeekCalendarView ThreeDayPhone', id: 'data-weekcalendarview--three-day-phone' },
   {
     name: 'WeekCalendarView ThreeDayPhoneFixed',

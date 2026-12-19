@@ -56,3 +56,24 @@ test('ChatFab keeps its default corner placement without bottomOffset', async ({
   })
   expect(gap).toBe(DEFAULT_GAP_PX)
 })
+
+// #575: a consumer's `md:bottom-6` undoes the lift from `md` up, which an inline `bottom` could not.
+const DESKTOP = { width: 1280, height: 800 } as const
+const LIFTED_STORY = 'overlays-chatfab--lifted-below-md'
+
+for (const [name, viewport, expectedGap] of [
+  ['390px', PHONE, DEFAULT_GAP_PX + BAR_HEIGHT_PX],
+  ['1280px', DESKTOP, DEFAULT_GAP_PX],
+] as const) {
+  test(`ChatFab md:bottom-6 sets the lift only below md (${name})`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await openStory(page, LIFTED_STORY)
+    const gap = await page.evaluate(() => {
+      const f = document
+        .querySelector<HTMLElement>('button[aria-label="Open AI assistant"]')!
+        .getBoundingClientRect()
+      return innerHeight - f.bottom
+    })
+    expect(Math.abs(gap - expectedGap)).toBeLessThanOrEqual(1)
+  })
+}
