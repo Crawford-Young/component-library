@@ -1,0 +1,5 @@
+---
+'@crawfordyoung/ui': patch
+---
+
+`FeedbackWidget` redaction closes four shapes that still showed a secret. A chained credential name that ends a JSON string now hides the next string (`["token: pwd:","S3CRET"]`, with `:`, `=` or `is`, in arrays and object values). A credential word ending a string hides the strings of the value after it even when that value is nested (`{"a":"token:","b":["S3CRET"]}`, `{"a":"token:","b":{"c":"S3CRET"}}`, `["token is","S3CRET"]`); scalars there stay shown, as before. JSON embedded in text is read as JSON, so a console line that joins its arguments with spaces, an error message or a log line hides what a credential word names in it, and JSON inside a JSON string value is read at every depth (`{"body":"{\"token\":\"S3CRET\"}"}`). URL-encoded text is read once decoded (`msg=token%20is%20pwd%20is%20S3CRET`, `+` as space), and `is` reads in any case (`token IS S3CRET`, `token Is S3CRET`). Whole JSON documents stay valid JSON, and text that was hidden before is still hidden.

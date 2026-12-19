@@ -458,11 +458,12 @@ const PROSE_SUFFIX =
 // More characters than PROSE_SUFFIX's longest match (`passphrases`, 11).
 const PROSE_SUFFIX_SPAN = 16
 // Group 1 is the character before the name (empty at the start), so a name always starts a run;
-// group 3 is a quote closing the name and group 4 the `:` or `=` separator.
+// group 3 is a quote closing the name and group 4 the `:` or `=` separator. `is` is read in any
+// case (`token IS S3CRET`); nothing else in it has one.
 const PROSE_NAME =
-  /(^|[^\w-])([\w-]+)(['"]?)(?:[ \t]{0,8}([:=])[ \t]{0,8}|[ \t]{1,8}(?:is[ \t]{1,8})?)/g
+  /(^|[^\w-])([\w-]+)(['"]?)(?:[ \t]{0,8}([:=])[ \t]{0,8}|[ \t]{1,8}(?:is[ \t]{1,8})?)/gi
 // PROSE_NAME read only where it starts (`chainedName`).
-const PROSE_NAME_AT = new RegExp(PROSE_NAME.source, 'y')
+const PROSE_NAME_AT = new RegExp(PROSE_NAME.source, 'iy')
 const PROSE_VALUE_STOP = /[\s,;&'"}\])]/
 // A value replaced as a JSON string, where the JSON around it needs one.
 const JSON_REDACTED = `"${REDACTED}"`
@@ -1759,7 +1760,7 @@ function nameValues(
         hide(from, to)
         // Its value comes after an `is` (`token: pwd is S3CRET`, #512), which goes too.
         const after = nextOnLine(reading, to)
-        if (chars.slice(from, to) === 'is' && after > to && readsChains()) {
+        if (chars.slice(from, to).toLowerCase() === 'is' && after > to && readsChains()) {
           hide(...valueRange(reading, after, false, -1))
         }
       }
@@ -2094,6 +2095,223 @@ function hideUnshown(read: Tracked, shown: Int32Array): Tracked {
   return apply(read, valueEdits(overlapping(jsonTokens(text), ranges)))
 }
 
+// --- Structure: values named across JSON values, JSON in text and strings, URL encoding --------
+//
+// The readings above go by how the text is written, so a value can sit where they don't look
+// (#631 review): in the JSON value after a string ending in a credential word, nested or not
+// (`["token: pwd:", "S3CRET"]`, `{"a": "token:", "b": ["S3CRET"]}`); in JSON embedded in a line
+// of text (a console line joins its arguments with spaces, so it is no JSON document) or in a JSON
+// string (`{"body": "{\"token\": \"S3CRET\"}"}`); or behind URL encoding
+// (`msg=token%20is%20S3CRET`). This pass reads each of those as a layer, a decoded text whose
+// characters map back to source spans (a `Tracked` over the source), and every value it finds
+// named is hidden in the result. It looks for JSON in any text rather than in console lines only,
+// so a channel that joins JSON into text (an error message, a log line) is read the same way.
+
+// A string ending in a name that names what follows it: a credential name, then a `:`, `=`, `is`
+// (any case) or a space. Group 1 is the name, group 3 the `:` or `=`.
+const DANGLING_NAME = /(?<![\w-])([\w-]+)(['"]?)(?:\s*([:=])|\s+(?:is\b)?)\s*$/i
+// How much of a string's end DANGLING_NAME reads; a longer name ending it is still a credential.
+const DANGLING_SPAN = 256
+// What lies between a JSON string and the value it names: punctuation and keys.
+const VALUE_GAP = `${JSON_SPACE},:]}`
+const CONTAINER_CLOSE = ']}'
+const JSON_START = '{["'
+const JSON_ESCAPES: Readonly<Record<string, string>> = {
+  b: '\b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+}
+const UNICODE_ESCAPE_END = 2 + UNICODE_DIGITS
+const PERCENT_UNIT = /^%[0-9A-Fa-f]{2}$/
+const URL_ESCAPED = /%[0-9A-Fa-f]{2}|\+/
+// How much bracket scanning looking for embedded JSON may do per source character, plus a floor:
+// a run of brackets that never parses (`{{{{…`) stops it there, so redaction stays linear.
+const EMBEDDED_SCAN_FACTOR = 8
+const EMBEDDED_SCAN_FLOOR = 4096
+
+/** The source ranges the structure pass hides, and how much bracket scanning it has left. */
+interface StructureScan {
+  readonly edits: Edit[]
+  budget: number
+}
+
+/** `layer`'s characters [start, end) read through `at`: a character and where the next starts. */
+function decodeLayer(
+  layer: Tracked,
+  start: number,
+  end: number,
+  at: (i: number) => readonly [string, number],
+): Tracked {
+  const from = new Int32Array(end - start)
+  const to = new Int32Array(end - start)
+  const chars: string[] = []
+  for (let i = start; i < end;) {
+    const [char, next] = at(i)
+    from[chars.length] = layer.from[i]
+    to[chars.length] = layer.to[next - 1]
+    chars.push(char)
+    i = next
+  }
+  return {
+    text: chars.join(''),
+    from: from.subarray(0, chars.length),
+    to: to.subarray(0, chars.length),
+  }
+}
+
+/** The content of the JSON string `token` (of a valid JSON document) in `layer`, unescaped. */
+function stringLayer(layer: Tracked, token: ProseValue): Tracked {
+  const { text } = layer
+  return decodeLayer(layer, token.start + 1, token.end - 1, (i) => {
+    if (text.charAt(i) !== BACKSLASH) return [text.charAt(i), i + 1]
+    const letter = text.charAt(i + 1)
+    if (letter !== 'u') return [JSON_ESCAPES[letter] ?? letter, i + 2]
+    const end = i + UNICODE_ESCAPE_END
+    return [String.fromCharCode(parseInt(text.slice(i + 2, end), HEX_RADIX)), end]
+  })
+}
+
+/** `layer` URL-decoded: each `%XX` one character (a byte, not UTF-8), `+` a space. */
+function urlLayer(layer: Tracked): Tracked {
+  const { text } = layer
+  return decodeLayer(layer, 0, text.length, (i) => {
+    const unit = text.slice(i, i + PERCENT_ESCAPE_LENGTH)
+    if (PERCENT_UNIT.test(unit)) {
+      return [String.fromCharCode(parseInt(unit.slice(1), HEX_RADIX)), i + PERCENT_ESCAPE_LENGTH]
+    }
+    return [text.charAt(i) === '+' ? SPACE : text.charAt(i), i + 1]
+  })
+}
+
+/** `layer`'s characters [start, end) as a layer of their own. */
+function sliceLayer(layer: Tracked, start: number, end: number): Tracked {
+  const { text, from, to } = layer
+  return {
+    text: text.slice(start, end),
+    from: from.subarray(start, end),
+    to: to.subarray(start, end),
+  }
+}
+
+/** Hides the source of `layer`'s characters [start, end). */
+function hideRange(layer: Tracked, start: number, end: number, scan: StructureScan): void {
+  if (end > start)
+    scan.edits.push({ start: layer.from[start], end: layer.to[end - 1], text: REDACTED })
+}
+
+/** Whether a string with this content names the JSON value after it (`DANGLING_NAME`). */
+function namesNext(content: string): boolean {
+  const match = DANGLING_NAME.exec(content.slice(-DANGLING_SPAN))
+  return match !== null && isProseCredential(match[1], match[3] !== undefined)
+}
+
+/**
+ * The first value of the JSON document `text` after `start` that is no key, past any punctuation:
+ * a string that closes its container still names the next element (`[["token:"], "S3CRET"]`), but
+ * not another key's value (`{"a": ["token:"], "b": 1}`); undefined at the end or at such a key.
+ */
+function nextJsonValue(text: string, start: number): ProseValue | undefined {
+  let i = start
+  let closed = false
+  for (;;) {
+    while (i < text.length && VALUE_GAP.includes(text.charAt(i))) {
+      if (CONTAINER_CLOSE.includes(text.charAt(i))) closed = true
+      i += 1
+    }
+    if (i === text.length) return undefined
+    const end = jsonValueEnd(text, i, 0)
+    if (text.charAt(i) !== QUOTE || text.charAt(skipSpace(text, end)) !== ':') {
+      return { start: i, end, json: true }
+    }
+    if (closed) return undefined
+    i = end
+  }
+}
+
+/**
+ * Reads the JSON document `layer`: the value after a string that names it (`namesNext`, or a
+ * credential key) loses the content of every string in it that is no key, nested ones too, so the
+ * document stays valid; a hidden string that names a value hides that one too (a chain). Scalars
+ * stay, as the readings above keep them (`{"a": "token:", "b": 1}`). Each string still shown, and
+ * each key, is read on as a layer of its own.
+ */
+function walkJson(layer: Tracked, scan: StructureScan, decoded: boolean): void {
+  const { text } = layer
+  let hideStart = 0
+  let hideEnd = 0
+  for (const token of jsonTokens(text)) {
+    if (text.charAt(token.start) !== QUOTE) continue
+    const key = text.charAt(skipSpace(text, token.end)) === ':'
+    const hidden = token.start >= hideStart && token.start < hideEnd
+    if (hidden && !key) hideRange(layer, token.start + 1, token.end - 1, scan)
+    const content = stringLayer(layer, token)
+    if (namesNext(content.text) || (key && isCredentialName(content.text))) {
+      const value = nextJsonValue(text, token.end)
+      if (value !== undefined) {
+        hideStart = value.start >= hideEnd ? value.start : Math.min(hideStart, value.start)
+        hideEnd = Math.max(hideEnd, value.end)
+      }
+    }
+    if (!hidden || key) analyze(content, scan, decoded)
+  }
+}
+
+/** Reads each JSON document embedded in the text `layer` (`[`/`{` to its bracket), while budget lasts. */
+function walkEmbedded(layer: Tracked, scan: StructureScan, decoded: boolean): void {
+  const { text } = layer
+  let i = 0
+  while (i < text.length && scan.budget > 0) {
+    const char = text.charAt(i)
+    if (char !== '{' && char !== '[') {
+      i += 1
+      continue
+    }
+    const end = scanBrackets(text, i, 0, false, true)
+    // The scan and the parse each read the candidate once.
+    scan.budget -= 2 * (end - i)
+    if (isJson(text.slice(i, end))) {
+      walkJson(sliceLayer(layer, i, end), scan, decoded)
+      i = end
+    } else i += 1
+  }
+}
+
+/**
+ * Reads `layer` for the structure pass: a JSON document by `walkJson`; other text for embedded
+ * JSON and, unless it is already URL-decoded (`decoded`), URL-decoded once, then read for prose
+ * values too (the readings above read the text as written for those). Text encoded twice is not
+ * decoded twice.
+ */
+function analyze(layer: Tracked, scan: StructureScan, decoded: boolean): void {
+  const { text } = layer
+  if (JSON_START.includes(text.charAt(skipSpace(text, 0))) && isJson(text)) {
+    walkJson(layer, scan, decoded)
+    return
+  }
+  if (decoded) {
+    for (const value of proseValues(text, false)) hideRange(layer, value.start, value.end, scan)
+  }
+  walkEmbedded(layer, scan, decoded)
+  if (!decoded && URL_ESCAPED.test(text)) analyze(urlLayer(layer), scan, true)
+}
+
+/** The source ranges the structure pass hides in `text`, merged; it reads chains (`chainScan`). */
+function structureEdits(text: string): Edit[] {
+  const scan: StructureScan = {
+    edits: [],
+    budget: EMBEDDED_SCAN_FACTOR * text.length + EMBEDDED_SCAN_FLOOR,
+  }
+  chainScan.on = true
+  try {
+    analyze(source(text), scan, false)
+  } finally {
+    chainScan.on = false
+  }
+  return mergeEdits(scan.edits)
+}
+
 /**
  * Hides every source character either reading hides (see the top of this module): main's regex
  * passes on the raw text, and the normalized pass around them (header names and escaped names
@@ -2106,7 +2324,7 @@ function hideUnshown(read: Tracked, shown: Int32Array): Tracked {
  * result is kept with any character it shows that the result before hides becoming a marker: a
  * value read further can end before a later name's value that was hidden, which then stays shown.
  */
-function redactText(text: string): string {
+function readText(text: string): Tracked {
   chainScan.met = false
   const raw = source(text)
   const first = redactNormalized(raw, false)
@@ -2121,9 +2339,20 @@ function redactText(text: string): string {
           redactNormalized(patternPasses(first, true), true),
           shownBefore(main, text.length),
         )
-  if (!chainScan.met) return read.text
+  if (!chainScan.met) return read
   const again = chainedReading(raw, afterIs ? undefined : first)
-  return hideUnshown(again, shownBefore(read, text.length)).text
+  return hideUnshown(again, shownBefore(read, text.length))
+}
+
+/**
+ * `readText`'s result, with every source character the structure pass hides (`structureEdits`)
+ * also hidden: a marker where the result still shows it, or where that leaves a JSON document
+ * invalid, each string or scalar it is in, whole.
+ */
+function redactText(text: string): string {
+  const read = readText(text)
+  const hidden = apply(source(text), structureEdits(text))
+  return hideUnshown(read, shownBefore(hidden, text.length)).text
 }
 
 /**
