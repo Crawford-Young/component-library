@@ -54,9 +54,14 @@ describe('WeekCalendarView read-only chip affordances (#563)', () => {
     expect(document.querySelectorAll('[data-resize]')).toHaveLength(2)
   })
 
-  it('onEventEdit alone keeps move start armed for shift+drag recurrence select', () => {
+  it('onEventEdit alone shows no grab cursor (a plain drag cannot move it, #575)', () => {
     renderWeek({ onEventEdit: vi.fn() })
     expect(document.querySelector('[data-resize]')).toBeNull()
+    expect(chip().className).not.toContain('cursor-grab')
+  })
+
+  it('onEventEdit with onEventMove keeps the grab cursor', () => {
+    renderWeek({ onEventEdit: vi.fn(), onEventMove: vi.fn() })
     expect(chip().className).toContain('cursor-grab')
   })
 })

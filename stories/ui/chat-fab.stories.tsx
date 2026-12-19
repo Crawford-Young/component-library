@@ -44,3 +44,23 @@ export const ClearOfStickyBar: Story = {
     </div>
   ),
 }
+
+/**
+ * Over a `BottomNav` (`md:hidden`) the lift is only needed below `md`: `className="md:bottom-6"`
+ * puts the FAB back in the corner from `md` up.
+ */
+export const LiftedBelowMd: Story = {
+  render: (args) => (
+    <div className="h-[600px] bg-background p-8">
+      <p className="text-sm text-muted-foreground">Main content area</p>
+      <div
+        data-testid="sticky-bar"
+        className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-end border-t border-border bg-surface px-4 md:hidden"
+        style={{ height: BAR_HEIGHT_PX }}
+      >
+        <Button>Save check-in</Button>
+      </div>
+      <ChatFab {...args} bottomOffset={BAR_HEIGHT_PX} className="md:bottom-6" />
+    </div>
+  ),
+}

@@ -2373,6 +2373,7 @@ export function WeekCalendarView({
                       expanded={dayIdx === expandedDayIndex}
                       {...chipActions(evt)}
                       allowLockedDrag={confirmLockedChange !== undefined}
+                      grabCursor={onEventMove !== undefined}
                       onMoveStart={
                         // Shift+drag recurrence-select runs through onEventEdit, so either handler arms it.
                         isOverflow || (onEventMove === undefined && onEventEdit === undefined)

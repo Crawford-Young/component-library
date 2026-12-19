@@ -53,9 +53,18 @@ describe('ChatFab', () => {
       const btn = screen.getByRole('button')
       expect(btn.style.getPropertyValue('--chat-fab-bottom-offset')).toBe('4rem')
       expect(btn.className).not.toContain('bottom-6')
-      expect(btn.style.bottom).toBe(
-        'calc(1.5rem + var(--chat-fab-bottom-offset) + env(safe-area-inset-bottom, 0px))',
+      // A class, not inline style, so a consumer's `md:bottom-6` can undo it (#575).
+      expect(btn.style.bottom).toBe('')
+      expect(btn.className).toContain(
+        'bottom-[calc(1.5rem+var(--chat-fab-bottom-offset)+env(safe-area-inset-bottom,0px))]',
       )
+    })
+
+    it('keeps a consumer md:bottom-6 alongside the offset class', () => {
+      render(<ChatFab onClick={vi.fn()} bottomOffset="4rem" className="md:bottom-6" />)
+      const btn = screen.getByRole('button')
+      expect(btn.className).toContain('md:bottom-6')
+      expect(btn.className).toContain('var(--chat-fab-bottom-offset)')
     })
 
     it('reads a number as px', () => {
