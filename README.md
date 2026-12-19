@@ -179,7 +179,7 @@ Peer dependencies:
 pnpm add react react-dom tailwindcss
 ```
 
-Tailwind `^3.4 || ^4`: the classes use `has-*` variants, which Tailwind added in 3.4.
+Tailwind `^3.4.19 || ^4`: the classes use 3.4 features (`has-*`, `forced-colors:`, `size-*`), and 3.4.0 to 3.4.18 miscompile `max-width` inside the calendar chip's `not(...) and (...)` container variants.
 
 Some components require additional peer deps:
 
