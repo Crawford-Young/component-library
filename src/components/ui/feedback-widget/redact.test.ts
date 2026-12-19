@@ -1171,6 +1171,66 @@ describe('redactSecrets — residual chained and nested shapes (#631 review)', (
   it('keeps the document valid when the value a name points at holds an empty string', () => {
     expectHidden('{"a":"token: pwd:","b":["", "S3CRET"]}')
   })
+
+  it.each([
+    formatConsoleArgs([['token: pwd:'], S]),
+    formatConsoleArgs([{ msg: 'token is' }, { v: S }]),
+    formatConsoleArgs([['token:'], ['x', S]]),
+    formatConsoleArgs([['token:'], `[${S}]`]),
+    JSON.stringify([JSON.stringify(['token: pwd:']), S]),
+    JSON.stringify({ a: JSON.stringify({ m: 'token is' }), b: S }),
+    JSON.stringify({ a: `log ${JSON.stringify(['token:'])}`, b: [S] }),
+    JSON.stringify({ a: JSON.stringify('token: pwd:'), b: S }),
+    JSON.stringify({ a: 'q=%5B%22token%3A%22%5D', b: S }),
+    formatConsoleArgs(['note', { msg: 'token is' }, S, 'tail']),
+  ])('(c) carries a name ending a document, argument or string to the next value: %j', expectHidden)
+
+  const pad = 'z'.repeat(3000)
+  const named = JSON.stringify({ a: 'token:', b: { c: S } })
+  it.each([
+    formatConsoleArgs([`{"a":{"b":{"c":{"d":[${pad}`, { a: 'token:', b: { c: S } }]),
+    formatConsoleArgs([`{"a":{"b":{"c":{"d":[${pad}`, { a: 'token: pwd:', b: S }]),
+    formatConsoleArgs([`{"a":{"b":{"c":{"d":[${pad}`, { body: JSON.stringify({ token: S }) }]),
+    `[[[[[ ${pad} msg=token%20is%20pwd%20is%20${S}`,
+    `[[[[[[[[[[ ${named}`,
+    `${'['.repeat(400)} ${named}`,
+    `${'['.repeat(1200)} ${named}`,
+    `${'{'.repeat(1200)} ${pad} ${named}`,
+    `[ "it\\"s ${pad} ${named}`,
+    `he said "[" ${JSON.stringify({ a: 'token:', b: S })}`,
+  ])('reads JSON after brackets that never close: %j', expectHidden)
+
+  // A response body cut at the cap: its outer containers never close.
+  const cut = (node: unknown): string =>
+    JSON.stringify({
+      data: { viewer: { repos: { edges: [{ node }, { node: { blob: 'y'.repeat(160_000) } }] } } },
+    })
+  it.each([
+    cut({ a: 'token:', b: { c: S } }),
+    cut({ a: 'token: pwd:', b: S }),
+    cut({ body: JSON.stringify({ token: S }) }),
+    cut({ msg: `msg=token%20is%20pwd%20is%20${S}` }),
+  ])('reads the closed values of a body cut at the cap: %#', (text) => {
+    expect(redactSecrets(text)).not.toContain(S)
+  })
+
+  it.each([
+    'password IS \nS3CRET',
+    'token Is pwd Is S3CRET',
+    'token IS S3CRET',
+    '{"a":"token IS S3CRET"}',
+    'msg=token%20IS%20S3CRET',
+  ])('reads `is` in any case beside the passes of 0.51.1, unchanged: %j', (text) => {
+    expect(redactPatterns(text)).toBe(redactSecrets051(text))
+  })
+
+  it.each([
+    ['password IS \nS3CRET', 'IS'],
+    ['token Is pwd Is S3CRET', 'Is'],
+  ])('still hides what 0.51.1 hides in %j', (text, word) => {
+    expect(redactSecrets051(text)).not.toContain(word)
+    expect(redactSecrets(text)).not.toContain(word)
+  })
 })
 
 describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
@@ -3093,6 +3153,18 @@ describe('redactSecrets — linear time', () => {
       (n) => JSON.stringify(Array(Math.floor(n / 24)).fill('{"token":"a"}')),
     ],
     ['URL-encoded is chains', (n) => 'token%20is%20'.repeat(n / 13)],
+    [
+      'credential keys nested in each other',
+      (n) => '{"token":'.repeat(n / 10) + '1' + '}'.repeat(n / 10),
+    ],
+    [
+      'credential words nested in arrays',
+      (n) => '["token:",'.repeat(n / 11) + '1' + ']'.repeat(n / 11),
+    ],
+    ['nested brackets holding no JSON', (n) => `z ${'[a'.repeat(n / 4)}${']'.repeat(n / 4)}`],
+    ['brackets closed by the wrong kind', (n) => '['.repeat(n / 2) + '}'.repeat(n / 2)],
+    ['escaped quotes in an open bracket', (n) => `["${'\\"'.repeat(n / 2)}`],
+    ['JSON after open brackets', (n) => `${'[ '.repeat(n / 4)}${'["token:","x"] '.repeat(n / 30)}`],
   ])(
     '%s takes time linear in its length',
     (_label, make) => {

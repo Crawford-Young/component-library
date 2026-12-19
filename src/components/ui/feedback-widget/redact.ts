@@ -458,12 +458,11 @@ const PROSE_SUFFIX =
 // More characters than PROSE_SUFFIX's longest match (`passphrases`, 11).
 const PROSE_SUFFIX_SPAN = 16
 // Group 1 is the character before the name (empty at the start), so a name always starts a run;
-// group 3 is a quote closing the name and group 4 the `:` or `=` separator. `is` is read in any
-// case (`token IS S3CRET`); nothing else in it has one.
+// group 3 is a quote closing the name and group 4 the `:` or `=` separator.
 const PROSE_NAME =
-  /(^|[^\w-])([\w-]+)(['"]?)(?:[ \t]{0,8}([:=])[ \t]{0,8}|[ \t]{1,8}(?:is[ \t]{1,8})?)/gi
+  /(^|[^\w-])([\w-]+)(['"]?)(?:[ \t]{0,8}([:=])[ \t]{0,8}|[ \t]{1,8}(?:is[ \t]{1,8})?)/g
 // PROSE_NAME read only where it starts (`chainedName`).
-const PROSE_NAME_AT = new RegExp(PROSE_NAME.source, 'iy')
+const PROSE_NAME_AT = new RegExp(PROSE_NAME.source, 'y')
 const PROSE_VALUE_STOP = /[\s,;&'"}\])]/
 // A value replaced as a JSON string, where the JSON around it needs one.
 const JSON_REDACTED = `"${REDACTED}"`
@@ -1760,7 +1759,7 @@ function nameValues(
         hide(from, to)
         // Its value comes after an `is` (`token: pwd is S3CRET`, #512), which goes too.
         const after = nextOnLine(reading, to)
-        if (chars.slice(from, to).toLowerCase() === 'is' && after > to && readsChains()) {
+        if (chars.slice(from, to) === 'is' && after > to && readsChains()) {
           hide(...valueRange(reading, after, false, -1))
         }
       }
@@ -2105,7 +2104,11 @@ function hideUnshown(read: Tracked, shown: Int32Array): Tracked {
 // (`msg=token%20is%20S3CRET`). This pass reads each of those as a layer, a decoded text whose
 // characters map back to source spans (a `Tracked` over the source), and every value it finds
 // named is hidden in the result. It looks for JSON in any text rather than in console lines only,
-// so a channel that joins JSON into text (an error message, a log line) is read the same way.
+// so a channel that joins JSON into text (an error message, a log line) is read the same way. A
+// name ending a document, or a JSON string, names what follows it there too: the next document or
+// word of the text (`["token:"] ["S3CRET"]`, two console arguments), or the value after the string
+// (`{"a": "[\"token:\"]", "b": "S3CRET"}`). Each layer's JSON is found in one pass over it
+// (`readJson`), whatever its brackets, so the pass is linear in the layers it reads.
 
 // A string ending in a name that names what follows it: a credential name, then a `:`, `=`, `is`
 // (any case) or a space. Group 1 is the name, group 3 the `:` or `=`.
@@ -2114,7 +2117,6 @@ const DANGLING_NAME = /(?<![\w-])([\w-]+)(['"]?)(?:\s*([:=])|\s+(?:is\b)?)\s*$/i
 const DANGLING_SPAN = 256
 // What lies between a JSON string and the value it names: punctuation and keys.
 const VALUE_GAP = `${JSON_SPACE},:]}`
-const JSON_START = '{["'
 const JSON_ESCAPES: Readonly<Record<string, string>> = {
   b: '\b',
   f: '\f',
@@ -2125,15 +2127,59 @@ const JSON_ESCAPES: Readonly<Record<string, string>> = {
 const UNICODE_ESCAPE_END = 2 + UNICODE_DIGITS
 const PERCENT_UNIT = /^%[0-9A-Fa-f]{2}$/
 const URL_ESCAPED = /%[0-9A-Fa-f]{2}|\+/
-// How much bracket scanning looking for embedded JSON may do per source character, plus a floor:
-// a run of brackets that never parses (`{{{{…`) stops it there, so redaction stays linear.
-const EMBEDDED_SCAN_FACTOR = 8
-const EMBEDDED_SCAN_FLOOR = 4096
+// An `is` between spaces in any case but lower, which the passes above (0.51.1's) read as a value:
+// this pass reads it as `is` (`token IS S3CRET`).
+const ANY_CASE_IS = /(?<=[ \t])(?:IS|Is|iS)(?=[ \t])/g
+// What may follow a JSON string in a document (the text end is in it too: `''` is in any string).
+const STRING_FOLLOWERS = ',:]}'
+const SIMPLE_ESCAPES = '"\\/bfnrt'
+const SIMPLE_ESCAPE_LENGTH = 2
+const UNICODE_DIGITS_AT = /^[0-9A-Fa-f]{4}$/
+const JSON_SCALAR = /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)$/
+// What ends a scalar, or a run of text in a container.
+const SCALAR_BREAK = `${JSON_PUNCTUATION}"`
 
-/** The source ranges the structure pass hides, and how much bracket scanning it has left. */
-interface StructureScan {
+/** What a JSON container read by `readJson` takes next: `first` is a value, a key or its close. */
+type Expect = 'first' | 'value' | 'key' | 'colon' | 'next'
+
+/** A container `readJson` is in: where it opens, and whether it is still valid JSON. */
+interface Frame {
+  readonly open: number
+  readonly object: boolean
+  valid: boolean
+  expect: Expect
+}
+
+/**
+ * The JSON `readJson` finds in a text, by index: where each string, scalar and closed container
+ * starting there ends (`ends`), which strings are keys (`keys`), which containers are valid JSON
+ * documents (`valid`), and where every string starts, in order (`strings`).
+ */
+interface JsonScan {
+  readonly ends: Int32Array
+  readonly keys: Uint8Array
+  readonly valid: Uint8Array
+  readonly strings: readonly number[]
+}
+
+/**
+ * A JSON string `readJsonString` read: where it ends (past its closing quote, or where reading it
+ * stopped when it never closes), whether its escapes and characters are valid JSON, whether a
+ * quote closes it, and whether what follows that quote can follow a string in JSON (`fits`).
+ */
+interface JsonString {
+  readonly end: number
+  readonly valid: boolean
+  readonly closed: boolean
+  readonly fits: boolean
+}
+
+/** A layer the structure pass reads, its JSON, and the source ranges the pass hides. */
+interface LayerRead {
+  readonly layer: Tracked
+  readonly json: JsonScan
   readonly edits: Edit[]
-  budget: number
+  readonly decoded: boolean
 }
 
 /** `layer`'s characters [start, end) read through `at`: a character and where the next starts. */
@@ -2184,20 +2230,9 @@ function urlLayer(layer: Tracked): Tracked {
   })
 }
 
-/** `layer`'s characters [start, end) as a layer of their own. */
-function sliceLayer(layer: Tracked, start: number, end: number): Tracked {
-  const { text, from, to } = layer
-  return {
-    text: text.slice(start, end),
-    from: from.subarray(start, end),
-    to: to.subarray(start, end),
-  }
-}
-
 /** Hides the source of `layer`'s characters [start, end). */
-function hideRange(layer: Tracked, start: number, end: number, scan: StructureScan): void {
-  if (end > start)
-    scan.edits.push({ start: layer.from[start], end: layer.to[end - 1], text: REDACTED })
+function hideRange(layer: Tracked, start: number, end: number, edits: Edit[]): void {
+  if (end > start) edits.push({ start: layer.from[start], end: layer.to[end - 1], text: REDACTED })
 }
 
 /** Whether a string with this content names the JSON value after it (`DANGLING_NAME`). */
@@ -2207,103 +2242,258 @@ function namesNext(content: string): boolean {
 }
 
 /**
- * The first value of the JSON document `text` after `start` that is no key, past any punctuation:
- * a string that closes its container still names what follows it, the next element or the next
- * key's value (`{"a": {"b": "token: pwd:"}, "c": "S3CRET"}`); undefined at the end.
+ * Reads the JSON string opening at `open` in `text`, to its closing quote. It never spans a line:
+ * one reaching a line end or the text end is no string (not `closed`), and stops there.
  */
-function nextJsonValue(text: string, start: number): ProseValue | undefined {
+function readJsonString(text: string, open: number): JsonString {
+  let valid = true
+  for (let i = open + 1; i < text.length; i += 1) {
+    const char = text.charAt(i)
+    if (char === QUOTE) {
+      const fits = STRING_FOLLOWERS.includes(text.charAt(skipSpace(text, i + 1)))
+      return { end: i + 1, valid, closed: true, fits }
+    }
+    if (char === NEWLINE) return { end: i, valid: false, closed: false, fits: false }
+    if (char === BACKSLASH) {
+      const letter = text.charAt(i + 1)
+      const digits = text.slice(i + SIMPLE_ESCAPE_LENGTH, i + UNICODE_ESCAPE_END)
+      if (letter === 'u' && UNICODE_DIGITS_AT.test(digits)) i += UNICODE_ESCAPE_END - 1
+      // A backslash ending the text takes nothing, and the string never closes.
+      else if (SIMPLE_ESCAPES.includes(letter)) i += 1
+      else valid = false
+    } else if (char.charCodeAt(0) < FIRST_PRINTABLE) valid = false
+  }
+  return { end: text.length, valid: false, closed: false, fits: false }
+}
+
+/** Whether `frame` takes a value next: after a `:` or `,`, or first in an array. */
+function takesValue(frame: Frame): boolean {
+  return frame.expect === 'value' || (!frame.object && frame.expect === 'first')
+}
+
+/** Adds a value to `frame`, valid where it takes one and `ok`: next comes a `,` or its close. */
+function addValue(frame: Frame, ok: boolean): void {
+  frame.valid &&= ok && takesValue(frame)
+  frame.expect = 'next'
+}
+
+/**
+ * Closes `frames`' innermost container with the bracket at `at`, if it is that container's kind
+ * (other closing brackets are no JSON, and close nothing): `scan` records where it ends and
+ * whether it is a valid document.
+ */
+function closeFrame(frames: Frame[], at: number, object: boolean, scan: JsonScan): void {
+  const frame = frames[frames.length - 1]
+  if (frame.object !== object) {
+    frame.valid = false
+    return
+  }
+  frames.pop()
+  const ok = frame.valid && (frame.expect === 'first' || frame.expect === 'next')
+  scan.ends[frame.open] = at + 1
+  scan.valid[frame.open] = ok ? 1 : 0
+  const parent = frames.at(-1)
+  if (parent !== undefined) parent.valid &&= ok
+}
+
+/** Reads a `:` or `,` in `frame`: valid after a key, or after a value. */
+function readPunctuation(frame: Frame, char: string): void {
+  if (char === ':' && frame.expect === 'colon') frame.expect = 'value'
+  else if (char === ',' && frame.expect === 'next') frame.expect = frame.object ? 'key' : 'value'
+  else frame.valid = false
+}
+
+/**
+ * The JSON in `text`, in one pass whatever its brackets (`JsonScan`): outside every bracket it
+ * reads only the next `{` or `[`, which opens a container; inside one, it reads JSON, and a
+ * container whose content is no JSON (a bracket in a log line) still holds any container in it
+ * that is. A quote that opens no string is skipped, and so is every quote before where reading
+ * from it stopped (`stray`): those are escaped in it, so a string from them stops there too.
+ */
+function readJson(text: string): JsonScan {
+  const strings: number[] = []
+  const scan: JsonScan = {
+    ends: new Int32Array(text.length),
+    keys: new Uint8Array(text.length),
+    valid: new Uint8Array(text.length),
+    strings,
+  }
+  const frames: Frame[] = []
+  let stray = 0
+  let i = 0
+  while (i < text.length) {
+    const char = text.charAt(i)
+    const frame = frames.at(-1)
+    if (char === '{' || char === '[') {
+      if (frame !== undefined) addValue(frame, true)
+      frames.push({ open: i, object: char === '{', valid: true, expect: 'first' })
+      i += 1
+    } else if (frame === undefined || JSON_SPACE.includes(char)) i += 1
+    else if (char === '}' || char === ']') {
+      closeFrame(frames, i, char === '}', scan)
+      i += 1
+    } else if (char === ':' || char === ',') {
+      readPunctuation(frame, char)
+      i += 1
+    } else if (char === QUOTE) {
+      const string = i < stray ? undefined : readJsonString(text, i)
+      if (string === undefined || !string.fits) {
+        frame.valid = false
+        // A string closed by a quote that something follows it cannot: the quote may open one.
+        if (string !== undefined) stray = string.closed ? string.end - 1 : string.end
+        i += 1
+        continue
+      }
+      strings.push(i)
+      scan.ends[i] = string.end
+      if (frame.object && (frame.expect === 'first' || frame.expect === 'key')) {
+        scan.keys[i] = 1
+        frame.valid &&= string.valid
+        frame.expect = 'colon'
+      } else addValue(frame, string.valid)
+      i = string.end
+    } else {
+      let end = i + 1
+      while (end < text.length && !SCALAR_BREAK.includes(text.charAt(end))) end += 1
+      scan.ends[i] = end
+      addValue(frame, JSON_SCALAR.test(text.slice(i, end)))
+      i = end
+    }
+  }
+  return scan
+}
+
+/**
+ * The first value after `start` in the JSON document of `json` ending at `end` that is no key,
+ * past any punctuation: a string that closes its container still names what follows it, the next
+ * element or the next key's value (`{"a": {"b": "token: pwd:"}, "c": "S3CRET"}`); undefined at
+ * the end.
+ */
+function nextJsonValue(
+  text: string,
+  json: JsonScan,
+  start: number,
+  end: number,
+): ProseValue | undefined {
   let i = start
   for (;;) {
-    while (i < text.length && VALUE_GAP.includes(text.charAt(i))) i += 1
-    if (i === text.length) return undefined
-    const end = jsonValueEnd(text, i, 0)
-    if (text.charAt(i) !== QUOTE || text.charAt(skipSpace(text, end)) !== ':') {
-      return { start: i, end, json: true }
-    }
-    i = end
+    while (i < end && VALUE_GAP.includes(text.charAt(i))) i += 1
+    if (i === end) return undefined
+    if (json.keys[i] === 0) return { start: i, end: json.ends[i], json: true }
+    i = json.ends[i]
   }
 }
 
 /**
- * Reads the JSON document `layer`: the value after a string that names it (`namesNext`, or a
- * credential key) loses the content of every string in it that is no key, nested ones too, so the
- * document stays valid; a hidden string that names a value hides that one too (a chain). Scalars
- * stay, as the readings above keep them (`{"a": "token:", "b": 1}`). Each string still shown, and
- * each key, is read on as a layer of its own.
+ * Reads the JSON document [start, end) of `read`, its strings from `json.strings[first]` on: the
+ * value after a string that names it (`namesNext`, a credential key, or JSON in it ending in a
+ * name) loses the content of every string in it that is no key, nested ones too, so the document
+ * stays valid; a hidden string that names a value hides that one too (a chain). `carried` (a name
+ * before the document named it) hides every such string in it. Scalars stay, as the readings above
+ * keep them (`{"a": "token:", "b": 1}`). Each string is read on as a layer of its own. Returns
+ * whether a string in it names what follows the document.
  */
-function walkJson(layer: Tracked, scan: StructureScan, decoded: boolean): void {
-  const { text } = layer
-  let hideStart = 0
-  let hideEnd = 0
-  for (const token of jsonTokens(text)) {
-    if (text.charAt(token.start) !== QUOTE) continue
-    const key = text.charAt(skipSpace(text, token.end)) === ':'
-    const hidden = token.start >= hideStart && token.start < hideEnd
-    if (hidden && !key) hideRange(layer, token.start + 1, token.end - 1, scan)
-    const content = stringLayer(layer, token)
-    if (namesNext(content.text) || (key && isCredentialName(content.text))) {
-      const value = nextJsonValue(text, token.end)
-      if (value !== undefined) {
+function walkJson(
+  read: LayerRead,
+  start: number,
+  end: number,
+  carried: boolean,
+  first: number,
+): boolean {
+  const { layer, json, edits } = read
+  let hideStart = start
+  let hideEnd = carried ? end : start
+  let dangles = false
+  for (let s = first; s < json.strings.length && json.strings[s] < end; s += 1) {
+    const at = json.strings[s]
+    const stop = json.ends[at]
+    const key = json.keys[at] === 1
+    if (at >= hideStart && at < hideEnd && !key) hideRange(layer, at + 1, stop - 1, edits)
+    const content = stringLayer(layer, { start: at, end: stop, json: true })
+    const inner = analyze(content, edits, read.decoded)
+    if (inner || namesNext(content.text) || (key && isCredentialName(content.text))) {
+      const value = nextJsonValue(layer.text, json, stop, end)
+      if (value === undefined) dangles = true
+      else {
         hideStart = value.start >= hideEnd ? value.start : Math.min(hideStart, value.start)
         hideEnd = Math.max(hideEnd, value.end)
       }
     }
-    if (!hidden || key) analyze(content, scan, decoded)
   }
-}
-
-/** Reads each JSON document embedded in the text `layer` (`[`/`{` to its bracket), while budget lasts. */
-function walkEmbedded(layer: Tracked, scan: StructureScan, decoded: boolean): void {
-  const { text } = layer
-  let i = 0
-  while (i < text.length && scan.budget > 0) {
-    const char = text.charAt(i)
-    if (char !== '{' && char !== '[') {
-      i += 1
-      continue
-    }
-    const end = scanBrackets(text, i, 0, false, true)
-    // The scan and the parse each read the candidate once.
-    scan.budget -= 2 * (end - i)
-    if (isJson(text.slice(i, end))) {
-      walkJson(sliceLayer(layer, i, end), scan, decoded)
-      i = end
-    } else i += 1
-  }
+  return dangles
 }
 
 /**
- * Reads `layer` for the structure pass: a JSON document by `walkJson`; other text for embedded
- * JSON and, unless it is already URL-decoded (`decoded`), URL-decoded once, then read for prose
- * values too (the readings above read the text as written for those). Text encoded twice is not
- * decoded twice.
+ * Reads each JSON document in the text of `read` (`walkJson`). One ending in a name names what
+ * comes next: the next document, or else the next word, which is hidden. Returns whether the last
+ * document names what follows the text.
  */
-function analyze(layer: Tracked, scan: StructureScan, decoded: boolean): void {
+function walkEmbedded(read: LayerRead): boolean {
+  const { layer, json, edits } = read
   const { text } = layer
-  if (JSON_START.includes(text.charAt(skipSpace(text, 0))) && isJson(text)) {
-    walkJson(layer, scan, decoded)
-    return
+  let named = false
+  let first = 0
+  let i = 0
+  while (i < text.length) {
+    if (json.valid[i] === 1) {
+      while (first < json.strings.length && json.strings[first] < i) first += 1
+      named = walkJson(read, i, json.ends[i], named, first)
+      i = json.ends[i]
+    } else if (named && !JSON_SPACE.includes(text.charAt(i))) {
+      let end = i + 1
+      while (end < text.length && !JSON_SPACE.includes(text.charAt(end))) end += 1
+      hideRange(layer, i, end, edits)
+      named = false
+      i = end
+    } else i += 1
   }
-  if (decoded) {
-    for (const value of proseValues(text, false)) hideRange(layer, value.start, value.end, scan)
+  return named
+}
+
+/**
+ * Reads `layer` for the structure pass, and returns whether JSON in it ends in a name, which names
+ * what follows it. A JSON string is read for its content. Other text is read for each JSON document
+ * in it (`walkEmbedded`), and unless it is one: for prose values where it is URL-decoded
+ * (`decoded`) or holds an `is` in a case the readings above don't read (`ANY_CASE_IS`), which they
+ * read the text as written for; and URL-decoded once, unless it already is (text encoded twice is
+ * not decoded twice).
+ */
+function analyze(layer: Tracked, edits: Edit[], decoded: boolean): boolean {
+  const { text } = layer
+  const start = skipSpace(text, 0)
+  if (text.charAt(start) === QUOTE) {
+    const string = readJsonString(text, start)
+    if (string.valid && skipSpace(text, string.end) === text.length) {
+      const content = stringLayer(layer, { start, end: string.end, json: true })
+      return analyze(content, edits, decoded) || namesNext(content.text)
+    }
   }
-  walkEmbedded(layer, scan, decoded)
-  if (!decoded && URL_ESCAPED.test(text)) analyze(urlLayer(layer), scan, true)
+  const json = readJson(text)
+  const whole = json.valid[start] === 1 && skipSpace(text, json.ends[start]) === text.length
+  if (!whole) {
+    const lowered = text.replace(ANY_CASE_IS, 'is')
+    if (decoded || lowered !== text) {
+      for (const value of proseValues(lowered, false))
+        hideRange(layer, value.start, value.end, edits)
+    }
+  }
+  let named = walkEmbedded({ layer, json, edits, decoded })
+  if (!whole && !decoded && URL_ESCAPED.test(text)) {
+    named = analyze(urlLayer(layer), edits, true) || named
+  }
+  return named
 }
 
 /** The source ranges the structure pass hides in `text`, merged; it reads chains (`chainScan`). */
 function structureEdits(text: string): Edit[] {
-  const scan: StructureScan = {
-    edits: [],
-    budget: EMBEDDED_SCAN_FACTOR * text.length + EMBEDDED_SCAN_FLOOR,
-  }
+  const edits: Edit[] = []
   chainScan.on = true
   try {
-    analyze(source(text), scan, false)
+    analyze(source(text), edits, false)
   } finally {
     chainScan.on = false
   }
-  return mergeEdits(scan.edits)
+  return mergeEdits(edits)
 }
 
 /**
