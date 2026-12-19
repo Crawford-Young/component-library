@@ -302,7 +302,9 @@ export interface WeekCalendarViewProps {
   /**
    * Hovering the right edge of an event chip with a mouse or pen shrinks it to 70% of its
    * column slot, so the freed area takes a normal drag-create (needs `onEventCreate`). Touch is
-   * unchanged. The chip restores when the pointer leaves it, and when a drag starts or ends.
+   * unchanged. The chip restores when the pointer leaves its full-width box or the grid, when a
+   * move, resize or recurrence-select press on it starts, and when any press is released; it
+   * stays shrunk through a create drag. Only the chip the pointer shrank animates its width.
    * Default `false`: no edge strip is rendered and chips are untouched.
    */
   readonly hoverShrinkCreate?: boolean
@@ -469,22 +471,49 @@ function sameFloors(a: ColumnFloors, b: ColumnFloors): boolean {
   return a.title === b.title && a.strip === b.strip && a.summary === b.summary
 }
 
-/** The chip a mouse/pen hovered the right edge of, with its UNSHRUNK bounding box. */
+/** A chip sits this far (px) inside its overlap slot on the left, and is this much (px) narrower. */
+const CHIP_GUTTER_LEFT_PX = 1
+const CHIP_GUTTER_WIDTH_PX = 2
+
+/**
+ * The chip a mouse/pen hovered the right edge of, with its UNSHRUNK box as offsets from its day
+ * column, so a scroll of the grid (which moves the column, not the stored numbers) can't stale it.
+ */
 interface ShrunkChip {
   /** The chip's piece key (#466), not its event id, which a consumer id may share. */
   readonly key: string
-  readonly rect: DOMRect
+  readonly dayIdx: number
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+/** The layout whose chip last shrank: only that chip animates its width, and only until a re-layout. */
+interface AnimatedChip {
+  readonly key: string
+  readonly layouts: unknown
 }
 
 /**
- * The chip's unshrunk box from layout: left and width from its day column and overlap slot (as
- * `getEventStyle` places them), top and height from the live box, which a width change never moves.
+ * The chip's unshrunk box from layout, as offsets from its day column: left and width from the
+ * column's padding box (where a percentage resolves, so not its border) and the overlap slot, as
+ * `getEventStyle` places them; top and height from the live box, which a width change never moves.
  * The live box itself can be part-grown while a restore transition runs.
  */
-function layoutBox(columnRect: DOMRect, slot: EventSlot, live: DOMRect): DOMRect {
-  const left = columnRect.left + slot.left * columnRect.width + 1
-  const width = slot.width * columnRect.width - 2
-  return new DOMRect(left, live.top, width, live.height)
+function layoutBox(
+  column: HTMLElement,
+  slot: EventSlot,
+  live: DOMRect,
+): Omit<ShrunkChip, 'key' | 'dayIdx'> {
+  const columnRect = column.getBoundingClientRect()
+  const inner = columnRect.width - (column.offsetWidth - column.clientWidth)
+  return {
+    left: slot.left * inner + CHIP_GUTTER_LEFT_PX,
+    top: live.top - columnRect.top,
+    width: slot.width * inner - CHIP_GUTTER_WIDTH_PX,
+    height: live.height,
+  }
 }
 
 /** An event's place in its day column from `buildOverlapLayout`: fractions of the width. */
@@ -512,8 +541,8 @@ function getEventStyle(
     position: 'absolute',
     top: `${top}%`,
     height: `${height}%`,
-    left: `calc(${slot.left * 100}% + 1px)`,
-    width: `calc(${slot.width * widthRatio * 100}% - 2px)`,
+    left: `calc(${slot.left * 100}% + ${CHIP_GUTTER_LEFT_PX}px)`,
+    width: `calc(${slot.width * widthRatio * 100}% - ${CHIP_GUTTER_WIDTH_PX}px)`,
     zIndex: slot.zIndex,
   }
 }
@@ -1327,6 +1356,7 @@ export function WeekCalendarView({
 
   const [dragMode, dragActions] = useDragState()
   const [shrunk, setShrunk] = React.useState<ShrunkChip | null>(null)
+  const [animated, setAnimated] = React.useState<AnimatedChip | null>(null)
   const edgeHoverEnabled = hoverShrinkCreate && onEventCreate !== undefined
   // Turning the feature off drops any shrink, so turning it back on starts clean.
   if (!edgeHoverEnabled && shrunk !== null) setShrunk(null)
@@ -1941,15 +1971,24 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerMove(e: React.PointerEvent): void {
-    if (
-      shrunk !== null &&
-      dragMode.type === 'idle' &&
-      (e.clientX < shrunk.rect.left ||
-        e.clientX > shrunk.rect.right ||
-        e.clientY < shrunk.rect.top ||
-        e.clientY > shrunk.rect.bottom)
-    ) {
-      setShrunk(null)
+    if (shrunk !== null && dragMode.type === 'idle') {
+      // Against the column's live position: the grid may have scrolled since the hover.
+      const column = dayColRefs.current[shrunk.dayIdx]?.getBoundingClientRect()
+      if (column === undefined) {
+        // The column unmounted while shrunk (fewer days): nothing to hit-test, restore.
+        setShrunk(null)
+      } else {
+        const left = column.left + shrunk.left
+        const top = column.top + shrunk.top
+        if (
+          e.clientX < left ||
+          e.clientX > left + shrunk.width ||
+          e.clientY < top ||
+          e.clientY > top + shrunk.height
+        ) {
+          setShrunk(null)
+        }
+      }
     }
     const touchPending = touchCreateRef.current
     if (
@@ -2340,7 +2379,10 @@ export function WeekCalendarView({
                         // edge as heavy as the 2px focus outline.
                         slot.overlays &&
                           'outline outline-1 outline-background forced-colors:outline-0',
+                        // Only the chip the pointer shrank, so another chip's re-layout snaps (#263).
                         edgeHoverEnabled &&
+                          animated?.key === key &&
+                          animated.layouts === dayLayouts &&
                           'motion-safe:transition-[width] motion-safe:duration-150',
                         // An edge cut by a fixed window (#338) or, on a whole-day piece, by the
                         // grid's window (#424) is square, with no resize strip.
@@ -2360,12 +2402,10 @@ export function WeekCalendarView({
                               ) {
                                 setShrunk({
                                   key,
-                                  rect: layoutBox(
-                                    dayColRefs.current[dayIdx]!.getBoundingClientRect(),
-                                    slot,
-                                    rect,
-                                  ),
+                                  dayIdx,
+                                  ...layoutBox(dayColRefs.current[dayIdx]!, slot, rect),
                                 })
+                                setAnimated({ key, layouts: dayLayouts })
                               }
                             }
                           : undefined
