@@ -31,7 +31,9 @@ export function useEventSelection({
   const controlled = selectedIds !== undefined
   const ids = controlled ? selectedIds : internal
   const idsRef = React.useRef(ids)
-  idsRef.current = ids
+  React.useEffect(() => {
+    idsRef.current = ids
+  }, [ids])
 
   const set = React.useCallback(
     (next: readonly string[]): void => {

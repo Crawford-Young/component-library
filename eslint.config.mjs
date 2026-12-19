@@ -31,21 +31,6 @@ export default tseslint.config(
     },
   },
   {
-    // #590 part 2: after #614 and #608 merge
-    files: [
-      'src/components/ui/week-calendar-view/**',
-      'src/components/ui/calendar-event-chip/**',
-      'stories/ui/week-calendar-view.stories.tsx',
-      'src/components/ui/data-table/**',
-    ],
-    rules: {
-      'react-hooks/refs': 'off',
-      'react-hooks/set-state-in-effect': 'off',
-      'react-hooks/preserve-manual-memoization': 'off',
-      'react-hooks/incompatible-library': 'off',
-    },
-  },
-  {
     ignores: [
       'dist/**',
       'storybook-static/**',
