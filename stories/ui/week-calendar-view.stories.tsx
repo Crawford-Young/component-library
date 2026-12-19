@@ -370,10 +370,13 @@ function CreateRequestReopenDemo(): React.JSX.Element {
   // null→non-null transition reopens the create popover with the activity preselected.
   // 2026-05-04 is Monday of the displayed week; the slot ISO strings are local instants.
   React.useEffect(() => {
-    setCreateRequest({
-      slot: { start: '2026-05-04T09:00:00', end: '2026-05-04T10:30:00' },
-      activityId: 'act-1',
-    })
+    const id = setTimeout(() => {
+      setCreateRequest({
+        slot: { start: '2026-05-04T09:00:00', end: '2026-05-04T10:30:00' },
+        activityId: 'act-1',
+      })
+    }, 0)
+    return () => clearTimeout(id)
   }, [])
   return (
     <WeekCalendarView
