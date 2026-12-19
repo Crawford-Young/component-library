@@ -24,7 +24,9 @@
 // needed is accepted, a leak is not. `redactText` also runs the regex passes alone on the raw
 // text, as 0.51.1 had them, and every pass tracks the source span each character it keeps shows,
 // so any character the normalized reading keeps that the regex passes alone hide becomes a marker
-// too: the result never hides less than 0.51.1's passes do.
+// too: the result never hides less than 0.51.1's passes do. A header written as a
+// `[name, value]` tuple (`[["x-api-key","S3CRET"]]`, fetch's array form of `headers`) loses its
+// value's string content as well, read as written at any JSON escape level (`tupleEdits`).
 // Out of scope (read only as written): text encoded twice (`%2522`); a name and value split only
 // by an escaped space (`token\\ S3CRET`); a credential name split by whitespace
 // (`pass\u0009word`); token shapes (JWT, base64, `SECRET_PATTERNS`) written with escapes; a value
@@ -33,8 +35,11 @@
 // before the separator (`password+=+S3CRET`); whitespace percent-encoded as multi-byte UTF-8
 // (`password%C2%A0%3AS3CRET`) or outside JS `\s` (U+0085); an escape letter right before
 // `Bearer` (`\tBearer S3CRET`); a second word of a non-header prose value (`token: Basic S3CRET`);
-// and more than 16 whitespace characters between a name and its separator or between the
-// separator and its value (a bound that keeps the scan linear).
+// more than 16 whitespace characters between a name and its separator or between the
+// separator and its value (a bound that keeps the scan linear); and in a header tuple, a name
+// written with escapes (`["x-api-k\u0065y", …]`) or URL-encoded, a value that is no string, an
+// array with a third element, and the part of a value after a quote of its own kind it holds
+// unescaped (`['x-api-key','S3CRET'x']` keeps `x`).
 
 export const REDACTED = '[redacted]'
 
@@ -2499,6 +2504,91 @@ function structureEdits(text: string): Edit[] {
   return mergeEdits(edits)
 }
 
+// --- Header tuples: `[["x-api-key", "S3CRET"]]` ------------------------------------------------
+//
+// fetch also takes `headers` as `[name, value]` pairs, which JSON.stringify writes as
+// `[["x-api-key","S3CRET"]]`: no reading above sees a name before that value. A two-element array
+// whose first element is a credential name (`isCredentialName`) loses its second element's string
+// content, its quotes kept, double- or single-quoted, at any escape level (each quote's level read
+// from the backslashes before it, as `JSON_KEY` reads a key's). Like the structure pass, its
+// ranges join the result through `hideUnshown`, so `redactPatterns` stays 0.51.1's passes; the
+// result's closed tuples are then read again, so a value an earlier pass hid in part
+// (`"Bearer [redacted]"`) becomes one marker.
+
+// JSON whitespace, as written or escaped at any level (a pretty-printed tuple in a JSON string).
+const TUPLE_GAP = String.raw`(?:[ \t\r\n]|\\+[nrt])*`
+// A `[`, a quoted name and a comma. Groups: the backslash run before the name's opening quote, the
+// quote, the name, the run before its closing quote. Starts only at a `[`, and a name runs to the
+// next quote or backslash, so no two starts read the same name.
+const TUPLE_NAME = new RegExp(
+  String.raw`\[${TUPLE_GAP}(\\*)(["'])([^"'\\\n]+)(\\*)\2${TUPLE_GAP},${TUPLE_GAP}`,
+  'g',
+)
+// A third element after a closed value: the array is no `[name, value]` tuple.
+const TUPLE_MORE = new RegExp(String.raw`${TUPLE_GAP},`, 'y')
+
+/**
+ * Where the content of the tuple value whose `quote` opens at `open`, after `run` backslashes,
+ * ends, and where the value ends: past the quote closing it (a `"` of its level, a `'` after as
+ * many backslashes), or -1 when none does and it runs to a line end, the text end, or a `"` of a
+ * lower level (the string around it closed).
+ */
+function tupleValueEnd(
+  text: string,
+  open: number,
+  quote: string,
+  run: number,
+): readonly [number, number] {
+  const level = quoteLevel(run)
+  let slashes = 0
+  for (let i = open + 1; i < text.length; i += 1) {
+    const char = text.charAt(i)
+    if (char === BACKSLASH) {
+      slashes += 1
+      continue
+    }
+    if (char === NEWLINE) return [i, -1]
+    if (char === QUOTE) {
+      const found = quoteLevel(slashes)
+      if (quote === QUOTE && found === level) return [i - run, i + 1]
+      if (found < level) return [i - slashes, -1]
+    } else if (char === quote && slashes === run) return [i - run, i + 1]
+    slashes = 0
+  }
+  return [text.length, -1]
+}
+
+/** Whether a `,` (past any gap) follows a closed value ending at `end`: a third element. */
+function hasThirdElement(text: string, end: number): boolean {
+  TUPLE_MORE.lastIndex = end
+  return TUPLE_MORE.test(text)
+}
+
+/**
+ * The ranges of each credential tuple's value content in `text` (see above). A value that never
+ * closes is hidden to where it stops, unless `closedOnly`.
+ */
+function tupleEdits(text: string, closedOnly = false): Edit[] {
+  const edits: Edit[] = []
+  TUPLE_NAME.lastIndex = 0
+  for (let tuple = TUPLE_NAME.exec(text); tuple; tuple = TUPLE_NAME.exec(text)) {
+    const [match, open, quote, name, close] = tuple
+    const paired =
+      quote === QUOTE
+        ? quoteLevel(open.length) === quoteLevel(close.length)
+        : open.length === close.length
+    if (!paired || !isCredentialName(name)) continue
+    const value = tuple.index + match.length + open.length
+    if (backslashRun(text, tuple.index + match.length) !== open.length) continue
+    if (text.charAt(value) !== quote) continue
+    const [contentEnd, end] = tupleValueEnd(text, value, quote, open.length)
+    if (end === -1 ? closedOnly : hasThirdElement(text, end)) continue
+    if (contentEnd > value + 1) edits.push({ start: value + 1, end: contentEnd, text: REDACTED })
+    TUPLE_NAME.lastIndex = Math.max(end, contentEnd)
+  }
+  return edits
+}
+
 /**
  * Hides every source character either reading hides (see the top of this module): main's regex
  * passes on the raw text, and the normalized pass around them (header names and escaped names
@@ -2532,14 +2622,16 @@ function readText(text: string): Tracked {
 }
 
 /**
- * `readText`'s result, with every source character the structure pass hides (`structureEdits`)
- * also hidden: a marker where the result still shows it, or where that leaves a JSON document
- * invalid, each string or scalar it is in, whole.
+ * `readText`'s result, with every source character the structure pass (`structureEdits`) or the
+ * header-tuple pass (`tupleEdits`) hides also hidden: a marker where the result still shows it, or
+ * where that leaves a JSON document invalid, each string or scalar it is in, whole. Each closed
+ * credential tuple's value in that result then becomes one marker.
  */
 function redactText(text: string): string {
   const read = readText(text)
-  const hidden = apply(source(text), structureEdits(text))
-  return hideUnshown(read, shownBefore(hidden, text.length)).text
+  const hidden = apply(source(text), mergeEdits([...structureEdits(text), ...tupleEdits(text)]))
+  const out = hideUnshown(read, shownBefore(hidden, text.length)).text
+  return splice(out, tupleEdits(out, true))
 }
 
 /**

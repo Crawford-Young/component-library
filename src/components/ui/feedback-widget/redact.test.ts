@@ -2864,6 +2864,120 @@ describe('redactSecrets — names are read after escapes decode (#596)', () => {
   )
 })
 
+describe('redactSecrets — a credential header written as a [name, value] tuple', () => {
+  const S = 'S3CRET'
+  const parses = (text: string): boolean => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+  /** Redacts `text`, asserting the secret is gone and a JSON document stays one. */
+  const expectHidden = (text: string): string => {
+    const out = redactSecrets(text)
+    expect(out).not.toContain(S)
+    if (parses(text)) expect(parses(out), out).toBe(true)
+    return out
+  }
+
+  it.each([
+    ['[["x-api-key","S3CRET"]]', `[["x-api-key","${REDACTED}"]]`],
+    [
+      '[[ "x-api-key" , "S3CRET" ], ["accept","json"]]',
+      `[[ "x-api-key" , "${REDACTED}" ], ["accept","json"]]`,
+    ],
+    ['headers: [["X-Api-Key","S3CRET"]]', `headers: [["X-Api-Key","${REDACTED}"]]`],
+    ["[['x-api-key','S3CRET']]", `[['x-api-key','${REDACTED}']]`],
+    ["headers: [[ 'X-API-KEY' ,\t'S3CRET' ]]", `headers: [[ 'X-API-KEY' ,\t'${REDACTED}' ]]`],
+    ['[["COOKIE","S3CRET"]]', `[["COOKIE","${REDACTED}"]]`],
+    ['[["x-auth-token","S3CRET"]]', `[["x-auth-token","${REDACTED}"]]`],
+    [
+      '[["accept","json"],["X-Csrf-Token","S3CRET"],["content-type","text/plain"]]',
+      `[["accept","json"],["X-Csrf-Token","${REDACTED}"],["content-type","text/plain"]]`,
+    ],
+    [
+      '[["x-api-key","S3CRET"],["accept","json"],["Session-Id","S3CRET"]]',
+      `[["x-api-key","${REDACTED}"],["accept","json"],["Session-Id","${REDACTED}"]]`,
+    ],
+  ])('hides the value of a credential tuple in %j', (text, expected) => {
+    expect(expectHidden(text)).toBe(expected)
+  })
+
+  it.each([
+    ['[["Authorization","Bearer S3CRET"]]', `[["Authorization","${REDACTED}"]]`],
+    ['{"headers":[["cookie","sid=S3CRET"]]}', `{"headers":[["cookie","${REDACTED}"]]}`],
+    ["[['Authorization','Basic S3CRET']]", `[['Authorization','${REDACTED}']]`],
+  ])('hides a value another pass hid in part as one marker: %j', (text, expected) => {
+    expect(expectHidden(text)).toBe(expected)
+  })
+
+  it.each([
+    // An earlier pass hides the name's closing quote, so the result is no tuple any more.
+    "[['token:','Basic S3CRET']]",
+    // A stray quote inside the value: what comes before it is hidden.
+    "[['x-api-key','S3CRET'x']]",
+    JSON.stringify({ log: "[['x-api-key','S3CRET" }),
+    JSON.stringify({ log: '[["x-api-key","S3CRET' }),
+  ])('hides the value of a tuple the result no longer shows whole: %j', (text) => {
+    expectHidden(text)
+  })
+
+  it.each([
+    JSON.stringify([['x-api-key', S]], null, 2),
+    JSON.stringify({ method: 'GET', headers: [['x-api-key', S]] }),
+    JSON.stringify({
+      headers: [
+        ['accept', 'json'],
+        ['X-Api-Key', S],
+        ['x-trace', '1'],
+      ],
+    }),
+    formatConsoleArgs(['fetch', '/api', { headers: [['x-api-key', S]] }]),
+    '[["x-api-key","S3\\"CRET"]]',
+    "[['x-api-key','S3\\'CRET']]",
+    '[["x-api-key","S3CRET',
+    "[['x-api-key','S3CRET",
+    '[["x-api-key","S3CRET\nnext line"]]',
+  ])('hides the value of a credential tuple in %j, keeping JSON valid', (text) => {
+    expectHidden(text)
+  })
+
+  it.each([
+    JSON.stringify({ body: JSON.stringify([['x-api-key', S]]) }),
+    JSON.stringify({ body: JSON.stringify({ headers: [['x-api-key', S]] }) }),
+    JSON.stringify({ outer: JSON.stringify({ inner: JSON.stringify([['X-Api-Key', S]]) }) }),
+    JSON.stringify({ body: JSON.stringify([['x-api-key', S]], null, 2) }),
+    JSON.stringify({ log: "headers: [['x-api-key','S3CRET']]" }),
+    JSON.stringify({ body: `payload ${JSON.stringify([['x-api-key', S]])}` }),
+  ])('hides a credential tuple at any JSON escape level: %j', (text) => {
+    expectHidden(text)
+  })
+
+  it('keeps the quotes of a tuple nested one level down', () => {
+    expect(redactSecrets('{"b":"[[\\"x-api-key\\",\\"S3CRET\\"]]"}')).toBe(
+      `{"b":"[[\\"x-api-key\\",\\"${REDACTED}\\"]]"}`,
+    )
+  })
+
+  it.each([
+    '[["accept","json"]]',
+    "[['accept','json']]",
+    '[["content-type","application/json"],["x-trace","abc"]]',
+    'headers: [["Accept-Language","en"]]',
+  ])('leaves a tuple with no credential name alone: %j', (text) => {
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  it.each(['[["x-api-key",""]]', "[['x-api-key','']]", '{"b":"[[\\"x-api-key\\",\\"\\"]]"}'])(
+    'leaves an empty credential value empty: %j',
+    (text) => {
+      expect(redactSecrets(text)).toBe(text)
+    },
+  )
+})
+
 // One copy below is about this many characters once stringified twice.
 const NESTED_COPY_LENGTH = 32
 
@@ -3165,6 +3279,13 @@ describe('redactSecrets — linear time', () => {
     ['brackets closed by the wrong kind', (n) => '['.repeat(n / 2) + '}'.repeat(n / 2)],
     ['escaped quotes in an open bracket', (n) => `["${'\\"'.repeat(n / 2)}`],
     ['JSON after open brackets', (n) => `${'[ '.repeat(n / 4)}${'["token:","x"] '.repeat(n / 30)}`],
+    // Header tuples (`[name, value]`, fetch's array form of `headers`).
+    ['credential header tuples', (n) => `[${'["x-api-key","a"],'.repeat(n / 18)}[]]`],
+    ['single-quoted header tuples', (n) => `[${"['x-api-key','a'],".repeat(n / 18)}[]]`],
+    ['escaped header tuples', (n) => `"[${'[\\"x-api-key\\",\\"a\\"],'.repeat(n / 22)}[]]"`],
+    ['header tuples with no close', (n) => '["token","'.repeat(n / 10)],
+    ['single-quoted header tuples with no close', (n) => "['token','".repeat(n / 10)],
+    ['header tuples spread out', (n) => `[ ${'"token" , '.repeat(n / 11)}`],
   ])(
     '%s takes time linear in its length',
     (_label, make) => {
