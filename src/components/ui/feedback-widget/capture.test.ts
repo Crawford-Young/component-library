@@ -2087,6 +2087,21 @@ describe('createFeedbackCapture — console', () => {
     expect(c.snapshot().network[0]?.errorBody).not.toContain('S3CRETVALUE')
   })
 
+  it('hides a secret a credential word names across console arguments (#631 review)', () => {
+    const h = makeHarness()
+    const c = capture(h)
+    c.install()
+
+    h.target.console.error('payload', ['token:', 'x S3CRET'])
+    h.target.console.warn('payload', { a: 'token: pwd:', b: { c: 'S3CRET' } })
+    h.target.console.error('token:', 'S3CRET')
+    h.target.console.warn('[', { body: JSON.stringify(['token is', 'S3CRET']) })
+
+    const messages = c.snapshot().console.map((entry) => entry.message)
+    expect(messages).toHaveLength(4)
+    for (const message of messages) expect(message).not.toContain('S3CRET')
+  })
+
   it('clamps bodyLimit so a line plus its truncation marker fits the server field limit', () => {
     const h = makeHarness()
     const c = capture(h, { bodyLimit: 100_000 })
