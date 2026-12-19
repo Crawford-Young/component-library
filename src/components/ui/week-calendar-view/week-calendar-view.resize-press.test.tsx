@@ -127,7 +127,9 @@ describe('WeekCalendarView resize-end of a later-day end back to the column bott
     fireEvent.pointerMove(handle('end'), { clientY: slotY(92), clientX: 100 })
     fireEvent.pointerMove(handle('end'), { clientY: slotY(95), clientX: 100 })
     fireEvent.pointerUp(handle('end'))
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe('2026-05-05T00:00:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).end).toBe(
+      new Date('2026-05-05T00:00:00').toISOString(),
+    )
   })
 
   it('a moved start released back on its seeded slot commits that slot', () => {
@@ -137,7 +139,9 @@ describe('WeekCalendarView resize-end of a later-day end back to the column bott
     fireEvent.pointerMove(handle('start'), { clientY: slotY(38), clientX: 100 })
     fireEvent.pointerMove(handle('start'), { clientY: slotY(40), clientX: 100 })
     fireEvent.pointerUp(handle('start'))
-    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe('2026-05-04T10:00:00')
+    expect((onEventResize.mock.calls[0][0] as CalendarEvent).start).toBe(
+      new Date('2026-05-04T10:00:00').toISOString(),
+    )
   })
 })
 
@@ -195,7 +199,7 @@ describe('WeekCalendarView moved resize-start keeps a minimum length (#388)', ()
     ],
   ] as const)('%s commits its start at the clamp', (_name, event, slots, start) => {
     const resized = dragStart(event, slots)
-    expect([resized.start, resized.end]).toEqual([start, event.end])
+    expect([resized.start, resized.end]).toEqual([new Date(start).toISOString(), event.end])
   })
 
   // A drag whose clamped start equals the original is no change (#392).
