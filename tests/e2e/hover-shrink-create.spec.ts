@@ -15,7 +15,7 @@ const FREED_AREA_RATIO = 0.85
 const DRAG_PX = 40
 const SHRUNK_MAX_RATIO = 0.75
 const CLUSTER_CLEARANCE_PX = 30
-const SHORT_CHIP_EDGE_PX = 2
+const SHORT_CHIP_STRIP_PX = 10
 const RESTORE_MID_MS = 60
 const SLOW_TRANSITION_MS = 2000
 const STRIP_CENTER_PX = 4
@@ -133,18 +133,38 @@ test('a 30-minute chip shrinks only from the lower half of its edge', async ({ p
   await showStory(page)
   const root = shortChip(page)
   const before = (await root.boundingBox())!
-  // Above the strip (it keeps the chip's lower 14px): nothing happens.
+  // Above the strip (it sits between 14px and 22px down the chip): nothing happens.
   await page.mouse.move(before.x + before.width - EDGE_INSET_PX, before.y + before.height / 2 - 8)
   await page.waitForTimeout(RESTORE_MID_MS)
   expect((await root.boundingBox())!.width).toBeCloseTo(before.width, 0)
-  // In the strip it shrinks.
+  // In the strip (above the 6px end handle) it shrinks.
   await page.mouse.move(
     before.x + before.width - EDGE_INSET_PX,
-    before.y + before.height - SHORT_CHIP_EDGE_PX,
+    before.y + before.height - SHORT_CHIP_STRIP_PX,
   )
   await expect
     .poll(async () => (await root.boundingBox())!.width / before.width)
     .toBeLessThan(SHRUNK_MAX_RATIO)
+})
+
+// #263: the strip used to cover the bottom-right 8x6px of the end resize handle on a 30-minute chip.
+const MIN_STRIP_PX = 8
+const SUB_PX = 0.5
+test('a 30-minute chip has an 8px+ strip that does not overlap the end resize handle', async ({
+  page,
+}) => {
+  await showStory(page)
+  const root = shortChip(page)
+  const strip = (await root.locator('[data-hover-edge]').boundingBox())!
+  const handle = (await root.locator('[data-resize=end]').boundingBox())!
+  expect(strip.height).toBeGreaterThanOrEqual(MIN_STRIP_PX - SUB_PX)
+  expect(strip.y + strip.height).toBeLessThanOrEqual(handle.y + SUB_PX)
+  // The handle's bottom-right corner hits the handle, not the strip.
+  const hit = await page.evaluate(
+    ([x, y]) => (document.elementFromPoint(x, y) as HTMLElement | null)?.dataset.resize ?? null,
+    [handle.x + handle.width - EDGE_INSET_PX, handle.y + handle.height - EDGE_INSET_PX],
+  )
+  expect(hit).toBe('end')
 })
 
 // #268: a 15-minute chip is 14px tall, shorter than the cluster, so its strip runs the full
@@ -166,6 +186,54 @@ test('a tall chip shrinks from just below the quick-action cluster', async ({ pa
   await expect
     .poll(async () => (await box(page)).width)
     .toBeLessThan(before.width * SHRUNK_MAX_RATIO)
+})
+
+// #263: the day column has a 1px right border, so its percentage widths resolve against the box
+// without it; the stored unshrunk box must end where the chip really ends, not up to 1px past it.
+const GUTTER_PROBE_PX = 0.5
+test('the chip restores as soon as the pointer is outside its right edge', async ({ page }) => {
+  await showStory(page)
+  const before = await box(page)
+  await hoverEdge(page)
+  await expect
+    .poll(async () => (await box(page)).width)
+    .toBeLessThan(before.width * SHRUNK_MAX_RATIO)
+  await page.mouse.move(before.x + before.width + GUTTER_PROBE_PX, before.y + before.height / 2)
+  await expect.poll(async () => Math.abs((await box(page)).width - before.width)).toBeLessThan(1)
+})
+
+// #263: releasing a move or a resize with the pointer over the chip's right edge must not shrink
+// the chip it just dropped.
+const PLACE_DRAG_PX = 28
+test('a chip dropped by a move does not shrink under the stationary pointer', async ({ page }) => {
+  await showStory(page)
+  const before = await box(page)
+  const x = before.x + before.width - EDGE_INSET_PX
+  const y = before.y + before.height / 2
+  await page.mouse.move(x, y)
+  await expect
+    .poll(async () => (await box(page)).width)
+    .toBeLessThan(before.width * SHRUNK_MAX_RATIO)
+  await page.mouse.down()
+  await page.mouse.move(x, y + PLACE_DRAG_PX, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForTimeout(RESTORE_MID_MS)
+  expect(Math.abs((await box(page)).width - before.width)).toBeLessThan(1)
+})
+
+test('a chip resized to end under the pointer does not shrink', async ({ page }) => {
+  await showStory(page)
+  const before = await box(page)
+  const x = before.x + before.width - EDGE_INSET_PX
+  const y = before.y + before.height - EDGE_INSET_PX
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + PLACE_DRAG_PX, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForTimeout(RESTORE_MID_MS)
+  const after = await box(page)
+  expect(after.height).toBeGreaterThan(before.height)
+  expect(Math.abs(after.width - before.width)).toBeLessThan(1)
 })
 
 test.describe('with motion allowed', () => {

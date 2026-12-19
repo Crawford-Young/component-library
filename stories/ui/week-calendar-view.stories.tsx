@@ -1076,7 +1076,7 @@ export const HoverShrinkCreate: Story = {
     docs: {
       description: {
         story:
-          'With `hoverShrinkCreate`, hovering the right edge of a chip with a mouse or pen shrinks it to 70% of its column slot, and a normal drag in the freed area creates an event beside it. The chip restores when the pointer leaves it or a drag starts or ends. Touch is unchanged, and `prefers-reduced-motion` resizes instantly with no transition. Needs `onEventCreate`; default off. The edge strip starts below the quick-action cluster on a tall chip; a shorter chip keeps at least its lower 14px (`Quick sync`, 30 minutes), and a 15-minute chip (`Stretch`) its whole right edge.',
+          'With `hoverShrinkCreate`, hovering the right edge of a chip with a mouse or pen shrinks it to 70% of its column slot, and a normal drag in the freed area creates an event beside it. The chip restores when the pointer leaves its full-width box or the grid, when a move or resize press on it starts, and when a press is released; it stays shrunk through a create drag. Touch is unchanged, and `prefers-reduced-motion` resizes instantly with no transition. Needs `onEventCreate`; default off. The edge strip starts below the quick-action cluster on a tall chip and stops above the 6px end resize handle; a 30-minute chip (`Quick sync`) keeps an 8px strip between them, and a 15-minute chip (`Stretch`) its whole right edge.',
       },
     },
   },

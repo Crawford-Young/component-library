@@ -202,10 +202,12 @@ export interface CalendarEventChipProps {
   readonly onSelectToggle?: (event: CalendarEvent) => void
   /**
    * Renders an `aria-hidden`, unfocusable strip down the chip's right edge, below the 24px quick-action
-   * cluster (which would otherwise cover it) and above the bottom resize corner; on a chip too short for
-   * that (about 30 minutes) it shrinks to the last 4px at the bottom edge. A mouse or pen pointer
-   * entering it calls this with the chip's bounding box at that moment; touch never does. The view
-   * uses it to shrink the chip and free area beside it for a drag-create. Absent: no strip.
+   * cluster (which would otherwise cover it) and above the 6px bottom resize handle; a 30-minute chip
+   * keeps an 8px strip above the handle (drawn over the cluster's right 8px, which reaches it), and a
+   * chip under 22px tall (15 minutes) gives the handle's corner up so its whole right edge stays
+   * reachable. A mouse or pen pointer entering it calls this with the chip's bounding box at that
+   * moment; touch never does. The view uses it to shrink the chip and free area beside it for a
+   * drag-create. Absent: no strip.
    */
   readonly onEdgeHover?: (chipRect: DOMRect) => void
 }
@@ -983,7 +985,7 @@ export function CalendarEventChip({
                 aria-hidden="true"
                 // Below the 24px cluster on a tall chip; on a shorter one it moves up to keep at
                 // least 14px, so a 15-minute (14px) chip's whole right edge is reachable (#268).
-                className="absolute right-0 top-[clamp(0px,calc(100%-14px),24px)] w-2 bottom-[clamp(0px,calc(100%-28px),6px)]"
+                className="absolute right-0 top-[clamp(0px,calc(100%-14px),24px)] z-20 w-2 bottom-[clamp(0px,calc(100%-22px),6px)]"
                 onPointerEnter={(e) => {
                   if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
                     onEdgeHover(rootRef.current!.getBoundingClientRect())

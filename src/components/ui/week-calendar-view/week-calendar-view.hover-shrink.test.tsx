@@ -121,7 +121,53 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
     expect(strips()).toHaveLength(0)
   })
 
-  it('gates the width transition on motion-safe', () => {
+  it('gates the width transition on motion-safe, on the hovered chip only (#263)', () => {
+    mockChipRect()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={overlapping}
+        onEventCreate={vi.fn()}
+        hoverShrinkCreate
+      />,
+    )
+    // Nothing hovered yet: no chip animates a layout change.
+    expect(chipRoot(/standup/i).className).not.toContain('transition-[width]')
+    expect(chipRoot(/review/i).className).not.toContain('transition-[width]')
+    enter(strips()[0])
+    const cls = chipRoot(/standup/i).className
+    expect(cls).toContain('motion-safe:transition-[width]')
+    expect(cls).toContain('motion-safe:duration-150')
+    expect(chipRoot(/review/i).className).not.toContain('transition-[width]')
+    // It keeps the transition through the restore.
+    fireEvent.pointerMove(grid(), { clientX: 300, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(50% - 2px)')
+    expect(chipRoot(/standup/i).className).toContain('motion-safe:transition-[width]')
+  })
+
+  it('drops the transition when the layout changes, so a re-layout snaps (#263)', () => {
+    mockChipRect()
+    const props = { defaultWeekStart: WED, onEventCreate: vi.fn(), hoverShrinkCreate: true }
+    const { rerender } = render(<WeekCalendarView {...props} events={[solo]} resyncToken={1} />)
+    enter(strips()[0])
+    fireEvent.pointerMove(grid(), { clientX: 300, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/standup/i).className).toContain('transition-[width]')
+    rerender(<WeekCalendarView {...props} events={overlapping} resyncToken={2} />)
+    expect(chipRoot(/standup/i).className).not.toContain('transition-[width]')
+  })
+
+  it('keeps the stored box with the grid when it scrolls while shrunk (#263)', () => {
+    let scrolled = 0
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains('group')) {
+        return { ...CHIP_RECT, top: CHIP_RECT.top - scrolled, bottom: CHIP_RECT.bottom - scrolled }
+      }
+      return this.querySelector(':scope > [data-drag-cell]') !== null
+        ? { ...COLUMN_RECT, top: -scrolled, bottom: 1000 - scrolled }
+        : zeroRect
+    })
     render(
       <WeekCalendarView
         defaultWeekStart={WED}
@@ -130,9 +176,43 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
         hoverShrinkCreate
       />,
     )
-    const cls = chipRoot(/standup/i).className
-    expect(cls).toContain('motion-safe:transition-[width]')
-    expect(cls).toContain('motion-safe:duration-150')
+    enter(strips()[0])
+    // The grid scrolls 30px up: the chip is now at y 20..70 on screen.
+    scrolled = 30
+    fireEvent.pointerMove(grid(), { clientX: 190, clientY: 40, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(70% - 2px)')
+    // 90 was inside the chip before the scroll; now it is below it.
+    fireEvent.pointerMove(grid(), { clientX: 190, clientY: 90, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(100% - 2px)')
+  })
+
+  it('measures the slot against the column without its border (#263)', () => {
+    mockRects()
+    // The day column's 1px right border: percentage widths resolve against 101px of its 102px.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.querySelector(':scope > [data-drag-cell]') !== null ? 102 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.querySelector(':scope > [data-drag-cell]') !== null ? 101 : 0
+    })
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[solo]}
+        onEventCreate={vi.fn()}
+        hoverShrinkCreate
+      />,
+    )
+    enter(strips()[0])
+    // The chip ends at 99 + 1 + 101 - 2 = 199, not 200.
+    fireEvent.pointerMove(grid(), { clientX: 198, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(70% - 2px)')
+    fireEvent.pointerMove(grid(), { clientX: 199.5, clientY: 70, pointerId: 1 })
+    expect(chipRoot(/standup/i).style.width).toBe('calc(100% - 2px)')
   })
 
   it('a mouse entering the strip shrinks the chip to 70% of its slot', () => {
