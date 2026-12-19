@@ -184,6 +184,20 @@ function skipSpace(text: string, start: number): number {
 // it returns or throws.
 const containerScan = { deeper: true, disagreed: false }
 
+// Whether three shapes main read short are read further (`on`): a credential name that is itself
+// a prose value (`token: pwd = S3CRET`, #512: its value too, and in the normalized pass a value
+// after `is`, `token: pwd is S3CRET`) and a prose value that runs into the next JSON string
+// (`["token:", "x S3CRET"]`, #513: that string whole). `met` records whether a reading came
+// across one, so `redactText` reads a text again with them on only then. Only `chainedReading`
+// sets `on`, restoring it (in a `finally`) before it returns or throws; `redactText` clears `met`.
+const chainScan = { on: false, met: false }
+
+/** Whether to read a shape #512 or #513 names further than main did (`chainScan`). */
+function readsChains(): boolean {
+  chainScan.met = true
+  return chainScan.on
+}
+
 /**
  * End of the object or array opening at `start`, whose strings are at escape `level`; brackets
  * in strings don't count, and a lower-level quote (the string around it closed) ends it. A
@@ -447,6 +461,8 @@ const PROSE_SUFFIX_SPAN = 16
 // group 3 is a quote closing the name and group 4 the `:` or `=` separator.
 const PROSE_NAME =
   /(^|[^\w-])([\w-]+)(['"]?)(?:[ \t]{0,8}([:=])[ \t]{0,8}|[ \t]{1,8}(?:is[ \t]{1,8})?)/g
+// PROSE_NAME read only where it starts (`chainedName`).
+const PROSE_NAME_AT = new RegExp(PROSE_NAME.source, 'y')
 const PROSE_VALUE_STOP = /[\s,;&'"}\])]/
 // A value replaced as a JSON string, where the JSON around it needs one.
 const JSON_REDACTED = `"${REDACTED}"`
@@ -464,6 +480,29 @@ interface ProseValue {
  */
 function isProseCredential(name: string, assigned: boolean): boolean {
   return PROSE_SUFFIX.test(name) || (assigned && isCredentialName(name))
+}
+
+/**
+ * Whether a PROSE_NAME match names a value: a credential name, and not a quoted word followed by
+ * another word (`the "password" field`).
+ */
+function namesValue(match: RegExpExecArray): boolean {
+  // Group 4 is the `:` or `=` separator; it is absent for `name value` and `name is value`.
+  const assigned = match[4] !== undefined
+  return (match[3] === '' || assigned) && isProseCredential(match[2], assigned)
+}
+
+/**
+ * Whether the word `value` read after a credential name is itself one, with a separator after it
+ * (`token: pwd = S3CRET`, `token = pwd: S3CRET`, #512): its own value is then read too. The word
+ * is hidden either way, so a secret that ends in a credential suffix (`S3CRETxapikey is`) is never
+ * kept as a name. Its separator ends past the word: `token:pwd:S3CRET` is one word, hidden whole.
+ */
+function chainedName(text: string, value: ProseValue): boolean {
+  if (value.json) return false
+  PROSE_NAME_AT.lastIndex = value.start - 1
+  const match = PROSE_NAME_AT.exec(text)
+  return match !== null && match.index + match[0].length > value.end && namesValue(match)
 }
 
 /**
@@ -599,15 +638,11 @@ function proseValues(text: string, json: boolean): ProseValue[] {
     // password is x`, `field: token: x`), and skipping it would show that name's value. Only a
     // value this pass hides is skipped (below), since nothing in it is shown.
     PROSE_NAME.lastIndex = start - 1
-    // Group 4 is the `:` or `=` separator; it is absent for `name value` and `name is value`.
-    const assigned = match[4] !== undefined
-    // A quoted word followed by another word is not a name: `the "password" field`.
-    if (match[3] !== '' && !assigned) continue
     // An earlier pass's `[redacted]`, bare or in (escaped) quotes, is left as it is.
     const opener = start + backslashRun(text, start)
     const quoted = text.charAt(opener) === '"' || text.charAt(opener) === "'"
     if (text.startsWith(REDACTED, quoted ? opener + 1 : start)) continue
-    if (!isProseCredential(match[2], assigned)) continue
+    if (!namesValue(match)) continue
     // A double quote then `:` after the name closes a JSON key.
     const found = json
       ? valuesInJson(text, start, match[3] === QUOTE && match[4] === ':')
@@ -615,6 +650,11 @@ function proseValues(text: string, json: boolean): ProseValue[] {
     for (const value of found) {
       values.push(value)
       PROSE_NAME.lastIndex = value.end
+    }
+    // A value that is itself a name is read on from as one, its own value after it (#512).
+    const last = found.at(-1)
+    if (last !== undefined && chainedName(text, last) && readsChains()) {
+      PROSE_NAME.lastIndex = last.start - 1
     }
   }
   return values
@@ -664,17 +704,40 @@ function overlapping(tokens: readonly ProseValue[], ranges: readonly ProseValue[
 }
 
 /**
- * Prose values read as prose throughout. A JSON document that reading would leave invalid loses
- * every string or scalar (keys too) the prose reading touched, whole, as `"[redacted]"`, so it
- * hides at least as much and stays valid; elsewhere its values are read inside its JSON strings.
- * Both lists are sorted, so the sort only merges two runs; a JSON-aware value starting where a
- * hidden token does is that same token (a container value starts at its bracket).
+ * Whether one of `values` (in order, disjoint) runs from before a JSON string (`tokens`, in order)
+ * into it and stops inside, so the rest of that string stays shown: `["token:", "x S3CRET"]` read
+ * as prose hides only `", "x` (#513). A scalar is never entered part way: a prose value that
+ * starts outside a string starts at its closing quote, so it is a quoted value running to the
+ * next quote.
+ */
+function runsIntoString(tokens: readonly ProseValue[], values: readonly ProseValue[]): boolean {
+  let t = 0
+  for (const value of values) {
+    while (t < tokens.length && tokens[t].end <= value.end) t += 1
+    const token = tokens.at(t)
+    if (token !== undefined && value.start <= token.start && token.start < value.end) {
+      if (value.end < token.end - 1) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Prose values read as prose throughout. A JSON document that reading would leave invalid, or
+ * where it stops inside a JSON string it ran into (`runsIntoString`), loses every string or scalar
+ * (keys too) the prose reading touched, whole, as `"[redacted]"`, so it hides at least as much and
+ * stays valid; elsewhere its values are read inside its JSON strings. Both lists are sorted, so
+ * the sort only merges two runs; a JSON-aware value starting where a hidden token does is that
+ * same token (a container value starts at its bracket).
  */
 function proseEdits(text: string): Edit[] {
   const prose = proseValues(text, false)
   const read = valueEdits(prose)
-  if (!isJson(text) || isJson(splice(text, read))) return read
-  const hidden = overlapping(jsonTokens(text), prose)
+  if (read.length === 0 || !isJson(text)) return read
+  const tokens = jsonTokens(text)
+  const valid = isJson(splice(text, read))
+  if (valid && !(runsIntoString(tokens, prose) && readsChains())) return read
+  const hidden = overlapping(tokens, prose)
   return valueEdits([...hidden, ...proseValues(text, true)].sort((a, b) => a.start - b.start))
 }
 
@@ -1691,7 +1754,15 @@ function nameValues(
       // match is quadratic in a run of names (`token:token:…`) on engines without that shortcut.
       const tail = chars.slice(Math.max(start, end - PROSE_SUFFIX_SPAN), end)
       const wordNamed = isProseCredential(tail, false)
-      if (wordNamed && next > end) hide(...valueRange(reading, next, false, -1))
+      if (wordNamed && next > end) {
+        const [from, to] = valueRange(reading, next, false, -1)
+        hide(from, to)
+        // Its value comes after an `is` (`token: pwd is S3CRET`, #512), which goes too.
+        const after = nextOnLine(reading, to)
+        if (chars.slice(from, to) === 'is' && after > to && readsChains()) {
+          hide(...valueRange(reading, after, false, -1))
+        }
+      }
     }
     // A value is read for names too (`"token":aCookie: S3CRET`): its edit and theirs merge.
     NORMALIZED_NAME.lastIndex = start
@@ -1950,6 +2021,19 @@ function patternPasses(input: Tracked, deeper = false): Tracked {
   }
 }
 
+/**
+ * The second reading of `raw` (`redactText`), with the shapes of #512 and #513 read further;
+ * `first` is the normalized pass's result on `raw` when they make no difference to it.
+ */
+function chainedReading(raw: Tracked, first: Tracked | undefined): Tracked {
+  chainScan.on = true
+  try {
+    return redactNormalized(patternPasses(first ?? redactNormalized(raw, false), true), true)
+  } finally {
+    chainScan.on = false
+  }
+}
+
 /** The regex passes on `text`, as main had them (exported as the tests' oracle). */
 export function redactPatterns(text: string): string {
   return patternPasses(source(text)).text
@@ -1983,7 +2067,7 @@ const ENCODED_UNIT = /%[0-9A-Fa-f]{2}/
  * Where that leaves a JSON document invalid, every string or scalar a run touched is hidden whole
  * instead, as `"[redacted]"`.
  */
-function hideUnshown(read: Tracked, shown: Int32Array): string {
+function hideUnshown(read: Tracked, shown: Int32Array): Tracked {
   const { text, from, to } = read
   const leaks = (i: number): boolean =>
     from[i] !== -1 && shown[to[i]] - shown[from[i]] < to[i] - from[i]
@@ -2003,11 +2087,11 @@ function hideUnshown(read: Tracked, shown: Int32Array): string {
     done = end
     i = end - 1
   }
-  if (edits.length === 0) return text
-  const out = splice(text, edits)
-  if (!isJson(text) || isJson(out)) return out
+  if (edits.length === 0) return read
+  const out = apply(read, edits)
+  if (!isJson(text) || isJson(out.text)) return out
   const ranges = edits.map(({ start, end }) => ({ start, end, json: true }))
-  return splice(text, valueEdits(overlapping(jsonTokens(text), ranges)))
+  return apply(read, valueEdits(overlapping(jsonTokens(text), ranges)))
 }
 
 /**
@@ -2017,18 +2101,29 @@ function hideUnshown(read: Tracked, shown: Int32Array): string {
  * and any character it still shows that the first hides becomes a marker, so the result never
  * hides less than main's passes do. Where the first normalized pass hides nothing and main's
  * passes read every container as the normalized reading does, the second reading starts from
- * main's result, so it needs no markers.
+ * main's result, so it needs no markers. A text where either reading met a shape of #512 or #513
+ * (`chainScan`) is read once more as the second reading, those shapes read further, and that
+ * result is kept with any character it shows that the result before hides becoming a marker: a
+ * value read further can end before a later name's value that was hidden, which then stays shown.
  */
 function redactText(text: string): string {
+  chainScan.met = false
   const raw = source(text)
+  const first = redactNormalized(raw, false)
+  // The normalized pass met a value after `is`, so it reads differently with `chainScan.on`.
+  const afterIs = chainScan.met
   const main = patternPasses(raw)
   const deeperToo = !containerScan.disagreed
-  const first = redactNormalized(raw, false)
-  if (first === raw && deeperToo) return redactNormalized(main, true).text
-  return hideUnshown(
-    redactNormalized(patternPasses(first, true), true),
-    shownBefore(main, text.length),
-  )
+  const read =
+    first === raw && deeperToo
+      ? redactNormalized(main, true)
+      : hideUnshown(
+          redactNormalized(patternPasses(first, true), true),
+          shownBefore(main, text.length),
+        )
+  if (!chainScan.met) return read.text
+  const again = chainedReading(raw, afterIs ? undefined : first)
+  return hideUnshown(again, shownBefore(read, text.length)).text
 }
 
 /**

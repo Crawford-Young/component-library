@@ -995,6 +995,62 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
   )
 })
 
+describe('redactSecrets — a chained name and the JSON element after a credential word (#512, #513)', () => {
+  const S = 'S3CRET'
+  const parses = (text: string): boolean => {
+    try {
+      JSON.parse(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const chains = [
+    'token: pwd = S3CRET',
+    'token: pwd: S3CRET',
+    'token = pwd: S3CRET',
+    'token: password: S3CRET',
+    'token: pwd is S3CRET',
+  ]
+  it.each(chains)('hides the value of a credential name that is itself a value: %j', (text) => {
+    expect(redactSecrets(text)).not.toContain(S)
+  })
+
+  it.each(chains.map((text) => JSON.stringify({ log: text })))(
+    'hides a chained value inside a JSON string, keeping it valid: %j',
+    (text) => {
+      const out = redactSecrets(text)
+      expect(out).not.toContain(S)
+      expect(parses(out)).toBe(true)
+    },
+  )
+
+  // A value ending in a credential suffix is still hidden as a value, never kept as a name.
+  it.each([
+    'token: S3CRETxapikey is',
+    'token: S3CRETxapikey is OTHER',
+    'token: S3CRETxapikey: OTHER',
+    'token: S3CRETpwd = OTHER',
+    JSON.stringify({ log: 'token: S3CRETxapikey is OTHER' }),
+  ])('never turns a value ending in a credential suffix into a name: %j', (text) => {
+    expect(redactSecrets(text)).not.toContain(S)
+  })
+
+  it.each([
+    '["token:", "S3CRET", 1]',
+    '{"a":"token:","b":"S3CRET"}',
+    '["token:", "x S3CRET", 1]',
+    '["token:", "a b S3CRET"]',
+    '{"a":"token: ","b":"x S3CRET"}',
+    '{"log":["password=", "x S3CRET"],"n":1}',
+  ])('hides the JSON element after a credential word ending a string: %j', (text) => {
+    const out = redactSecrets(text)
+    expect(out).not.toContain(S)
+    expect(parses(out)).toBe(true)
+  })
+})
+
 describe('redactSecrets — escapes stay valid JSON (#509, #514)', () => {
   const S = 'S3CRETVALUE'
   // Long, mixed-case, with digits: a base64 run that is redacted.
