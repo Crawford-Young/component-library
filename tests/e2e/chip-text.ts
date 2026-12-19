@@ -200,11 +200,19 @@ export function chipText(trigger: Locator): Promise<ChipText> {
       // The time's box is the span whose own first text node is the start time (#341): a streak
       // rides the same box after it as an element (its flame, count and sr-only phrase), so the
       // box's whole text is not a bare time on a streak chip.
-      const timeEl = Array.from(button.querySelectorAll<HTMLElement>('span')).find(
+      const startEl = Array.from(button.querySelectorAll<HTMLElement>('span')).find(
         (s) =>
           s.firstChild?.nodeType === Node.TEXT_NODE &&
           /^\d{1,2}:\d{2}$/.test(s.firstChild.textContent ?? ''),
       )
+      // #604: on a streak chip the aria-hidden start text sits in its own span first in the
+      // time's box, so the box is its parent.
+      const timeEl =
+        startEl?.getAttribute('aria-hidden') === 'true' &&
+        startEl.parentElement?.tagName === 'SPAN' &&
+        startEl.parentElement.firstChild === startEl
+          ? startEl.parentElement
+          : startEl
       let time: 'whole' | 'gone' | 'cut' | null = null
       if (timeEl !== undefined) {
         const r = timeEl.getBoundingClientRect()

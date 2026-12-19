@@ -291,7 +291,7 @@ for (const width of [390, 768]) {
     test('a tap on the chip below a selected one lands on that chip', async ({ page }) => {
       await showStory(page, DENSE_WEEK, '09090b', true)
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-      const stretch = page.getByRole('button', { name: /^Stretch\s*6:30/ })
+      const stretch = page.getByRole('button', { name: /^Stretch\s*,\s*6:30/ })
       const stretchRoot = stretch.locator('xpath=..')
       const box = (await stretch.boundingBox())!
       const init = { pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true, button: 0 }
@@ -305,7 +305,7 @@ for (const width of [390, 768]) {
       await expect(stretchRoot.getByRole('checkbox')).toHaveCount(0)
       const before = await stretch.ariaSnapshot()
 
-      const breakfast = page.getByRole('button', { name: /^Breakfast\s*6:45/ })
+      const breakfast = page.getByRole('button', { name: /^Breakfast\s*,\s*6:45/ })
       const hitsBreakfast = await breakfast.evaluate((btn) => {
         const r = btn.getBoundingClientRect()
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
@@ -410,7 +410,9 @@ function textCentres(trigger: HTMLElement): Point[] {
   const points: Point[] = []
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const el = node.parentElement!
-    if (node.textContent!.trim() === '' || el.closest('.sr-only, [aria-hidden="true"]') !== null) {
+    // The start time is aria-hidden yet visible (#604); only the zero-width break opportunity
+    // and the sr-only range are not text a user can aim at.
+    if (node.textContent!.replace(/\u200b/g, '').trim() === '' || el.closest('.sr-only') !== null) {
       continue
     }
     const range = document.createRange()
@@ -468,10 +470,10 @@ for (const width of [1280, 1600]) {
       page,
     }) => {
       await showStory(page, DENSE_WEEK, '09090b', true)
-      const waters = page.getByRole('button', { name: /^Water/ })
+      const waters = page.getByRole('button', { name: /^Water\b/ })
       const before = await waters.count()
       // Monday is the leftmost day carrying a 10:00 Water.
-      const tens = page.getByRole('button', { name: /^Water\s*10:00/ })
+      const tens = page.getByRole('button', { name: /^Water\s*,\s*10:00/ })
       const lefts = await tens.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x))
       const monday = tens.nth(lefts.indexOf(Math.min(...lefts)))
       const [, time] = await monday.evaluate(textCentres)
