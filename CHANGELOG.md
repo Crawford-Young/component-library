@@ -1,5 +1,19 @@
 # @cy/ui
 
+## 0.52.0
+
+### Minor Changes
+
+- 2b29486: `WeekCalendarView` `onEventClick` takes an optional second argument, `CalendarEventClickInfo` (#383): `source` (the stored event, with its real id, `start` and `end`), `occurrence` (the whole occurrence the clicked piece belongs to, never clipped to a day), `isOverflow` and `isRecurrence`. The first argument is unchanged, so a callback taking one argument keeps working: a continuation piece still arrives as `<id>:overflow:<date>` and a series instance as `<id>:recur:<date>`.
+
+### Patch Changes
+
+- 2f572da: `CalendarEventChip` no longer reads its start time twice in its accessible name: when only the start time shows, the visible text is `aria-hidden` and the sr-only range carries it ("Team standup, 9:00–9:30 AM").
+- 068e3bc: `hoverShrinkCreate` follow-ups (#263): a 30-minute chip's edge strip is 8px tall and no longer covers the end resize handle's corner; the stored unshrunk box follows the grid when it scrolls; its width now excludes the day column's 1px border (the chip restores the moment the pointer leaves it); only the chip the pointer shrank animates its width; the gutter pixels are one shared constant.
+- 50ccddc: `WeekCalendarView`: a second finger lifting outside the grid no longer clears the first finger's pending or engaged chip drag.
+- 49170ea: `FeedbackWidget` redaction hides more credentials in prose. When a credential name is itself the value of another (`token: pwd: S3CRET`, `token = pwd: S3CRET`, `token: pwd is S3CRET`), the second name's value is now hidden too, as plain text and inside a JSON string (`:`, `=` and lower-case `is` separators; URL-encoded `is` chains are not covered). A value that ends like a credential name (`S3CRETxapikey is …`) is still hidden as a value and never kept as a name. When the whole captured text is one JSON document and a credential word ends one of its strings with the value in the next string (`["token:", "x S3CRET"]`, `{"log":["password=", "x S3CRET"]}`), that next string is now hidden and the document stays valid JSON. Text that was hidden before is still hidden.
+- 2b29486: `WeekCalendarView` resize writes the moved edge as a `toISOString()` instant (`...Z`) instead of offset-less local text (#399), matching the Time semantics invariant and the untouched edge's stored form. A consumer comparing the committed `start` / `end` as strings should compare `new Date(x).getTime()`.
+
 ## 0.51.2
 
 ### Patch Changes
