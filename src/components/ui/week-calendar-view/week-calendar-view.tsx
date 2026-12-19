@@ -579,15 +579,23 @@ interface TimeGutterLabelProps {
   readonly use24h: boolean
 }
 
+function subscribeNever(): () => void {
+  return () => undefined
+}
+
 function TimeGutterLabel({
   hourStart,
   hourCount,
   use24h,
 }: TimeGutterLabelProps): React.ReactElement | null {
-  const [mounted, setMounted] = React.useState(false)
+  // false on the server and the hydrating render, true after: no mismatched time line.
+  const mounted = React.useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  )
   const [now, setNow] = React.useState(() => new Date())
   React.useEffect(() => {
-    setMounted(true)
     const id = setInterval(() => setNow(new Date()), MS_PER_MINUTE)
     return () => clearInterval(id)
   }, [])
@@ -1326,7 +1334,9 @@ export function WeekCalendarView({
   const expandedKey = expandedDay ? formatDateISO(expandedDay) : null
   const reportedKey = React.useRef<string | null>(null)
   const onExpandedDayChangeRef = React.useRef(onExpandedDayChange)
-  onExpandedDayChangeRef.current = onExpandedDayChange
+  React.useEffect(() => {
+    onExpandedDayChangeRef.current = onExpandedDayChange
+  }, [onExpandedDayChange])
   React.useEffect(() => {
     if (expandedKey === reportedKey.current) return
     reportedKey.current = expandedKey
@@ -1365,24 +1375,19 @@ export function WeekCalendarView({
   // Deferred while a drag is active so an in-flight drag's local optimistic state isn't
   // clobbered mid-gesture; applied once the drag returns to idle, reading `events` as of
   // that later moment via the second effect's own closure (not captured at token-change time).
-  const prevResyncTokenRef = React.useRef(resyncToken)
+  const [seenResyncToken, setSeenResyncToken] = React.useState(resyncToken)
   const [resyncPending, setResyncPending] = React.useState(false)
-  React.useEffect(() => {
-    if (resyncToken !== prevResyncTokenRef.current) {
-      prevResyncTokenRef.current = resyncToken
-      if (dragMode.type === 'idle') {
-        setLocalEvents(events)
-      } else {
-        setResyncPending(true)
-      }
-    }
-  }, [resyncToken, dragMode.type, events])
-  React.useEffect(() => {
-    if (resyncPending && dragMode.type === 'idle') {
-      setResyncPending(false)
+  if (resyncToken !== seenResyncToken) {
+    setSeenResyncToken(resyncToken)
+    if (dragMode.type === 'idle') {
       setLocalEvents(events)
+    } else {
+      setResyncPending(true)
     }
-  }, [dragMode.type, resyncPending, events])
+  } else if (resyncPending && dragMode.type === 'idle') {
+    setResyncPending(false)
+    setLocalEvents(events)
+  }
 
   const gridRef = React.useRef<HTMLDivElement>(null)
   // The clientY of the last press in the grid, recorded in the capture phase so it is set before a
@@ -1930,7 +1935,7 @@ export function WeekCalendarView({
   // Every timed event on the shown days fits, so none is clamped to an edge or drawn off the grid.
   // A whole-day piece covers its whole day, so it never grows the window (#424): it is drawn cut
   // to the window instead, below.
-  const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = React.useMemo(
+  const effectiveWindow = React.useMemo(
     () =>
       fixedWindow
         ? { hourStart: baseHourStart, hourCount: baseHourCount }
@@ -1942,13 +1947,14 @@ export function WeekCalendarView({
           ),
     [fixedWindow, baseHourStart, baseHourCount, dayLayouts],
   )
+  const { hourStart: effectiveHourStart, hourCount: effectiveHourCount } = effectiveWindow
   // The window a whole-day piece is cut to: the grid's, fixed or grown (#424).
   const continuationWindow = React.useMemo<MinuteWindow>(
     () => ({
-      start: effectiveHourStart * MINUTES_PER_HOUR,
-      end: (effectiveHourStart + effectiveHourCount) * MINUTES_PER_HOUR,
+      start: effectiveWindow.hourStart * MINUTES_PER_HOUR,
+      end: (effectiveWindow.hourStart + effectiveWindow.hourCount) * MINUTES_PER_HOUR,
     }),
-    [effectiveHourStart, effectiveHourCount],
+    [effectiveWindow],
   )
 
   function pointerToSlot(clientY: number): number {
@@ -2144,6 +2150,7 @@ export function WeekCalendarView({
           aria-label="Selected events"
           className="flex flex-wrap items-center gap-2 border-b px-2 py-1.5"
         >
+          {/* eslint-disable-next-line react-hooks/refs -- false positive: ctx closures touch deletedHistoryRef only when a toolbar handler calls them, never during render */}
           {selectionToolbar(selectionCtx)}
         </div>
       )}

@@ -133,6 +133,7 @@ export function DataTable<TData>({
     onExpandedChange?.(updater)
   }
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's useReactTable returns unmemoizable functions; React Compiler skips this component by design
   const table = useReactTable({
     data,
     columns,
