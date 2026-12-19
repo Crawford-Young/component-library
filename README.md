@@ -358,7 +358,7 @@ import { AppShell, BottomNav, BottomNavItem, Sidebar, SidebarItem, TopBar } from
 - Up to 5 items: each fills an equal share of the bar, icon over label, at least 44px. The current one gets `aria-current="page"` and the accent icon pill. Without `asChild` an item is an `<a href>`; with it, a framework `Link` or a `<button>` (a "More" sheet trigger) takes the item's classes and content.
 - The bar is a `<nav>` named "Main navigation" (`aria-label` overrides), the same name as the `Sidebar`'s nav; only one of the two is ever displayed.
 - The safe-area insets are 0 unless the page opts in with `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`. With it, the bar extends under the home indicator and pads its items above it; without it the bar is 64px.
-- Pairing with `ChatFab`: pass `bottomOffset="4rem"` so the FAB clears the bar. The offset applies at every width while `BottomNav` hides at `md`, so the FAB sits that much higher at `md` and up too; branch on your own breakpoint (e.g. a media-query hook) if it must drop back.
+- Pairing with `ChatFab`: pass `bottomOffset="4rem"` so the FAB clears the bar. The offset applies at every width while `BottomNav` hides at `md`, so add `className="md:bottom-6"` to drop the lift from `md` up.
 - Used without `AppShell`, `BottomNav` still fixes itself to the bottom and hides at `md`; pad the scrolling content yourself with `pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0`.
 
 ## Splash → app handoff

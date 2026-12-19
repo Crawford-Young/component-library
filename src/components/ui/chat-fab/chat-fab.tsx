@@ -18,7 +18,8 @@ export interface ChatFabProps {
    * (`bottom-6`, no inline style); a non-finite number or blank string counts as absent. A string
    * must carry a unit: a unitless `'64'` is an invalid length, so `bottom` falls back to `auto`.
    * The `bottom` is a class, so a responsive `className` wins at its breakpoint: over a `BottomNav`
-   * (`md:hidden`) pass `className="md:bottom-6"` to drop the lift from `md` up. Ignored for
+   * (`md:hidden`) pass `className="md:bottom-6"` to drop the lift from `md` up. A non-responsive
+   * `bottom-*` or `inset-*` in `className` replaces the lift at every width. Ignored for
    * `position="static"`. Pass the bar's height; if the bar already pads for the safe area, pass
    * its height without that padding.
    */
@@ -28,6 +29,7 @@ export interface ChatFabProps {
 
 const BOTTOM_OFFSET_VAR = '--chat-fab-bottom-offset'
 // Written out in full: Tailwind only emits a class it finds as a literal in the source.
+// The var name inside must match BOTTOM_OFFSET_VAR; change the two together.
 const OFFSET_BOTTOM =
   'bottom-[calc(1.5rem+var(--chat-fab-bottom-offset)+env(safe-area-inset-bottom,0px))]'
 
