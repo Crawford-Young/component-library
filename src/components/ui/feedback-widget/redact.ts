@@ -2114,7 +2114,6 @@ const DANGLING_NAME = /(?<![\w-])([\w-]+)(['"]?)(?:\s*([:=])|\s+(?:is\b)?)\s*$/i
 const DANGLING_SPAN = 256
 // What lies between a JSON string and the value it names: punctuation and keys.
 const VALUE_GAP = `${JSON_SPACE},:]}`
-const CONTAINER_CLOSE = ']}'
 const JSON_START = '{["'
 const JSON_ESCAPES: Readonly<Record<string, string>> = {
   b: '\b',
@@ -2209,23 +2208,18 @@ function namesNext(content: string): boolean {
 
 /**
  * The first value of the JSON document `text` after `start` that is no key, past any punctuation:
- * a string that closes its container still names the next element (`[["token:"], "S3CRET"]`), but
- * not another key's value (`{"a": ["token:"], "b": 1}`); undefined at the end or at such a key.
+ * a string that closes its container still names what follows it, the next element or the next
+ * key's value (`{"a": {"b": "token: pwd:"}, "c": "S3CRET"}`); undefined at the end.
  */
 function nextJsonValue(text: string, start: number): ProseValue | undefined {
   let i = start
-  let closed = false
   for (;;) {
-    while (i < text.length && VALUE_GAP.includes(text.charAt(i))) {
-      if (CONTAINER_CLOSE.includes(text.charAt(i))) closed = true
-      i += 1
-    }
+    while (i < text.length && VALUE_GAP.includes(text.charAt(i))) i += 1
     if (i === text.length) return undefined
     const end = jsonValueEnd(text, i, 0)
     if (text.charAt(i) !== QUOTE || text.charAt(skipSpace(text, end)) !== ':') {
       return { start: i, end, json: true }
     }
-    if (closed) return undefined
     i = end
   }
 }

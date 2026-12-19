@@ -877,8 +877,9 @@ describe('redactSecrets — prose in JSON strings keeps the JSON valid (#499)', 
     expect(redactSecrets(`{"msg":"invalid token ","code":401}`)).toBe(
       `{"msg":${quoted},${quoted}:401}`,
     )
+    // Over-redaction is accepted (owner ruling 2026-12-17): a name closing its container names the next value.
     expect(redactSecrets(`{"a":["token:"],"b":[1, "x"]}`)).toBe(
-      `{"a":[${quoted}],${quoted}:[1, "x"]}`,
+      `{"a":[${quoted}],${quoted}:[1, "${REDACTED}"]}`,
     )
     expect(redactSecrets('"password: "')).toBe(quoted)
     expect(redactSecrets(`{"my basid:":"${S}","n":1}`)).toBe(`{${quoted}:${quoted},"n":1}`)
@@ -1077,6 +1078,7 @@ describe('redactSecrets — residual chained and nested shapes (#631 review)', (
     '{"a":"token: pwd:","b":"S3CRET"}',
     '{"a":"token is pwd is","b":"S3CRET"}',
     '{"log":["token: pwd:","S3CRET"],"n":1}',
+    '{"a":{"b":"token: pwd:"},"c":"S3CRET"}',
   ])('(a) hides the next JSON string after a chained name ending a string: %j', expectHidden)
 
   it.each([
