@@ -1,5 +1,16 @@
 # @cy/ui
 
+## 0.53.0
+
+### Minor Changes
+
+- 490e4bb: `AppShellProps` is now exported from the barrel. `ChatFab` `bottomOffset` sets `bottom` through a class instead of inline style, so a responsive `className` such as `md:bottom-6` undoes the lift from `md` up (for a `BottomNav`); a non-responsive `bottom-*` or `inset-*` in `className` now replaces the lift. `WeekCalendarView` chips no longer show the grab cursor on a view with `onEventEdit` but no `onEventMove` (new `CalendarEventChip` `grabCursor` prop, default `true`).
+
+### Patch Changes
+
+- aa142f2: Feedback redaction now hides the value of a credential header written as a `[name, value]` tuple (fetch's array form of `headers`, e.g. `[["x-api-key","…"]]`), double- or single-quoted, at any JSON escape level.
+- 75159b3: Narrow the `tailwindcss` peer range from `^3 || ^4` to `^3.4.19 || ^4`. The components use Tailwind 3.4 features (`has-*`, `forced-colors:`, `size-*`, the `min-w-*` / `min-h-*` spacing scale, `dvh`, the `/15` opacity step), so 3.0 to 3.3 silently dropped those styles, and 3.4.0 to 3.4.18 compile the calendar chip's `not(...) and (max-width: ...)` container variants as `max - width`, so a locked narrow chip kept its resting lock and title reserve.
+
 ## 0.52.0
 
 ### Minor Changes
