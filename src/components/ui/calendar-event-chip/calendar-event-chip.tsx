@@ -796,9 +796,14 @@ export function CalendarEventChip({
       : showStartTime
         ? displayStartTime
         : null
+  // The sr-only range below already names the start time: the visible start alone is hidden from
+  // the name so it is not read twice (#604).
+  const startTimeOnly = !continuesAllDay && !showTimeRange && showStartTime
+  // The streak stays in the name, so with one the hidden text gets its own span.
+  const hideWrapper = startTimeOnly && !showStreak ? true : undefined
   const timeContent = (
     <>
-      {timeText}
+      {startTimeOnly && showStreak ? <span aria-hidden="true">{timeText}</span> : timeText}
       {showStreak && <InlineStreak streak={event.streak!} />}
     </>
   )
@@ -913,7 +918,9 @@ export function CalendarEventChip({
                 {timeText !== null && (
                   <span className="h-[1lh] min-w-0 overflow-hidden text-[9px]">
                     <span aria-hidden="true">{'\u200b'}</span>
-                    <span className="inline-block whitespace-nowrap">{timeContent}</span>
+                    <span className="inline-block whitespace-nowrap" aria-hidden={hideWrapper}>
+                      {timeContent}
+                    </span>
                   </span>
                 )}
               </div>
@@ -938,7 +945,9 @@ export function CalendarEventChip({
                       textless,
                     )}
                   >
-                    <span className="shrink-0 whitespace-nowrap">{timeContent}</span>
+                    <span className="shrink-0 whitespace-nowrap" aria-hidden={hideWrapper}>
+                      {timeContent}
+                    </span>
                   </div>
                 )}
               </>

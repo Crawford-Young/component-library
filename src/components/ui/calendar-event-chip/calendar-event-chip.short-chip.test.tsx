@@ -48,7 +48,7 @@ describe('#345: a short chip with room for two lines shows its time on the secon
     const opportunity = box.firstElementChild!
     expect(opportunity.textContent).toBe('\u200b')
     expect(opportunity).toHaveAttribute('aria-hidden', 'true')
-    expect(trigger()).toHaveAccessibleName(/^Stretch\s*7:00\s*,\s*7:00–7:15 AM$/)
+    expect(trigger()).toHaveAccessibleName(/^Stretch\s*,\s*7:00–7:15 AM$/)
   })
 
   // No size containment: it zeroed an auto-width chip's intrinsic width (8px of padding).

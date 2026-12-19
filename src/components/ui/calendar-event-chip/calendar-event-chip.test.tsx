@@ -44,13 +44,13 @@ describe('CalendarEventChip', () => {
 
   it('trigger name comes from content: no aria-label, starts with title, includes time range', () => {
     render(<CalendarEventChip event={event} style={style} />)
-    const btn = screen.getByRole('button', { name: 'Team standup 9:00 , 9:00–9:30 AM' })
+    const btn = screen.getByRole('button', { name: 'Team standup , 9:00–9:30 AM' })
     expect(btn).not.toHaveAttribute('aria-label')
   })
 
   it('short chip (no visible time) still exposes the time range, sr-only and after visible text', () => {
     render(<CalendarEventChip event={event} style={{ ...style, height: '3%' }} />)
-    const btn = screen.getByRole('button', { name: 'Team standup 9:00 , 9:00–9:30 AM' })
+    const btn = screen.getByRole('button', { name: 'Team standup , 9:00–9:30 AM' })
     expect(btn).not.toHaveAttribute('aria-label')
     const srRange = Array.from(btn.querySelectorAll('.sr-only')).find((el) =>
       /9:00–9:30 AM/.test(el.textContent ?? ''),
@@ -79,7 +79,7 @@ describe('CalendarEventChip', () => {
       />,
     )
     expect(
-      screen.getByRole('button', { name: 'Team standup 9:00 Room 5 , 9:00–9:30 AM' }),
+      screen.getByRole('button', { name: 'Team standup Room 5 , 9:00–9:30 AM' }),
     ).toBeInTheDocument()
   })
 
@@ -648,7 +648,7 @@ describe('CalendarEventChip', () => {
 
     it('chip name contains the 24h time range when use24h is set', () => {
       render(<CalendarEventChip event={event} style={style} use24h />)
-      const btn = screen.getByRole('button', { name: 'Team standup 09:00 , 09:00–09:30' })
+      const btn = screen.getByRole('button', { name: 'Team standup , 09:00–09:30' })
       expect(btn).not.toHaveAttribute('aria-label')
     })
 
@@ -673,7 +673,7 @@ describe('CalendarEventChip', () => {
     it('defaults to 12h format when use24h is omitted', () => {
       render(<CalendarEventChip event={event} style={style} />)
       expect(
-        screen.getByRole('button', { name: 'Team standup 9:00 , 9:00–9:30 AM' }),
+        screen.getByRole('button', { name: 'Team standup , 9:00–9:30 AM' }),
       ).toBeInTheDocument()
     })
   })
@@ -1441,7 +1441,7 @@ describe('inline complete circle', () => {
         <CalendarEventChip event={{ ...event, streak: 3 }} style={style} />,
       )
       expect(
-        screen.getByRole('button', { name: 'Team standup 9:00 3-day streak , 9:00–9:30 AM' }),
+        screen.getByRole('button', { name: 'Team standup 3-day streak , 9:00–9:30 AM' }),
       ).toBeVisible()
       expect(container.querySelector('[aria-label*="streak"]')).toBeNull()
       expect(
@@ -1673,7 +1673,7 @@ describe('multi-select (company-ops#33)', () => {
   it('a selected chip draws a ring and names itself ", selected" without aria-pressed', () => {
     const { container } = render(<CalendarEventChip event={event} style={style} selected />)
     const trigger = screen.getByRole('button', {
-      name: 'Team standup 9:00 , 9:00–9:30 AM , selected',
+      name: 'Team standup , 9:00–9:30 AM , selected',
     })
     expect(trigger).not.toHaveAttribute('aria-pressed')
     expect((container.firstChild as HTMLElement).className).toContain('ring-2')
@@ -2043,12 +2043,12 @@ describe('dense calendar chips (#268)', () => {
       expect(time).not.toHaveClass('truncate')
     })
 
-    it('a wrapped-away time stays in the accessible name', () => {
+    it('a wrapped-away time is named once, by the range (#604): the visible start is aria-hidden', () => {
       render(<CalendarEventChip event={quarter} style={gridStyle} />)
       const time = screen.getByText('7:00')
-      expect(time).not.toHaveAttribute('aria-hidden')
+      expect(time).toHaveAttribute('aria-hidden', 'true')
       expect(time).not.toHaveClass('hidden')
-      expect(trigger()).toHaveAccessibleName(/7:00–7:15 AM/)
+      expect(trigger()).toHaveAccessibleName(/^Stretch\s*,\s*7:00–7:15 AM$/)
     })
 
     it('a one-line chip has no vertical padding and a line height that fits 14px', () => {
@@ -2150,7 +2150,7 @@ describe('dense calendar chips (#268)', () => {
     it('keeps the accessible name: title, then the time range, then state', () => {
       render(<CalendarEventChip event={{ ...quarter, locked: true }} style={gridStyle} selected />)
       expect(trigger()).toHaveAccessibleName(
-        /^Stretch\s*7:00\s*,\s*7:00–7:15 AM\s*,\s*locked\s*,\s*selected$/,
+        /^Stretch\s*,\s*7:00–7:15 AM\s*,\s*locked\s*,\s*selected$/,
       )
     })
 
@@ -2458,7 +2458,7 @@ describe('text-less narrow chips (#289)', () => {
   it('keeps the text in the accessible name: clipped, never display:none or aria-hidden', () => {
     render(<CalendarEventChip event={tall} style={gridStyle} />)
     const trigger = screen.getByRole('button', { name: /^team standup/i })
-    expect(trigger).toHaveAccessibleName('Team standup 9:00 Room 4 , 9:00–10:00 AM')
+    expect(trigger).toHaveAccessibleName('Team standup Room 4 , 9:00–10:00 AM')
     for (const el of trigger.querySelectorAll('*')) {
       expect(el.className).not.toMatch(/@container\(max-width:[\d.]+px\)\]:(hidden|invisible)/)
     }
