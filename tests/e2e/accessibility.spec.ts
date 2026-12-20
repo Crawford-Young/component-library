@@ -54,6 +54,9 @@ const stories = [
   { name: 'DatePicker', id: 'inputs-datepicker--default' },
   { name: 'MiniMonth', id: 'inputs-minimonth--default' },
   { name: 'MiniMonth Interactive', id: 'inputs-minimonth--interactive' },
+  { name: 'MiniMonth SelectHeader', id: 'inputs-minimonthselectheader--select-header' },
+  { name: 'MiniMonth Touch', id: 'inputs-minimonthselectheader--touch' },
+  { name: 'MiniMonth CustomHeader', id: 'inputs-minimonthselectheader--custom-header' },
   { name: 'CalendarViewSwitcher', id: 'inputs-calendarviewswitcher--default' },
   { name: 'CalendarViewSwitcher Touch', id: 'inputs-calendarviewswitcher--touch' },
   { name: 'MonthCalendarView', id: 'data-monthcalendarview--default' },
@@ -96,6 +99,10 @@ const stories = [
   {
     name: 'WeekCalendarView AllDay',
     id: 'data-weekcalendarview--all-day',
+  },
+  {
+    name: 'WeekCalendarView AllDayClickable',
+    id: 'data-weekcalendarview--all-day-clickable',
   },
   {
     name: 'WeekCalendarView AllHoursToggle',
@@ -411,6 +418,9 @@ const lightToneStories = [
   // #249: compact size in a phone column.
   { name: 'TimeInput Compact', id: 'ui-timeinput--compact' },
   { name: 'MiniMonth', id: 'inputs-minimonth--default' },
+  { name: 'MiniMonth SelectHeader', id: 'inputs-minimonthselectheader--select-header' },
+  { name: 'MiniMonth Touch', id: 'inputs-minimonthselectheader--touch' },
+  { name: 'MiniMonth CustomHeader', id: 'inputs-minimonthselectheader--custom-header' },
   { name: 'CalendarViewSwitcher', id: 'inputs-calendarviewswitcher--default' },
   { name: 'MonthCalendarView', id: 'data-monthcalendarview--default' },
   { name: 'MonthCalendarView WithSelection', id: 'data-monthcalendarview--with-selection' },
@@ -552,6 +562,10 @@ const lightToneStories = [
   {
     name: 'WeekCalendarView AllDay',
     id: 'data-weekcalendarview--all-day',
+  },
+  {
+    name: 'WeekCalendarView AllDayClickable',
+    id: 'data-weekcalendarview--all-day-clickable',
   },
   {
     name: 'WeekCalendarView AllHoursToggle',

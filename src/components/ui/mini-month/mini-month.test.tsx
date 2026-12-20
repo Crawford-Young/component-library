@@ -2,7 +2,9 @@ import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MiniMonth } from './mini-month'
+import { FOCUS_BANDS } from '@/lib/focus'
+import * as barrel from '../../../index'
+import { MiniMonth, type MiniMonthHeaderContext } from './mini-month'
 
 const dec6 = new Date(2026, 11, 6) // Sunday
 
@@ -172,5 +174,167 @@ describe('MiniMonth', () => {
     )
     expect(ref.current).toBe(screen.getByTestId('mm'))
     expect(ref.current).toHaveClass('x')
+  })
+
+  it('moves with Home, End, PageUp and PageDown', async () => {
+    const user = userEvent.setup()
+    render(<MiniMonth value={new Date(2026, 11, 9)} onValueChange={() => {}} />)
+    screen.getByRole('button', { name: 'Wednesday, December 9, 2026' }).focus()
+    await user.keyboard('{Home}')
+    expect(screen.getByRole('button', { name: 'Sunday, December 6, 2026' })).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(screen.getByRole('button', { name: 'Saturday, December 12, 2026' })).toHaveFocus()
+    await user.keyboard('{PageDown}')
+    expect(screen.getByText('January 2027')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tuesday, January 12, 2027' })).toHaveFocus()
+    await user.keyboard('{PageUp}{PageUp}')
+    expect(screen.getByRole('button', { name: 'Thursday, November 12, 2026' })).toHaveFocus()
+  })
+
+  it('clamps the day when PageDown lands in a shorter month', async () => {
+    const user = userEvent.setup()
+    render(<MiniMonth value={new Date(2026, 0, 31)} onValueChange={() => {}} />)
+    screen.getByRole('button', { name: 'Saturday, January 31, 2026' }).focus()
+    await user.keyboard('{PageDown}')
+    expect(screen.getByRole('button', { name: 'Saturday, February 28, 2026' })).toHaveFocus()
+  })
+
+  it('takes Home and End from the Monday row start when weekStartsOn is 1', async () => {
+    const user = userEvent.setup()
+    render(<MiniMonth value={new Date(2026, 11, 6)} onValueChange={() => {}} weekStartsOn={1} />)
+    screen.getByRole('button', { name: 'Sunday, December 6, 2026' }).focus()
+    await user.keyboard('{Home}')
+    expect(screen.getByRole('button', { name: 'Monday, November 30, 2026' })).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(screen.getByRole('button', { name: 'Sunday, December 6, 2026' })).toHaveFocus()
+  })
+
+  it('sizes every control 44px and widens the root for size="touch"', () => {
+    const { rerender } = render(
+      <MiniMonth value={dec6} onValueChange={() => {}} data-testid="mm" />,
+    )
+    expect(screen.getByTestId('mm')).toHaveClass('w-64')
+    expect(screen.getByRole('button', { name: 'Next month' })).toHaveClass('size-8')
+    rerender(<MiniMonth value={dec6} onValueChange={() => {}} data-testid="mm" size="touch" />)
+    expect(screen.getByTestId('mm')).toHaveClass('w-[308px]')
+    expect(screen.getByTestId('mm')).not.toHaveClass('w-64')
+    for (const el of [
+      screen.getByRole('button', { name: 'Next month' }),
+      screen.getByRole('button', { name: 'Previous month' }),
+      screen.getByRole('button', { name: 'Sunday, December 6, 2026' }),
+      screen.getAllByRole('columnheader')[0],
+    ]) {
+      expect(el).toHaveClass('size-11')
+      expect(el).not.toHaveClass('size-8')
+    }
+  })
+
+  it('renders a custom header from the context and announces the month', async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    const seen: MiniMonthHeaderContext[] = []
+    render(
+      <MiniMonth
+        value={dec6}
+        onValueChange={onValueChange}
+        renderHeader={(ctx) => {
+          seen.push(ctx)
+          return (
+            <div data-testid="hdr">
+              <span>{ctx.displayed.getMonth()}</span>
+              <button type="button" onClick={() => ctx.showMonth(2028, 13)}>
+                jump
+              </button>
+              <button type="button" onClick={ctx.showNextMonth}>
+                fwd
+              </button>
+              <button type="button" onClick={ctx.showPreviousMonth}>
+                back
+              </button>
+            </div>
+          )
+        }}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Next month' })).not.toBeInTheDocument()
+    const live = screen.getByText('December 2026')
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    expect(live).toHaveClass('sr-only')
+    expect(seen[0]).toMatchObject({ label: 'December 2026', size: 'default' })
+    await user.click(screen.getByRole('button', { name: 'fwd' }))
+    expect(screen.getByText('January 2027')).toHaveClass('sr-only')
+    await user.click(screen.getByRole('button', { name: 'back' }))
+    expect(screen.getByText('December 2026')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'jump' }))
+    expect(screen.getByText('February 2029')).toBeInTheDocument()
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('exports FOCUS_BANDS from the barrel', () => {
+    expect(barrel.FOCUS_BANDS).toBe(FOCUS_BANDS)
+  })
+
+  it('keeps the default header DOM and classes exactly (built from the same context)', () => {
+    render(<MiniMonth value={dec6} onValueChange={() => {}} />)
+    const step =
+      'inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ' + FOCUS_BANDS
+    const header = screen.getByText('December 2026').parentElement as HTMLElement
+    expect(header.className).toBe('mb-2 flex items-center justify-between')
+    expect([...header.children].map((c) => c.tagName)).toEqual(['BUTTON', 'DIV', 'BUTTON'])
+    expect(header.children[0]).toHaveAttribute('aria-label', 'Previous month')
+    expect(header.children[0]).toHaveAttribute('class', step)
+    expect(header.children[1]).toHaveAttribute('class', 'text-sm font-medium')
+    expect(header.children[1]).toHaveAttribute('aria-live', 'polite')
+    expect(header.children[2]).toHaveAttribute('aria-label', 'Next month')
+    expect(header.children[2]).toHaveAttribute('class', step)
+  })
+
+  it('builds the grid, picks and PageUp/PageDown in a year below 100 without mapping to 19xx', async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(
+      <MiniMonth
+        value={dec6}
+        onValueChange={onValueChange}
+        renderHeader={(ctx) => (
+          <button type="button" onClick={() => ctx.showMonth(50, 2)}>
+            go
+          </button>
+        )}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'go' }))
+    expect(screen.getByText('March 50', { exact: false })).toHaveClass('sr-only')
+    const cells = screen.getAllByRole('button', { name: /,/ })
+    expect(cells[0].getAttribute('aria-label')).toMatch(/ (February|March) \d+, 50$/)
+    for (const cell of cells) expect(cell.getAttribute('aria-label')).not.toMatch(/19\d\d$/)
+    const day = cells.find((c) => c.getAttribute('aria-label')?.includes('March 15, '))!
+    await user.click(day)
+    const picked = onValueChange.mock.calls[0][0] as Date
+    expect([picked.getFullYear(), picked.getMonth(), picked.getDate()]).toEqual([50, 2, 15])
+  })
+
+  it('moves a month with PageDown and PageUp inside a year below 100', async () => {
+    const user = userEvent.setup()
+    render(
+      <MiniMonth
+        value={new Date(2026, 0, 31)}
+        onValueChange={() => {}}
+        renderHeader={(ctx) => (
+          <button type="button" onClick={() => ctx.showMonth(50, 0)}>
+            go
+          </button>
+        )}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'go' }))
+    const jan31 = screen
+      .getAllByRole('button', { name: /,/ })
+      .find((c) => c.getAttribute('aria-label')?.includes('January 31, 50'))!
+    jan31.focus()
+    await user.keyboard('{PageDown}')
+    expect(screen.getByRole('button', { name: /February 28, 50$/ })).toHaveFocus()
+    await user.keyboard('{PageUp}{PageUp}')
+    expect(screen.getByRole('button', { name: /December 28, 49$/ })).toHaveFocus()
   })
 })

@@ -1,7 +1,7 @@
 // #214: a consumer that never renders charts must not ship recharts or react-resizable-panels.
 //
 // Builds a tiny Next app the way consumers use this package — a 'use client' module that
-// re-exports the whole barrel, and a page that renders only Button, Card and Badge — against
+// re-exports the whole barrel, and a page that renders only Button, Card and Badge (plus a second page with only MiniMonth) — against
 // the packed dist/, then fails if its client chunks carry chart or panel code or exceed the
 // gzip budget. A real Next build is the only faithful check: both libraries declare
 // `sideEffects: false`, so a plain esbuild bundle drops them even from the old single-file
@@ -36,6 +36,9 @@ const REACT_VERSION = '19.3.1'
 const FORBIDDEN = {
   recharts: /recharts-(wrapper|surface|legend)/,
   'react-resizable-panels': /data-tabset-collapsed|data-split-id/,
+  // `MiniMonthSelectHeader` is its own entry, so a page with only `MiniMonth` ships no Select.
+  // Nothing in the fixture renders a Select, so any of its code means the split regressed.
+  '@radix-ui/react-select': /--radix-select-trigger-width/,
 }
 
 // What the consumer's CSS must hold, each a class the dist uses or a rule styles.css ships.
@@ -75,6 +78,7 @@ const peerVersion = (name) => pkg.devDependencies?.[name] ?? pkg.peerDependencie
 
 const app = join(work, 'app')
 mkdirSync(join(app, 'app'), { recursive: true })
+mkdirSync(join(app, 'app/mini-month'), { recursive: true })
 mkdirSync(join(app, 'lib'))
 const files = {
   'package.json': JSON.stringify(
@@ -114,6 +118,11 @@ const files = {
     "import { Badge, Button, Card } from '../lib/ui'\n" +
     'export default function Page() {\n' +
     '  return (<Card><Badge>New</Badge><Button>Go</Button></Card>)\n}\n',
+  'app/mini-month/page.jsx':
+    // 'use client': the page passes a function prop, which a server page can't hand to a client component.
+    "'use client'\nimport { MiniMonth } from '../../lib/ui'\n" +
+    'export default function Page() {\n' +
+    '  return (<MiniMonth value={new Date(2026, 11, 6)} onValueChange={() => {}} />)\n}\n',
 }
 for (const [path, body] of Object.entries(files)) writeFileSync(join(app, path), body)
 
@@ -159,6 +168,6 @@ if (failures.length > 0) {
   process.exit(1)
 }
 console.log(
-  `bundle check passed: no recharts / react-resizable-panels code; Tailwind 4 consumer CSS ` +
-    `(${stylesheets.length} files) has all ${Object.keys(REQUIRED_CSS).length} expected rules`,
+  `bundle check passed: no recharts / react-resizable-panels / react-select code; Tailwind 4 ` +
+    `consumer CSS (${stylesheets.length} files) has all ${Object.keys(REQUIRED_CSS).length} expected rules`,
 )
