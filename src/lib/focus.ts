@@ -1,5 +1,5 @@
 /*
- * Focus outline class strings shared by the components (internal, not in the barrel).
+ * Focus outline class strings shared by the components (internal, except FOCUS_BANDS).
  *
  * Forced colours (Windows High Contrast) drop box-shadows, so a ring or band drawn as a shadow
  * vanishes there; they repaint an outline, a transparent one included (#293). So these draw a
@@ -57,7 +57,12 @@ export const CHILD_INPUT_HANDOFF =
  * source for the chip and the month pill).
  */
 
-/** The bands on the focused element itself. */
+/**
+ * The bands on the focused element itself. Exported from the package barrel, so a consumer's own
+ * cells (e.g. a custom `MiniMonth` header) match the library's. Tailwind only emits a class it
+ * finds as a literal in a scanned file: the consumer must `@source` the package's `src/` (this
+ * file is published there), because `dist/` holds the string only in a shared chunk.
+ */
 export const FOCUS_BANDS =
   'focus-visible:outline-2 focus-visible:outline-transparent focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--ring)),inset_0_0_0_3px_currentColor]'
 
