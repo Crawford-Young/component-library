@@ -132,7 +132,8 @@ test('AgentNodeRing NoContext accessible name carries no context percent', async
 
 // #159: a dense needs-you dot's warning halo is a box-shadow ring. Focus used to be one too and
 // replaced it. Read computed styles after a real keyboard Tab, never class names.
-const WARNING_HALO = 'rgba(245, 158, 11, 0.5)'
+// --warning (rgb(245 158 11)) at 50%, as Tailwind 4's `color-mix(in oklab, …)` serializes it.
+const WARNING_HALO = /oklab\(0\.7685\d* 0\.0561\d* 0\.1548\d* \/ 0\.5\)/
 
 for (const { theme, query, dark } of themes) {
   test(`AgentNodeRing dense needs-you keeps its halo under keyboard focus (${theme})`, async ({
@@ -157,14 +158,14 @@ for (const { theme, query, dark } of themes) {
     await page.keyboard.press('Tab')
     await expect(plain).toBeFocused()
     const focused = await plain.evaluate(read)
-    expect(focused.boxShadow).toContain(WARNING_HALO)
+    expect(focused.boxShadow).toMatch(WARNING_HALO)
     expect(focused.outlineStyle).toBe('solid')
     expect(focused.outlineWidth).toBe('2px')
 
     await page.keyboard.press('Tab')
     await expect(selected).toBeFocused()
     const selectedFocused = await selected.evaluate(read)
-    expect(selectedFocused.boxShadow).toContain(WARNING_HALO)
+    expect(selectedFocused.boxShadow).toMatch(WARNING_HALO)
     expect(selectedFocused.outlineStyle).toBe('solid')
     // Focus is visible on the selected dot too: its outline steps out.
     expect(selectedFocused.outlineOffset).not.toBe(selectedBefore.outlineOffset)

@@ -179,7 +179,7 @@ Peer dependencies:
 pnpm add react react-dom tailwindcss
 ```
 
-Tailwind `^3.4.19 || ^4`: the classes use 3.4 features (`has-*`, `forced-colors:`, `size-*`, the `min-w-*` / `min-h-*` spacing scale, `dvh`, the `/15` opacity step), and 3.4.0 to 3.4.18 miscompile `max-width` inside the calendar chip's `not(...) and (...)` container variants.
+Tailwind `^4` (with `@tailwindcss/postcss` or `@tailwindcss/vite`). Tailwind 3 is not supported from 0.54.0: see [Tailwind 4 migration](#tailwind-4-migration).
 
 Some components require additional peer deps:
 
@@ -194,13 +194,13 @@ Some components require additional peer deps:
 
 ### 1. Import styles
 
-In your root layout or global CSS entry point:
+In your global CSS entry point, after `tailwindcss` (step 2 shows the whole file):
 
-```ts
-import '@crawfordyoung/ui/styles.css'
+```css
+@import '@crawfordyoung/ui/styles.css';
 ```
 
-The reset and `body` defaults sit in the `base` cascade layer, so your own utilities (e.g. a `border-*` colour) always win over them. Uncoloured borders default to `--border`: with Tailwind v4 in either import order relative to `tailwindcss`, with Tailwind v3 via the preset.
+Importing it from your root layout (`import '@crawfordyoung/ui/styles.css'`) works too. The reset and `body` defaults sit in the `base` cascade layer, so your own utilities (e.g. a `border-*` colour) always win over them, in either import order relative to `tailwindcss`. Uncoloured borders default to `--border`.
 
 #### Optional brand themes
 
@@ -219,19 +219,40 @@ Available themes: `carsickyak` (ember primary, pine secondary, linen/steel groun
 
 ### 2. Add the Tailwind preset
 
+`cyUIPreset` is a JavaScript preset (it maps the tokens to utilities and adds `tailwindcss-animate`), loaded through `@config`:
+
 ```ts
 // tailwind.config.ts
 import { cyUIPreset } from '@crawfordyoung/ui/tailwind'
 import type { Config } from 'tailwindcss'
 
-export default {
-  presets: [cyUIPreset],
-  content: [
-    './src/**/*.{ts,tsx}',
-    './node_modules/@crawfordyoung/ui/src/**/*.{ts,tsx}', // required — Tailwind scans source at build time
-  ],
-} satisfies Config
+export default { presets: [cyUIPreset] } satisfies Config
 ```
+
+```css
+/* app/globals.css: paths are relative to this file */
+@import 'tailwindcss';
+@config '../tailwind.config.ts';
+/* Required: Tailwind skips node_modules, so name the package's dist for it to scan. */
+@source '../node_modules/@crawfordyoung/ui/dist';
+@import '@crawfordyoung/ui/styles.css';
+```
+
+```js
+// postcss.config.mjs
+export default { plugins: { '@tailwindcss/postcss': {} } }
+```
+
+### Tailwind 4 migration
+
+From 0.54.0 the library compiles with, and is tested against, Tailwind 4 only. Coming from a Tailwind 3 setup:
+
+1. `pnpm add -D tailwindcss@^4 @tailwindcss/postcss`, swap `tailwindcss` + `autoprefixer` in your PostCSS config for `@tailwindcss/postcss`, and replace the `@tailwind base; @tailwind components; @tailwind utilities;` lines with `@import 'tailwindcss';`.
+2. Keep `cyUIPreset` in `tailwind.config.ts` and load that file with `@config`; drop its `content` array in favour of `@source` lines (your own files are found automatically, the package's `dist` is not).
+3. `@import '@crawfordyoung/ui/styles.css';` after `tailwindcss` (or keep the JS import).
+4. Your own classes follow Tailwind's [upgrade guide](https://tailwindcss.com/docs/upgrade-guide) (`npx @tailwindcss/upgrade` does most of it). The library's own classes are already renamed (`shadow-sm` → `shadow-xs`, `backdrop-blur-sm` → `backdrop-blur-xs`, `rounded-[--radius]` → `rounded-(--radius)`, stacked variants read left to right) and render as they did under Tailwind 3.
+
+What changes for consumers: buttons take Tailwind 4 preflight's `cursor: default`, Tailwind's default palette is oklch (the library's tokens are unchanged `rgb(var(--token))`), and `cn` uses `tailwind-merge` 3, which also merges the preset's `duration-{instant,fast,base,slow,hero}`, `ease-{out,in-out,exit}` and `animate-*` keys. Hover styles apply only on devices that can hover (`@media (hover: hover)`), `Dialog` / `AlertDialog` zoom in already centred, and a `space-y-*` in `FormField`'s `className` no longer replaces its default gap (use `[&>:not([hidden])~:not([hidden])]:mt-N`).
 
 ### 3. Use components
 

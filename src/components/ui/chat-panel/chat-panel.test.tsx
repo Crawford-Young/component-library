@@ -90,7 +90,7 @@ describe('ChatPanel', () => {
         body
       </ChatPanel>,
     )
-    expect(container.querySelector('.backdrop-blur-sm')).not.toBeInTheDocument()
+    expect(container.querySelector('.backdrop-blur-xs')).not.toBeInTheDocument()
   })
 
   it('spreads rest props (style, data-testid, role) onto the aside', () => {

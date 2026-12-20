@@ -2,17 +2,17 @@
 
 /*
  * Layered, never unlayered: unlayered CSS beats every cascade layer, so a bare
- * `* { border-color }` here overrode a Tailwind v4 consumer's `@layer utilities` border colours
- * (#186). `b\61se` is the identifier `base` (`\61` = "a") to every CSS parser, so these rules join
- * the consumer's own `base` layer, below `utilities`. It is spelled escaped on purpose: Tailwind
- * 3's postcss plugin throws on a literal `@layer base` in any file without `@tailwind base`, which
- * is every v3 consumer importing styles.css from JS. Do not "tidy" it to `@layer base`.
+ * `* { border-color }` here overrode a consumer's `@layer utilities` border colours (#186). These
+ * rules join Tailwind 4's own `base` layer, below `utilities`, whichever file is imported first.
+ * (Under Tailwind 3 this was spelled `b\61se`, which its postcss plugin let through; Tailwind 4
+ * takes a literal `@layer base`.)
  *
- * `html *` (specificity 0,0,1), not `*`: inside `base`, Tailwind v4's preflight
+ * `html *` (specificity 0,0,1), not `*`: inside `base`, Tailwind 4's preflight
  * `*, ::before, ::after { border: 0 solid }` has zero specificity, so the library's border
- * default beats it whether styles.css is imported before or after `tailwindcss`.
+ * default beats it whether styles.css is imported before or after `tailwindcss`. Tailwind 4 has
+ * no theme default border colour, so this rule is what paints an uncoloured `border` `--border`.
  */
-@layer b\61se {
+@layer base {
   html *,
   html *::before,
   html *::after {

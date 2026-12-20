@@ -1,4 +1,7 @@
-/* Tailwind directives — Storybook dev only, NOT shipped in dist/styles.css */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Tailwind entry — Storybook dev only, NOT shipped in dist/styles.css.
+   source(none): automatic detection would scan the repo's markdown (CLAUDE.md, docs/), whose
+   prose holds class-like strings that are invalid CSS once generated. */
+@import 'tailwindcss' source(none);
+@config '../tailwind.config.ts';
+@source '../src';
+@source '../stories';

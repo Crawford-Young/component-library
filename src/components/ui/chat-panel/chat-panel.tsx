@@ -48,7 +48,7 @@ export function ChatPanel({
     <>
       {modal && open && (
         <div
-          className="fixed inset-0 z-40 bg-background/60 backdrop-blur-sm"
+          className="fixed inset-0 z-40 bg-background/60 backdrop-blur-xs"
           aria-hidden="true"
           onClick={() => onOpenChange(false)}
         />

@@ -20,7 +20,13 @@ const FormField = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivE
     const id = React.useId()
     return (
       <FormFieldContext.Provider value={{ id }}>
-        <div ref={ref} className={cn('space-y-2', className)} {...props}>
+        {/* Tailwind 3's space-y-2, spelled out: Tailwind 4's puts the margin under the inline
+            label, which drops it, and a grid gap would blockify the label out of its line box. */}
+        <div
+          ref={ref}
+          className={cn('[&>:not([hidden])~:not([hidden])]:mt-2', className)}
+          {...props}
+        >
           {children}
         </div>
       </FormFieldContext.Provider>

@@ -34,7 +34,7 @@ const TableFooter = React.forwardRef<
     ref={ref}
     className={cn(
       'border-t border-border bg-surface/50 font-medium',
-      '[&>tr]:last:border-b-0',
+      'last:[&>tr]:border-b-0',
       className,
     )}
     {...props}

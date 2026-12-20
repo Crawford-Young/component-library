@@ -519,7 +519,7 @@ export const FocusRing: Story = {
           end: '2026-05-04T12:30:00',
         }}
         style={focusRingChip('62%', '22%', '30%', '68%')}
-        className="outline outline-1 outline-background"
+        className="outline-1 outline-background"
       />
     </div>
   ),

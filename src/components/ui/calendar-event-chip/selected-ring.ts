@@ -16,4 +16,4 @@ export const SELECTED_RING = 'ring-2 ring-ring ring-offset-1 ring-offset-backgro
  * trigger a direct child button; apply it after any `className`, so an `outline-0` cannot drop it.
  */
 export const SELECTED_FORCED_COLORS =
-  'forced-colors:outline forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:outline-offset-1 forced-colors:has-[>button:focus-visible]:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:after:border-2'
+  'forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:outline-offset-1 forced-colors:has-[>button:focus-visible]:outline-[color:Highlight] forced-colors:has-[>button:focus-visible]:after:border-2'
