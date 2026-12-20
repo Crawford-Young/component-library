@@ -79,12 +79,6 @@ export const cyUIPreset: Partial<Config> = {
           foreground: 'rgb(var(--foreground) / <alpha-value>)',
         },
       },
-      // Preflight's default border colour. styles.css's own `* { border-color }` is layered
-      // (#186), so under Tailwind 3 the unlayered preflight rule wins — give it the same token.
-      // DEFAULT generates no `border-*` utility.
-      borderColor: {
-        DEFAULT: 'rgb(var(--border) / <alpha-value>)',
-      },
       borderRadius: {
         sm: 'var(--radius-sm)',
         DEFAULT: 'var(--radius)',
@@ -108,6 +102,13 @@ export const cyUIPreset: Partial<Config> = {
         out: 'var(--ease-out)',
         'in-out': 'var(--ease-in-out)',
         exit: 'var(--ease-exit)',
+      },
+      // tailwindcss-animate's `ease-*` (animation-timing-function) reads this scale. Tailwind 4
+      // drops a theme value that names its own variable (`out` is the `--ease-out` key), so
+      // without these it would hand the animations Tailwind's default curves.
+      animationTimingFunction: {
+        out: 'var(--ease-out)',
+        'in-out': 'var(--ease-in-out)',
       },
       keyframes: {
         'draw-check': {

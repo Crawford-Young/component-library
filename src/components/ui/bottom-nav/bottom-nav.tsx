@@ -64,7 +64,7 @@ export const BottomNavItem = React.forwardRef<HTMLElement, BottomNavItemProps>(
         aria-current={isActive ? 'page' : undefined}
         className={cn(
           'group flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium motion-safe:transition-colors',
-          'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
           className,
         )}

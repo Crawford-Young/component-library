@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react'
+import type { Rule } from 'postcss'
 import { describe, expect, it } from 'vitest'
+import { compileTailwind } from '../../../../tests/unit/compile-tailwind'
 import { FormControl, FormDescription, FormField, FormLabel, FormMessage } from './form-field'
 
 describe('FormField', () => {
@@ -12,9 +14,24 @@ describe('FormField', () => {
     expect(screen.getByText('child')).toBeInTheDocument()
   })
 
-  it('applies space-y-2 class', () => {
+  it('puts the 0.5rem between parts above each later part, so an inline label keeps it (#312)', async () => {
     const { container } = render(<FormField>x</FormField>)
-    expect((container.firstChild as HTMLElement).className).toContain('space-y-2')
+    // Tailwind 4's space-y-* is a bottom margin on every part but the last: the inline
+    // FormLabel drops it, so the label would touch its control.
+    const root = await compileTailwind(
+      `@import 'tailwindcss/theme.css';
+       @import 'tailwindcss/utilities.css' source(none);
+       @config './fixtures/consumer.tailwind.config.ts';
+       @source inline(${JSON.stringify((container.firstChild as HTMLElement).className)});`,
+    )
+    const margins: string[] = []
+    root.walkDecls(/^margin/, (decl) => {
+      const rule = decl.parent as Rule
+      margins.push(`${rule.selector.replace(/^\S+/, '&')} { ${decl.prop}: ${decl.value} }`)
+    })
+    expect(margins).toEqual([
+      '& > :not([hidden]) ~ :not([hidden]) { margin-top: calc(var(--spacing) * 2) }',
+    ])
   })
 
   it('generates an id and threads it to FormLabel htmlFor and FormControl id', () => {

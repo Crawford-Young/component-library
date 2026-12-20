@@ -48,7 +48,7 @@ const tabsTriggerVariants = cva(
         ],
         pills: [
           'rounded text-muted-foreground',
-          'data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+          'data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs',
         ],
       },
     },

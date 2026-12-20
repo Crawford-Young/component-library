@@ -550,8 +550,8 @@ interface ClusterRoom {
 // deleted it. The chip is not a container itself (a size container without a definite width
 // collapses to its padding); WeekCalendarView makes its chips containers. A max-width container
 // query with no container never matches, so a standalone chip renders as it did before. The
-// narrow rules repeat their wide rule's variants (`sm`, fine pointer) so Tailwind 3 and 4 both
-// emit them after it. Hover / focus scoped to fine pointers: a tablet keeps hover / focus-within
+// narrow rules repeat their wide rule's variants (`sm`, fine pointer) so Tailwind emits them
+// after it. Hover / focus scoped to fine pointers: a tablet keeps hover / focus-within
 // sticky after a tap, but a coarse pointer never shows the cluster. Whole class strings, so
 // Tailwind's scanner sees every one.
 // The thresholds stay in px on purpose (#300): unlike the title claim (`TITLE_FIT`, em, #297),

@@ -94,7 +94,8 @@ test('a focused narrow chip keeps its visible title inside the outline (#311)', 
             const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
             for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
               if (n.textContent!.trim() === '') continue
-              // Clipped away as `sr-only` does (absolute + clip): drawn nowhere, no gap to clear.
+              // Clipped away as `sr-only` does (absolute + Tailwind 4's clip-path, or a legacy
+              // clip): drawn nowhere, no gap to clear.
               let hidden = false
               for (
                 let a = n.parentElement;
@@ -102,7 +103,11 @@ test('a focused narrow chip keeps its visible title inside the outline (#311)', 
                 a = a.parentElement
               ) {
                 const style = getComputedStyle(a)
-                if (style.position === 'absolute' && style.clip !== 'auto') hidden = true
+                if (
+                  style.position === 'absolute' &&
+                  (style.clipPath !== 'none' || style.clip !== 'auto')
+                )
+                  hidden = true
               }
               const range = document.createRange()
               range.selectNodeContents(n)
@@ -194,7 +199,7 @@ test('a focused badge keeps an outline', async ({ page }) => {
 })
 
 /*
- * #318: popover and hover-card content carried a bare `outline-none`, which Tailwind 3 compiles
+ * #318: popover and hover-card content carried a bare `outline-none`, which Tailwind 3 compiled
  * to a transparent outline on every instance, so forced colours drew one around each open box
  * beside its own border. The content outlines only when it holds keyboard focus itself.
  */

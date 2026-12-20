@@ -2384,8 +2384,7 @@ export function WeekCalendarView({
                         // the trigger's focus ring still draw. Not in forced colours, where the
                         // chip draws its own 1px edge (#426): beside it, this one made the rest
                         // edge as heavy as the 2px focus outline.
-                        slot.overlays &&
-                          'outline outline-1 outline-background forced-colors:outline-0',
+                        slot.overlays && 'outline-1 outline-background forced-colors:outline-0',
                         // Only the chip the pointer shrank, so another chip's re-layout snaps (#263).
                         edgeHoverEnabled &&
                           animated?.key === key &&

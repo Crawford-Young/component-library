@@ -12,7 +12,7 @@ export function TopBar({ logo, title, actions, className }: TopBarProps): React.
   return (
     <header
       className={cn(
-        'flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-4 shadow-sm',
+        'flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-4 shadow-xs',
         className,
       )}
     >

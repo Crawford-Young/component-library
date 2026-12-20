@@ -106,7 +106,8 @@ export function ContinuationSummary({
           <button
             type="button"
             className={cn(
-              'flex h-full w-full items-start justify-center overflow-hidden py-1 [writing-mode:vertical-rl]',
+              // pt/pb, not py: Tailwind 4's py-* is padding-block, the horizontal axis in vertical-rl.
+              'flex h-full w-full items-start justify-center overflow-hidden pt-1 pb-1 [writing-mode:vertical-rl]',
               SUMMARY_BUTTON_HOVER,
               FOCUS_BANDS,
               HAS_HANDOFF,

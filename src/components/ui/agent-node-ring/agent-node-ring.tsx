@@ -39,9 +39,8 @@ const denseEmphasis = cva('', {
     },
     selected: {
       // Selection is already an outline, so focus pushes it out a step rather than recolouring it.
-      true: 'outline outline-2 outline-offset-2 outline-accent focus-visible:outline-offset-4',
-      false:
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+      true: 'outline-2 outline-offset-2 outline-accent focus-visible:outline-offset-4',
+      false: 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
     },
   },
 })
@@ -52,7 +51,7 @@ const discVariants = cva('relative flex shrink-0 items-center justify-center rou
     state: {
       working: '',
       'needs-you':
-        'outline outline-[length:var(--agent-node-halo,2px)] outline-offset-[var(--agent-node-halo,2px)] outline-warning',
+        'outline-[length:var(--agent-node-halo,2px)] outline-offset-[var(--agent-node-halo,2px)] outline-warning',
       idle: '',
       done: '',
     },

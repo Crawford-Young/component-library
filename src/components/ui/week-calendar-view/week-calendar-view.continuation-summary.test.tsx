@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import { compileTailwind } from '../../../../tests/unit/compile-tailwind'
 import { SUMMARY_FLOOR_PX } from './day-column-layout'
 import { WeekCalendarView, type WeekCalendarViewProps } from './week-calendar-view'
 
@@ -91,6 +92,25 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     expect(within(column(WED)).getAllByRole('button', { name: /continues all day/ })).toHaveLength(
       2,
     )
+  })
+
+  it('pads its vertical label on the physical top and bottom (#312)', async () => {
+    renderWeek(FIVE)
+    const summary = screen.getByRole('button', { name: SUMMARY })
+    expect(summary.className.split(' ')).toContain('[writing-mode:vertical-rl]')
+    // Tailwind 4's px-* / py-* are padding-inline / -block, which turn sideways in vertical-rl.
+    const root = await compileTailwind(
+      `@import 'tailwindcss/theme.css';
+       @import 'tailwindcss/utilities.css' source(none);
+       @config './fixtures/consumer.tailwind.config.ts';
+       @source inline(${JSON.stringify(summary.className)});`,
+    )
+    const props: string[] = []
+    root.walkDecls(/^(padding|margin)/, (decl) => {
+      props.push(decl.prop)
+    })
+    expect(props).toEqual(expect.arrayContaining(['padding-top', 'padding-bottom']))
+    expect(props.filter((prop) => /-(block|inline)/.test(prop))).toEqual([])
   })
 
   it('keeps three strips as strips', () => {

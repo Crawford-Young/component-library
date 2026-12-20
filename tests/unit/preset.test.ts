@@ -1,7 +1,7 @@
-import postcss from 'postcss'
-import tailwindcss, { type Config } from 'tailwindcss'
+// @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { cyUIPreset } from '../../src/tailwind/preset'
+import { compileTailwind, declValues, rulesFor } from './compile-tailwind'
 
 describe('cyUIPreset — colors', () => {
   it('exposes item-hover color', () => {
@@ -13,24 +13,45 @@ describe('cyUIPreset — colors', () => {
   })
 })
 
-describe('cyUIPreset — Tailwind 3 preflight border colour', () => {
-  // styles.css's `* { border-color }` now sits in the `base` cascade layer (#186), so in a
-  // Tailwind 3 consumer the unlayered preflight `* { border-color }` always wins over it. The
-  // preset has to hand preflight the same `--border` default, or uncoloured `border` utilities
-  // fall back to Tailwind's gray-200 in dark mode.
-  it('makes preflight paint uncoloured borders with --border', async () => {
-    const config: Config = { presets: [cyUIPreset as Config], content: [{ raw: '' }] }
-    const result = await postcss([tailwindcss(config)]).process('@tailwind base;', {
-      from: undefined,
+describe('cyUIPreset — as a Tailwind 4 `@config` preset', () => {
+  const compiled = compileTailwind(
+    [
+      `@import 'tailwindcss' source(none);`,
+      `@config './fixtures/consumer.tailwind.config.ts';`,
+      `@source inline('bg-chart-1 text-success-text rounded rounded-sm duration-fast ease-out ease-in-out ease-exit animate-shimmer dark:bg-muted');`,
+    ].join('\n'),
+  )
+
+  it.each([
+    ['.bg-chart-1', 'background-color', 'rgb(var(--chart-1) / 1)'],
+    ['.text-success-text', 'color', 'rgb(var(--success-text) / 1)'],
+    ['.rounded', 'border-radius', 'var(--radius)'],
+    ['.rounded-sm', 'border-radius', 'var(--radius-sm)'],
+    ['.duration-fast', 'transition-duration', 'var(--motion-fast)'],
+    ['.ease-out', 'transition-timing-function', 'var(--ease-out)'],
+    ['.ease-exit', 'transition-timing-function', 'var(--ease-exit)'],
+    ['.animate-shimmer', 'animation', expect.stringMatching(/^shimmer \d+ms var\(--ease-in-out\)/)],
+  ])('%s sets %s from the tokens', async (selector, prop, value) => {
+    expect(declValues(await compiled, selector, prop)).toEqual([value])
+  })
+
+  // Tailwind 4 drops a theme value that is its own variable (`out: var(--ease-out)` is the
+  // `--ease-out` theme key), so tailwindcss-animate was handed Tailwind's default curves.
+  it.each([
+    ['.ease-out', 'var(--ease-out)'],
+    ['.ease-in-out', 'var(--ease-in-out)'],
+    ['.ease-exit', 'var(--ease-exit)'],
+  ])('%s eases keyframe animations on the brand curve', async (selector, value) => {
+    expect(declValues(await compiled, selector, 'animation-timing-function')).toEqual([value])
+  })
+
+  it('keys `dark:` off the `.dark` class', async () => {
+    const root = await compiled
+    const selectors: string[] = []
+    root.walkRules((rule) => {
+      if (rule.selector.startsWith('.dark\\:bg-muted')) selectors.push(rule.selector)
     })
-    let preflightBorder: string | undefined
-    result.root.walkRules((rule) => {
-      if (rule.selector.replace(/\s+/g, ' ') === '*, ::before, ::after') {
-        rule.walkDecls('border-color', (decl) => {
-          preflightBorder = decl.value
-        })
-      }
-    })
-    expect(preflightBorder).toBe('rgb(var(--border) / 1)')
+    expect(selectors.join(' ')).toContain('.dark *')
+    expect(rulesFor(root, '.bg-muted')).toEqual([])
   })
 })
