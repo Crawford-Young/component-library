@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { localDayStart } from '@/lib/day-span'
 import { FOCUS_BANDS } from '@/lib/focus'
 import { cn } from '@/lib/utils'
+import { MINI_MONTH_SIZE, type MiniMonthSize } from './mini-month-size'
 
 const DAYS_PER_WEEK = 7
 const WEEKS_SHOWN = 6
@@ -12,6 +13,26 @@ const ARROW_STEP: Readonly<Record<string, number>> = {
   ArrowRight: 1,
   ArrowUp: -DAYS_PER_WEEK,
   ArrowDown: DAYS_PER_WEEK,
+}
+
+/**
+ * What a `renderHeader` slot receives (versioned API). The displayed month is separate from the
+ * selected `value`: nothing here reports to `onValueChange`, only a day pick does. The default
+ * header and `MiniMonthSelectHeader` are built from exactly this.
+ */
+export interface MiniMonthHeaderContext {
+  /** First day of the month the grid shows (local midnight). */
+  readonly displayed: Date
+  /** The shown month as text, e.g. "December 2026". */
+  readonly label: string
+  /** The picker's size, for sizing the header's controls to match the grid. */
+  readonly size: MiniMonthSize
+  /** Shows another month (`month` is 0-11; overflow rolls into the next or previous year). */
+  readonly showMonth: (year: number, month: number) => void
+  /** Shows the month before the displayed one. */
+  readonly showPreviousMonth: () => void
+  /** Shows the month after the displayed one. */
+  readonly showNextMonth: () => void
 }
 
 export interface MiniMonthRange {
@@ -35,6 +56,14 @@ export interface MiniMonthProps extends Omit<
   readonly markedDates?: readonly Date[]
   /** First weekday column: 0 = Sunday (default), 1 = Monday. */
   readonly weekStartsOn?: 0 | 1
+  /** `'touch'` makes every control 44px (grid cells, weekday cells, month arrows). Default `'default'` (32px). */
+  readonly size?: MiniMonthSize
+  /**
+   * Replaces the header row (month arrows and label). Build it from the context, e.g. month and
+   * year selects. The month is then announced from a visually hidden live region, since the slot
+   * may not show it as text.
+   */
+  readonly renderHeader?: (ctx: MiniMonthHeaderContext) => React.ReactNode
 }
 
 function dayKey(d: Date): string {
@@ -43,6 +72,13 @@ function dayKey(d: Date): string {
 
 function monthStart(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), 1)
+}
+
+/** The day `count` months from `d`, the day-of-month clamped to the target month's length. */
+function addMonths(d: Date, count: number): Date {
+  const target = new Date(d.getFullYear(), d.getMonth() + count, 1)
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  return new Date(target.getFullYear(), target.getMonth(), Math.min(d.getDate(), lastDay))
 }
 
 function addDays(d: Date, n: number): Date {
@@ -62,9 +98,20 @@ const weekdayNarrow = new Intl.DateTimeFormat('en-US', { weekday: 'narrow' })
 /** Compact month grid date picker for sidebars. Local-day semantics throughout. */
 export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
   (
-    { value, onValueChange, highlightRange, markedDates, weekStartsOn = 0, className, ...props },
+    {
+      value,
+      onValueChange,
+      highlightRange,
+      markedDates,
+      weekStartsOn = 0,
+      size = 'default',
+      renderHeader,
+      className,
+      ...props
+    },
     ref,
   ) => {
+    const sz = MINI_MONTH_SIZE[size]
     const rootRef = React.useRef<HTMLDivElement | null>(null)
     const setRefs = React.useCallback(
       (node: HTMLDivElement | null) => {
@@ -112,49 +159,82 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
       rootRef.current?.querySelector<HTMLButtonElement>(`[data-date="${dayKey(focused)}"]`)?.focus()
     }, [focused, displayed])
 
-    const shiftMonth = (delta: number): void => {
-      setDisplayed(new Date(displayed.getFullYear(), displayed.getMonth() + delta, 1))
+    const showMonth = (year: number, month: number): void => {
+      setDisplayed(new Date(year, month, 1))
       setFocused(null)
     }
+    const shiftMonth = (delta: number): void =>
+      showMonth(displayed.getFullYear(), displayed.getMonth() + delta)
 
     const pick = (day: Date): void => {
       setDisplayed(monthStart(day))
       onValueChange(day)
     }
 
+    // Where a navigation key moves focus from `day`, or null for a key the grid ignores.
+    const keyTarget = (key: string, day: Date): Date | null => {
+      const step = ARROW_STEP[key]
+      if (step !== undefined) return addDays(day, step)
+      const column = (day.getDay() - weekStartsOn + DAYS_PER_WEEK) % DAYS_PER_WEEK
+      if (key === 'Home') return addDays(day, -column)
+      if (key === 'End') return addDays(day, DAYS_PER_WEEK - 1 - column)
+      if (key === 'PageUp') return addMonths(day, -1)
+      if (key === 'PageDown') return addMonths(day, 1)
+      return null
+    }
+
     const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, day: Date): void => {
-      const step = ARROW_STEP[event.key]
-      if (step === undefined) return
+      const next = keyTarget(event.key, day)
+      if (!next) return
       event.preventDefault()
-      const next = addDays(day, step)
       focusRequested.current = true
       setFocused(next)
       setDisplayed(monthStart(next))
     }
 
     return (
-      <div ref={setRefs} className={cn('w-64 select-none text-foreground', className)} {...props}>
-        <div className="mb-2 flex items-center justify-between">
-          <button
-            type="button"
-            aria-label="Previous month"
-            onClick={() => shiftMonth(-1)}
-            className={`inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <div aria-live="polite" className="text-sm font-medium">
-            {monthFormat.format(displayed)}
+      <div
+        ref={setRefs}
+        className={cn(sz.root, 'select-none text-foreground', className)}
+        {...props}
+      >
+        {renderHeader ? (
+          <>
+            {renderHeader({
+              displayed,
+              label: monthFormat.format(displayed),
+              size,
+              showMonth,
+              showPreviousMonth: () => shiftMonth(-1),
+              showNextMonth: () => shiftMonth(1),
+            })}
+            <div aria-live="polite" className="sr-only">
+              {monthFormat.format(displayed)}
+            </div>
+          </>
+        ) : (
+          <div className="mb-2 flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => shiftMonth(-1)}
+              className={`inline-flex ${sz.step} items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </button>
+            <div aria-live="polite" className="text-sm font-medium">
+              {monthFormat.format(displayed)}
+            </div>
+            <button
+              type="button"
+              aria-label="Next month"
+              onClick={() => shiftMonth(1)}
+              className={`inline-flex ${sz.step} items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
+            >
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            aria-label="Next month"
-            onClick={() => shiftMonth(1)}
-            className={`inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
-          >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
-        </div>
+        )}
         <table role="grid" className="w-full border-collapse">
           <thead>
             <tr>
@@ -163,7 +243,7 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
                   key={d.getDay()}
                   scope="col"
                   aria-label={weekdayLong.format(d)}
-                  className="size-8 p-0 text-center text-xs font-medium text-muted-foreground"
+                  className={`${sz.step} p-0 text-center text-xs font-medium text-muted-foreground`}
                 >
                   {weekdayNarrow.format(d)}
                 </th>
@@ -193,7 +273,7 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
                         onClick={() => pick(day)}
                         onKeyDown={(e) => onKeyDown(e, day)}
                         className={cn(
-                          `relative inline-flex size-8 items-center justify-center rounded-md text-sm ${FOCUS_BANDS}`,
+                          `relative inline-flex ${sz.step} items-center justify-center rounded-md text-sm ${FOCUS_BANDS}`,
                           outside ? 'text-muted-foreground' : 'text-foreground',
                           inRange && 'bg-accent-subtle text-accent-subtle-foreground',
                           !inRange && 'hover:bg-muted',
