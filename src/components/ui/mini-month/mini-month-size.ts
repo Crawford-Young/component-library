@@ -16,7 +16,7 @@ interface MiniMonthSizeClasses {
 
 /** Full literals, so Tailwind's content scan sees every class. */
 export const MINI_MONTH_SIZE: Readonly<Record<MiniMonthSize, MiniMonthSizeClasses>> = {
-  default: { root: 'w-64', step: 'size-8', trigger: 'h-8', pad: 'px-1.5', yearWidth: 'w-[4.5rem]' },
+  default: { root: 'w-64', step: 'size-8', trigger: 'h-8', pad: 'px-1', yearWidth: 'w-[4.25rem]' },
   touch: {
     root: 'w-[308px]',
     step: 'size-11',
