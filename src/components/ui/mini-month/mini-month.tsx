@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { localDayStart } from '@/lib/day-span'
 import { FOCUS_BANDS } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { MINI_MONTH_SIZE, type MiniMonthSize } from './mini-month-size'
@@ -70,19 +69,34 @@ function dayKey(d: Date): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
+/**
+ * Local midnight of the given day. `new Date(y, m, d)` maps years 0-99 to 19xx; `setFullYear`
+ * does not, so every date here is built this way.
+ */
+function makeDate(year: number, month: number, day: number): Date {
+  const date = new Date(0)
+  date.setFullYear(year, month, day)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+function localDayStart(d: Date): Date {
+  return makeDate(d.getFullYear(), d.getMonth(), d.getDate())
+}
+
 function monthStart(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), 1)
+  return makeDate(d.getFullYear(), d.getMonth(), 1)
 }
 
 /** The day `count` months from `d`, the day-of-month clamped to the target month's length. */
 function addMonths(d: Date, count: number): Date {
-  const target = new Date(d.getFullYear(), d.getMonth() + count, 1)
-  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
-  return new Date(target.getFullYear(), target.getMonth(), Math.min(d.getDate(), lastDay))
+  const target = makeDate(d.getFullYear(), d.getMonth() + count, 1)
+  const lastDay = makeDate(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  return makeDate(target.getFullYear(), target.getMonth(), Math.min(d.getDate(), lastDay))
 }
 
 function addDays(d: Date, n: number): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+  return makeDate(d.getFullYear(), d.getMonth(), d.getDate() + n)
 }
 
 const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
@@ -188,10 +202,7 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
     }, [focused, displayed])
 
     const showMonth = (year: number, month: number): void => {
-      // setFullYear, not the constructor: `new Date(50, 0)` is 1950.
-      const next = new Date(2000, 0, 1)
-      next.setFullYear(year, month, 1)
-      setDisplayed(next)
+      setDisplayed(makeDate(year, month, 1))
       setFocused(null)
     }
     const shiftMonth = (delta: number): void =>

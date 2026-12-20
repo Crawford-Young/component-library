@@ -25,6 +25,10 @@ describe('miniMonthYearOptions', () => {
     expect(miniMonthYearOptions(2026, 2026, 1)).toEqual([2025, 2026, 2027])
     expect(miniMonthYearOptions(2026, 2026, 1.9)).toEqual([2025, 2026, 2027])
     expect(miniMonthYearOptions(2026, 2026, -3)).toEqual([2026])
+    expect(miniMonthYearOptions(2026, 2026, Infinity)).toEqual(inside)
+    expect(miniMonthYearOptions(2026, 2026, NaN)).toEqual(inside)
+    expect(miniMonthYearOptions(2026.7, 2026.2, 1)).toEqual([2025, 2026, 2027])
+    expect(miniMonthYearOptions(2026, 2040.9, 1)).toEqual([2025, 2026, 2027, 2040])
   })
 })
 

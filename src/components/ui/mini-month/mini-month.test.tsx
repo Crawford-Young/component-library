@@ -289,24 +289,52 @@ describe('MiniMonth', () => {
     expect(header.children[2]).toHaveAttribute('class', step)
   })
 
-  it('shows a year below 100 as that year, not 19xx', async () => {
+  it('builds the grid, picks and PageUp/PageDown in a year below 100 without mapping to 19xx', async () => {
     const user = userEvent.setup()
-    let shown = 0
+    const onValueChange = vi.fn()
     render(
       <MiniMonth
         value={dec6}
-        onValueChange={() => {}}
-        renderHeader={(ctx) => {
-          shown = ctx.displayed.getFullYear()
-          return (
-            <button type="button" onClick={() => ctx.showMonth(50, 2)}>
-              go
-            </button>
-          )
-        }}
+        onValueChange={onValueChange}
+        renderHeader={(ctx) => (
+          <button type="button" onClick={() => ctx.showMonth(50, 2)}>
+            go
+          </button>
+        )}
       />,
     )
     await user.click(screen.getByRole('button', { name: 'go' }))
-    expect(shown).toBe(50)
+    expect(screen.getByText('March 50', { exact: false })).toHaveClass('sr-only')
+    const cells = screen.getAllByRole('button', { name: /,/ })
+    expect(cells[0].getAttribute('aria-label')).toMatch(/ (February|March) \d+, 50$/)
+    for (const cell of cells) expect(cell.getAttribute('aria-label')).not.toMatch(/19\d\d$/)
+    const day = cells.find((c) => c.getAttribute('aria-label')?.includes('March 15, '))!
+    await user.click(day)
+    const picked = onValueChange.mock.calls[0][0] as Date
+    expect([picked.getFullYear(), picked.getMonth(), picked.getDate()]).toEqual([50, 2, 15])
+  })
+
+  it('moves a month with PageDown and PageUp inside a year below 100', async () => {
+    const user = userEvent.setup()
+    render(
+      <MiniMonth
+        value={new Date(2026, 0, 31)}
+        onValueChange={() => {}}
+        renderHeader={(ctx) => (
+          <button type="button" onClick={() => ctx.showMonth(50, 0)}>
+            go
+          </button>
+        )}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'go' }))
+    const jan31 = screen
+      .getAllByRole('button', { name: /,/ })
+      .find((c) => c.getAttribute('aria-label')?.includes('January 31, 50'))!
+    jan31.focus()
+    await user.keyboard('{PageDown}')
+    expect(screen.getByRole('button', { name: /February 28, 50$/ })).toHaveFocus()
+    await user.keyboard('{PageUp}{PageUp}')
+    expect(screen.getByRole('button', { name: /December 28, 49$/ })).toHaveFocus()
   })
 })

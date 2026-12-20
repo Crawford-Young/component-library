@@ -16,8 +16,8 @@ const MONTH_NAMES: readonly string[] = Array.from({ length: MONTHS_PER_YEAR }, (
 )
 
 /**
- * The years a year select offers: `span` (default 10, floored to a whole number, never below 0)
- * either side of `currentYear`, plus `shownYear` as one extra option when it lies outside that
+ * The years a year select offers: `span` (default 10; floored to a whole number, never below 0, and a non-finite span falls back to the default)
+ * either side of `currentYear`, plus `shownYear` (both floored) as one extra option when it lies outside that
  * window, so the select always holds the value it shows yet a far date never makes the list long.
  */
 export function miniMonthYearOptions(
@@ -25,12 +25,14 @@ export function miniMonthYearOptions(
   shownYear: number,
   span: number = DEFAULT_YEAR_SPAN,
 ): readonly number[] {
-  const reach = Math.max(0, Math.floor(span))
-  const first = currentYear - reach
-  const last = currentYear + reach
+  const reach = Number.isFinite(span) ? Math.max(0, Math.floor(span)) : DEFAULT_YEAR_SPAN
+  const centre = Math.floor(currentYear)
+  const shown = Math.floor(shownYear)
+  const first = centre - reach
+  const last = centre + reach
   const window = Array.from({ length: last - first + 1 }, (_, i) => first + i)
-  if (shownYear < first) return [shownYear, ...window]
-  if (shownYear > last) return [...window, shownYear]
+  if (shown < first) return [shown, ...window]
+  if (shown > last) return [...window, shown]
   return window
 }
 
@@ -88,7 +90,7 @@ export const MiniMonthSelectHeader = React.forwardRef<HTMLDivElement, MiniMonthS
           >
             <SelectTrigger
               aria-label="Month"
-              className={`${sz.trigger} min-w-0 flex-1 px-2 text-sm`}
+              className={`${sz.trigger} min-w-0 flex-1 ${sz.pad} text-sm`}
             >
               <SelectValue />
             </SelectTrigger>
@@ -106,7 +108,7 @@ export const MiniMonthSelectHeader = React.forwardRef<HTMLDivElement, MiniMonthS
           >
             <SelectTrigger
               aria-label="Year"
-              className={`${sz.trigger} ${sz.yearWidth} shrink-0 px-2 text-sm`}
+              className={`${sz.trigger} ${sz.yearWidth} shrink-0 ${sz.pad} text-sm`}
             >
               <SelectValue />
             </SelectTrigger>
