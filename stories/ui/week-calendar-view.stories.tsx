@@ -158,6 +158,29 @@ export const AllDay: Story = {
   },
 }
 
+export const AllDayClickable: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'With `onEventClick`, all-day chips are buttons (#646): click, Enter or Space calls it with the same `(event, info)` a timed chip passes. Without it they stay inert labels, as in **AllDay**.',
+      },
+    },
+  },
+  args: AllDay.args,
+  render: function AllDayClickableStory(args) {
+    const [opened, setOpened] = React.useState<string | null>(null)
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {opened === null ? 'Click an all-day chip.' : `Opened: ${opened}`}
+        </p>
+        <WeekCalendarView {...args} onEventClick={(event) => setOpened(event.title)} />
+      </div>
+    )
+  },
+}
+
 export const EditAndDelete: Story = {
   args: {
     defaultWeekStart: WEEK,

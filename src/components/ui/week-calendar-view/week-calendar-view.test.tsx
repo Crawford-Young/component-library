@@ -4,6 +4,7 @@ import { axe, toHaveNoViolations } from 'jest-axe'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
+import { FOCUS_BANDS } from '@/lib/focus'
 import type { WeekCalendarViewProps as BarrelWeekCalendarViewProps } from '@/index'
 import { WeekCalendarView } from './week-calendar-view'
 import { SleepBand } from './sleep-band'
@@ -278,6 +279,84 @@ describe('today highlight', () => {
 })
 
 describe('all-day row', () => {
+  it('keeps all-day chips inert without onEventClick (#646)', () => {
+    render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[allDayEvent]} />)
+    expect(screen.queryByRole('button', { name: 'Conference Day' })).not.toBeInTheDocument()
+  })
+
+  it('makes an all-day chip a button that calls onEventClick with the click info (#646)', async () => {
+    const handler = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[allDayEvent]}
+        onEventClick={handler}
+      />,
+    )
+    const chip = screen.getByRole('button', { name: 'Conference Day' })
+    expect(chip).toHaveAttribute('type', 'button')
+    expect(chip.className).toContain(FOCUS_BANDS)
+    await userEvent.click(chip)
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'ad1' }),
+      expect.objectContaining({
+        source: allDayEvent,
+        isOverflow: false,
+        isRecurrence: false,
+      }),
+    )
+  })
+
+  it('passes series info for a recurring all-day instance (#646)', async () => {
+    const handler = vi.fn()
+    const series: CalendarEvent = {
+      id: 'gym',
+      title: 'Gym day',
+      start: '2026-05-04T00:00:00',
+      end: '2026-05-05T00:00:00',
+      allDay: true,
+      recurrenceDays: ['Mon', 'Wed'],
+    }
+    render(
+      <WeekCalendarView defaultWeekStart={WEEK_START} events={[series]} onEventClick={handler} />,
+    )
+    const chips = screen.getAllByRole('button', { name: 'Gym day' })
+    expect(chips).toHaveLength(2)
+    await userEvent.click(chips[1]!)
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'gym:recur:2026-05-06' }),
+      expect.objectContaining({ source: series, isRecurrence: true, isOverflow: false }),
+    )
+  })
+
+  it('activates an all-day chip from the keyboard with Enter and Space (#646)', async () => {
+    const handler = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[{ ...allDayEvent, title: '' }]}
+        onEventClick={handler}
+      />,
+    )
+    const chip = screen.getByRole('button', { name: '(No title)' })
+    chip.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard(' ')
+    expect(handler).toHaveBeenCalledTimes(2)
+  })
+
+  it('has no axe violations with clickable all-day chips (#646)', async () => {
+    const { container } = render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[allDayEvent]}
+        onEventClick={vi.fn()}
+      />,
+    )
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('renders all-day row label when allDay events present', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[allDayEvent]} />)
     expect(screen.getByText('All day')).toBeInTheDocument()

@@ -4,6 +4,7 @@ import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
+import { FOCUS_BANDS } from '@/lib/focus'
 import {
   layoutDayColumn,
   STRIP_FLOOR_PX,
@@ -257,7 +258,8 @@ export interface WeekCalendarViewProps {
    * continuation on a later day its id is `<id>:overflow:<date>` with that day's clipped
    * `start` / `end`, for a series instance `<id>:recur:<date>`. `info` (#383) names what the piece
    * is: the stored event and the whole occurrence it belongs to, with their real ids and times.
-   * A callback that takes one argument keeps working.
+   * A callback that takes one argument keeps working. All-day chips call it too (#646): with it
+   * they are buttons (Enter / Space, focus ring), without it inert labels.
    */
   readonly onEventClick?: (event: CalendarEvent, info: CalendarEventClickInfo) => void
   /**
@@ -632,6 +634,8 @@ interface AllDayRowProps {
   readonly gridTemplateColumns: string
   /** Each drawn piece's key (#466): a consumer id may equal a generated one. */
   readonly pieceKey: (piece: CalendarEvent) => string
+  /** Activates a piece the way a timed chip's `onClick` does; absent = inert, unfocusable chips. */
+  readonly onPieceClick?: (piece: CalendarEvent) => void
 }
 
 function AllDayRow({
@@ -639,6 +643,7 @@ function AllDayRow({
   events,
   gridTemplateColumns,
   pieceKey,
+  onPieceClick,
 }: AllDayRowProps): React.ReactElement {
   return (
     <div className="grid border-b" style={{ gridTemplateColumns }}>
@@ -651,6 +656,25 @@ function AllDayRow({
           <div key={i} className="border-r px-0.5 py-0.5 last:border-r-0">
             {dayEvents.map((evt) => {
               const label = evt.title || '(No title)'
+              if (onPieceClick !== undefined) {
+                // A native button: Enter / Space activate it, and its name is the visible title. Inset
+                // calendar focus bands, as on timed chips: the cell clips and the next chip abuts.
+                return (
+                  <button
+                    key={pieceKey(evt)}
+                    type="button"
+                    className={cn(
+                      'mb-0.5 block w-full cursor-pointer truncate text-left',
+                      FOCUS_BANDS,
+                      eventColorVariants({ color: evt.color }),
+                    )}
+                    style={customColorStyle(evt.colorHex)}
+                    onClick={() => onPieceClick(evt)}
+                  >
+                    {label}
+                  </button>
+                )
+              }
               return (
                 <div
                   key={pieceKey(evt)}
@@ -2219,6 +2243,9 @@ export function WeekCalendarView({
           events={allDayEvents}
           gridTemplateColumns={gridTemplateColumns}
           pieceKey={keyOf}
+          onPieceClick={
+            onEventClick === undefined ? undefined : (piece) => chipActions(piece).onClick!(piece)
+          }
         />
       )}
 
