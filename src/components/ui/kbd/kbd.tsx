@@ -2,7 +2,7 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 const kbdClass =
-  'inline-flex items-center rounded-[--radius-sm] border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground'
+  'inline-flex items-center rounded-(--radius-sm) border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground'
 
 export interface KbdProps {
   children?: React.ReactNode

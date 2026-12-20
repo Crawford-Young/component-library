@@ -80,7 +80,7 @@ function expectCascade(px: number): void {
   expect(chipRoot(/^gym/i).style.width).toBe('calc(100% - 2px)')
   expect(chipRoot(/^run/i).style.left).toBe(overlayLeft(px))
   expect(chipRoot(/^run/i).style.width).toBe(`calc(${(TITLE_FIT_PX / px) * 100}% - 2px)`)
-  expect(chipRoot(/^run/i)).toHaveClass('outline', 'outline-1', 'outline-background')
+  expect(chipRoot(/^run/i)).toHaveClass('outline-1', 'outline-background')
 }
 
 describe('WeekCalendarView narrow column overlap (#362)', () => {

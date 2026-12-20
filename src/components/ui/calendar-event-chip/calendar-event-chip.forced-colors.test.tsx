@@ -33,7 +33,6 @@ describe('CalendarEventChip forced colours (#426)', () => {
   describe('selection (#431)', () => {
     /** Outside the box, as the normal-colours ring: 2px of Highlight, 1px off the edge. */
     const SELECTED = [
-      'forced-colors:outline',
       'forced-colors:outline-2',
       'forced-colors:outline-offset-1',
       'forced-colors:outline-[color:Highlight]',
@@ -70,7 +69,7 @@ describe('CalendarEventChip forced colours (#426)', () => {
           event={event}
           style={{}}
           selected
-          className="outline outline-1 outline-background forced-colors:outline-0"
+          className="outline-1 outline-background forced-colors:outline-0"
         />,
       )
       expect(root()).toHaveClass(...SELECTED, 'outline-1', 'outline-background')

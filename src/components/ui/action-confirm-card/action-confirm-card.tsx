@@ -50,7 +50,7 @@ export function ActionConfirmCard({
   const dateTime = [date, time].filter(Boolean).join(' · ')
 
   return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+    <div className="rounded-lg border border-border bg-card p-4 shadow-xs">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-card-foreground">{action}</p>

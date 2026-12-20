@@ -171,8 +171,8 @@ describe('ContextMenu', () => {
     })
   })
 
-  // #293: a transparent outline on the focused item, which forced colours repaint; Tailwind 4's
-  // bare `outline-none` is `outline-style: none`, and Tailwind 3's outlined every item.
+  // #293: a transparent outline on the focused item, which forced colours repaint; a bare
+  // `outline-none` is `outline-style: none`, which leaves them nothing to repaint.
   it('gives the focused item, and only it, an inset transparent outline', async () => {
     const user = userEvent.setup()
     render(<TestContextMenu />)
@@ -184,7 +184,6 @@ describe('ContextMenu', () => {
     expect(items).toHaveLength(6)
     for (const item of items) {
       expect(item).toHaveClass(
-        'focus:outline',
         'focus:outline-2',
         'focus:outline-transparent',
         'focus:-outline-offset-2',

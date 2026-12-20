@@ -224,7 +224,7 @@ const SYNC_RIGHT: Case = {
   trigger: /^Team sync/,
   index: 0,
   cut: ['right'],
-  fill: 'rgb(21, 128, 61)', // green-700
+  fill: 'oklch(0.527 0.154 150.069)', // green-700 (Tailwind 4's oklch palette)
 }
 const GAME_BOTTOM: Case = {
   name: "at the grid's end",
@@ -232,7 +232,7 @@ const GAME_BOTTOM: Case = {
   trigger: /^Team A at Team B/,
   index: 0,
   cut: ['bottom'],
-  fill: 'rgb(225, 29, 72)', // rose-600
+  fill: 'oklch(0.586 0.253 17.585)', // rose-600
 }
 const GAME_CORNER: Case = {
   name: "at the right edge and the grid's end",
@@ -240,7 +240,7 @@ const GAME_CORNER: Case = {
   trigger: /^Team A at Team B/,
   index: 1,
   cut: ['right', 'bottom'],
-  fill: 'rgb(124, 58, 237)', // violet-600
+  fill: 'oklch(0.541 0.281 293.009)', // violet-600
 }
 const CASES: readonly Case[] = [SYNC_RIGHT, GAME_BOTTOM, GAME_CORNER]
 

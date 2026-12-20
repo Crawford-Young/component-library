@@ -21,7 +21,7 @@ type Story = StoryObj<typeof Collapsible>
 function CollapsibleDemo() {
   const [open, setOpen] = React.useState(false)
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="w-[320px] space-y-2">
+    <Collapsible open={open} onOpenChange={setOpen} className="flex w-[320px] flex-col gap-2">
       <div className="flex items-center justify-between">
         <h4 className="text-sm font-semibold text-foreground">Starred repositories</h4>
         <CollapsibleTrigger asChild>

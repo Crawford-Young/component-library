@@ -5,7 +5,7 @@ import { WeekCalendarView } from './week-calendar-view'
 
 /* #287: a chip drawn over another event has a 1px edge in the page background colour. */
 
-const EDGE_CLASSES = ['outline', 'outline-1', 'outline-background']
+const EDGE_CLASSES = ['outline-1', 'outline-background']
 
 const host: CalendarEvent = {
   id: 'host',
@@ -58,7 +58,7 @@ describe('WeekCalendarView overlay edge (#287)', () => {
 
   it('drops the edge in forced colours, where the chip draws its own 1px edge (#426)', () => {
     renderView([host, nested])
-    // Width 0, not `outline-none` (a transparent 2px outline in Tailwind 3, repainted there).
+    // Width 0, not `outline-none`, which would also unset the focus outline's style there.
     expect(chip(/^water/i)).toHaveClass('forced-colors:outline-0')
     expect(chip(/^studio block/i)).not.toHaveClass('forced-colors:outline-0')
   })

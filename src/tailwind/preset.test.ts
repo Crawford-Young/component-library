@@ -28,7 +28,8 @@ describe('cyUIPreset colors', () => {
     const colors = cyUIPreset.theme?.extend?.colors
     const colorMap = typeof colors === 'function' ? undefined : colors
     const accent = colorMap?.accent
-    const accentMap = typeof accent === 'object' ? accent : undefined
+    const accentMap =
+      typeof accent === 'object' ? (accent as Readonly<Record<string, unknown>>) : undefined
     expect(accentMap?.text).toBe('rgb(var(--accent-text) / <alpha-value>)')
   })
 })
