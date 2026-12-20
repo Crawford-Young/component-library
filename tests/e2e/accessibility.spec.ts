@@ -101,6 +101,10 @@ const stories = [
     id: 'data-weekcalendarview--all-day',
   },
   {
+    name: 'WeekCalendarView AllDayClickable',
+    id: 'data-weekcalendarview--all-day-clickable',
+  },
+  {
     name: 'WeekCalendarView AllHoursToggle',
     id: 'data-weekcalendarview--all-hours-toggle',
   },
@@ -558,6 +562,10 @@ const lightToneStories = [
   {
     name: 'WeekCalendarView AllDay',
     id: 'data-weekcalendarview--all-day',
+  },
+  {
+    name: 'WeekCalendarView AllDayClickable',
+    id: 'data-weekcalendarview--all-day-clickable',
   },
   {
     name: 'WeekCalendarView AllHoursToggle',
