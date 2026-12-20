@@ -45,7 +45,7 @@ describe('cn — the preset’s own class names', () => {
     // Preset keyframe animations replace each other and `animate-none`.
     [['animate-shimmer', 'animate-none'], 'animate-none'],
     [['animate-spin', 'animate-brand-enter'], 'animate-brand-enter'],
-    // Tailwind 4's `outline-none` is only `outline-style: none`; a width still applies.
+    // `outline-hidden` (Tailwind 4's old `outline-none`) and a width are separate groups.
     [['outline-hidden', 'outline-2'], 'outline-hidden outline-2'],
   ])('%j merges to %s', (classes, expected) => {
     expect(cn(...classes)).toBe(expected)

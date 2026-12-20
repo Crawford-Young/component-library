@@ -252,7 +252,7 @@ From 0.54.0 the library compiles with, and is tested against, Tailwind 4 only. C
 3. `@import '@crawfordyoung/ui/styles.css';` after `tailwindcss` (or keep the JS import).
 4. Your own classes follow Tailwind's [upgrade guide](https://tailwindcss.com/docs/upgrade-guide) (`npx @tailwindcss/upgrade` does most of it). The library's own classes are already renamed (`shadow-sm` → `shadow-xs`, `backdrop-blur-sm` → `backdrop-blur-xs`, `rounded-[--radius]` → `rounded-(--radius)`, stacked variants read left to right) and render as they did under Tailwind 3.
 
-What changes for consumers: buttons take Tailwind 4 preflight's `cursor: default`, Tailwind's default palette is oklch (the library's tokens are unchanged `rgb(var(--token))`), and `cn` uses `tailwind-merge` 3, which also merges the preset's `duration-{instant,fast,base,slow,hero}`, `ease-{out,in-out,exit}` and `animate-*` keys.
+What changes for consumers: buttons take Tailwind 4 preflight's `cursor: default`, Tailwind's default palette is oklch (the library's tokens are unchanged `rgb(var(--token))`), and `cn` uses `tailwind-merge` 3, which also merges the preset's `duration-{instant,fast,base,slow,hero}`, `ease-{out,in-out,exit}` and `animate-*` keys. Hover styles apply only on devices that can hover (`@media (hover: hover)`), `Dialog` / `AlertDialog` zoom in already centred, and a `space-y-*` in `FormField`'s `className` no longer replaces its default gap (use `[&>:not([hidden])~:not([hidden])]:mt-N`).
 
 ### 3. Use components
 
