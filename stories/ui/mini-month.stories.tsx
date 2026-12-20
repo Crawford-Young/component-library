@@ -1,6 +1,8 @@
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { MiniMonth, MiniMonthSelectHeader } from '@/components/ui/mini-month'
+import { Button } from '@/components/ui/button'
+import { MiniMonth, type MiniMonthSize } from '@/components/ui/mini-month'
+import { MiniMonthSelectHeader } from '@/components/ui/mini-month-select-header'
 
 const meta: Meta<typeof MiniMonth> = {
   title: 'Inputs/MiniMonth',
@@ -42,7 +44,11 @@ export const Interactive: Story = {
   render: () => <InteractiveDemo />,
 }
 
-function SelectHeaderDemo({ size }: { readonly size: 'default' | 'touch' }): React.JSX.Element {
+interface SelectHeaderDemoProps {
+  readonly size: MiniMonthSize
+}
+
+function SelectHeaderDemo({ size }: SelectHeaderDemoProps): React.JSX.Element {
   const [value, setValue] = React.useState(new Date(2026, 11, 6))
   return (
     <div className="flex flex-col gap-3">
@@ -75,13 +81,13 @@ export const CustomHeader: Story = {
       onValueChange={() => {}}
       renderHeader={(ctx) => (
         <div className="mb-2 flex items-center justify-between text-sm">
-          <button type="button" onClick={ctx.showPreviousMonth} className="px-2">
+          <Button type="button" variant="ghost" size="xs" onClick={ctx.showPreviousMonth}>
             Earlier
-          </button>
+          </Button>
           <span aria-hidden="true">{ctx.label}</span>
-          <button type="button" onClick={ctx.showNextMonth} className="px-2">
+          <Button type="button" variant="ghost" size="xs" onClick={ctx.showNextMonth}>
             Later
-          </button>
+          </Button>
         </div>
       )}
     />

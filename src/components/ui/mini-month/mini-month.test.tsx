@@ -4,12 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FOCUS_BANDS } from '@/lib/focus'
 import * as barrel from '../../../index'
-import { MiniMonth } from './mini-month'
-import {
-  MiniMonthSelectHeader,
-  miniMonthYearOptions,
-  MINI_MONTH_YEAR_SPAN,
-} from './mini-month-select-header'
+import { MiniMonth, type MiniMonthHeaderContext } from './mini-month'
 
 const dec6 = new Date(2026, 11, 6) // Sunday
 
@@ -237,7 +232,7 @@ describe('MiniMonth', () => {
   it('renders a custom header from the context and announces the month', async () => {
     const user = userEvent.setup()
     const onValueChange = vi.fn()
-    const seen: unknown[] = []
+    const seen: MiniMonthHeaderContext[] = []
     render(
       <MiniMonth
         value={dec6}
@@ -278,80 +273,40 @@ describe('MiniMonth', () => {
   it('exports FOCUS_BANDS from the barrel', () => {
     expect(barrel.FOCUS_BANDS).toBe(FOCUS_BANDS)
   })
-})
 
-describe('miniMonthYearOptions', () => {
-  it('lists the span either side, plus a shown year outside it', () => {
-    expect(MINI_MONTH_YEAR_SPAN).toBe(10)
-    const inside = miniMonthYearOptions(2026, 2026)
-    expect(inside).toHaveLength(21)
-    expect(inside[0]).toBe(2016)
-    expect(inside[20]).toBe(2036)
-    expect(miniMonthYearOptions(2026, 2010)).toEqual([2010, ...inside])
-    expect(miniMonthYearOptions(2026, 2040)).toEqual([...inside, 2040])
-    expect(miniMonthYearOptions(2026, 2026, 1)).toEqual([2025, 2026, 2027])
+  it('keeps the default header DOM and classes exactly (built from the same context)', () => {
+    render(<MiniMonth value={dec6} onValueChange={() => {}} />)
+    const step =
+      'inline-flex size-8 items-center justify-center rounded-md hover:bg-muted ' + FOCUS_BANDS
+    const header = screen.getByText('December 2026').parentElement as HTMLElement
+    expect(header.className).toBe('mb-2 flex items-center justify-between')
+    expect([...header.children].map((c) => c.tagName)).toEqual(['BUTTON', 'DIV', 'BUTTON'])
+    expect(header.children[0]).toHaveAttribute('aria-label', 'Previous month')
+    expect(header.children[0]).toHaveAttribute('class', step)
+    expect(header.children[1]).toHaveAttribute('class', 'text-sm font-medium')
+    expect(header.children[1]).toHaveAttribute('aria-live', 'polite')
+    expect(header.children[2]).toHaveAttribute('aria-label', 'Next month')
+    expect(header.children[2]).toHaveAttribute('class', step)
   })
-})
 
-describe('MiniMonthSelectHeader', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 11, 10, 12))
-  })
-  afterEach(() => vi.useRealTimers())
-
-  function Picker(props: {
-    readonly size?: 'default' | 'touch'
-    readonly yearSpan?: number
-    readonly onValueChange?: (d: Date) => void
-  }): React.JSX.Element {
-    return (
+  it('shows a year below 100 as that year, not 19xx', async () => {
+    const user = userEvent.setup()
+    let shown = 0
+    render(
       <MiniMonth
         value={dec6}
-        onValueChange={props.onValueChange ?? (() => {})}
-        size={props.size}
-        renderHeader={(ctx) => <MiniMonthSelectHeader {...ctx} yearSpan={props.yearSpan} />}
-      />
+        onValueChange={() => {}}
+        renderHeader={(ctx) => {
+          shown = ctx.displayed.getFullYear()
+          return (
+            <button type="button" onClick={() => ctx.showMonth(50, 2)}>
+              go
+            </button>
+          )
+        }}
+      />,
     )
-  }
-
-  it('shows month and year selects and steps with the arrows, never reporting a value', async () => {
-    const user = userEvent.setup()
-    const onValueChange = vi.fn()
-    render(<Picker onValueChange={onValueChange} />)
-    expect(screen.getByRole('combobox', { name: 'Month' })).toHaveTextContent('December')
-    expect(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2026')
-    await user.click(screen.getByRole('button', { name: 'Next month' }))
-    expect(screen.getByRole('combobox', { name: 'Month' })).toHaveTextContent('January')
-    expect(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2027')
-    await user.click(screen.getByRole('button', { name: 'Previous month' }))
-    expect(screen.getByRole('combobox', { name: 'Month' })).toHaveTextContent('December')
-    expect(onValueChange).not.toHaveBeenCalled()
-  })
-
-  it('changes the displayed month and year from the selects', async () => {
-    const user = userEvent.setup()
-    const onValueChange = vi.fn()
-    render(<Picker onValueChange={onValueChange} />)
-    await user.click(screen.getByRole('combobox', { name: 'Month' }))
-    await user.click(screen.getByRole('option', { name: 'March' }))
-    expect(screen.getByText('March 2026')).toHaveClass('sr-only')
-    await user.click(screen.getByRole('combobox', { name: 'Year' }))
-    await user.click(screen.getByRole('option', { name: '2030' }))
-    expect(screen.getByText('March 2030')).toBeInTheDocument()
-    expect(onValueChange).not.toHaveBeenCalled()
-  })
-
-  it('sizes the controls to the picker and honours yearSpan', async () => {
-    const user = userEvent.setup()
-    const { rerender } = render(<Picker yearSpan={1} />)
-    expect(screen.getByRole('combobox', { name: 'Month' })).toHaveClass('h-8')
-    expect(screen.getByRole('button', { name: 'Next month' })).toHaveClass('size-8')
-    await user.click(screen.getByRole('combobox', { name: 'Year' }))
-    expect(screen.getAllByRole('option')).toHaveLength(3)
-    await user.keyboard('{Escape}')
-    rerender(<Picker size="touch" />)
-    expect(screen.getByRole('combobox', { name: 'Year' })).toHaveClass('h-11')
-    expect(screen.getByRole('button', { name: 'Next month' })).toHaveClass('size-11')
+    await user.click(screen.getByRole('button', { name: 'go' }))
+    expect(shown).toBe(50)
   })
 })

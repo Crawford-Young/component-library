@@ -18,7 +18,7 @@ const ARROW_STEP: Readonly<Record<string, number>> = {
 /**
  * What a `renderHeader` slot receives (versioned API). The displayed month is separate from the
  * selected `value`: nothing here reports to `onValueChange`, only a day pick does. The default
- * header and `MiniMonthSelectHeader` are built from exactly this.
+ * header and `MiniMonthSelectHeader` are built from exactly this one object.
  */
 export interface MiniMonthHeaderContext {
   /** First day of the month the grid shows (local midnight). */
@@ -95,6 +95,34 @@ const dayNameFormat = new Intl.DateTimeFormat('en-US', {
 const weekdayLong = new Intl.DateTimeFormat('en-US', { weekday: 'long' })
 const weekdayNarrow = new Intl.DateTimeFormat('en-US', { weekday: 'narrow' })
 
+/** The header used when no `renderHeader` is given, built from the same context a slot gets. */
+function DefaultHeader({
+  label,
+  size,
+  showPreviousMonth,
+  showNextMonth,
+}: MiniMonthHeaderContext): React.JSX.Element {
+  const step = `inline-flex ${MINI_MONTH_SIZE[size].step} items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`
+  return (
+    <div className="mb-2 flex items-center justify-between">
+      <button
+        type="button"
+        aria-label="Previous month"
+        onClick={showPreviousMonth}
+        className={step}
+      >
+        <ChevronLeft className="size-4" aria-hidden="true" />
+      </button>
+      <div aria-live="polite" className="text-sm font-medium">
+        {label}
+      </div>
+      <button type="button" aria-label="Next month" onClick={showNextMonth} className={step}>
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
 /** Compact month grid date picker for sidebars. Local-day semantics throughout. */
 export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
   (
@@ -160,11 +188,22 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
     }, [focused, displayed])
 
     const showMonth = (year: number, month: number): void => {
-      setDisplayed(new Date(year, month, 1))
+      // setFullYear, not the constructor: `new Date(50, 0)` is 1950.
+      const next = new Date(2000, 0, 1)
+      next.setFullYear(year, month, 1)
+      setDisplayed(next)
       setFocused(null)
     }
     const shiftMonth = (delta: number): void =>
       showMonth(displayed.getFullYear(), displayed.getMonth() + delta)
+    const headerContext: MiniMonthHeaderContext = {
+      displayed,
+      label: monthFormat.format(displayed),
+      size,
+      showMonth,
+      showPreviousMonth: () => shiftMonth(-1),
+      showNextMonth: () => shiftMonth(1),
+    }
 
     const pick = (day: Date): void => {
       setDisplayed(monthStart(day))
@@ -200,40 +239,13 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
       >
         {renderHeader ? (
           <>
-            {renderHeader({
-              displayed,
-              label: monthFormat.format(displayed),
-              size,
-              showMonth,
-              showPreviousMonth: () => shiftMonth(-1),
-              showNextMonth: () => shiftMonth(1),
-            })}
+            {renderHeader(headerContext)}
             <div aria-live="polite" className="sr-only">
-              {monthFormat.format(displayed)}
+              {headerContext.label}
             </div>
           </>
         ) : (
-          <div className="mb-2 flex items-center justify-between">
-            <button
-              type="button"
-              aria-label="Previous month"
-              onClick={() => shiftMonth(-1)}
-              className={`inline-flex ${sz.step} items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
-            >
-              <ChevronLeft className="size-4" aria-hidden="true" />
-            </button>
-            <div aria-live="polite" className="text-sm font-medium">
-              {monthFormat.format(displayed)}
-            </div>
-            <button
-              type="button"
-              aria-label="Next month"
-              onClick={() => shiftMonth(1)}
-              className={`inline-flex ${sz.step} items-center justify-center rounded-md hover:bg-muted ${FOCUS_BANDS}`}
-            >
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </button>
-          </div>
+          <DefaultHeader {...headerContext} />
         )}
         <table role="grid" className="w-full border-collapse">
           <thead>

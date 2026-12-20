@@ -6,12 +6,14 @@ interface MiniMonthSizeClasses {
   readonly root: string
   /** Square cells and step buttons. */
   readonly step: string
-  /** Select triggers in the header preset. */
+  /** Select triggers in the header preset: height. */
   readonly trigger: string
+  /** Year select trigger width; the month select takes the rest, so every month name fits. */
+  readonly yearWidth: string
 }
 
 /** Full literals, so Tailwind's content scan sees every class. */
 export const MINI_MONTH_SIZE: Readonly<Record<MiniMonthSize, MiniMonthSizeClasses>> = {
-  default: { root: 'w-64', step: 'size-8', trigger: 'h-8' },
-  touch: { root: 'w-[308px]', step: 'size-11', trigger: 'h-11' },
+  default: { root: 'w-64', step: 'size-8', trigger: 'h-8', yearWidth: 'w-[4.5rem]' },
+  touch: { root: 'w-[308px]', step: 'size-11', trigger: 'h-11', yearWidth: 'w-[5.5rem]' },
 }
