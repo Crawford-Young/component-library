@@ -184,6 +184,22 @@ test('SidebarItem: a collapsed item is still 44px wide to a finger', async ({
   })
 })
 
+test('NumberInput: a narrow one still shows its value to a finger', async ({
+  browser,
+  baseURL,
+}) => {
+  await withFinger(browser, baseURL, async (page) => {
+    await openStory(page, 'inputs-numberinput--default')
+    const input = page.getByRole('spinbutton').first()
+    await input.fill('125')
+    const fits = await input.evaluate((el: HTMLInputElement) => {
+      el.parentElement!.style.width = '80px'
+      return el.scrollWidth <= el.clientWidth && el.clientWidth > 0
+    })
+    expect(fits).toBe(true)
+  })
+})
+
 test('PaginationControl: nothing runs off a phone', async ({ browser, baseURL }) => {
   await withFinger(browser, baseURL, async (page) => {
     await openStory(page, 'data-paginationcontrol--many-pages')

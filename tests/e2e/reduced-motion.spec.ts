@@ -195,6 +195,25 @@ for (const [name, id] of transitionStories) {
   })
 }
 
+test('BrandSplash: the possessive sits between the halves, not on one', async ({ page }) => {
+  // The splash is gone a second after it mounts, so measure on the first frame it exists.
+  await page.addInitScript(() => {
+    const seen = new MutationObserver(() => {
+      const mark = document.querySelector('[data-possessive]')
+      const right = document.querySelector('[data-wordmark] > span:last-child')
+      if (!mark || !right) return
+      seen.disconnect()
+      Object.assign(window, {
+        splashGap: right.getBoundingClientRect().left - mark.getBoundingClientRect().right,
+      })
+    })
+    seen.observe(document, { childList: true, subtree: true })
+  })
+  await openStory(page, 'feedback-brandsplash--default')
+  const gap = await page.evaluate(() => (window as unknown as { splashGap: number }).splashGap)
+  expect(gap).toBeGreaterThanOrEqual(0)
+})
+
 test.describe('with no reduced-motion preference', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 

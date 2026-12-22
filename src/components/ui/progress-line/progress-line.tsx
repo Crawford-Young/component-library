@@ -47,12 +47,12 @@ export interface ProgressLineProps {
 
 export function ProgressLine({ active, className, label = 'Loading' }: ProgressLineProps) {
   const reducedMotion = usePrefersReducedMotion()
-  const [phase, setPhase] = React.useState<Phase>('idle')
+  const [phase, setPhase] = React.useState<Phase>(active ? 'fill' : 'idle')
 
   // Follow `active` edges during render (not in an effect): rising starts the fill; falling
-  // completes it (while active the phase is always fill or crawl). Starts false so an
-  // initially-active line fills at once.
-  const [wasActive, setWasActive] = React.useState(false)
+  // completes it (while active the phase is always fill or crawl). An initially active line
+  // starts in fill: a set-state while React 18 hydrates breaks the match with the server HTML.
+  const [wasActive, setWasActive] = React.useState(active)
   if (wasActive !== active) {
     setWasActive(active)
     setPhase(active ? 'fill' : 'complete')

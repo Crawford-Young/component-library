@@ -62,8 +62,8 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     return (
       <div
         className={cn(
-          // 44px steppers plus the wrapper's own border.
-          '[@media(pointer:coarse)]:min-h-11.5',
+          // 44px steppers plus the wrapper's own border, and 46px between them for the value.
+          '[@media(pointer:coarse)]:min-h-11.5 [@media(pointer:coarse)]:min-w-34',
           'flex h-10 rounded border border-input bg-background text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
           disabled && 'cursor-not-allowed opacity-50',
           className,

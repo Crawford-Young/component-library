@@ -46,7 +46,8 @@ const denseEmphasis = cva('', {
 })
 
 // The dot is smaller than a target, so an interactive one answers to an invisible square around it:
-// 24px, or 44px to a finger. It takes no layout space. Whole squares need dots 24px (44px) apart
+// 24px, or 44px to a finger. The layout box stays the dot, but a scroll container needs padding to
+// fit the square (6px, or 16px to a finger) or it scrolls. Whole squares need dots 24px (44px) apart
 // centre to centre; closer, squares overlap and the later dot wins the overlap, but the raised dot
 // (DENSE_DOT) always answers for itself.
 const DENSE_HIT_AREA =

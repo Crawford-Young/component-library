@@ -19,6 +19,13 @@ describe('usePointerModality', () => {
     expect(result.current).toBe(true)
   })
 
+  it('counts Option+Tab as a key press', () => {
+    const { result } = renderHook(() => usePointerModality())
+    act(() => void fireEvent.pointerDown(document.body))
+    act(() => void fireEvent.keyDown(document.body, { key: 'Tab', altKey: true }))
+    expect(result.current).toBe(false)
+  })
+
   it('sees a press whose propagation is stopped', () => {
     const { result } = renderHook(() => usePointerModality())
     const stop = (event: Event): void => event.stopPropagation()

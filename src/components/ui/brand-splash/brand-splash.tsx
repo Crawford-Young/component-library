@@ -71,20 +71,24 @@ export function BrandSplash({
     if (phase === 'done' && !completed.current) {
       completed.current = true
       onComplete()
-      // external exit: hold the final frame — the consumer's view transition
-      // (startBrandHandoff) owns removal
-      if (exit === 'external') return
-      const t = setTimeout(() => setHidden(true), reduced ? 0 : EXIT_MS)
-      return () => clearTimeout(t)
     }
-  }, [phase, onComplete, reduced, exit])
+  }, [phase, onComplete])
+
+  // Apart from the effect above: a new `onComplete` during the fade must not cancel the unmount.
+  React.useEffect(() => {
+    // external exit: hold the final frame — the consumer's view transition
+    // (startBrandHandoff) owns removal
+    if (phase !== 'done' || exit === 'external') return
+    const t = setTimeout(() => setHidden(true), reduced ? 0 : EXIT_MS)
+    return () => clearTimeout(t)
+  }, [phase, reduced, exit])
 
   if (hidden) return null
 
   const left = wordmark.slice(0, splitIndex)
   const right = wordmark.slice(splitIndex)
   // hold the split + signal visual through the exit fade so it doesn't snap back to joined
-  // reduced motion: the final frame from the start, held for the (halved) phases
+  // reduced motion: the final frame from the start, already apart (the possessive needs the gap)
   const isSignal = reduced || phase === 'signal' || phase === 'done'
   const isSplit = isSignal || phase === 'split'
   const slide = reduced ? '' : 'transition-transform duration-hero ease-in-out'
@@ -104,9 +108,7 @@ export function BrandSplash({
         style={handoffName !== undefined ? { viewTransitionName: handoffName } : undefined}
         className="flex select-none items-center text-7xl font-bold tracking-[-0.04em] text-foreground motion-safe:animate-brand-enter"
       >
-        <span
-          className={cn('relative inline-block', slide, isSplit && !reduced && '-translate-x-8')}
-        >
+        <span className={cn('relative inline-block', slide, isSplit && '-translate-x-8')}>
           <span>{left}</span>
           {possessive ? (
             <span
@@ -123,7 +125,7 @@ export function BrandSplash({
           className={cn(
             'inline-block',
             slide,
-            isSplit && !reduced && 'translate-x-8',
+            isSplit && 'translate-x-8',
             isSignal &&
               signal === 'glow' &&
               'text-accent drop-shadow-[0_0_20px_rgb(var(--accent)/0.8)]',

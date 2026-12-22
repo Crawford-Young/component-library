@@ -190,7 +190,7 @@ describe('BrandSplash', () => {
     expect(screen.getByRole('status')).toBeInTheDocument()
   })
 
-  it('halves durations and skips slide transforms under reduced motion', () => {
+  it('halves durations and splits without a slide under reduced motion', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockReturnValue({
@@ -201,9 +201,11 @@ describe('BrandSplash', () => {
     )
     const onComplete = vi.fn()
     render(<BrandSplash wordmark="Cybond" splitIndex={2} onComplete={onComplete} />)
-    advance(200) // initial 400 * 0.5
-    expect(screen.getByText('Cy').parentElement?.className).not.toContain('-translate-x-8')
-    advance(300 + 500) // split 600*0.5 + signal 1000*0.5
+    for (const half of [screen.getByText('Cy').parentElement, screen.getByText('bond')]) {
+      expect(half?.className).toContain('translate-x-8')
+      expect(half?.className).not.toContain('transition-transform')
+    }
+    advance(200 + 300 + 500) // initial 400, split 600, signal 1000, each * 0.5
     expect(onComplete).toHaveBeenCalledTimes(1)
     vi.unstubAllGlobals()
   })
@@ -257,6 +259,17 @@ describe('BrandSplash', () => {
       expect(onComplete).toHaveBeenCalledTimes(1)
       expect(screen.getByRole('status')).toBeInTheDocument()
     })
+  })
+
+  it('still unmounts when onComplete changes during the exit fade', () => {
+    const splash = (): React.JSX.Element => (
+      <BrandSplash wordmark="Cybond" splitIndex={2} onComplete={() => {}} />
+    )
+    const { container, rerender } = render(splash())
+    advance(400 + 600 + 1000)
+    rerender(splash())
+    advance(250)
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('animates the dimmed half only when motion is allowed', () => {

@@ -10,8 +10,10 @@ export function usePointerModality(): boolean {
   React.useEffect(() => {
     const onPointerDown = (): void => setPointer(true)
     const onKeyDown = (event: KeyboardEvent): void => {
-      // A shortcut (copy, switch window) is not keyboard navigation; browsers skip these too.
-      if (event.metaKey || event.ctrlKey || event.altKey) return
+      // A shortcut (copy, paste) is not keyboard navigation; browsers skip these too. Tab always is:
+      // Safari's default for reaching a button is Option+Tab.
+      const modified = event.metaKey || event.ctrlKey || event.altKey
+      if (modified && event.key !== 'Tab') return
       setPointer(false)
     }
     document.addEventListener('pointerdown', onPointerDown, true)

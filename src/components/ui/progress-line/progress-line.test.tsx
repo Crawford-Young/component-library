@@ -32,6 +32,12 @@ describe('ProgressLine', () => {
     expect(bar().style.transition).toContain('cubic-bezier(0.25, 1, 0.5, 1)')
   })
 
+  it('is active in the first render, with no second pass', () => {
+    vi.mocked(usePrefersReducedMotion).mockClear()
+    render(<ProgressLine active />)
+    expect(usePrefersReducedMotion).toHaveBeenCalledTimes(1)
+  })
+
   it('crawls to 90% linearly after the fill phase', () => {
     render(<ProgressLine active />)
     act(() => vi.advanceTimersByTime(300))
