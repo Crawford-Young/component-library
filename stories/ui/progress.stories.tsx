@@ -18,6 +18,9 @@ type Story = StoryObj<typeof Progress>
 export const Default: Story = { args: { value: 60, 'aria-label': 'Loading progress' } }
 export const Small: Story = { args: { value: 40, size: 'sm', 'aria-label': 'Loading progress' } }
 export const Large: Story = { args: { value: 80, size: 'lg', 'aria-label': 'Loading progress' } }
+export const CustomMax: Story = {
+  args: { value: 3, max: 4, 'aria-label': 'Rounds won' },
+}
 export const Indeterminate: Story = {
   args: { value: undefined, 'aria-label': 'Loading progress' },
 }

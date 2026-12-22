@@ -10,4 +10,4 @@ Things the apps had each built for themselves:
 - `Progress`: `tone="warning"`.
 - `useMatchMedia(query)`: the library's own media query hook, now exported. `false` on the server and while hydrating.
 
-Changed look: the default `Progress` bar uses `--accent-text` instead of `--accent`, a darker green in the light theme, because the old one did not stand out enough from its track (2.31:1, WCAG asks for 3:1). The dark theme is unchanged.
+Changed look: the default `Progress` bar uses `--accent-text` instead of `--accent`, a darker green in the light theme, because the old one did not stand out enough from its track (2.31:1, WCAG asks for 3:1). The default dark theme looks the same; the CarsickYak theme changes to its own `--accent-text`.

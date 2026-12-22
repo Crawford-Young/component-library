@@ -21,6 +21,7 @@ const stories = [
   { name: 'Label', id: 'form-label--default' },
   { name: 'Popover', id: 'overlays-popover--default' },
   { name: 'Progress', id: 'feedback-progress--default' },
+  { name: 'Progress custom max', id: 'feedback-progress--custom-max' },
   { name: 'RadioGroup', id: 'inputs-radiogroup--default' },
   { name: 'Select', id: 'inputs-select--default' },
   { name: 'Separator', id: 'display-separator--horizontal' },
@@ -378,6 +379,7 @@ const stories = [
   { name: 'Toggle OnState', id: 'inputs-toggle--on-state' },
   { name: 'CarsickYakTheme TintsLight', id: 'foundation-carsickyaktheme--tints-light' },
   { name: 'CarsickYakTheme TintsDark', id: 'foundation-carsickyaktheme--tints-dark' },
+
   // The app-built components, in both themes. Their results and dialogs are swept further down.
   { name: 'ToggleGroup AlwaysOneSelected', id: 'inputs-togglegroup--always-one-selected' },
   { name: 'CopyButton', id: 'inputs-copybutton--default' },

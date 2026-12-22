@@ -1,8 +1,12 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Progress } from './progress'
 
 describe('Progress', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('renders with progressbar role', () => {
     render(<Progress value={50} />)
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
@@ -49,6 +53,31 @@ describe('Progress', () => {
     expect(indicator).toHaveClass(expectedClass)
     expect(indicator.className.match(/\bbg-/g)).toHaveLength(1)
     expect(screen.getByRole('progressbar')).not.toHaveAttribute('tone')
+  })
+
+  it.each([
+    [60, undefined, 'translateX(-40%)'],
+    [3, 4, 'translateX(-25%)'],
+    [150, 200, 'translateX(-25%)'],
+    [0, 5, 'translateX(-100%)'],
+    [5, 5, 'translateX(-0%)'],
+    // Radix reports these as invalid; the bar still stays inside its track.
+    [9, 5, 'translateX(-0%)'],
+    [-1, 5, 'translateX(-100%)'],
+    // Radix falls back to 100 for an invalid max.
+    [25, 0, 'translateX(-75%)'],
+  ])('draws value %s of max %s', (value, max, transform) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = render(<Progress value={value} max={max} />)
+    const indicator = container.querySelector('[data-radix-progress-indicator]') as HTMLElement
+    expect(indicator.style.transform).toBe(transform)
+  })
+
+  it('passes max to assistive technology', () => {
+    render(<Progress value={3} max={4} />)
+    const bar = screen.getByRole('progressbar')
+    expect(bar).toHaveAttribute('aria-valuemax', '4')
+    expect(bar).toHaveAttribute('aria-valuetext', '75%')
   })
 
   it('forwards ref', () => {
