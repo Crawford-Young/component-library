@@ -311,6 +311,66 @@ describe('tokens.css — WCAG AA contrast', () => {
   })
 })
 
+// ─── #649: Toggle on state, ChoiceCard, subtle Badge ──────────────────────────
+
+/** The alpha of ChoiceCard's selected fill, `bg-accent-subtle/40`. */
+const CHOICE_FILL_ALPHA = 0.4
+/** The alpha of a subtle Badge's tint, `bg-<tone>/10`. */
+const SUBTLE_TINT_ALPHA = 0.1
+/**
+ * Subtle Badge pairings under 4.5:1 today, with their ratios. The list is exact, so a token change
+ * that moves one fails the test: remove the entry, and correct the Badge row in README.md.
+ */
+const SUBTLE_BADGE_KNOWN_GAPS = {
+  light: {},
+  dark: {},
+  'carsickyak light': {
+    'success on surface-raised': 4.485,
+    'warning on surface-raised': 4.495,
+    'destructive on surface-raised': 4.478,
+    'info on surface-raised': 3.664,
+  },
+  'carsickyak dark': {
+    'info on surface-raised': 3.943,
+  },
+} as const satisfies Record<string, Readonly<Record<string, number>>>
+
+describe.each([
+  ['light', lightTokens],
+  ['dark', dark],
+  ['carsickyak light', cyLight],
+  ['carsickyak dark', cyDark],
+] as const)('accent and feedback fills — %s', (mode, palette) => {
+  const token = (name: string): [number, number, number] => palette.get(name)!
+
+  it('accent-text is AA on accent-subtle (Toggle on state)', () => {
+    expect(contrast(token('--accent-text'), token('--accent-subtle'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('foreground and accent-text are AA on accent-subtle/40 over every surface (ChoiceCard)', () => {
+    for (const surface of ['--background', '--surface', '--surface-raised'] as const) {
+      const fill = composite(token('--accent-subtle'), token(surface), CHOICE_FILL_ALPHA)
+      for (const text of ['--foreground', '--accent-text'] as const) {
+        expect(contrast(token(text), fill), `${mode} ${text} on ${surface}`).toBeGreaterThanOrEqual(
+          4.5,
+        )
+      }
+    }
+  })
+
+  it('*-text tokens are AA on their own /10 tint over every surface (subtle Badge)', () => {
+    const gaps: Record<string, number> = {}
+    for (const tone of ['success', 'warning', 'destructive', 'info'] as const) {
+      for (const surface of ['background', 'surface', 'surface-raised'] as const) {
+        const tint = composite(token(`--${tone}`), token(`--${surface}`), SUBTLE_TINT_ALPHA)
+        const ratio = contrast(token(`--${tone}-text`), tint)
+        if (ratio < 4.5) gaps[`${tone} on ${surface}`] = Number(ratio.toFixed(3))
+      }
+    }
+    expect(gaps).toEqual(SUBTLE_BADGE_KNOWN_GAPS[mode])
+  })
+})
+
 // ─── CarsickYak theme (#224) ──────────────────────────────────────────────────
 
 describe('themes/carsickyak.css — specificity and WCAG contrast', () => {

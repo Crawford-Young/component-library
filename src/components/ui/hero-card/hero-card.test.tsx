@@ -17,6 +17,11 @@ describe('HeroCard', () => {
     expect(screen.getByText('3 hours free today')).toBeInTheDocument()
   })
 
+  it('tells a pinned table column which surface it sits on', () => {
+    const { container } = render(<HeroCard headline="H" subtitle="S" />)
+    expect(container.firstElementChild).toHaveClass('[--panel-surface:var(--surface)]')
+  })
+
   it('renders CTA button with correct label', () => {
     render(<HeroCard headline="H" subtitle="S" onCtaClick={vi.fn()} ctaLabel="Start planning" />)
     expect(screen.getByRole('button', { name: 'Start planning' })).toBeInTheDocument()

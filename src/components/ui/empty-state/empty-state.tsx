@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
+import { EmptyLayout } from './empty-layout'
 
 export interface EmptyStateProps {
   readonly message: string
@@ -20,20 +21,12 @@ export function EmptyState({
   className,
 }: EmptyStateProps): React.JSX.Element {
   return (
-    <div
-      className={cn('flex flex-col items-center justify-center gap-4 py-16 text-center', className)}
+    <EmptyLayout
+      message={message}
+      icon={icon}
+      iconClassName="h-16 w-16 rounded-full border border-dashed border-border text-muted-foreground/50 [&>svg]:h-7 [&>svg]:w-7"
+      className={cn('gap-4 py-16', className)}
     >
-      {icon !== undefined && (
-        <div
-          className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground/50 [&>svg]:h-7 [&>svg]:w-7"
-          aria-hidden="true"
-        >
-          {icon}
-        </div>
-      )}
-      <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">{message}</p>
-      </div>
       {renderCta !== undefined
         ? renderCta()
         : ctaLabel !== undefined &&
@@ -46,6 +39,6 @@ export function EmptyState({
               {ctaLabel}
             </button>
           )}
-    </div>
+    </EmptyLayout>
   )
 }

@@ -22,7 +22,7 @@ export function HeroCard({
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-xl bg-surface p-6 shadow-md ring-1 ring-border',
+        'relative overflow-hidden rounded-xl bg-surface p-6 shadow-md ring-1 ring-border [--panel-surface:var(--surface)]',
         className,
       )}
     >
