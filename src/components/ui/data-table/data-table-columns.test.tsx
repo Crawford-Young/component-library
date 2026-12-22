@@ -34,6 +34,8 @@ const STICKY = [
   // Opaque equal of the row's `surface-raised/50` over that panel.
   '[@media(hover:hover)]:[tr:hover>&]:bg-[color-mix(in_srgb,rgb(var(--surface-raised)),rgb(var(--panel-surface,var(--background))))]',
   '[tr[data-state=selected]>&]:bg-surface-raised',
+  // `--border` equals the selected fill in dark, so the divider needs its own colour there.
+  '[tr[data-state=selected]>&]:shadow-[inset_-1px_0_0_rgb(var(--muted-foreground)/0.5)]',
 ]
 
 const headers = (): HTMLElement[] => screen.getAllByRole('columnheader')
