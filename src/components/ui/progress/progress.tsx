@@ -14,13 +14,25 @@ const progressVariants = cva('relative w-full overflow-hidden rounded-full bg-mu
   defaultVariants: { size: 'default' },
 })
 
+// The -text tokens, not the plain fills: light --accent and --warning miss 3:1 on the muted track.
+const indicatorVariants = cva('h-full w-full rounded-full', {
+  variants: {
+    tone: {
+      default: 'bg-accent-text',
+      warning: 'bg-warning-text',
+    },
+  },
+  defaultVariants: { tone: 'default' },
+})
+
 export type ProgressProps = React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root> &
-  VariantProps<typeof progressVariants>
+  VariantProps<typeof progressVariants> &
+  VariantProps<typeof indicatorVariants>
 
 export const Progress = React.forwardRef<
   React.ElementRef<typeof ProgressPrimitive.Root>,
   ProgressProps
->(({ className, value, size, ...props }, ref) => (
+>(({ className, value, size, tone, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
     className={cn(progressVariants({ size }), className)}
@@ -30,7 +42,7 @@ export const Progress = React.forwardRef<
     <ProgressPrimitive.Indicator
       data-radix-progress-indicator=""
       className={cn(
-        'h-full w-full rounded-full bg-accent',
+        indicatorVariants({ tone }),
         value === undefined || value === null
           ? 'animate-progress-indeterminate motion-reduce:animate-none'
           : 'transition-all motion-reduce:transition-none duration-500 ease-out',

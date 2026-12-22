@@ -36,6 +36,7 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `Checkbox`          | Controlled and uncontrolled                                                                                                                                                                                                                               |
 | `ChoiceCard`        | One option of a set as a card, inside a `RadioGroup`: `title`, `description`, `icon` slots; selected = 2px accent border, light tint and a check, so it never competes with a primary `Button`; no layout shift                                           |
 | `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`                                                                                                                            |
+| `CopyButton`        | A `Button` that copies `value`: shows "Copied" or "Copy failed" for two seconds and announces it, with a steady accessible name; `onCopyResult`, `copiedLabel` / `failedLabel`, `size="icon"` for an icon only                                            |
 | `DatePicker`        | Popover + react-day-picker v9 — `renderTrigger` custom trigger slot, `calendarClassNames`/`calendarComponents` pass-through                                                                                                                               |
 | `Input`             | Forwarded ref, fully accessible                                                                                                                                                                                                                           |
 | `MagneticButton`    | `Button` with magnetic cursor pull (≤8px, `SPRING_MAGNETIC`) — hero CTAs on cinematic surfaces only; falls back to plain `Button` on touch / reduced motion                                                                                               |
@@ -48,7 +49,7 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `Textarea`          | Forwarded ref, resizable                                                                                                                                                                                                                                  |
 | `ThemeToggle`       | Light / dark icon button, controlled by `theme` / `onThemeChange` (next-themes: `<ThemeToggle theme={resolvedTheme} onThemeChange={setTheme} />`); server-renderable with no layout shift, 44px on coarse pointers, tooltip included (no provider needed) |
 | `Toggle`            | default / outline × sm / md / lg / touch (icon over label); on = `accent-subtle` tint, `accent-text` and an `accent` border, never a solid accent fill                                                                                                    |
-| `ToggleGroup`       | single (`radiogroup`) / multiple (`toolbar`), `touch` size, vertical rail; items look like `Toggle`                                                                                                                                                       |
+| `ToggleGroup`       | single (`radiogroup`) / multiple (`toolbar`), `touch` size, vertical rail; items look like `Toggle`; `disallowDeselect` (single only) makes pressing the selected item do nothing, so a selection is never cleared                                        |
 
 ### Form
 
@@ -59,16 +60,17 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Overlays
 
-| Component     | Notes                                                                                                                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AlertDialog` | `AlertDialog`, `AlertDialogContent`, `AlertDialogAction`, `AlertDialogCancel`                                                                                                                                                 |
-| `ChatFab`     | Floating assistant button; `bottomOffset` lifts it above a sticky bottom bar (+ safe-area inset)                                                                                                                              |
-| `Dialog`      | `Dialog`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`                                                                                                                                 |
-| `FormDialog`  | Composed form-dialog shell — title/description header, scrollable form body (children), Cancel/Save footer wired via `formId`; `footer` render-prop receives `FormDialogFooterContext`; `isPending`, `submitDisabled`, `size` |
-| `Popover`     | `Popover`, `PopoverContent`, `PopoverTrigger`                                                                                                                                                                                 |
-| `Sheet`       | `Sheet`, `SheetContent` — side: top / right / bottom / left                                                                                                                                                                   |
-| `Toast`       | Sonner wrapper themed to design tokens                                                                                                                                                                                        |
-| `Tooltip`     | `Tooltip`, `TooltipContent`, `TooltipProvider`, `TooltipTrigger`                                                                                                                                                              |
+| Component       | Notes                                                                                                                                                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AlertDialog`   | `AlertDialog`, `AlertDialogContent`, `AlertDialogAction`, `AlertDialogCancel`                                                                                                                                                                                                         |
+| `ChatFab`       | Floating assistant button; `bottomOffset` lifts it above a sticky bottom bar (+ safe-area inset)                                                                                                                                                                                      |
+| `ConfirmDialog` | One question, one action, built on `AlertDialog`: `title` / `description` / `confirmLabel`, `tone` default / destructive, `trigger` or `open` + `onOpenChange`; an async `onConfirm` holds it open (`pendingLabel`) and a rejection keeps it open, so report the error in `onConfirm` |
+| `Dialog`        | `Dialog`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`                                                                                                                                                                                         |
+| `FormDialog`    | Composed form-dialog shell — title/description header, scrollable form body (children), Cancel/Save footer wired via `formId`; `footer` render-prop receives `FormDialogFooterContext`; `isPending`, `submitDisabled`, `size`                                                         |
+| `Popover`       | `Popover`, `PopoverContent`, `PopoverTrigger`                                                                                                                                                                                                                                         |
+| `Sheet`         | `Sheet`, `SheetContent` — side: top / right / bottom / left                                                                                                                                                                                                                           |
+| `Toast`         | Sonner wrapper themed to design tokens                                                                                                                                                                                                                                                |
+| `Tooltip`       | `Tooltip`, `TooltipContent`, `TooltipProvider`, `TooltipTrigger`                                                                                                                                                                                                                      |
 
 ### Navigation
 
@@ -152,7 +154,7 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `Alert`              | `Alert`, `AlertTitle`, `AlertDescription` — default / destructive                                         |
 | `ErrorBoundary`      | Class boundary for render errors — `fallback` node or render-prop, `onError` callback                     |
 | `ErrorPage`          | Full-page error state — 404/500 defaults, custom title/description, `action` slot                         |
-| `Progress`           | Animated progress bar                                                                                     |
+| `Progress`           | Animated progress bar; `size` sm / default / lg, `tone` default / warning                                 |
 | `RouteErrorFallback` | Next.js `error.tsx` fallback — `ErrorPage` + retry `Button` wired to `reset`, optional `digest` reference |
 
 ### AI / Tokens
@@ -374,6 +376,14 @@ pnpm add framer-motion
 ```
 
 The `useReducedMotionSafe` hook and pure motion variant builders are also exported from `@crawfordyoung/ui` for composing custom animations against the same token system.
+
+## Media queries
+
+`useMatchMedia(query)` tells a component whether a CSS media query matches, live. It is `false` on the server and during hydration, then takes the real value, so markup never mismatches. Prefer a CSS media query for anything CSS can do.
+
+```tsx
+const isWide = useMatchMedia('(min-width: 768px)')
+```
 
 ## Phone bottom navigation
 

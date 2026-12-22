@@ -378,6 +378,16 @@ const stories = [
   { name: 'Toggle OnState', id: 'inputs-toggle--on-state' },
   { name: 'CarsickYakTheme TintsLight', id: 'foundation-carsickyaktheme--tints-light' },
   { name: 'CarsickYakTheme TintsDark', id: 'foundation-carsickyaktheme--tints-dark' },
+  // The app-built components, in both themes. Their results and dialogs are swept further down.
+  { name: 'ToggleGroup AlwaysOneSelected', id: 'inputs-togglegroup--always-one-selected' },
+  { name: 'CopyButton', id: 'inputs-copybutton--default' },
+  { name: 'CopyButton Variants', id: 'inputs-copybutton--variants' },
+  { name: 'CopyButton IconOnly', id: 'inputs-copybutton--icon-only' },
+  { name: 'Progress Tones', id: 'feedback-progress--tones' },
+  { name: 'ConfirmDialog', id: 'dialogs-confirmdialog--default' },
+  { name: 'ConfirmDialog Destructive', id: 'dialogs-confirmdialog--destructive' },
+  { name: 'ConfirmDialog Pending', id: 'dialogs-confirmdialog--pending' },
+  { name: 'ConfirmDialog StaysOpenOnFailure', id: 'dialogs-confirmdialog--stays-open-on-failure' },
 ]
 
 // Framer-motion reveals (ScrollReveal, StaggerReveal) fade opacity 0 -> 1 even under reduced
@@ -653,6 +663,16 @@ const lightToneStories = [
   { name: 'PointBadge', id: 'gamification-xpbar--points' },
   { name: 'LeaderboardTable', id: 'gamification-leaderboard--table' },
   { name: 'StreakBadge', id: 'display-streakbadge--short' },
+  // The app-built components, in both themes. Their results and dialogs are swept further down.
+  { name: 'ToggleGroup AlwaysOneSelected', id: 'inputs-togglegroup--always-one-selected' },
+  { name: 'CopyButton', id: 'inputs-copybutton--default' },
+  { name: 'CopyButton Variants', id: 'inputs-copybutton--variants' },
+  { name: 'CopyButton IconOnly', id: 'inputs-copybutton--icon-only' },
+  { name: 'Progress Tones', id: 'feedback-progress--tones' },
+  { name: 'ConfirmDialog', id: 'dialogs-confirmdialog--default' },
+  { name: 'ConfirmDialog Destructive', id: 'dialogs-confirmdialog--destructive' },
+  { name: 'ConfirmDialog Pending', id: 'dialogs-confirmdialog--pending' },
+  { name: 'ConfirmDialog StaysOpenOnFailure', id: 'dialogs-confirmdialog--stays-open-on-failure' },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -895,6 +915,69 @@ for (const { name, id, needsClick, alert } of feedbackStories) {
       )
 
       const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+
+      expect(results.violations).toEqual([])
+    })
+  }
+}
+
+// CopyButton shows its result for two seconds after a press, which the loops above never make.
+for (const { theme, hex, isDark } of popoverThemes) {
+  for (const { result, story } of [
+    { result: 'Copied', story: 'variants' },
+    { result: 'Copy failed', story: 'variants' },
+    { result: 'Copied', story: 'icon-only' },
+  ]) {
+    test(`CopyButton ${story} showing "${result}" (${theme}) has no axe violations`, async ({
+      page,
+    }) => {
+      await page.addInitScript((ok) => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: () => (ok ? Promise.resolve() : Promise.reject(new Error('no'))) },
+        })
+      }, result === 'Copied')
+      // Freeze the reset, so a slow scan cannot outlast the result.
+      await page.clock.install()
+      await openStory(page, `inputs-copybutton--${story}`, { background: hex })
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+        .toBe(isDark)
+      await page.locator('#storybook-root button').first().click()
+      await expect(page.locator('#storybook-root [role="status"]').first()).toHaveText(result)
+
+      const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+
+      expect(results.violations).toEqual([])
+    })
+  }
+}
+
+// ConfirmDialog is portaled outside #storybook-root, and its pending and failed states need a press.
+const confirmDialogStories = [
+  { story: 'default' },
+  { story: 'destructive' },
+  { story: 'pending', confirm: 'Disconnect', then: 'Disconnecting…' },
+  { story: 'stays-open-on-failure', confirm: 'Remove', then: 'Remove', alert: true },
+]
+
+for (const { story, confirm, then, alert } of confirmDialogStories) {
+  for (const { theme, hex, isDark } of popoverThemes) {
+    test(`ConfirmDialog ${story} open (${theme}) has no axe violations`, async ({ page }) => {
+      await openStory(page, `dialogs-confirmdialog--${story}`, { background: hex })
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+        .toBe(isDark)
+      await page.locator('#storybook-root button').first().click()
+      const dialog = page.getByRole('alertdialog')
+      await expect(dialog).toBeVisible()
+      if (confirm) await dialog.getByRole('button', { name: confirm }).click()
+      if (alert) await expect(dialog.getByRole('alert')).toBeVisible()
+      if (then) await expect(dialog.getByRole('button', { name: then, exact: true })).toBeVisible()
+      await dialog.evaluate((el) =>
+        Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => a))),
+      )
+
+      const results = await new AxeBuilder({ page }).include('[role="alertdialog"]').analyze()
 
       expect(results.violations).toEqual([])
     })
