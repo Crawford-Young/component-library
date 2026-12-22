@@ -57,9 +57,6 @@
   --sage: 156 175 136; /* #9CAF88 */
   --navy: 31 42 61; /* #1F2A3D */
   --yak-brown: 177 125 70; /* #B17D46 */
-
-  /* Serif slot — consuming app overrides via next/font */
-  --font-serif: Georgia, 'Times New Roman', serif;
 }
 
 .theme-carsickyak.dark {
@@ -101,4 +98,13 @@
   --chart-1: 16 185 129; /* 4.52:1 on --muted */
   --chart-3: 217 119 6; /* 3.60:1 on --muted */
   --chart-5: 251 113 133; /* 4.26:1 on --muted */
+}
+
+/* The theme's default serif, set on `html` wherever the theme class sits, so a consumer font on
+   `html` is never shadowed further down. `html` outranks the zero-specificity default in
+   tokens.css and loses to a consumer's `next/font` class, `:root` rule or `@theme`. */
+@layer theme {
+  html:where(.theme-carsickyak, :has(.theme-carsickyak)) {
+    --font-serif: Georgia, 'Times New Roman', serif;
+  }
 }

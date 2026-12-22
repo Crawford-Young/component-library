@@ -297,6 +297,17 @@ All colors are CSS custom properties mapped to Tailwind utilities via the preset
 
 See [`src/styles/tokens.css`](src/styles/tokens.css) for the full token list.
 
+### Fonts
+
+`--font-sans`, `--font-serif` and `--font-mono` are defaults: set them and yours win, in any import order and with any theme. With `next/font`, use those names as the `variable` and put the class on `<html>`:
+
+```tsx
+const sans = Inter({ subsets: ['latin'], variable: '--font-sans' })
+const serif = Lora({ subsets: ['latin'], variable: '--font-serif' })
+
+<html className={`${sans.variable} ${serif.variable}`}>
+```
+
 ## Motion tokens
 
 Motion design tokens are exported as typed constants from `@crawfordyoung/ui` and mirrored as CSS vars in `styles.css`.
