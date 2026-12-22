@@ -230,8 +230,8 @@ describe('MonthCalendarView events', () => {
 
   it('uses the event color variant', () => {
     setup()
-    expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass('bg-blue-600')
-    expect(screen.getByRole('button', { name: '9am Standup' })).toHaveClass('bg-emerald-700')
+    expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass('bg-event-blue')
+    expect(screen.getByRole('button', { name: '9am Standup' })).toHaveClass('bg-event-default')
   })
 })
 
@@ -699,7 +699,7 @@ describe('MonthCalendarView selection', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Red' }))
       expect(onEventEdit).toHaveBeenCalledTimes(2)
       expect(onEventEdit.mock.calls[0][0]).toEqual({ ...EVENTS[0], color: 'red' })
-      expect(screen.getByRole('button', { name: sel('9am Standup') })).toHaveClass('bg-red-600')
+      expect(screen.getByRole('button', { name: sel('9am Standup') })).toHaveClass('bg-event-red')
     })
 
     it('only touches selected events', async () => {
@@ -707,13 +707,15 @@ describe('MonthCalendarView selection', () => {
       render(<Harness defaultSelectedEventIds={['a']} onEventEdit={onEventEdit} />)
       await userEvent.click(screen.getByRole('button', { name: 'Red' }))
       expect(onEventEdit).toHaveBeenCalledTimes(1)
-      expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass('bg-blue-600')
+      expect(screen.getByRole('button', { name: '2:15pm Planning' })).toHaveClass('bg-event-blue')
     })
 
     it('editSelected works without onEventEdit', async () => {
       render(<Harness />)
       await userEvent.click(screen.getByRole('button', { name: 'Red' }))
-      expect(screen.getByRole('button', { name: sel('2:15pm Planning') })).toHaveClass('bg-red-600')
+      expect(screen.getByRole('button', { name: sel('2:15pm Planning') })).toHaveClass(
+        'bg-event-red',
+      )
     })
 
     it('clear empties the selection and hides the toolbar', async () => {
@@ -760,7 +762,9 @@ describe('MonthCalendarView selection', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Red' }))
         expect(ids(onEventMove)).toEqual(['a'])
         expect(ids(onEventEdit)).toEqual(['a'])
-        expect(screen.getByRole('button', { name: sel('8am Shift') })).not.toHaveClass('bg-red-600')
+        expect(screen.getByRole('button', { name: sel('8am Shift') })).not.toHaveClass(
+          'bg-event-red',
+        )
         await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
         expect(ids(onEventDelete)).toEqual(['a'])
         expect(screen.getByRole('button', { name: '8am Shift' })).toBeInTheDocument()
@@ -801,7 +805,7 @@ describe('MonthCalendarView selection', () => {
         ])
         expect(ids(onEventMove)).toEqual(['a', 'x'])
         expect(ids(onEventEdit)).toEqual(['a', 'x'])
-        expect(screen.getByRole('button', { name: sel('8am Shift') })).toHaveClass('bg-red-600')
+        expect(screen.getByRole('button', { name: sel('8am Shift') })).toHaveClass('bg-event-red')
       })
 
       it('false applies the action to the unlocked events only', async () => {
@@ -898,7 +902,7 @@ describe('MonthCalendarView colorHex (#277)', () => {
   it('an invalid colorHex leaves the pill on its variant', () => {
     setup({ events: [{ ...imported, colorHex: '#nope' }] })
     const pill = screen.getByRole('button', { name: '9am Imported' })
-    expect(pill).toHaveClass('bg-blue-600')
+    expect(pill).toHaveClass('bg-event-blue')
     expect(pill.style.backgroundColor).toBe('')
   })
 
@@ -978,7 +982,7 @@ describe('MonthCalendarView colorHex review fixes (#277)', () => {
     expect(Object.keys(saved)).toContain('colorHex')
     expect(saved.colorHex).toBeUndefined()
     const pill = screen.getByRole('button', { name: sel('9am Imported') })
-    expect(pill).toHaveClass('bg-red-600')
+    expect(pill).toHaveClass('bg-event-red')
     expect(pill.style.backgroundColor).toBe('')
   })
 })

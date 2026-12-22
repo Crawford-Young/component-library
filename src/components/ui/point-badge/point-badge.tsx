@@ -11,8 +11,8 @@ export function PointBadge({ points, className }: PointBadgeProps): React.JSX.El
     <span
       className={cn(
         'inline-flex items-center rounded-full px-2.5 py-1',
-        'bg-amber-500/15 ring-1 ring-amber-500/30',
-        'text-xs font-bold text-amber-600 dark:text-amber-400',
+        'bg-warning/15 ring-1 ring-warning/30',
+        'text-xs font-bold text-warning-text',
         className,
       )}
     >

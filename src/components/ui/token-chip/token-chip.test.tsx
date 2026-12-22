@@ -42,7 +42,8 @@ describe('TokenChip', () => {
 
     rerender(<TokenChip balance={0} />)
     const zeroChip = screen.getByLabelText('Token balance: 0')
-    expect(zeroChip).toHaveClass('text-destructive-text', 'dark:text-red-400')
+    expect(zeroChip).toHaveClass('text-destructive-text')
+    expect(zeroChip).not.toHaveClass('dark:text-red-400')
     expect(zeroChip).not.toHaveClass('text-red-400')
   })
 })

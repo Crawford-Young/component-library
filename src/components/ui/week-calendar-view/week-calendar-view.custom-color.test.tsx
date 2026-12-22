@@ -64,7 +64,7 @@ describe('WeekCalendarView colorHex (#277)', () => {
   it('an invalid colorHex leaves the all-day item on its variant', () => {
     renderView([{ ...allDay, colorHex: 'grey' }])
     const item = screen.getByLabelText('Imported holiday')
-    expect(item).toHaveClass('bg-blue-600')
+    expect(item).toHaveClass('bg-event-blue')
     expect(item.style.backgroundColor).toBe('')
   })
 
@@ -123,7 +123,7 @@ describe('WeekCalendarView editSelected and colorHex (review of #277)', () => {
     expect(Object.keys(saved)).toContain('colorHex')
     expect(saved.colorHex).toBeUndefined()
     const chip = screen.getByRole('button', { name: /imported sync/i }).parentElement!
-    expect(chip).toHaveClass('bg-red-600')
+    expect(chip).toHaveClass('bg-event-red')
     expect(chip.style.backgroundColor).toBe('')
   })
 

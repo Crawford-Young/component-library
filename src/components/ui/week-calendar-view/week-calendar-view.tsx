@@ -614,7 +614,7 @@ function TimeGutterLabel({
       aria-hidden="true"
       // Light: --accent on --background is 2.5:1, so the label takes the darker emerald
       // accent-subtle-foreground (#222); dark keeps the accent, which clears AA there.
-      className="pointer-events-none absolute right-1 z-20 rounded bg-background px-1 text-[9px] font-medium text-accent-subtle-foreground dark:text-primary"
+      className="pointer-events-none absolute right-1 z-20 rounded bg-background px-1 text-[9px] font-medium text-accent-subtle-foreground dark:text-accent-text"
       style={{ top: `${top}%`, transform: 'translateY(-50%)' }}
     >
       {use24h ? (

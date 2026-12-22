@@ -297,6 +297,11 @@ All colors are CSS custom properties mapped to Tailwind utilities via the preset
 
 See [`src/styles/tokens.css`](src/styles/tokens.css) for the full token list.
 
+Besides the page, text, accent, feedback and chart tokens: `--destructive-hover` is the solid hover
+fill of destructive buttons and badges; `--event-<name>` and `--event-foreground` colour the calendar
+event chips (the names match `CalendarEvent.color`); `--overlay` is the dialog and sheet scrim (used
+at 60%); `--switch-thumb` is the `Switch` thumb.
+
 ## Motion tokens
 
 Motion design tokens are exported as typed constants from `@crawfordyoung/ui` and mirrored as CSS vars in `styles.css`.

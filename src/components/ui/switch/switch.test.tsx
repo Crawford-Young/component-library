@@ -66,3 +66,10 @@ describe('Switch', () => {
     expect(Switch.displayName).toBeDefined()
   })
 })
+
+describe('Switch thumb colour (#649)', () => {
+  it('uses the switch-thumb token', () => {
+    render(<Switch aria-label="Toggle" />)
+    expect(screen.getByRole('switch').firstChild).toHaveClass('bg-switch-thumb')
+  })
+})

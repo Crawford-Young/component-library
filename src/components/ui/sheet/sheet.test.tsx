@@ -105,3 +105,17 @@ describe('SheetFooter', () => {
     expect(screen.getByText('footer')).toBeInTheDocument()
   })
 })
+
+describe('Sheet overlay colour (#649)', () => {
+  it('dims with the overlay token', () => {
+    render(
+      <Sheet defaultOpen>
+        <SheetContent>
+          <SheetTitle>Title</SheetTitle>
+          <SheetDescription>Body</SheetDescription>
+        </SheetContent>
+      </Sheet>,
+    )
+    expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
+  })
+})
