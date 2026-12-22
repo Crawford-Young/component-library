@@ -14,17 +14,27 @@ const progressVariants = cva('relative w-full overflow-hidden rounded-full bg-mu
   defaultVariants: { size: 'default' },
 })
 
+const DEFAULT_MAX = 100
+const PERCENT = 100
+
+/** How much of the track is left empty, in percent. An invalid `max` falls back like Radix's. */
+function remainingPercent(value: number, max: number | undefined): number {
+  const total = max !== undefined && max > 0 ? max : DEFAULT_MAX
+  return Math.min(Math.max(PERCENT - (value / total) * PERCENT, 0), PERCENT)
+}
+
 export type ProgressProps = React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root> &
   VariantProps<typeof progressVariants>
 
 export const Progress = React.forwardRef<
   React.ElementRef<typeof ProgressPrimitive.Root>,
   ProgressProps
->(({ className, value, size, ...props }, ref) => (
+>(({ className, value, max, size, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
     className={cn(progressVariants({ size }), className)}
     value={value}
+    max={max}
     {...props}
   >
     <ProgressPrimitive.Indicator
@@ -37,7 +47,7 @@ export const Progress = React.forwardRef<
       )}
       style={
         value !== undefined && value !== null
-          ? { transform: `translateX(-${100 - value}%)` }
+          ? { transform: `translateX(-${remainingPercent(value, max)}%)` }
           : undefined
       }
     />

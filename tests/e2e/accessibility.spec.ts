@@ -21,6 +21,7 @@ const stories = [
   { name: 'Label', id: 'form-label--default' },
   { name: 'Popover', id: 'overlays-popover--default' },
   { name: 'Progress', id: 'feedback-progress--default' },
+  { name: 'Progress custom max', id: 'feedback-progress--custom-max' },
   { name: 'RadioGroup', id: 'inputs-radiogroup--default' },
   { name: 'Select', id: 'inputs-select--default' },
   { name: 'Separator', id: 'display-separator--horizontal' },
