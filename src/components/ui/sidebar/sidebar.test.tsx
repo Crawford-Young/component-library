@@ -8,8 +8,8 @@ import { SidebarBrand } from '../sidebar-brand'
 import { SidebarItem } from '../sidebar-item'
 import { Sidebar } from './sidebar'
 
-const PENDING_WIDTH = 'w-(--sidebar-w)'
-const PHONE_WIDTH = '[@media(max-width:767px)]:[--sidebar-w:3.5rem]'
+const PENDING_WIDTH = 'w-(--cy-sidebar-w)'
+const PHONE_WIDTH = '[@media(max-width:767px)]:[--cy-sidebar-w:3.5rem]'
 const PHONE_HIDDEN = ['w-0', 'flex-none', 'overflow-hidden', 'pr-0', 'opacity-0'].map(
   (utility) => `[@media(max-width:767px)]:${utility}`,
 )
@@ -302,7 +302,7 @@ describe('Sidebar', () => {
     it('server render ignores the viewport and does not read matchMedia', () => {
       const spy = mockViewport(true)
       const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)
-      expect(html).toContain('[--sidebar-w:16rem]')
+      expect(html).toContain('[--cy-sidebar-w:16rem]')
       expect(html).toContain('Collapse sidebar')
       expect(spy).not.toHaveBeenCalled()
     })
@@ -316,7 +316,7 @@ describe('Sidebar', () => {
     it('server render is already the collapsed width on a phone, by CSS', () => {
       expect(serverAside(<Sidebar>{<span>nav</span>}</Sidebar>)).toHaveClass(
         PENDING_WIDTH,
-        '[--sidebar-w:16rem]',
+        '[--cy-sidebar-w:16rem]',
         PHONE_WIDTH,
       )
     })
@@ -336,7 +336,8 @@ describe('Sidebar', () => {
       (width) => {
         const aside = serverAside(<Sidebar className={width}>{<span>nav</span>}</Sidebar>)
         expect(aside).toHaveClass(width)
-        expect(aside.className).not.toMatch(/\]:w-/)
+        const variantWidths = [...aside.classList].filter((name) => /:w-/.test(name))
+        expect(variantWidths.filter((name) => name !== width)).toEqual([])
       },
     )
 
@@ -401,7 +402,7 @@ describe('Sidebar', () => {
     it('first client render matches the server, then the stored preference applies', async () => {
       // server render: nothing stored is visible
       const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)
-      expect(html).toContain('[--sidebar-w:16rem]')
+      expect(html).toContain('[--cy-sidebar-w:16rem]')
       localStorageMock.setItem('sidebar-collapsed', 'true')
       const container = document.createElement('div')
       container.innerHTML = html

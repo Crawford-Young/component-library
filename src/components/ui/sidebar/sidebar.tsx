@@ -11,7 +11,7 @@ const MOBILE_MEDIA_QUERY = '(max-width: 767px)'
 /** `w-14` on phones and `w-64` above, until the preference is read. Only the variable changes by
     viewport: a `w-14` behind a media query would outrank a width set in `className`. */
 const PENDING_WIDTH =
-  'w-(--sidebar-w) [--sidebar-w:16rem] [@media(max-width:767px)]:[--sidebar-w:3.5rem]'
+  'w-(--cy-sidebar-w) [--cy-sidebar-w:16rem] [@media(max-width:767px)]:[--cy-sidebar-w:3.5rem]'
 
 /** Phone width collapses by default; a stored 'true' collapses on a wide screen. Both only ever
     collapse, so a stored 'false' never expands over the phone default. */
