@@ -12,6 +12,8 @@ and the week view's current-time label use AA text colours; `ActionConfirmCard`,
 classes; the `ChatFab` shadow is neutral.
 
 Changed looks: `LeaderboardTable` ranks 1 and 3 share one amber and rank 2 is the foreground colour;
-the "goal" label in `ActionConfirmCard` keeps its purple tint with foreground text; outside days in
-the calendar are muted instead of faded. If you re-themed Tailwind's own palette (for example
+the "goal" label in `ActionConfirmCard` keeps its purple tint with foreground text; the
+`StreakBadge` flame is amber instead of orange; outside days in the calendar are muted instead of
+faded, and a selected outside day is full strength. If you re-themed only `--destructive`, set
+`--destructive-hover` too, or the hover stays the default red. If you re-themed Tailwind's own palette (for example
 `--color-blue-600`) to recolour calendar events, override `--event-blue` and its siblings instead.
