@@ -16,7 +16,7 @@
   /* Text */
   --foreground: 9 9 11;
   --muted: 244 244 245;
-  --muted-foreground: 111 111 120; /* zinc-500 darkened 2 steps: 4.53:1 on --muted (#218) */
+  --muted-foreground: 109 109 118; /* zinc-500 darkened 4 steps: 4.52:1 on --accent-subtle (#649) */
 
   /* Brand */
   --accent: 16 185 129;
@@ -34,14 +34,16 @@
   /* Feedback */
   --destructive: 220 38 38;
   --destructive-foreground: 250 250 250;
+  --destructive-hover: 185 28 28; /* solid hover fill: 6.20:1 with its foreground */
   --success: 34 197 94;
   --success-foreground: 0 0 0;
   --warning: 245 158 11;
   --warning-foreground: 0 0 0;
-  /* Tone as TEXT (#153): the -700 shades keep >=4.5:1 on white, the surfaces
-     and the /10 alert tints; the base tones measure 2.1-4.1:1 there. */
-  --success-text: 21 128 61;
-  --warning-text: 180 83 9;
+  /* Tone as TEXT (#153, #649): >=4.5:1 on white, the surfaces and their own /10
+     tints (success and warning sit between the -700 and -800 shades); the base
+     tones measure 2.1-4.1:1 there. */
+  --success-text: 20 116 55;
+  --warning-text: 168 74 8;
   --destructive-text: 185 28 28;
   --info-text: 3 105 161;
   --info: 14 165 233;
@@ -56,6 +58,29 @@
   --chart-4: 168 85 247;
   --chart-5: 244 63 94;
   --chart-6: 113 113 122;
+
+  /* Calendar event fills (#649): the Tailwind 4 -600/-700 shades the chips drew
+     with, as sRGB. Every one carries --event-foreground at >=4.5:1. */
+  --event-default: 0 122 85;
+  --event-blue: 21 93 252;
+  --event-violet: 127 34 254;
+  --event-green: 0 130 54;
+  --event-red: 231 0 11;
+  --event-amber: 187 77 0;
+  --event-pink: 230 0 118;
+  --event-cyan: 0 117 149;
+  --event-indigo: 79 57 246;
+  --event-teal: 0 120 111;
+  --event-orange: 202 53 0;
+  --event-rose: 236 0 63;
+  --event-sky: 0 105 168;
+  --event-fuchsia: 168 0 183;
+  --event-lime: 73 125 0;
+  --event-foreground: 255 255 255;
+
+  /* Modal scrim (drawn at /60) and the Switch thumb */
+  --overlay: 0 0 0;
+  --switch-thumb: 255 255 255;
 
   /* Radius */
   --radius-sm: 0.25rem;
@@ -107,6 +132,7 @@
   /* Feedback */
   --destructive: 220 38 38;
   --destructive-foreground: 250 250 250;
+  --destructive-hover: 185 28 28; /* solid hover fill: 6.20:1 with its foreground */
   --success: 34 197 94;
   --success-foreground: 0 0 0;
   --warning: 245 158 11;

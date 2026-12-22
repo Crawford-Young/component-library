@@ -61,7 +61,7 @@ export function ActionConfirmCard({
                 dateTime && 'ml-2',
                 'rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide',
                 entityType === 'habit' && 'bg-info/10 text-info-text',
-                entityType === 'goal' && 'bg-purple-500/10 text-purple-700 dark:text-purple-400',
+                entityType === 'goal' && 'bg-chart-4/15 text-foreground',
                 entityType === 'event' && 'bg-success/5 dark:bg-success/10 text-success-text',
                 entityType === 'activity' && 'bg-warning/10 text-warning-text',
               )}
@@ -86,7 +86,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Deny"
               onClick={handleDenyClick}
-              className={`flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive-text dark:text-red-400 transition-colors hover:bg-destructive/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+              className={`flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive-text transition-colors hover:bg-destructive/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
               <X className="h-4 w-4" />
             </button>
@@ -96,7 +96,7 @@ export function ActionConfirmCard({
             Confirmed
           </span>
         ) : (
-          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive-text dark:text-red-400">
+          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive-text">
             Declined
           </span>
         )}

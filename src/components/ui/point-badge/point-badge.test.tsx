@@ -13,3 +13,14 @@ describe('PointBadge', () => {
     expect(container.firstChild).toHaveClass('custom')
   })
 })
+
+describe('PointBadge colours (#649)', () => {
+  it('uses the warning tokens', () => {
+    render(<PointBadge points={5} />)
+    expect(screen.getByText('+5 pts')).toHaveClass(
+      'bg-warning/15',
+      'ring-warning/30',
+      'text-warning-text',
+    )
+  })
+})

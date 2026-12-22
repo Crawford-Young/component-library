@@ -915,7 +915,7 @@ describe('multi-select', () => {
     expect(onEdit).toHaveBeenCalledTimes(2)
     expect(onEdit).toHaveBeenCalledWith({ ...ALPHA, color: 'red' })
     expect(onEdit).toHaveBeenCalledWith({ ...BRAVO, color: 'red' })
-    expect(chip('Alpha').parentElement?.className).toContain('bg-red')
+    expect(chip('Alpha').parentElement?.className).toContain('bg-event-red')
   })
 
   it('ctx.clear empties the selection', async () => {

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { hasSlot } from '@/lib/has-slot'
 import { cn } from '@/lib/utils'
 
 const listRowMainVariants = cva(
@@ -65,10 +66,6 @@ export interface ListRowProps
 }
 
 const mainInteractive = `transition-colors hover:bg-surface-raised ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`
-
-function hasSlot(node: React.ReactNode): boolean {
-  return node !== undefined && node !== null && node !== false
-}
 
 /**
  * One row of a compact list (e.g. inside a `PopoverContent`): leading status, label, trailing

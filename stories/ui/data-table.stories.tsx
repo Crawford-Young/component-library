@@ -3,6 +3,8 @@ import type { Meta, StoryObj } from '@storybook/react'
 import type { ExpandedState } from '@tanstack/react-table'
 import { DataTable, type ColumnDef } from '@/components/ui/data-table'
 import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const meta: Meta<typeof DataTable> = {
   title: 'Data/DataTable',
@@ -333,5 +335,57 @@ export const EmptyWideUnpinned: Story = {
         data={[]}
       />
     </div>
+  ),
+}
+
+/** `meta: { align: 'right' }` on number columns: header, sort button and cells line up right. */
+export const RightAligned: Story = {
+  render: () => (
+    <div className="max-w-xl">
+      <DataTable
+        columns={[
+          { accessorKey: 'name', header: 'Name' },
+          { accessorKey: 'department', header: 'Department', enableSorting: false },
+          {
+            accessorKey: 'salary',
+            header: 'Salary',
+            meta: { align: 'right' },
+            cell: ({ getValue }) => getValue<number>().toLocaleString('en-US'),
+          },
+        ]}
+        data={employees}
+      />
+    </div>
+  ),
+}
+
+/**
+ * Inside a `Card` the pinned cells take the card's surface, and follow the row when it is hovered
+ * or selected. Selection here is react-table's own (`row.getToggleSelectedHandler()`).
+ */
+export const PinnedInCard: Story = {
+  render: () => (
+    <Card className="max-w-xl overflow-hidden">
+      <DataTable
+        columns={[
+          {
+            ...wideAuditColumns[0],
+            enableSorting: false,
+            cell: ({ row }) => (
+              <span className="flex items-center gap-2">
+                <Checkbox
+                  aria-label={`Select ${row.original.name}`}
+                  checked={row.getIsSelected()}
+                  onCheckedChange={(checked) => row.toggleSelected(checked === true)}
+                />
+                {row.original.name}
+              </span>
+            ),
+          },
+          ...wideAuditColumns.slice(1),
+        ]}
+        data={wideAuditTree}
+      />
+    </Card>
   ),
 }

@@ -10,6 +10,13 @@ describe('public barrel', () => {
     expect(lib.ChartLegend.displayName).toBe('ChartLegend')
   })
 
+  it('exports ThemeToggle, ChoiceCard and EmptyPanel (#649)', () => {
+    expect(lib.ThemeToggle.displayName).toBe('ThemeToggle')
+    expect(lib.ChoiceCard.displayName).toBe('ChoiceCard')
+    expect(lib.EmptyPanel.displayName).toBe('EmptyPanel')
+    expect('EmptyLayout' in lib).toBe(false)
+  })
+
   it('does not leak chart-parts internals', () => {
     for (const internal of [
       'ChartTooltipCard',

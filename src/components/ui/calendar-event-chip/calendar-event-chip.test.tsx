@@ -715,15 +715,15 @@ describe('CalendarEventChip', () => {
 
   describe('color variants', () => {
     const cases: Array<[CalendarEventColor, string]> = [
-      ['indigo', 'bg-indigo-600'],
-      ['teal', 'bg-teal-700'],
-      ['orange', 'bg-orange-700'],
-      ['rose', 'bg-rose-600'],
-      ['sky', 'bg-sky-700'],
-      ['fuchsia', 'bg-fuchsia-700'],
-      ['lime', 'bg-lime-700'],
-      ['amber', 'bg-amber-700'],
-      ['cyan', 'bg-cyan-700'],
+      ['indigo', 'bg-event-indigo'],
+      ['teal', 'bg-event-teal'],
+      ['orange', 'bg-event-orange'],
+      ['rose', 'bg-event-rose'],
+      ['sky', 'bg-event-sky'],
+      ['fuchsia', 'bg-event-fuchsia'],
+      ['lime', 'bg-event-lime'],
+      ['amber', 'bg-event-amber'],
+      ['cyan', 'bg-event-cyan'],
     ]
     it.each(cases)('applies %s color class to chip', (color, expectedClass) => {
       const coloredEvent: CalendarEvent = { ...event, color }

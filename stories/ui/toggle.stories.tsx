@@ -36,3 +36,18 @@ export const Outline: Story = {
     </Toggle>
   ),
 }
+
+/** Off beside on, in both variants: the on state is a tint, and turning on moves nothing. */
+export const OnState: Story = {
+  render: () => (
+    <div className="flex gap-2">
+      {(['default', 'outline'] as const).map((variant) =>
+        [false, true].map((on) => (
+          <Toggle key={`${variant}-${String(on)}`} variant={variant} defaultPressed={on}>
+            {variant} {on ? 'on' : 'off'}
+          </Toggle>
+        )),
+      )}
+    </div>
+  ),
+}

@@ -49,6 +49,16 @@ describe('AlertDialog', () => {
     await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument())
   })
 
+  it('publishes its surface for opaque children (a pinned DataTable column)', async () => {
+    const user = userEvent.setup()
+    render(<TestAlertDialog />)
+    await user.click(screen.getByText('Delete'))
+    expect(await screen.findByRole('alertdialog')).toHaveClass(
+      'bg-surface',
+      '[--panel-surface:var(--surface)]',
+    )
+  })
+
   it('shows title and description when open', async () => {
     const user = userEvent.setup()
     render(<TestAlertDialog />)
@@ -106,5 +116,19 @@ describe('AlertDialogFooter', () => {
   it('renders children', () => {
     render(<AlertDialogFooter>footer content</AlertDialogFooter>)
     expect(screen.getByText('footer content')).toBeInTheDocument()
+  })
+})
+
+describe('AlertDialog overlay colour (#649)', () => {
+  it('dims with the overlay token', () => {
+    render(
+      <AlertDialog defaultOpen>
+        <AlertDialogContent>
+          <AlertDialogTitle>Title</AlertDialogTitle>
+          <AlertDialogDescription>Body</AlertDialogDescription>
+        </AlertDialogContent>
+      </AlertDialog>,
+    )
+    expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
   })
 })

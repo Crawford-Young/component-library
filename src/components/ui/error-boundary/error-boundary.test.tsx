@@ -108,3 +108,11 @@ describe('ErrorBoundary', () => {
     )
   })
 })
+
+describe('ErrorPage code contrast (#649)', () => {
+  it('draws the code in the opaque muted token', () => {
+    render(<ErrorPage code={404} />)
+    expect(screen.getByText('404')).toHaveClass('text-muted-foreground')
+    expect(screen.getByText('404').className).not.toContain('text-muted-foreground/')
+  })
+})

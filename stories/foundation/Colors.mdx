@@ -77,6 +77,7 @@ export const Section = ({ title, children }) => (
 
 <Section title="Feedback · Fills">
   <Swatch token="--destructive" label="Error — red-600" />
+  <Swatch token="--destructive-hover" label="Destructive hover — red-700" />
   <Swatch token="--success" label="Success — green-500" />
   <Swatch token="--warning" label="Warning — amber-500" />
   <Swatch token="--info" label="Info — sky-500" />
@@ -94,6 +95,14 @@ export const Section = ({ title, children }) => (
   <Swatch token="--success-text" label="Success text on surfaces and /10 tints (AA)" />
   <Swatch token="--warning-text" label="Warning text on surfaces and /10 tints (AA)" />
   <Swatch token="--info-text" label="Info text on surfaces and /10 tints (AA)" />
+</Section>
+
+<Section title="Events, overlay and thumb">
+  <Swatch token="--event-default" label="Calendar event fill, default" />
+  <Swatch token="--event-blue" label="Named event colours: --event-<name>" />
+  <Swatch token="--event-foreground" label="Text on event fills (AA)" />
+  <Swatch token="--overlay" label="Modal scrim, used at 60%" />
+  <Swatch token="--switch-thumb" label="Switch thumb" />
 </Section>
 
 <Section title="Chart series">

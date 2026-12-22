@@ -36,21 +36,35 @@ export type { ColumnDef } from '@tanstack/react-table'
 export interface DataTableColumnMeta {
   /**
    * Keeps the column in place while the table scrolls sideways. Only the first column can pin;
-   * the flag is ignored on any other column.
+   * the flag is ignored on any other column. Its cells are opaque: inside a panel of your own
+   * whose background is not the page's, set `--panel-surface` on it (`[--panel-surface:var(--muted)]`),
+   * and where you put `bg-background` on or inside one of the library's panels set it back to `var(--background)`.
    */
   readonly pinned?: 'left'
+  /** `right` for numbers: header (sort button included) and cells align right, digits tabular. */
+  readonly align?: 'right'
   /** Classes for the column's header and every body cell, e.g. a width (`w-64`, `min-w-40`). */
   readonly className?: string
 }
 
 /**
- * Pinned cells need an opaque background to cover what scrolls under them; on row hover they
- * take `bg-surface`, which equals the row's `surface-raised/50` over `background` in both
- * themes. The divider is an inset shadow, not `border-r`: in a border-collapse table a sticky
- * cell's border stays behind when it scrolls.
+ * Pinned cells need an opaque background to cover what scrolls under them, so each of the row's
+ * looks is repeated here over the surface the table sits on: `--panel-surface`, which `Card`,
+ * `EmptyPanel`, `HeroCard`, `ChatPanel`, `Dialog`, `AlertDialog`, `Sheet`, `Popover` and
+ * `HoverCard` set, else the page background. Hover mixes half `surface-raised` in, the opaque
+ * equal of the row's `surface-raised/50`. The divider is an inset shadow, not `border-r`: in a
+ * border-collapse table a sticky cell's border stays behind when it scrolls. A selected row draws
+ * it stronger, since the dark theme's `--border` equals the selected fill.
  */
-const PINNED =
-  'sticky left-0 bg-background shadow-[inset_-1px_0_0_rgb(var(--border))] transition-colors duration-150 [tr:hover>&]:bg-surface'
+const PINNED = [
+  'sticky left-0 shadow-[inset_-1px_0_0_rgb(var(--border))] transition-colors duration-150',
+  'bg-[rgb(var(--panel-surface,var(--background)))]',
+  '[@media(hover:hover)]:[tr:hover>&]:bg-[color-mix(in_srgb,rgb(var(--surface-raised)),rgb(var(--panel-surface,var(--background))))]',
+  '[tr[data-state=selected]>&]:bg-surface-raised',
+  '[tr[data-state=selected]>&]:shadow-[inset_-1px_0_0_rgb(var(--muted-foreground)/0.5)]',
+]
+
+const ALIGN_RIGHT = 'text-right tabular-nums'
 
 /**
  * Keeps keyboard focus from landing under the pinned column (WCAG 2.4.11): when a focused
@@ -182,6 +196,7 @@ export function DataTable<TData>({
               {headerGroup.headers.map((header, headerIndex) => {
                 const meta = columnMeta(header.column.columnDef.meta)
                 const pinned = headerIndex === 0 && meta.pinned === 'left'
+                const alignRight = meta.align === 'right'
                 const sorted = header.column.getIsSorted()
                 const canSort = header.column.getCanSort()
                 const content = header.isPlaceholder
@@ -192,7 +207,11 @@ export function DataTable<TData>({
                     key={header.id}
                     colSpan={header.colSpan}
                     data-pinned={pinned || undefined}
-                    className={cn(meta.className, pinned && cn(PINNED, 'z-20'))}
+                    className={cn(
+                      alignRight && ALIGN_RIGHT,
+                      meta.className,
+                      pinned && cn(PINNED, 'z-20'),
+                    )}
                     aria-sort={
                       canSort
                         ? sorted === 'asc'
@@ -207,7 +226,11 @@ export function DataTable<TData>({
                       <button
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
-                        className={`flex select-none items-center gap-1 rounded ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+                        className={cn(
+                          `flex select-none items-center gap-1 rounded ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
+                          // Reversed, so the label is flush with the numbers under it.
+                          alignRight && 'ml-auto flex-row-reverse',
+                        )}
                       >
                         {content}
                         <span className="text-muted-foreground">
@@ -232,7 +255,7 @@ export function DataTable<TData>({
         <TableBody>
           {table.getRowModel().rows.length > 0 ? (
             table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
+              <TableRow key={row.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
                 {row.getVisibleCells().map((cell, index) => {
                   const meta = columnMeta(cell.column.columnDef.meta)
                   const pinned = index === 0 && meta.pinned === 'left'
@@ -240,7 +263,11 @@ export function DataTable<TData>({
                     <TableCell
                       key={cell.id}
                       data-pinned={pinned || undefined}
-                      className={cn(meta.className, pinned && cn(PINNED, 'z-10'))}
+                      className={cn(
+                        meta.align === 'right' && ALIGN_RIGHT,
+                        meta.className,
+                        pinned && cn(PINNED, 'z-10'),
+                      )}
                       style={
                         isTree && index === 0 && row.depth > 0
                           ? { paddingLeft: `calc(${CELL_PADDING} + ${row.depth} * ${INDENT_STEP})` }
