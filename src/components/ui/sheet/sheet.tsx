@@ -3,7 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 
 const Sheet = DialogPrimitive.Root
 const SheetTrigger = DialogPrimitive.Trigger
@@ -81,7 +81,7 @@ const SheetContent = React.forwardRef<
       {...props}
     >
       <DialogPrimitive.Close
-        className={`absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 ${ANY_FOCUS_OUTLINE} focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none`}
+        className={`absolute right-3 top-3 inline-flex size-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2.5 [@media(pointer:coarse)]:before:content-['']`}
       >
         <X className="size-4" />
         <span className="sr-only">Close</span>

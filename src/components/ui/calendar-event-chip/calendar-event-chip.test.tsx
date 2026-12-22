@@ -140,6 +140,27 @@ describe('CalendarEventChip', () => {
     expect(screen.getByText('Zoom')).toBeInTheDocument()
   })
 
+  it('draws the popover icons with Lucide at their old sizes, hidden from assistive tech (#649)', async () => {
+    const full = { ...event, location: 'Zoom', description: 'Daily sync' }
+    render(<CalendarEventChip event={full} style={style} onToggleComplete={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /team standup/i }))
+    const popover = within(screen.getByRole('dialog'))
+    const iconBeside = (text: string): Element | null | undefined =>
+      popover.getByText(text).parentElement?.querySelector('svg')
+    const complete = popover.getByRole('button', { name: 'Mark complete' }).querySelector('svg')
+    const rows: readonly [Element | null | undefined, string][] = [
+      [iconBeside('Zoom'), 'lucide-map-pin'],
+      [iconBeside('Daily sync'), 'lucide-text-align-end'],
+      [screen.getByRole('dialog').querySelector('svg'), 'lucide-clock'],
+    ]
+    for (const [icon, name] of rows) {
+      expect(icon).toHaveClass(name, 'mt-0.5', 'h-3', 'w-3', 'shrink-0')
+      expect(icon).toHaveAttribute('aria-hidden', 'true')
+    }
+    expect(complete).toHaveClass('lucide-check', 'h-3.5', 'w-3.5', 'shrink-0')
+    expect(complete).toHaveAttribute('aria-hidden', 'true')
+  })
+
   it('location omitted from popover when absent', async () => {
     render(<CalendarEventChip event={event} style={style} />)
     await userEvent.click(screen.getByRole('button', { name: /team standup/i }))

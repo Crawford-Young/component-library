@@ -109,4 +109,11 @@ describe('ChatFab shadow (#649)', () => {
     expect(fab).toHaveClass('shadow-xl')
     expect(fab.className).not.toContain('shadow-accent')
   })
+
+  it('draws the Lucide message icon at 20px, hidden from assistive tech (#649)', () => {
+    render(<ChatFab onClick={() => {}} />)
+    const icon = screen.getByRole('button').querySelector('svg')
+    expect(icon).toHaveClass('lucide-message-square', 'h-5', 'w-5')
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+  })
 })

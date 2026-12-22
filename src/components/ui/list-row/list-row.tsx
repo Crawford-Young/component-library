@@ -18,7 +18,7 @@ const listRowMainVariants = cva(
 )
 
 const listRowLeadingVariants = cva('flex shrink-0 items-center', {
-  variants: { size: { default: '', touch: '[&_svg]:size-8 [&_svg]:shrink-0', settings: '' } },
+  variants: { size: { default: '', touch: '[&_svg]:size-6 [&_svg]:shrink-0', settings: '' } },
   defaultVariants: { size: 'default' },
 })
 
@@ -57,7 +57,7 @@ export interface ListRowProps
    */
   readonly asChild?: boolean
   /**
-   * `touch` gives the main hit area a 96px minimum height, larger type and 32px leading icons.
+   * `touch` gives the main hit area a 96px minimum height, larger type and 24px leading icons.
    * `settings` gives it a 48px minimum height and the row a hairline `border-b` divider, dropped
    * on the last row (the last child of its parent, or the last `li` when rows are wrapped in one).
    */

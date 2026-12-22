@@ -18,17 +18,17 @@ export const RadioGroupItem = React.forwardRef<
   <RadioGroupPrimitive.Item
     ref={ref}
     className={cn(
-      'aspect-square h-4 w-4 rounded-full border border-input text-accent',
+      'aspect-square h-4 w-4 rounded-full border border-input text-accent-text',
       `${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
       'disabled:cursor-not-allowed disabled:opacity-50',
-      'data-[state=checked]:border-accent',
+      'data-[state=checked]:border-accent-text',
       className,
     )}
     {...props}
   >
     <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
       <svg
-        className="size-2 fill-accent animate-radio-dot motion-reduce:animate-none"
+        className="size-2 fill-accent-text animate-radio-dot motion-reduce:animate-none"
         viewBox="0 0 8 8"
         aria-hidden
       >

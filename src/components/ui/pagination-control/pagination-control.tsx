@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
+import { COARSE_TARGET } from '@/lib/coarse-target'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
@@ -45,7 +46,7 @@ export function PaginationControl({
     <nav
       role="navigation"
       aria-label="Pagination"
-      className={cn('flex items-center gap-1', className)}
+      className={cn('flex items-center gap-1 [@media(pointer:coarse)]:flex-wrap', className)}
     >
       <button
         type="button"
@@ -54,6 +55,7 @@ export function PaginationControl({
         aria-label="Go to previous page"
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded transition-colors',
+          COARSE_TARGET,
           'text-muted-foreground hover:bg-item-hover hover:text-foreground',
           'disabled:pointer-events-none disabled:opacity-50',
           `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
@@ -75,7 +77,8 @@ export function PaginationControl({
             aria-label={`Go to page ${p}`}
             aria-current={p === page ? 'page' : undefined}
             className={cn(
-              'flex h-9 w-9 items-center justify-center rounded text-sm transition-colors',
+              'flex h-9 w-9 items-center justify-center rounded text-sm tabular-nums transition-colors',
+              COARSE_TARGET,
               `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
               p === page
                 ? 'bg-accent text-accent-foreground'
@@ -94,6 +97,7 @@ export function PaginationControl({
         aria-label="Go to next page"
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded transition-colors',
+          COARSE_TARGET,
           'text-muted-foreground hover:bg-item-hover hover:text-foreground',
           'disabled:pointer-events-none disabled:opacity-50',
           `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
@@ -103,7 +107,7 @@ export function PaginationControl({
       </button>
 
       {showInfo && (
-        <span className="ml-4 text-sm text-muted-foreground">
+        <span className="ml-4 text-sm tabular-nums text-muted-foreground">
           {rangeStart}–{rangeEnd} of {totalItems}
         </span>
       )}

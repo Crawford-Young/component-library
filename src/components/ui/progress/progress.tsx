@@ -33,7 +33,7 @@ export const Progress = React.forwardRef<
         'h-full w-full rounded-full bg-accent',
         value === undefined || value === null
           ? 'animate-progress-indeterminate motion-reduce:animate-none'
-          : 'transition-all duration-500 ease-out',
+          : 'transition-all motion-reduce:transition-none duration-500 ease-out',
       )}
       style={
         value !== undefined && value !== null

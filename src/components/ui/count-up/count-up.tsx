@@ -32,7 +32,7 @@ export const CountUp = React.forwardRef<HTMLSpanElement, CountUpProps>(
     )
 
     React.useEffect(() => {
-      if (reduced) {
+      if (reduced || typeof IntersectionObserver === 'undefined') {
         setValue(to)
         return
       }

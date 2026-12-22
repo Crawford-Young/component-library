@@ -124,4 +124,18 @@ describe('PaginationControl', () => {
       expect(button).toHaveAttribute('type', 'button')
     }
   })
+
+  it('sets page numbers and the range in tabular figures (#649)', () => {
+    render(
+      <PaginationControl
+        page={1}
+        totalPages={5}
+        onPageChange={() => {}}
+        pageSize={10}
+        totalItems={50}
+      />,
+    )
+    expect(screen.getByLabelText('Go to page 1')).toHaveClass('tabular-nums')
+    expect(screen.getByText('1–10 of 50')).toHaveClass('tabular-nums')
+  })
 })

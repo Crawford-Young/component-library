@@ -35,6 +35,20 @@ function TestSelect({ disabled }: { disabled?: boolean }) {
 }
 
 describe('Select', () => {
+  it('styles the trigger ring for the keyboard only, however focus returns to it', async () => {
+    const user = userEvent.setup()
+    render(<TestSelect />)
+    const trigger = screen.getByRole('combobox')
+    expect(trigger).toHaveClass('focus-visible:ring-2')
+    await user.click(trigger)
+    await user.click(screen.getByRole('option', { name: 'Banana' }))
+    expect(trigger).not.toHaveClass('focus-visible:ring-2')
+    // Forced colours still repaint the outline.
+    expect(trigger).toHaveClass('focus-visible:outline-2')
+    await user.keyboard('{Tab}')
+    expect(trigger).toHaveClass('focus-visible:ring-2')
+  })
+
   it('renders trigger', () => {
     render(<TestSelect />)
     expect(screen.getByRole('combobox')).toBeInTheDocument()

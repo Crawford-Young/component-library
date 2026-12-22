@@ -2,7 +2,8 @@ import * as React from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
 import { ChevronDown, ChevronUp, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { ANY_FOCUS_OUTLINE, MENU_ITEM_FOCUS_OUTLINE } from '@/lib/focus'
+import { FOCUS_OUTLINE, MENU_ITEM_FOCUS_OUTLINE } from '@/lib/focus'
+import { usePointerModality } from '@/lib/use-pointer-modality'
 
 const Select = SelectPrimitive.Root
 const SelectGroup = SelectPrimitive.Group
@@ -11,26 +12,31 @@ const SelectValue = SelectPrimitive.Value
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      'group flex h-10 w-full items-center justify-between',
-      'rounded border border-input bg-background px-3 py-2',
-      'text-sm placeholder:text-muted-foreground',
-      `${ANY_FOCUS_OUTLINE} focus:ring-2 focus:ring-ring focus:ring-offset-2`,
-      'disabled:cursor-not-allowed disabled:opacity-50',
-      '[&>span]:line-clamp-1',
-      className,
-    )}
-    {...props}
-  >
-    {children}
-    <SelectPrimitive.Icon asChild>
-      <ChevronDown className="size-4 opacity-50 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-))
+>(({ className, children, ...props }, ref) => {
+  // A mouse pick refocuses the trigger from script, which browsers count as `:focus-visible`.
+  const pointer = usePointerModality()
+  return (
+    <SelectPrimitive.Trigger
+      ref={ref}
+      className={cn(
+        'group flex h-10 w-full items-center justify-between',
+        'rounded border border-input bg-background px-3 py-2',
+        'text-sm placeholder:text-muted-foreground',
+        FOCUS_OUTLINE,
+        !pointer && 'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        'disabled:cursor-not-allowed disabled:opacity-50',
+        '[&>span]:line-clamp-1',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon asChild>
+        <ChevronDown className="size-4 opacity-50 transition-transform motion-reduce:transition-none duration-200 group-data-[state=open]:rotate-180" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  )
+})
 SelectTrigger.displayName = 'SelectTrigger'
 
 const SelectScrollUpButton = React.forwardRef<

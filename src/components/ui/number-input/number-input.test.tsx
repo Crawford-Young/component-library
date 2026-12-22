@@ -185,4 +185,9 @@ describe('allowEmpty', () => {
     await userEvent.clear(screen.getByLabelText('n'))
     expect(onChange).not.toHaveBeenCalledWith(undefined)
   })
+
+  it('sets the value in tabular figures (#649)', () => {
+    render(<NumberInput value={5} onChange={() => {}} aria-label="Count" />)
+    expect(screen.getByRole('spinbutton')).toHaveClass('tabular-nums')
+  })
 })

@@ -42,7 +42,7 @@ for (const { name, id } of stories) {
         }
       })
 
-      test('every touch button has a 32x32 icon and 18px type', async ({ page }) => {
+      test('every touch button has a 24x24 icon and 18px type', async ({ page }) => {
         const metrics = await page.$$eval('#storybook-root button', (els) =>
           els.map((el) => {
             const svg = el.querySelector('svg')
@@ -56,8 +56,8 @@ for (const { name, id } of stories) {
         )
         expect(metrics.length).toBeGreaterThan(0)
         for (const m of metrics) {
-          expect(m.svgWidth).toBe(32)
-          expect(m.svgHeight).toBe(32)
+          expect(m.svgWidth).toBe(24)
+          expect(m.svgHeight).toBe(24)
           expect(m.fontSize).toBe('18px')
         }
       })

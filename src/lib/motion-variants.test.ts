@@ -18,9 +18,10 @@ describe('getRevealVariants', () => {
     expect(visible.transition?.delay).toBe(0.2)
   })
 
-  it('drops the y transform under reduced motion (opacity only)', () => {
-    const variants = getRevealVariants(true)
-    expect(variants.hidden).toEqual({ opacity: 0, y: 0 })
+  it('is static under reduced motion: shown before and after, no transition or delay', () => {
+    const variants = getRevealVariants(true, 200)
+    expect(variants.hidden).toEqual({ opacity: 1, y: 0 })
+    expect(variants.visible).toEqual({ opacity: 1, y: 0, transition: { duration: 0 } })
   })
 })
 
@@ -52,7 +53,9 @@ describe('getStaggerItemVariants', () => {
     })
   })
 
-  it('drops the y transform under reduced motion', () => {
-    expect(getStaggerItemVariants(true).hidden).toEqual({ opacity: 0, y: 0 })
+  it('is static under reduced motion: shown before and after, no transition or delay', () => {
+    const variants = getStaggerItemVariants(true)
+    expect(variants.hidden).toEqual({ opacity: 1, y: 0 })
+    expect(variants.visible).toEqual({ opacity: 1, y: 0, transition: { duration: 0 } })
   })
 })

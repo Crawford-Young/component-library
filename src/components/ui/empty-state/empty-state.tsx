@@ -25,7 +25,7 @@ export function EmptyState({
     >
       {icon !== undefined && (
         <div
-          className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground/50 [&>svg]:h-7 [&>svg]:w-7"
+          className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground/50 [&>svg]:size-6"
           aria-hidden="true"
         >
           {icon}
@@ -41,7 +41,7 @@ export function EmptyState({
             <button
               type="button"
               onClick={onCtaClick}
-              className={`rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-accent-foreground transition-all hover:bg-accent-hover active:scale-[0.98] ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+              className={`rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-accent-foreground transition-all motion-reduce:transition-none hover:bg-accent-hover active:scale-[0.98] ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
             >
               {ctaLabel}
             </button>

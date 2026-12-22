@@ -2,13 +2,15 @@
 
 /* ScrollReveal — scroll choreography Layer 1 (docs/brand/motion.md §4).
    Section rises 16px + fades into view once, at 20% visibility.
-   staggerChildren wraps direct children so they arrive in reading order. */
+   staggerChildren wraps direct children so they arrive in reading order.
+   Static under reduced motion. */
 
 import * as React from 'react'
 import { motion } from 'framer-motion'
 import { STAGGER } from '@/lib/motion'
 import { getRevealVariants, getStaggerDelayMs, getStaggerItemVariants } from '@/lib/motion-variants'
-import { useReducedMotionSafe } from '@/lib/use-reduced-motion-safe'
+import { STATIC_REVEAL } from '@/lib/static-reveal'
+import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { cn } from '@/lib/utils'
 
 const VIEWPORT_AMOUNT = 0.2
@@ -24,11 +26,11 @@ export interface ScrollRevealProps {
 
 export const ScrollReveal = React.forwardRef<HTMLDivElement, ScrollRevealProps>(
   ({ children, className, delayMs = 0, staggerChildren = false }, ref) => {
-    const reducedMotion = useReducedMotionSafe()
+    const reducedMotion = usePrefersReducedMotion()
     return (
       <motion.div
         ref={ref}
-        className={cn(className)}
+        className={cn(STATIC_REVEAL, className)}
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, amount: VIEWPORT_AMOUNT }}
@@ -37,6 +39,7 @@ export const ScrollReveal = React.forwardRef<HTMLDivElement, ScrollRevealProps>(
         {staggerChildren
           ? React.Children.map(children, (child, index) => (
               <motion.div
+                className={STATIC_REVEAL}
                 variants={getStaggerItemVariants(reducedMotion)}
                 custom={getStaggerDelayMs(index, STAGGER.cardMs)}
               >

@@ -52,6 +52,15 @@ describe('CountUp', () => {
     expect(screen.getByText('42')).toBeInTheDocument()
   })
 
+  it('shows the final value where IntersectionObserver is missing', () => {
+    mockMatchMedia(false)
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const { rerender } = render(<CountUp to={42} />)
+    expect(screen.getByText('42')).toBeInTheDocument()
+    rerender(<CountUp to={50} />)
+    expect(screen.getByText('50')).toBeInTheDocument()
+  })
+
   it('renders with suffix', () => {
     mockMatchMedia(true)
     render(<CountUp to={10} suffix="%" />)

@@ -600,14 +600,19 @@ describe('AgentNodeRing - interactive={false}', () => {
     for (const part of ['cloud', 'needs you', '42%', 'x#1', '$2']) expect(text).toContain(part)
   })
 
-  it.each(SIZES)('shares every class with the interactive node (%s)', (size) => {
+  // A dense button also carries an invisible hit area (#649); a node nobody presses has none.
+  const isHitArea = (cls: string): boolean => cls.includes('before:')
+
+  it.each(SIZES)('shares every look class with the interactive node (%s)', (size) => {
     const live = render(<AgentNodeRing name="n" size={size} state="needs-you" selected />)
     const liveClasses = classesOf(screen.getByRole('button'))
     live.unmount()
     const { container } = render(
       <AgentNodeRing interactive={false} name="n" size={size} state="needs-you" selected />,
     )
-    expect(classesOf(staticRoot(container))).toEqual(liveClasses)
+    const staticClasses = classesOf(staticRoot(container))
+    expect(staticClasses).toEqual(liveClasses.filter((cls) => !isHitArea(cls)))
+    expect(liveClasses.some(isHitArea)).toBe(size === 'dense')
   })
 
   it('forwards a div ref, className, style, haloWidth and native props', () => {

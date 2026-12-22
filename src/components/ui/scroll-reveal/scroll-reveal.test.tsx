@@ -1,9 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useReducedMotionSafe } from '@/lib/use-reduced-motion-safe'
+import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
+import { STATIC_REVEAL } from '@/lib/static-reveal'
 import { ScrollReveal } from './scroll-reveal'
 
-vi.mock('@/lib/use-reduced-motion-safe', () => ({ useReducedMotionSafe: vi.fn(() => false) }))
+vi.mock('@/lib/use-prefers-reduced-motion', () => ({ usePrefersReducedMotion: vi.fn(() => false) }))
 
 class IntersectionObserverStub {
   observe() {}
@@ -16,7 +17,7 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
-  vi.mocked(useReducedMotionSafe).mockReturnValue(false)
+  vi.mocked(usePrefersReducedMotion).mockReturnValue(false)
 })
 
 describe('ScrollReveal', () => {
@@ -65,8 +66,36 @@ describe('ScrollReveal', () => {
     expect(wrapper.querySelectorAll(':scope > div')).toHaveLength(3)
   })
 
+  it.each([{ staggerChildren: false }, { staggerChildren: true }])(
+    'is shown before it enters the viewport under reduced motion ($staggerChildren)',
+    ({ staggerChildren }) => {
+      vi.mocked(usePrefersReducedMotion).mockReturnValue(true)
+      const { container } = render(
+        <ScrollReveal staggerChildren={staggerChildren}>
+          <span>content</span>
+        </ScrollReveal>,
+      )
+      const wrapper = container.firstChild as HTMLElement
+      for (const node of [wrapper, ...wrapper.querySelectorAll<HTMLElement>('div')]) {
+        expect(node.style.opacity).toBe('1')
+      }
+    },
+  )
+
+  // The server cannot know the preference, so its markup starts hidden: CSS has to show it.
+  it('carries the static classes on every element framer hides', () => {
+    const { container } = render(
+      <ScrollReveal staggerChildren>
+        <span>content</span>
+      </ScrollReveal>,
+    )
+    const wrapper = container.firstChild as HTMLElement
+    expect(wrapper).toHaveClass(...STATIC_REVEAL.split(' '))
+    expect(wrapper.firstChild).toHaveClass(...STATIC_REVEAL.split(' '))
+  })
+
   it('respects reduced motion (no y offset in hidden state)', () => {
-    vi.mocked(useReducedMotionSafe).mockReturnValue(true)
+    vi.mocked(usePrefersReducedMotion).mockReturnValue(true)
     const { container } = render(<ScrollReveal>content</ScrollReveal>)
     const el = container.firstChild as HTMLElement
     expect(el.style.transform === '' || el.style.transform === 'none').toBe(true)

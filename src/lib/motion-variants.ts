@@ -10,9 +10,16 @@ import { EASE, MOTION, STAGGER } from './motion'
 const REVEAL_RISE_PX = 16
 const ITEM_RISE_PX = 8
 
+/** Reduced motion: both ends are the final state, so nothing moves, fades or waits. */
+const STATIC_VARIANTS: Variants = {
+  hidden: { opacity: 1, y: 0 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0 } },
+}
+
 export function getRevealVariants(reducedMotion: boolean, delayMs = 0): Variants {
+  if (reducedMotion) return STATIC_VARIANTS
   return {
-    hidden: { opacity: 0, y: reducedMotion ? 0 : REVEAL_RISE_PX },
+    hidden: { opacity: 0, y: REVEAL_RISE_PX },
     visible: {
       opacity: 1,
       y: 0,
@@ -30,8 +37,9 @@ export function getStaggerDelayMs(index: number, stepMs: number = STAGGER.cardMs
 }
 
 export function getStaggerItemVariants(reducedMotion: boolean): Variants {
+  if (reducedMotion) return STATIC_VARIANTS
   return {
-    hidden: { opacity: 0, y: reducedMotion ? 0 : ITEM_RISE_PX },
+    hidden: { opacity: 0, y: ITEM_RISE_PX },
     visible: (delayMs: number) => ({
       opacity: 1,
       y: 0,

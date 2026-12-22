@@ -277,7 +277,7 @@ describe('ListRow', () => {
       const meta = container.querySelector('[data-slot="list-row-meta"]')!
       expect(meta.className.split(/\s+/)).toContain('text-base')
       const leading = container.querySelector('[data-slot="list-row-leading"]')!
-      expect(leading.className).toContain('[&_svg]:size-8')
+      expect(leading.className).toContain('[&_svg]:size-6')
     })
 
     it('treats size={null} (allowed by the variant props) as the default size', () => {

@@ -161,8 +161,49 @@ for (const variant of ['checked', 'indeterminate'] as const) {
   })
 }
 
+// #649: hover and state transitions of the shell components. Read from computed style, because a
+// `motion-reduce:` class can be present and still lose the cascade.
+const transitionStories: readonly (readonly [string, string])[] = [
+  ['Sidebar and SidebarItem', 'layout-sidebar--with-active-item'],
+  ['Sidebar, collapsed', 'layout-sidebar--default'],
+  ['SidebarBrand', 'layout-sidebarbrand--default'],
+  ['Select', 'inputs-select--default'],
+  ['Tabs', 'navigation-tabs--default'],
+  ['Progress', 'feedback-progress--default'],
+  ['HeroCard', 'display-herocard--plan-your-week'],
+  ['EmptyState', 'layout-pageutilities--empty'],
+]
+
+/** Elements of the story that would tween a property change, as `tag.class` labels. */
+const transitioning = (page: Page): Promise<string[]> =>
+  page.locator('#storybook-root').evaluate((root) =>
+    Array.from(root.querySelectorAll('*'))
+      .filter((el) => {
+        const style = getComputedStyle(el)
+        return (
+          style.transitionProperty !== 'none' &&
+          style.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0)
+        )
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`),
+  )
+
+for (const [name, id] of transitionStories) {
+  test(`${name} has no transitions under reduced motion`, async ({ page }) => {
+    await openStory(page, id)
+    expect(await transitioning(page)).toEqual([])
+  })
+}
+
 test.describe('with no reduced-motion preference', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  for (const [name, id] of transitionStories) {
+    test(`${name} still transitions`, async ({ page }) => {
+      await openStory(page, id)
+      expect(await transitioning(page)).not.toEqual([])
+    })
+  }
 
   test('Popover still plays its open animation', async ({ page }) => {
     await openStory(page, 'overlays-popover--default')

@@ -207,4 +207,62 @@ describe('BrandSplash', () => {
     expect(onComplete).toHaveBeenCalledTimes(1)
     vi.unstubAllGlobals()
   })
+
+  describe('under reduced motion', () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockReturnValue({
+          matches: true,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }),
+      )
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const quote = { text: 'Know thyself.', attribution: null }
+
+    it('shows the final state from the first render', () => {
+      const { container } = render(
+        <BrandSplash wordmark="Cybond" splitIndex={2} quote={quote} onComplete={vi.fn()} />,
+      )
+      const possessive = container.querySelector<HTMLElement>('[data-possessive]')!
+      expect(possessive.style.opacity).toBe('1')
+      expect(possessive).toHaveAttribute('aria-hidden', 'false')
+      expect(container.querySelector<HTMLElement>('[data-quote]')!.style.opacity).toBe('1')
+      expect(screen.getByText('bond')).toHaveClass('text-accent')
+    })
+
+    it('completes once and unmounts without a fade', () => {
+      const onComplete = vi.fn()
+      const { container } = render(
+        <BrandSplash wordmark="Cybond" splitIndex={2} onComplete={onComplete} />,
+      )
+      advance(200 + 300 + 500) // the default phases, halved
+      expect(onComplete).toHaveBeenCalledTimes(1)
+      advance(0)
+      expect(container).toBeEmptyDOMElement()
+    })
+
+    it('holds the final frame for an external exit', () => {
+      const onComplete = vi.fn()
+      render(
+        <BrandSplash wordmark="Cybond" splitIndex={2} onComplete={onComplete} exit="external" />,
+      )
+      advance(5000)
+      expect(onComplete).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('status')).toBeInTheDocument()
+    })
+  })
+
+  it('animates the dimmed half only when motion is allowed', () => {
+    render(<BrandSplash wordmark="Cybond" splitIndex={2} signal="dim" onComplete={vi.fn()} />)
+    advance(400 + 600)
+    expect(screen.getByText('bond')).toHaveClass('opacity-40', 'motion-safe:transition-opacity')
+    expect(screen.getByText('bond')).not.toHaveClass('transition-opacity')
+  })
 })

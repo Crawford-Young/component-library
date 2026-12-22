@@ -39,4 +39,9 @@ describe('EmptyState', () => {
     expect(screen.getByRole('link', { name: 'Custom CTA' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Old' })).not.toBeInTheDocument()
   })
+
+  it('caps the icon at 24px (#649)', () => {
+    const { container } = render(<EmptyState message="Nothing here" icon={<svg />} />)
+    expect(container.querySelector('[aria-hidden="true"]')).toHaveClass('[&>svg]:size-6')
+  })
 })

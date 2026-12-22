@@ -168,7 +168,7 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
             data-slot="live-feed-back-to-live"
             className={cn(
               'absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-border shadow-md',
-              // `touch` already sizes its icon to 32px.
+              // `touch` already sizes its icon to 24px.
               size === 'default' && '[&_svg]:size-4',
             )}
             onClick={handleBackToLive}

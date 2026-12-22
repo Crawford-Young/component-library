@@ -45,6 +45,14 @@ const denseEmphasis = cva('', {
   },
 })
 
+// The dot is smaller than a target, so an interactive one answers to an invisible square around it:
+// 24px, or 44px to a finger. It takes no layout space. Whole squares need dots 24px (44px) apart
+// centre to centre; closer, squares overlap and the later dot wins the overlap, but the raised dot
+// (DENSE_DOT) always answers for itself.
+const DENSE_HIT_AREA =
+  "before:absolute before:left-1/2 before:top-1/2 before:size-6 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''] [@media(pointer:coarse)]:before:size-11"
+const DENSE_DOT = 'relative z-[1]'
+
 const discVariants = cva('relative flex shrink-0 items-center justify-center rounded-full', {
   variants: {
     size: { root: 'size-[120px]', default: 'size-24' },
@@ -90,6 +98,12 @@ export interface AgentNodeRingBaseProps {
   readonly context?: number
   readonly nudgeAt?: number
   readonly hardStopAt?: number
+  /**
+   * A `dense` interactive dot answers to an invisible 24px square around it (44px on coarse
+   * pointers) that takes no layout space. Keep dots that far apart, centre to centre, for whole
+   * targets; closer, the squares overlap and each drawn dot still answers for itself. The square is
+   * in flow px, so it shrinks with a zoomed-out canvas.
+   */
   readonly size?: AgentNodeRingSize
   /**
    * Draws the selection ring. On the interactive node it is also `aria-pressed`; a static node
@@ -207,10 +221,15 @@ export const AgentNodeRing = React.forwardRef<
         className={cn(
           agentNodeRingVariants({ size }),
           denseEmphasis({ state, selected }),
+          interactive && DENSE_HIT_AREA,
           className,
         )}
       >
-        <StatusDot data-slot="dot" state={state} className="size-full" />
+        <StatusDot
+          data-slot="dot"
+          state={state}
+          className={cn('size-full', interactive && DENSE_DOT)}
+        />
         <span className="sr-only">
           {name}
           {!interactive && selected && ', selected'}, {label}

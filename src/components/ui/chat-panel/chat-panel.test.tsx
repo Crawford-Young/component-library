@@ -191,4 +191,15 @@ describe('ChatPanel', () => {
       'focus-visible:ring-offset-2',
     )
   })
+
+  it('draws the Lucide X at 16px, hidden from assistive tech (#649)', () => {
+    render(
+      <ChatPanel open onOpenChange={vi.fn()} title="AI Assistant">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    const icon = screen.getByRole('button', { name: 'Close panel' }).querySelector('svg')
+    expect(icon).toHaveClass('lucide-x', 'h-4', 'w-4')
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+  })
 })

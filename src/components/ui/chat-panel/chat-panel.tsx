@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { X } from 'lucide-react'
+import { COARSE_TARGET } from '@/lib/coarse-target'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
@@ -73,21 +75,9 @@ export function ChatPanel({
               type="button"
               aria-label="Close panel"
               onClick={() => onOpenChange(false)}
-              className={`inline-flex h-9 w-9 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+              className={`inline-flex h-9 w-9 ${COARSE_TARGET} items-center justify-center rounded text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
-              <svg
-                aria-hidden="true"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-4 w-4"
-              >
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -65,7 +65,7 @@ describe('Toggle', () => {
         'gap-1.5',
         'px-3',
         'text-base',
-        '[&_svg]:size-8',
+        '[&_svg]:size-6',
         '[&_svg]:shrink-0',
       ]) {
         expect(cls).toContain(c)

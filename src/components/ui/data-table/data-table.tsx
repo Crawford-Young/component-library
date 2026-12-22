@@ -15,7 +15,8 @@ import {
 } from '@tanstack/react-table'
 import { ChevronsUpDown, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
+import { COARSE_TARGET } from '@/lib/coarse-target'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import {
   Table,
   TableBody,
@@ -42,6 +43,11 @@ export interface DataTableColumnMeta {
   /** Classes for the column's header and every body cell, e.g. a width (`w-64`, `min-w-40`). */
   readonly className?: string
 }
+
+// A 24px button whose margins leave its 16px icon where it was. To a finger it is 44px: the row is
+// tall enough to hold that, and the label moves right (the leaf spacer matches) so it is not covered.
+const EXPANDER =
+  '-m-1 mr-0 inline-flex size-6 items-center justify-center align-middle [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:-ml-3.5 [@media(pointer:coarse)]:mr-1 [@media(pointer:coarse)]:size-11'
 
 /**
  * Pinned cells need an opaque background to cover what scrolls under them; on row hover they
@@ -170,7 +176,7 @@ export function DataTable<TData>({
         <button
           type="button"
           onClick={() => table.toggleAllRowsExpanded(!allExpanded)}
-          className={`rounded text-sm text-muted-foreground hover:text-foreground ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+          className={`min-h-6 rounded text-sm text-muted-foreground ${COARSE_TARGET} hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
         >
           {allExpanded ? 'Collapse all' : 'Expand all'}
         </button>
@@ -207,7 +213,7 @@ export function DataTable<TData>({
                       <button
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
-                        className={`flex select-none items-center gap-1 rounded ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+                        className={`flex select-none items-center gap-1 rounded ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
                       >
                         {content}
                         <span className="text-muted-foreground">
@@ -255,7 +261,7 @@ export function DataTable<TData>({
                       {isTree && index === 0 && !row.getCanExpand() && (
                         <span
                           aria-hidden="true"
-                          className="mr-1 inline-block size-4 align-middle"
+                          className="mr-1 inline-block size-4 align-middle [@media(pointer:coarse)]:mr-4.5"
                         />
                       )}
                       {isTree && index === 0 && row.getCanExpand() && (
@@ -264,7 +270,7 @@ export function DataTable<TData>({
                           onClick={row.getToggleExpandedHandler()}
                           aria-expanded={row.getIsExpanded()}
                           aria-label={`${row.getIsExpanded() ? 'Collapse' : 'Expand'} ${getRowLabel?.(row.original) ?? 'row'}`}
-                          className={`mr-1 inline-flex rounded align-middle text-muted-foreground hover:text-foreground ${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+                          className={`${EXPANDER} rounded text-muted-foreground hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
                         >
                           {row.getIsExpanded() ? (
                             <ChevronDown className="size-4" aria-hidden="true" />
@@ -308,7 +314,7 @@ export function DataTable<TData>({
                   table.setPageSize(Number(e.target.value))
                   table.setPageIndex(0)
                 }}
-                className={`rounded border border-input bg-background px-2 py-1 text-sm text-foreground ${ANY_FOCUS_OUTLINE} focus:ring-2 focus:ring-ring`}
+                className={`rounded border border-input bg-background px-2 py-1 text-sm text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
               >
                 {pageSizeOptions.map((s) => (
                   <option key={s} value={s}>
