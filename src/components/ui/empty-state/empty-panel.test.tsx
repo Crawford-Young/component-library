@@ -15,6 +15,7 @@ describe('EmptyPanel', () => {
       'border',
       'border-border',
       'bg-surface',
+      '[--panel-surface:var(--surface)]',
     )
     expect(screen.getByText('No sessions yet')).toHaveClass('text-foreground')
   })
@@ -52,6 +53,12 @@ describe('EmptyPanel', () => {
     )
     expect(screen.getByText('Import a calendar to begin.')).toHaveClass('text-muted-foreground')
     expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
+  })
+
+  it.each([null, false])('draws no icon box or description for %s', (empty) => {
+    render(<EmptyPanel message="Empty" icon={empty} description={empty} data-testid="panel" />)
+    expect(screen.getByTestId('panel').querySelector('[aria-hidden]')).toBeNull()
+    expect(screen.getByTestId('panel').querySelectorAll('p')).toHaveLength(1)
   })
 
   it('merges className and forwards native props and a ref', () => {

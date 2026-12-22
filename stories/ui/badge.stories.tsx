@@ -56,7 +56,11 @@ export const AllVariants: Story = {
   ),
 }
 
-/** Tinted tones, for status labels that repeat down a list or sit beside a solid button. */
+/**
+ * Tinted tones, for status labels that repeat down a list or sit beside a solid button. Their text
+ * is AA on the page background; `SUBTLE_BADGE_KNOWN_GAPS` in `tests/unit/tokens.test.ts` lists the
+ * themes where `surface` or `surface-raised` under the tint leaves it below 4.5:1.
+ */
 export const Subtle: Story = {
   render: () => (
     <div className="flex flex-wrap gap-2">

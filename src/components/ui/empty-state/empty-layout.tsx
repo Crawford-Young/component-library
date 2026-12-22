@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { hasSlot } from '@/lib/has-slot'
 import { cn } from '@/lib/utils'
 
 export interface EmptyLayoutProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -19,7 +20,7 @@ export const EmptyLayout = React.forwardRef<HTMLDivElement, EmptyLayoutProps>(
       className={cn('flex flex-col items-center justify-center text-center', className)}
       {...props}
     >
-      {icon != null && (
+      {hasSlot(icon) && (
         <div
           className={cn('flex items-center justify-center text-muted-foreground', iconClassName)}
           aria-hidden="true"
@@ -29,7 +30,7 @@ export const EmptyLayout = React.forwardRef<HTMLDivElement, EmptyLayoutProps>(
       )}
       <div className="space-y-1">
         <p className="text-sm font-medium text-foreground">{message}</p>
-        {description != null && <p className="text-sm text-muted-foreground">{description}</p>}
+        {hasSlot(description) && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}
     </div>

@@ -84,6 +84,25 @@ describe('ChoiceCard', () => {
     expect(card(/Organisation/).querySelector('[data-slot="description"]')).toBeNull()
   })
 
+  it.each([null, false])('draws no icon or description box for %s', (empty) => {
+    render(
+      <RadioGroup aria-label="Plan">
+        <ChoiceCard value="a" title="A" icon={empty} description={empty} />
+      </RadioGroup>,
+    )
+    expect(card(/A/).querySelector('[data-slot="icon"], [data-slot="description"]')).toBeNull()
+  })
+
+  it('takes a hover fill only while it can be picked', () => {
+    render(<Plans />)
+    const fills = card(/Team/)
+      .className.split(' ')
+      .filter((c) => c.includes('hover:bg-'))
+    expect(fills).toEqual([
+      '[@media(hover:hover)]:data-[state=unchecked]:enabled:hover:bg-surface-raised/50',
+    ])
+  })
+
   it('holds phrasing content only, as a button must', () => {
     render(<Plans />)
     for (const el of screen.getAllByRole('radio')) {

@@ -37,7 +37,8 @@ export interface DataTableColumnMeta {
   /**
    * Keeps the column in place while the table scrolls sideways. Only the first column can pin;
    * the flag is ignored on any other column. Its cells are opaque: inside a panel of your own
-   * whose background is not the page's, set `--panel-surface` on it (`[--panel-surface:var(--muted)]`).
+   * whose background is not the page's, set `--panel-surface` on it (`[--panel-surface:var(--muted)]`),
+   * and on a `bg-background` wrapper inside a `Card` set it back to `var(--background)`.
    */
   readonly pinned?: 'left'
   /** `right` for numbers: header (sort button included) and cells align right, digits tabular. */
@@ -49,9 +50,10 @@ export interface DataTableColumnMeta {
 /**
  * Pinned cells need an opaque background to cover what scrolls under them, so each of the row's
  * looks is repeated here over the surface the table sits on: `--panel-surface`, which `Card`,
- * `Dialog` and `Sheet` set, else the page background. Hover mixes half `surface-raised` in, the
- * opaque equal of the row's `surface-raised/50`. The divider is an inset shadow, not `border-r`:
- * in a border-collapse table a sticky cell's border stays behind when it scrolls.
+ * `EmptyPanel`, `Dialog`, `AlertDialog`, `Sheet`, `Popover` and `HoverCard` set, else the page
+ * background. Hover mixes half `surface-raised` in, the opaque equal of the row's
+ * `surface-raised/50`. The divider is an inset shadow, not `border-r`: in a border-collapse table
+ * a sticky cell's border stays behind when it scrolls.
  */
 const PINNED = [
   'sticky left-0 shadow-[inset_-1px_0_0_rgb(var(--border))] transition-colors duration-150',

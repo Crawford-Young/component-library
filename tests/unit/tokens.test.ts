@@ -317,6 +317,29 @@ describe('tokens.css — WCAG AA contrast', () => {
 const CHOICE_FILL_ALPHA = 0.4
 /** The alpha of a subtle Badge's tint, `bg-<tone>/10`. */
 const SUBTLE_TINT_ALPHA = 0.1
+/**
+ * Subtle Badge pairings under 4.5:1 today, with their ratios. The list is exact, so a token change
+ * that moves one fails the test: remove the entry, and correct the Badge row in README.md.
+ */
+const SUBTLE_BADGE_KNOWN_GAPS = {
+  light: {
+    'success on surface': 4.425,
+    'success on surface-raised': 4.218,
+    'warning on surface': 4.473,
+    'warning on surface-raised': 4.264,
+  },
+  dark: {},
+  'carsickyak light': {
+    'success on surface-raised': 4.485,
+    'warning on surface-raised': 4.495,
+    'destructive on surface-raised': 3.739,
+    'info on surface-raised': 3.664,
+  },
+  'carsickyak dark': {
+    'destructive on surface-raised': 4.234,
+    'info on surface-raised': 3.943,
+  },
+} as const satisfies Record<string, Readonly<Record<string, number>>>
 
 describe.each([
   ['light', lightTokens],
@@ -341,11 +364,16 @@ describe.each([
     }
   })
 
-  it('*-text tokens are AA on their own /10 tint over the page (subtle Badge)', () => {
+  it('*-text tokens are AA on their own /10 tint over every surface (subtle Badge)', () => {
+    const gaps: Record<string, number> = {}
     for (const tone of ['success', 'warning', 'destructive', 'info'] as const) {
-      const tint = composite(token(`--${tone}`), token('--background'), SUBTLE_TINT_ALPHA)
-      expect(contrast(token(`--${tone}-text`), tint), `${mode} ${tone}`).toBeGreaterThanOrEqual(4.5)
+      for (const surface of ['background', 'surface', 'surface-raised'] as const) {
+        const tint = composite(token(`--${tone}`), token(`--${surface}`), SUBTLE_TINT_ALPHA)
+        const ratio = contrast(token(`--${tone}-text`), tint)
+        if (ratio < 4.5) gaps[`${tone} on ${surface}`] = Number(ratio.toFixed(3))
+      }
     }
+    expect(gaps).toEqual(SUBTLE_BADGE_KNOWN_GAPS[mode])
   })
 })
 

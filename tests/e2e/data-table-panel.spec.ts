@@ -30,15 +30,7 @@ async function open(page: Page, id: string, background: string, className: strin
   )
 }
 
-/** Every colour fade done: rows on hover, select and theme change, Storybook's own on the page. */
-async function settle(row: Locator): Promise<void> {
-  await row.evaluate(async () => {
-    await Promise.all(document.getAnimations().map((animation) => animation.finished))
-  })
-}
-
 async function expectRowIsOneColour(row: Locator): Promise<Paint> {
-  await settle(row)
   const pinned = await paintOf(row.locator('> :first-child'))
   const next = await paintOf(row.locator('> :nth-child(2)'))
   expect(pinned.ownAlpha).toBe(1)

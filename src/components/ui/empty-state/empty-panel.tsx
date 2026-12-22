@@ -29,7 +29,11 @@ export const EmptyPanel = React.forwardRef<HTMLDivElement, EmptyPanelProps>(
   ({ action, size = 'panel', className, ...props }, ref) => (
     <EmptyLayout
       ref={ref}
-      className={cn('rounded-xl border border-border bg-surface', SIZES[size].root, className)}
+      className={cn(
+        'rounded-xl border border-border bg-surface [--panel-surface:var(--surface)]',
+        SIZES[size].root,
+        className,
+      )}
       iconClassName={cn(SIZES[size].icon, '[&>svg]:size-full')}
       {...props}
     >

@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'
 import { Check } from 'lucide-react'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { hasSlot } from '@/lib/has-slot'
 import { cn } from '@/lib/utils'
 
 export interface ChoiceCardProps extends Omit<
@@ -35,7 +36,8 @@ export const ChoiceCard = React.forwardRef<
     className={cn(
       'group/choice flex w-full items-start gap-3 rounded-xl border-2 border-border p-4 text-left',
       'text-sm text-foreground ring-offset-background transition-colors',
-      '[@media(hover:hover)]:hover:bg-surface-raised/50',
+      // Only a card that can still be picked: on a selected one the fill would replace the tint.
+      '[@media(hover:hover)]:data-[state=unchecked]:enabled:hover:bg-surface-raised/50',
       'data-[state=checked]:border-accent data-[state=checked]:bg-accent-subtle/40',
       // Forced colours drop the fill and give every border one colour.
       'forced-colors:data-[state=checked]:border-[color:Highlight]',
@@ -45,7 +47,7 @@ export const ChoiceCard = React.forwardRef<
     )}
     {...props}
   >
-    {icon != null && (
+    {hasSlot(icon) && (
       <span
         data-slot="icon"
         aria-hidden="true"
@@ -56,7 +58,7 @@ export const ChoiceCard = React.forwardRef<
     )}
     <span className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="font-medium">{title}</span>
-      {description != null && (
+      {hasSlot(description) && (
         <span
           data-slot="description"
           // Muted text drops under 4.5:1 on the light tint over surface-raised.

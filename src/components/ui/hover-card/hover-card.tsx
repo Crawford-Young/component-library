@@ -23,7 +23,7 @@ const HoverCardContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 w-64 rounded-(--radius) border border-border bg-popover p-4 text-popover-foreground shadow-md',
+        'z-50 w-64 rounded-(--radius) border border-border bg-popover p-4 text-popover-foreground shadow-md [--panel-surface:var(--surface)]',
         // Never focused unless a consumer makes it focusable: an outline only then (#318).
         FOCUS_OUTLINE,
         'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',

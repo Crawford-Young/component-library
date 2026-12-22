@@ -28,25 +28,41 @@ const boxes = (page: Page): Promise<{ x: number; y: number; w: number; h: number
     )
 
 for (const { theme, id, background } of THEMES) {
-  test(`selected card: text is AA and the check clears 3:1, hovered too (${theme})`, async ({
+  test(`selected card: tint, AA text and 3:1 check, the same when hovered (${theme})`, async ({
     page,
   }) => {
     await openStory(page, id, { background })
     const card = page.getByRole('radio', { name: /^Team/ })
+    const other = page.getByRole('radio', { name: /^Solo/ })
     await expect(card).toBeChecked()
-    for (const hovered of [false, true]) {
-      if (hovered) await card.hover()
-      for (const text of [card, card.locator('[data-slot="description"]')]) {
-        const paint = await paintOf(text)
-        expect(contrast(paint.text, paint.fill)).toBeGreaterThanOrEqual(AA_TEXT)
-      }
-      const check = await paintOf(card.locator('[data-slot="indicator"]'))
-      expect(contrast(check.text, check.fill)).toBeGreaterThanOrEqual(AA_NON_TEXT)
+    const selected = await paintOf(card)
+    const plain = await paintOf(other)
+    expect(selected.fill).not.toEqual(plain.fill)
+    for (const text of [card, card.locator('[data-slot="description"]')]) {
+      const paint = await paintOf(text)
+      expect(contrast(paint.text, paint.fill)).toBeGreaterThanOrEqual(AA_TEXT)
     }
-    const other = await paintOf(page.getByRole('radio', { name: /^Solo/ }))
-    expect((await paintOf(card)).fill).not.toEqual(other.fill)
+    const check = await paintOf(card.locator('[data-slot="indicator"]'))
+    expect(contrast(check.text, check.fill)).toBeGreaterThanOrEqual(AA_NON_TEXT)
+
+    await card.hover()
+    expect(await card.evaluate((el) => el.matches(':hover'))).toBe(true)
+    expect(await paintOf(card)).toEqual(selected)
+    // An unselected card does take a hover fill, so the check above reads a live hover state.
+    await other.hover()
+    expect((await paintOf(other)).fill).not.toEqual(plain.fill)
   })
 }
+
+test('a disabled card takes no hover fill', async ({ page }) => {
+  await openStory(page, STORY)
+  const card = page.getByRole('radio', { name: /^Organisation/ })
+  await expect(card).toBeDisabled()
+  const rest = await paintOf(card)
+  await card.hover({ force: true })
+  expect(await card.evaluate((el) => el.matches(':hover'))).toBe(true)
+  expect(await paintOf(card)).toEqual(rest)
+})
 
 test('selecting another card moves nothing', async ({ page }) => {
   await openStory(page, STORY)

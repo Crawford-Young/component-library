@@ -13,9 +13,13 @@ export interface Paint {
   readonly ownAlpha: number
 }
 
-/** Reads the painted colours of `target`. */
+/** Reads the painted colours of `target`, once every colour fade on the page has ended. */
 export function paintOf(target: Locator): Promise<Paint> {
-  return target.evaluate((el) => {
+  return target.evaluate(async (el) => {
+    // Transitions only: a looping keyframe animation never finishes.
+    const fades = document.getAnimations().filter((a) => a instanceof CSSTransition)
+    // A transition cancelled by a newer one rejects; `getAnimations` then no longer lists it.
+    await Promise.allSettled(fades.map((fade) => fade.finished))
     const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
     const paint = (colors: readonly string[]): [number, number, number] => {
       ctx.clearRect(0, 0, 1, 1)

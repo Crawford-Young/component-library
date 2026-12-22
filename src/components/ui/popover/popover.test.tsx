@@ -47,6 +47,16 @@ describe('PopoverContent', () => {
     expect(PopoverContent.displayName).toBe('PopoverContent')
   })
 
+  it('publishes its surface for opaque children (a pinned DataTable column)', async () => {
+    const user = userEvent.setup()
+    render(<TestPopover />)
+    await user.click(screen.getByText('Toggle'))
+    expect(await screen.findByRole('dialog')).toHaveClass(
+      'bg-surface',
+      '[--panel-surface:var(--surface)]',
+    )
+  })
+
   it('applies min-w class when open', async () => {
     const user = userEvent.setup()
     render(<TestPopover />)
