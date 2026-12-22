@@ -147,10 +147,8 @@ describe('ActionConfirmCard', () => {
     const { rerender } = render(<ActionConfirmCard {...baseProps} entityType="habit" />)
     expect(screen.getByText('habit')).toHaveClass('text-info-text')
     expect(screen.getByRole('button', { name: 'Confirm' })).toHaveClass('text-success-text')
-    expect(screen.getByRole('button', { name: 'Deny' })).toHaveClass(
-      'text-destructive-text',
-      'dark:text-red-400',
-    )
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveClass('text-destructive-text')
+    expect(screen.getByRole('button', { name: 'Deny' })).not.toHaveClass('dark:text-red-400')
 
     rerender(<ActionConfirmCard {...baseProps} entityType="event" />)
     expect(screen.getByText('event')).toHaveClass('text-success-text')
@@ -159,7 +157,7 @@ describe('ActionConfirmCard', () => {
     expect(screen.getByText('activity')).toHaveClass('text-warning-text')
 
     rerender(<ActionConfirmCard {...baseProps} entityType="goal" />)
-    expect(screen.getByText('goal')).toHaveClass('text-purple-700', 'dark:text-purple-400')
+    expect(screen.getByText('goal')).toHaveClass('bg-chart-4/15', 'text-foreground')
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(screen.getByText('Confirmed')).toHaveClass('text-success-text')
@@ -169,7 +167,8 @@ describe('ActionConfirmCard', () => {
     render(<ActionConfirmCard {...baseProps} />)
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    expect(screen.getByText('Declined')).toHaveClass('text-destructive-text', 'dark:text-red-400')
+    expect(screen.getByText('Declined')).toHaveClass('text-destructive-text')
+    expect(screen.getByText('Declined')).not.toHaveClass('dark:text-red-400')
   })
 
   it('labels the deny reason input and applies focus-visible rings to interactive buttons', () => {

@@ -191,3 +191,17 @@ describe('DialogDescription', () => {
     expect(DialogDescription.displayName).toBeDefined()
   })
 })
+
+describe('Dialog overlay colour (#649)', () => {
+  it('dims with the overlay token', () => {
+    render(
+      <Dialog defaultOpen>
+        <DialogContent>
+          <DialogTitle>Title</DialogTitle>
+          <DialogDescription>Body</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    )
+    expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
+  })
+})

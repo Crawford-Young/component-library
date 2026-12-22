@@ -251,3 +251,31 @@ describe('DateRangePicker', () => {
     expect(screen.getByRole('button', { name: /pick a range/i })).toHaveAttribute('type', 'button')
   })
 })
+
+describe('Calendar AA colours (#649)', () => {
+  it('colours an unselected today with accent-text and leaves a selected one to the fill', () => {
+    const { container } = render(<Calendar />)
+    expect(container.querySelector('[data-today]')).toHaveClass(
+      '[&:not([aria-selected])]:text-accent-text',
+    )
+  })
+
+  it('draws outside days in the opaque muted token, not with opacity', () => {
+    const { container } = render(<Calendar month={new Date(2026, 6, 1)} />)
+    const outside = container.querySelector('[data-outside]')
+    expect(outside).toHaveClass('[&:not([aria-selected])]:text-muted-foreground')
+    expect(outside?.className).not.toContain('opacity-25')
+  })
+
+  it('draws the trigger icons in accent-text', () => {
+    const { container } = render(
+      <>
+        <DatePicker />
+        <DateRangePicker />
+      </>,
+    )
+    const icons = container.querySelectorAll('svg')
+    expect(icons).toHaveLength(2)
+    icons.forEach((icon) => expect(icon).toHaveClass('text-accent-text'))
+  })
+})

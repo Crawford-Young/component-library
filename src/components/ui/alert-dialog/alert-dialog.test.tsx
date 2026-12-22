@@ -118,3 +118,17 @@ describe('AlertDialogFooter', () => {
     expect(screen.getByText('footer content')).toBeInTheDocument()
   })
 })
+
+describe('AlertDialog overlay colour (#649)', () => {
+  it('dims with the overlay token', () => {
+    render(
+      <AlertDialog defaultOpen>
+        <AlertDialogContent>
+          <AlertDialogTitle>Title</AlertDialogTitle>
+          <AlertDialogDescription>Body</AlertDialogDescription>
+        </AlertDialogContent>
+      </AlertDialog>,
+    )
+    expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
+  })
+})

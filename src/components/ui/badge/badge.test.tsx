@@ -114,3 +114,10 @@ describe('Badge - axe', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 })
+
+describe('Badge destructive hover (#649)', () => {
+  it('hovers to the solid destructive-hover token', () => {
+    render(<Badge variant="destructive">Failed</Badge>)
+    expect(screen.getByText('Failed')).toHaveClass('hover:bg-destructive-hover')
+  })
+})

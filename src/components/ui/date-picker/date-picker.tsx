@@ -73,7 +73,7 @@ const CalendarDropdown = ({
         className={cn(
           'inline-flex items-center gap-1 rounded px-1 py-0',
           'text-sm font-semibold text-foreground cursor-pointer',
-          'transition-colors hover:text-accent',
+          'transition-colors hover:text-accent-text',
           `${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
           'disabled:opacity-50 disabled:pointer-events-none',
         )}
@@ -150,8 +150,9 @@ const Calendar = ({
       ),
       selected:
         'bg-accent text-accent-foreground hover:bg-accent-hover hover:text-accent-hover-foreground rounded-md font-medium',
-      today: 'font-semibold text-accent',
-      outside: 'opacity-25 aria-selected:opacity-50',
+      // Gated on aria-selected: a selected today keeps the selected fill's own text colour.
+      today: 'font-semibold [&:not([aria-selected])]:text-accent-text',
+      outside: '[&:not([aria-selected])]:text-muted-foreground',
       disabled: 'opacity-30 pointer-events-none',
       range_middle:
         'aria-selected:bg-accent-subtle aria-selected:text-accent-subtle-foreground rounded-none',
@@ -235,7 +236,7 @@ const DatePicker = ({
               className,
             )}
           >
-            <CalendarIcon className="h-4 w-4 shrink-0 text-accent" />
+            <CalendarIcon className="h-4 w-4 shrink-0 text-accent-text" />
             <span className={cn('flex-1 text-left', !value && 'text-muted-foreground')}>
               {label}
             </span>
@@ -325,7 +326,7 @@ const DateRangePicker = ({
               className,
             )}
           >
-            <CalendarIcon className="h-4 w-4 shrink-0 text-accent" />
+            <CalendarIcon className="h-4 w-4 shrink-0 text-accent-text" />
             <span className={cn('flex-1 text-left', !value?.from && 'text-muted-foreground')}>
               {label}
             </span>

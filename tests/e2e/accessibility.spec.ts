@@ -648,6 +648,11 @@ const lightToneStories = [
   { name: 'WeekCalendarView ResyncToken', id: 'data-weekcalendarview--resync-token' },
   { name: 'WeekCalendarView Selection', id: 'data-weekcalendarview--selection' },
   { name: 'WeekCalendarView TouchSwipe', id: 'data-weekcalendarview--touch-swipe' },
+  // #649: stories whose light text colours moved onto semantic tokens; dark entries above.
+  { name: 'ErrorPage', id: 'feedback-errorboundary--not-found' },
+  { name: 'PointBadge', id: 'gamification-xpbar--points' },
+  { name: 'LeaderboardTable', id: 'gamification-leaderboard--table' },
+  { name: 'StreakBadge', id: 'display-streakbadge--short' },
 ]
 
 for (const { name, id } of lightToneStories) {

@@ -27,7 +27,7 @@ const switchVariants = cva(
 
 const thumbVariants = cva(
   [
-    'pointer-events-none block rounded-full bg-white shadow-lg ring-0',
+    'pointer-events-none block rounded-full bg-switch-thumb shadow-lg ring-0',
     'transition-transform duration-200',
     'animate-switch-thumb motion-reduce:animate-none',
   ],

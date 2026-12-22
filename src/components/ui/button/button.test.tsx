@@ -190,3 +190,15 @@ describe('Button', () => {
     })
   })
 })
+
+describe('Button contrast classes (#649)', () => {
+  it('destructive hovers to the solid destructive-hover token', () => {
+    render(<Button variant="destructive">Delete</Button>)
+    expect(screen.getByRole('button')).toHaveClass('hover:bg-destructive-hover')
+  })
+
+  it('link uses accent-text in dark', () => {
+    render(<Button variant="link">More</Button>)
+    expect(screen.getByRole('button')).toHaveClass('dark:text-accent-text')
+  })
+})
