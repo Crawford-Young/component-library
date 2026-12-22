@@ -188,11 +188,7 @@ export const AgentNodeRing = React.forwardRef<
     ...(interactive
       ? { type: 'button' as const, 'aria-pressed': selected }
       : // A group keeps each static node's text a separate unit for assistive tech.
-        {
-          role: 'group',
-          // aria-labelledby outranks aria-label, so it is left off when the consumer passes one.
-          'aria-labelledby': props['aria-label'] === undefined ? nameId : undefined,
-        }),
+        { role: 'group' }),
     'data-size': size,
     'data-state': state,
     // A non-finite or non-positive width (e.g. 2 / zoom at zoom 0) would erase the halo and
@@ -204,6 +200,12 @@ export const AgentNodeRing = React.forwardRef<
     // Typed as the button props the shared JSX tag expects; the div variant carries only the
     // HTML attributes both elements accept.
     ...(props as React.ButtonHTMLAttributes<HTMLButtonElement>),
+    // After the spread, so an optional `aria-labelledby` forwarded as undefined keeps the name.
+    // It outranks aria-label, so it is left off when the consumer passes one.
+    ...(!interactive && {
+      'aria-labelledby':
+        props['aria-labelledby'] ?? (props['aria-label'] === undefined ? nameId : undefined),
+    }),
   }
 
   if (size === 'dense') {
@@ -218,7 +220,7 @@ export const AgentNodeRing = React.forwardRef<
       >
         <StatusDot data-slot="dot" state={state} className="size-full" />
         <span className="sr-only">
-          <span id={nameId}>{name}</span>
+          <span id={interactive ? undefined : nameId}>{name}</span>
           {!interactive && selected && ', selected'}, {label}
           {context !== undefined && `, context ${percent}%`}
           {charge !== undefined && <>, {charge}</>}
@@ -277,7 +279,11 @@ export const AgentNodeRing = React.forwardRef<
           </>
         )}
       </span>
-      <span id={nameId} data-slot="name" className="text-[22px] font-semibold text-foreground">
+      <span
+        id={interactive ? undefined : nameId}
+        data-slot="name"
+        className="text-[22px] font-semibold text-foreground"
+      >
         {name}
       </span>
       {!interactive && selected && <span className="sr-only">selected</span>}

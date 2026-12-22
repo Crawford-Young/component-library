@@ -686,6 +686,19 @@ describe('AgentNodeRing - interactive={false}', () => {
     expect(referenced).toHaveAttribute('aria-labelledby', 'external')
   })
 
+  it.each(SIZES)('keeps its own name when the overrides are undefined (%s)', (size) => {
+    render(
+      <AgentNodeRing
+        interactive={false}
+        name="n"
+        size={size}
+        aria-label={undefined}
+        aria-labelledby={undefined}
+      />,
+    )
+    expect(screen.getByRole('group')).toHaveAccessibleName('n')
+  })
+
   it.each(SIZES)('adds no aria-labelledby to the interactive button (%s)', (size) => {
     render(<AgentNodeRing name="n" size={size} />)
     expect(screen.getByRole('button')).not.toHaveAttribute('aria-labelledby')
