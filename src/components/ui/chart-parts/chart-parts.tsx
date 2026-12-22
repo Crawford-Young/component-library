@@ -150,24 +150,27 @@ export function ChartSrTable({
   readonly rows: ReadonlyArray<ReadonlyArray<string>>
 }): React.JSX.Element {
   return (
-    <table className="sr-only">
-      {caption !== undefined && <caption>{caption}</caption>}
-      <thead>
-        <tr>
-          {headers.map((header, i) => (
-            <th key={i}>{header}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((cells, i) => (
-          <tr key={i}>
-            {cells.map((cell, j) => (
-              <td key={j}>{cell}</td>
+    // The wrapper clips: a table ignores a 1px width and would widen the page.
+    <div className="sr-only">
+      <table>
+        {caption !== undefined && <caption>{caption}</caption>}
+        <thead>
+          <tr>
+            {headers.map((header, i) => (
+              <th key={i}>{header}</th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((cells, i) => (
+            <tr key={i}>
+              {cells.map((cell, j) => (
+                <td key={j}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
