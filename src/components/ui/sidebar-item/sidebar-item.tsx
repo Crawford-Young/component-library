@@ -3,7 +3,7 @@ import * as React from 'react'
 import { Slot, Slottable } from '@radix-ui/react-slot'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
-import { SidebarContext } from '@/components/ui/sidebar/sidebar-context'
+import { PENDING_LABEL, SidebarContext } from '@/components/ui/sidebar/sidebar-context'
 
 export interface SidebarItemProps {
   readonly icon: React.ReactNode
@@ -27,7 +27,7 @@ export function SidebarItem({
   asChild = false,
   children,
 }: SidebarItemProps): React.JSX.Element {
-  const { collapsed } = React.useContext(SidebarContext)
+  const { collapsed, pending } = React.useContext(SidebarContext)
   const Comp = asChild ? Slot : 'a'
 
   return (
@@ -57,6 +57,7 @@ export function SidebarItem({
         className={cn(
           'truncate transition-all motion-reduce:transition-none duration-200',
           collapsed ? 'w-0 overflow-hidden opacity-0' : 'flex-1 pr-3',
+          pending && PENDING_LABEL,
         )}
       >
         {label}

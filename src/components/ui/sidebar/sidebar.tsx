@@ -61,13 +61,20 @@ export function Sidebar({
   const isClient = React.useSyncExternalStore(subscribeNever, getClientSnapshot, getServerSnapshot)
   const [latched, setLatched] = React.useState<boolean | null>(null)
   if (isClient && latched === null) setLatched(getPreferCollapsed())
+  // Only a press animates the width: applying the preference must not slide the page after paint.
+  const [toggled, setToggled] = React.useState(false)
   const controlled = collapsedProp !== undefined
   const collapsed = controlled ? collapsedProp : (latched ?? false)
+  // The server can't read the viewport, so until the preference is read CSS collapses phones.
+  const pending = !controlled && latched === null
+  // The merge drops `w-64` for a width set in `className`, which must hold on phones too.
+  const ownWidth = !cn('w-64', className).split(' ').includes('w-64')
 
   function handleToggle(): void {
     const next = !collapsed
     if (!controlled) {
       setLatched(next)
+      setToggled(true)
       try {
         localStorage.setItem('sidebar-collapsed', String(next))
       } catch {
@@ -78,12 +85,14 @@ export function Sidebar({
   }
 
   return (
-    <SidebarContext.Provider value={{ collapsed }}>
+    <SidebarContext.Provider value={{ collapsed, pending }}>
       <aside
         aria-label="Main sidebar"
         className={cn(
-          'flex h-full flex-col overflow-hidden border-r border-border bg-surface transition-all motion-reduce:transition-none duration-200',
+          'flex h-full flex-col overflow-hidden border-r border-border bg-surface',
+          (controlled || toggled) && 'transition-all motion-reduce:transition-none duration-200',
           collapsed ? 'w-14' : 'w-64',
+          pending && !ownWidth && '[@media(max-width:767px)]:w-14',
           className,
         )}
       >
