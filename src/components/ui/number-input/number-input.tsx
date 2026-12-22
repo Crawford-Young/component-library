@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
-import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
+import { COARSE_TARGET } from '@/lib/coarse-target'
+import { ANY_FOCUS_OUTLINE, FOCUS_OUTLINE } from '@/lib/focus'
 
 interface NumberInputBaseProps extends Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
@@ -18,6 +19,9 @@ export type NumberInputProps = NumberInputBaseProps &
     | { allowEmpty?: false; value: number; onChange: (value: number) => void }
     | { allowEmpty: true; value: number | undefined; onChange: (value: number | undefined) => void }
   )
+
+// The wrapper rings on any focus within; the inset ring says which stepper has it.
+const stepperCls = `px-3 ${COARSE_TARGET} text-muted-foreground hover:text-foreground disabled:pointer-events-none ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`
 
 export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   ({ value, onChange, min, max, step = 1, disabled, allowEmpty, className, ...props }, ref) => {
@@ -58,6 +62,8 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     return (
       <div
         className={cn(
+          // 44px steppers plus the wrapper's own border, and 46px between them for the value.
+          '[@media(pointer:coarse)]:min-h-11.5 [@media(pointer:coarse)]:min-w-34',
           'flex h-10 rounded border border-input bg-background text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
           disabled && 'cursor-not-allowed opacity-50',
           className,
@@ -68,7 +74,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           aria-label="Decrement"
           onClick={decrement}
           disabled={disabled || atMin}
-          className="px-3 text-muted-foreground hover:text-foreground disabled:pointer-events-none"
+          className={cn(stepperCls, 'rounded-l')}
         >
           −
         </button>
@@ -81,7 +87,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           max={max}
           step={step}
           disabled={disabled}
-          className={`w-full bg-transparent text-center ${ANY_FOCUS_OUTLINE} disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+          className={`w-full bg-transparent text-center tabular-nums ${ANY_FOCUS_OUTLINE} disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
           {...props}
         />
         <button
@@ -89,7 +95,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           aria-label="Increment"
           onClick={increment}
           disabled={disabled || atMax}
-          className="px-3 text-muted-foreground hover:text-foreground disabled:pointer-events-none"
+          className={cn(stepperCls, 'rounded-r')}
         >
           +
         </button>

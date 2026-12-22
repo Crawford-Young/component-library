@@ -161,8 +161,98 @@ for (const variant of ['checked', 'indeterminate'] as const) {
   })
 }
 
+// #649: hover and state transitions of the shell components. Read from computed style, because a
+// `motion-reduce:` class can be present and still lose the cascade.
+const transitionStories: readonly (readonly [string, string])[] = [
+  ['Sidebar and SidebarItem', 'layout-sidebar--with-active-item'],
+  ['Sidebar, collapsed', 'layout-sidebar--default'],
+  ['SidebarBrand', 'layout-sidebarbrand--default'],
+  ['Select', 'inputs-select--default'],
+  ['Tabs', 'navigation-tabs--default'],
+  ['Progress', 'feedback-progress--default'],
+  ['HeroCard', 'display-herocard--plan-your-week'],
+  ['EmptyState', 'layout-pageutilities--empty'],
+]
+
+/** Elements of the story that would tween a property change, as `tag.class` labels. */
+const transitioning = (page: Page): Promise<string[]> =>
+  page.locator('#storybook-root').evaluate((root) =>
+    Array.from(root.querySelectorAll('*'))
+      .filter((el) => {
+        const style = getComputedStyle(el)
+        return (
+          style.transitionProperty !== 'none' &&
+          style.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0)
+        )
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`),
+  )
+
+for (const [name, id] of transitionStories) {
+  test(`${name} has no transitions under reduced motion`, async ({ page }) => {
+    await openStory(page, id)
+    expect(await transitioning(page)).toEqual([])
+  })
+}
+
+test('BrandSplash: the possessive sits between the halves, not on one', async ({ page }) => {
+  // The splash is gone a second after it mounts, so measure on the first frame it exists.
+  await page.addInitScript(() => {
+    const seen = new MutationObserver(() => {
+      const mark = document.querySelector('[data-possessive]')
+      const right = document.querySelector('[data-wordmark] > span:last-child')
+      if (!mark || !right) return
+      seen.disconnect()
+      Object.assign(window, {
+        splashGap: right.getBoundingClientRect().left - mark.getBoundingClientRect().right,
+      })
+    })
+    seen.observe(document, { childList: true, subtree: true })
+  })
+  await openStory(page, 'feedback-brandsplash--default')
+  const gap = await page.evaluate(() => (window as unknown as { splashGap: number }).splashGap)
+  expect(gap).toBeGreaterThanOrEqual(0)
+})
+
+test('BrandSplash: server markup has the gap before hydration', async ({ page }) => {
+  // The server never knows the preference, so its markup is the first frame without one.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => {
+    const seen = new MutationObserver(() => {
+      const splash = document.querySelector('[data-wordmark]')?.parentElement
+      if (!splash) return
+      seen.disconnect()
+      Object.assign(window, { splashMarkup: splash.outerHTML })
+    })
+    seen.observe(document, { childList: true, subtree: true })
+  })
+  await openStory(page, 'feedback-brandsplash--default')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const shown = await page.evaluate(() => {
+    const host = document.createElement('div')
+    host.innerHTML = (window as unknown as { splashMarkup: string }).splashMarkup
+    document.body.append(host)
+    const mark = host.querySelector('[data-possessive]')!
+    const right = host.querySelector('[data-wordmark] > span:last-child')!
+    return {
+      inlineOpacity: (mark as HTMLElement).style.opacity,
+      opacity: getComputedStyle(mark).opacity,
+      gap: right.getBoundingClientRect().left - mark.getBoundingClientRect().right,
+    }
+  })
+  expect(shown).toMatchObject({ inlineOpacity: '0', opacity: '1' })
+  expect(shown.gap).toBeGreaterThanOrEqual(0)
+})
+
 test.describe('with no reduced-motion preference', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  for (const [name, id] of transitionStories) {
+    test(`${name} still transitions`, async ({ page }) => {
+      await openStory(page, id)
+      expect(await transitioning(page)).not.toEqual([])
+    })
+  }
 
   test('Popover still plays its open animation', async ({ page }) => {
     await openStory(page, 'overlays-popover--default')

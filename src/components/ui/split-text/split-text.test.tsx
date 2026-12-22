@@ -2,6 +2,7 @@ import * as React from 'react'
 import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EASE, MOTION, STAGGER } from '@/lib/motion'
+import { STATIC_REVEAL } from '@/lib/static-reveal'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { SplitText } from './split-text'
 
@@ -129,6 +130,14 @@ describe('SplitText', () => {
   it('merges a custom className onto the wrapper', () => {
     const { container } = render(<SplitText text="Hi" className="text-7xl font-bold" />)
     expect((container.firstChild as HTMLElement).className).toContain('text-7xl')
+  })
+
+  // The server cannot know the preference, so its markup starts hidden: CSS has to show it.
+  it('carries the static classes on every glyph framer hides', () => {
+    const { container } = render(<SplitText text="Hi" />)
+    const glyphs = charSpans(container)
+    expect(glyphs).toHaveLength(2)
+    for (const glyph of glyphs) expect(glyph).toHaveClass(...STATIC_REVEAL.split(' '))
   })
 
   it('renders a single plain span with no motion under reduced motion', () => {

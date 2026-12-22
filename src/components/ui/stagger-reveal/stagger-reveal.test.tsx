@@ -1,9 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useReducedMotionSafe } from '@/lib/use-reduced-motion-safe'
+import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
+import { STATIC_REVEAL } from '@/lib/static-reveal'
 import { StaggerReveal } from './stagger-reveal'
 
-vi.mock('@/lib/use-reduced-motion-safe', () => ({ useReducedMotionSafe: vi.fn(() => false) }))
+vi.mock('@/lib/use-prefers-reduced-motion', () => ({ usePrefersReducedMotion: vi.fn(() => false) }))
 
 // happy-dom rejects Animation.finished when framer-motion 15 cancels a WAAPI animation on
 // unmount; removing animate() makes it fall back to its JS animation loop.
@@ -19,7 +20,7 @@ afterAll(() => {
 })
 
 beforeEach(() => {
-  vi.mocked(useReducedMotionSafe).mockReturnValue(false)
+  vi.mocked(usePrefersReducedMotion).mockReturnValue(false)
 })
 
 describe('StaggerReveal', () => {
@@ -86,8 +87,17 @@ describe('StaggerReveal', () => {
     expect((container.firstChild as HTMLElement).querySelectorAll(':scope > div')).toHaveLength(2)
   })
 
-  it('respects reduced motion (items fade only, no y offset)', () => {
-    vi.mocked(useReducedMotionSafe).mockReturnValue(true)
+  it('carries the static classes on every item framer hides', () => {
+    const { container } = render(
+      <StaggerReveal>
+        <span>a</span>
+      </StaggerReveal>,
+    )
+    expect(container.firstChild!.firstChild).toHaveClass(...STATIC_REVEAL.split(' '))
+  })
+
+  it('respects reduced motion (items shown at once, no y offset)', () => {
+    vi.mocked(usePrefersReducedMotion).mockReturnValue(true)
     const { container } = render(
       <StaggerReveal>
         <span>a</span>
@@ -95,5 +105,6 @@ describe('StaggerReveal', () => {
     )
     const item = (container.firstChild as HTMLElement).firstChild as HTMLElement
     expect(item.style.transform === '' || item.style.transform === 'none').toBe(true)
+    expect(item.style.opacity).toBe('1')
   })
 })

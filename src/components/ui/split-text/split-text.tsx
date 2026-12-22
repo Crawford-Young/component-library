@@ -31,6 +31,8 @@ import * as React from 'react'
 import { motion } from 'framer-motion'
 import { EASE, MOTION, STAGGER } from '@/lib/motion'
 import { MS_PER_SECOND } from '@/lib/minutes'
+import { STATIC_REVEAL } from '@/lib/static-reveal'
+import { cn } from '@/lib/utils'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
 const CHAR_RISE = '110%'
@@ -72,7 +74,7 @@ export function SplitText({ text, className, delayMs = 0 }: SplitTextProps): Rea
             return (
               <motion.span
                 key={ci}
-                className="inline-block"
+                className={cn('inline-block', STATIC_REVEAL)}
                 initial={{ y: CHAR_RISE, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ duration: durationSec, delay: delaySec, ease: [...EASE.out] }}

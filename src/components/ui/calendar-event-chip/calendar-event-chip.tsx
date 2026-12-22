@@ -4,7 +4,18 @@ import { ChipContinuesAllDayContext, type ChipContinuation } from './continues-a
 import { FORCED_COLORS_EDGE } from './forced-colors-edge'
 import { SELECTED_FORCED_COLORS, SELECTED_RING } from './selected-ring'
 import { ChipDrawnMinutesContext } from './drawn-minutes'
-import { CircleCheck, Flame, Lock, LockOpen, Pencil, X } from 'lucide-react'
+import {
+  AlignRight,
+  Check,
+  CircleCheck,
+  Clock,
+  Flame,
+  Lock,
+  LockOpen,
+  MapPin,
+  Pencil,
+  X,
+} from 'lucide-react'
 import { customColorStyle } from '@/lib/color'
 import { CHILD_FOCUS_BANDS, FOCUS_BANDS, FOCUS_OUTLINE, HAS_HANDOFF } from '@/lib/focus'
 import { MS_PER_MINUTE } from '@/lib/minutes'
@@ -313,83 +324,6 @@ function formatContinuationRange(whole: ChipContinuation, use24h: boolean): stri
   const end = (d: Date): string =>
     `${SHORT_DAY_NAMES[d.getDay()]} ${d.getDate()}, ${use24h ? fmt24h(d) : `${fmt12h(d)} ${period(d)}`}`
   return `${end(new Date(whole.start))} – ${end(new Date(whole.end))}`
-}
-
-function ClockIcon(): React.JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="mt-0.5 h-3 w-3 shrink-0"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </svg>
-  )
-}
-
-function MapPinIcon(): React.JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="mt-0.5 h-3 w-3 shrink-0"
-    >
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  )
-}
-
-function NoteIcon(): React.JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="mt-0.5 h-3 w-3 shrink-0"
-    >
-      <line x1="21" y1="10" x2="7" y2="10" />
-      <line x1="21" y1="6" x2="3" y2="6" />
-      <line x1="21" y1="14" x2="3" y2="14" />
-      <line x1="21" y1="18" x2="7" y2="18" />
-    </svg>
-  )
-}
-
-function CheckIcon(): React.JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-3.5 w-3.5 shrink-0"
-    >
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  )
 }
 
 function InlineStreak({ streak }: { readonly streak: number }): React.JSX.Element {
@@ -1122,7 +1056,7 @@ export function CalendarEventChip({
               </div>
               <div className="space-y-2 px-3 py-2">
                 <div className="flex items-start gap-2 text-muted-foreground">
-                  <ClockIcon />
+                  <Clock className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
                   {continuation === null ? (
                     <p className="text-xs">{timeRange}</p>
                   ) : (
@@ -1142,13 +1076,13 @@ export function CalendarEventChip({
                 )}
                 {event.location !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
-                    <MapPinIcon />
+                    <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
                     <p className="text-xs">{event.location}</p>
                   </div>
                 )}
                 {event.description !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
-                    <NoteIcon />
+                    <AlignRight className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
                     <p className="text-xs">{event.description}</p>
                   </div>
                 )}
@@ -1168,7 +1102,7 @@ export function CalendarEventChip({
                       className="gap-1.5 [@media(pointer:coarse)]:min-h-11"
                       onClick={() => onToggleComplete(event)}
                     >
-                      <CheckIcon />
+                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
                       {event.completed ? 'Mark incomplete' : 'Mark complete'}
                     </Button>
                   )}

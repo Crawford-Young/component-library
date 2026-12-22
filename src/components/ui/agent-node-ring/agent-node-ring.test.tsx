@@ -600,14 +600,19 @@ describe('AgentNodeRing - interactive={false}', () => {
     for (const part of ['cloud', 'needs you', '42%', 'x#1', '$2']) expect(text).toContain(part)
   })
 
-  it.each(SIZES)('shares every class with the interactive node (%s)', (size) => {
+  // A dense button also carries an invisible hit area (#649); a node nobody presses has none.
+  const isHitArea = (cls: string): boolean => cls.includes('before:')
+
+  it.each(SIZES)('shares every look class with the interactive node (%s)', (size) => {
     const live = render(<AgentNodeRing name="n" size={size} state="needs-you" selected />)
     const liveClasses = classesOf(screen.getByRole('button'))
     live.unmount()
     const { container } = render(
       <AgentNodeRing interactive={false} name="n" size={size} state="needs-you" selected />,
     )
-    expect(classesOf(staticRoot(container))).toEqual(liveClasses)
+    const staticClasses = classesOf(staticRoot(container))
+    expect(staticClasses).toEqual(liveClasses.filter((cls) => !isHitArea(cls)))
+    expect(liveClasses.some(isHitArea)).toBe(size === 'dense')
   })
 
   it('forwards a div ref, className, style, haloWidth and native props', () => {
@@ -642,6 +647,66 @@ describe('AgentNodeRing - interactive={false}', () => {
       <AgentNodeRing interactive={false} name="cloud" state="idle" context={10} />,
     )
     expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it.each(SIZES)('names the group by name alone (%s)', (size) => {
+    render(
+      <AgentNodeRing
+        interactive={false}
+        name="cloud"
+        size={size}
+        state="needs-you"
+        context={42}
+        charge="x#1"
+        selected
+      />,
+    )
+    expect(screen.getByRole('group')).toHaveAccessibleName('cloud')
+  })
+
+  it.each(SIZES)('gives each static node its own name (%s)', (size) => {
+    render(
+      <>
+        <AgentNodeRing interactive={false} name="first" size={size} />
+        <AgentNodeRing interactive={false} name={<em>second</em>} size={size} />
+      </>,
+    )
+    const [first, second] = screen.getAllByRole('group')
+    expect(first).toHaveAccessibleName('first')
+    expect(second).toHaveAccessibleName('second')
+  })
+
+  it.each(SIZES)('lets a consumer aria-label or aria-labelledby win (%s)', (size) => {
+    render(
+      <>
+        <span id="external">external name</span>
+        <AgentNodeRing interactive={false} name="n" size={size} aria-label="custom label" />
+        <AgentNodeRing interactive={false} name="n" size={size} aria-labelledby="external" />
+      </>,
+    )
+    const [labelled, referenced] = screen.getAllByRole('group')
+    expect(labelled).toHaveAccessibleName('custom label')
+    expect(labelled).not.toHaveAttribute('aria-labelledby')
+    expect(referenced).toHaveAccessibleName('external name')
+    expect(referenced).toHaveAttribute('aria-labelledby', 'external')
+  })
+
+  it.each(SIZES)('keeps its own name when the overrides are undefined (%s)', (size) => {
+    render(
+      <AgentNodeRing
+        interactive={false}
+        name="n"
+        size={size}
+        aria-label={undefined}
+        aria-labelledby={undefined}
+      />,
+    )
+    expect(screen.getByRole('group')).toHaveAccessibleName('n')
+  })
+
+  it.each(SIZES)('adds no aria-labelledby to the interactive button (%s)', (size) => {
+    render(<AgentNodeRing name="n" size={size} />)
+    expect(screen.getByRole('button')).not.toHaveAttribute('aria-labelledby')
   })
 
   it('rejects button-only props at the type level', () => {

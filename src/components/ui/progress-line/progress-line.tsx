@@ -2,11 +2,12 @@
 
 /* ProgressLine — loading Pattern 2, Cinematic Progress (docs/brand/motion.md §5).
    2px line fixed at the top of the viewport, driven by the `active` prop:
-   fill 0→60% fast, crawl →90% and hold, snap to 100% + fade when active drops. */
+   fill 0→60% fast, crawl →90% and hold, snap to 100% + fade when active drops.
+   Reduced motion: held at 90% while active, gone as soon as it is not. */
 
 import * as React from 'react'
 import { EASE_CSS } from '@/lib/motion'
-import { useReducedMotionSafe } from '@/lib/use-reduced-motion-safe'
+import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { cn } from '@/lib/utils'
 
 type Phase = 'idle' | 'fill' | 'crawl' | 'complete' | 'fade'
@@ -45,13 +46,13 @@ export interface ProgressLineProps {
 }
 
 export function ProgressLine({ active, className, label = 'Loading' }: ProgressLineProps) {
-  const reducedMotion = useReducedMotionSafe()
-  const [phase, setPhase] = React.useState<Phase>('idle')
+  const reducedMotion = usePrefersReducedMotion()
+  const [phase, setPhase] = React.useState<Phase>(active ? 'fill' : 'idle')
 
   // Follow `active` edges during render (not in an effect): rising starts the fill; falling
-  // completes it (while active the phase is always fill or crawl). Starts false so an
-  // initially-active line fills at once.
-  const [wasActive, setWasActive] = React.useState(false)
+  // completes it (while active the phase is always fill or crawl). An initially active line
+  // starts in fill: a set-state while React 18 hydrates breaks the match with the server HTML.
+  const [wasActive, setWasActive] = React.useState(active)
   if (wasActive !== active) {
     setWasActive(active)
     setPhase(active ? 'fill' : 'complete')
@@ -64,22 +65,26 @@ export function ProgressLine({ active, className, label = 'Loading' }: ProgressL
     return () => clearTimeout(timer)
   }, [phase])
 
-  if (phase === 'idle') return null
+  if (phase === 'idle' || (reducedMotion && !active)) return null
 
-  const easing = phase === 'fill' && !reducedMotion ? EASE_CSS.out : 'linear'
+  const shown = reducedMotion ? 'crawl' : phase
+  const easing = shown === 'fill' ? EASE_CSS.out : 'linear'
 
   return (
     <div
       role="progressbar"
       aria-label={label}
       className={cn('pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5', className)}
-      style={{ opacity: phase === 'fade' ? 0 : 1, transition: `opacity ${FADE_MS}ms linear` }}
+      style={{
+        opacity: shown === 'fade' ? 0 : 1,
+        transition: reducedMotion ? 'none' : `opacity ${FADE_MS}ms linear`,
+      }}
     >
       <div
         className="h-full bg-accent"
         style={{
-          width: `${PHASE_WIDTH_PCT[phase]}%`,
-          transition: `width ${PHASE_DURATION_MS[phase]}ms ${easing}`,
+          width: `${PHASE_WIDTH_PCT[shown]}%`,
+          transition: reducedMotion ? 'none' : `width ${PHASE_DURATION_MS[shown]}ms ${easing}`,
         }}
       />
     </div>

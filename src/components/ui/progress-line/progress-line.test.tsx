@@ -1,16 +1,16 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useReducedMotionSafe } from '@/lib/use-reduced-motion-safe'
+import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { ProgressLine } from './progress-line'
 
-vi.mock('@/lib/use-reduced-motion-safe', () => ({ useReducedMotionSafe: vi.fn(() => false) }))
+vi.mock('@/lib/use-prefers-reduced-motion', () => ({ usePrefersReducedMotion: vi.fn(() => false) }))
 
 beforeEach(() => {
   vi.useRealTimers()
   vi.useFakeTimers({
     toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
   })
-  vi.mocked(useReducedMotionSafe).mockReturnValue(false)
+  vi.mocked(usePrefersReducedMotion).mockReturnValue(false)
 })
 
 afterEach(() => {
@@ -30,6 +30,12 @@ describe('ProgressLine', () => {
     expect(bar().style.width).toBe('60%')
     expect(bar().style.transition).toContain('300ms')
     expect(bar().style.transition).toContain('cubic-bezier(0.25, 1, 0.5, 1)')
+  })
+
+  it('is active in the first render, with no second pass', () => {
+    vi.mocked(usePrefersReducedMotion).mockClear()
+    render(<ProgressLine active />)
+    expect(usePrefersReducedMotion).toHaveBeenCalledTimes(1)
   })
 
   it('crawls to 90% linearly after the fill phase', () => {
@@ -65,11 +71,19 @@ describe('ProgressLine', () => {
     expect(bar().style.width).toBe('60%')
   })
 
-  it('uses linear fill under reduced motion', () => {
-    vi.mocked(useReducedMotionSafe).mockReturnValue(true)
+  it('shows the held width at once under reduced motion', () => {
+    vi.mocked(usePrefersReducedMotion).mockReturnValue(true)
     render(<ProgressLine active />)
-    expect(bar().style.transition).toContain('linear')
-    expect(bar().style.transition).not.toContain('cubic-bezier')
+    expect(bar().style.width).toBe('90%')
+    expect(bar().style.transition).toBe('none')
+    expect(screen.getByRole('progressbar').style.transition).toBe('none')
+  })
+
+  it('disappears at once when active drops under reduced motion', () => {
+    vi.mocked(usePrefersReducedMotion).mockReturnValue(true)
+    const { rerender } = render(<ProgressLine active />)
+    rerender(<ProgressLine active={false} />)
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
   it('exposes an accessible label', () => {

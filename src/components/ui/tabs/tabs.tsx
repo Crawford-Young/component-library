@@ -33,7 +33,7 @@ TabsList.displayName = 'TabsList'
 const tabsTriggerVariants = cva(
   [
     'inline-flex items-center justify-center whitespace-nowrap px-4 py-2 text-sm font-medium',
-    'ring-offset-background transition-all',
+    'ring-offset-background transition-all motion-reduce:transition-none',
     `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
     'disabled:pointer-events-none disabled:opacity-50',
   ],

@@ -1,5 +1,6 @@
 'use client'
 import * as React from 'react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { SidebarContext } from '@/components/ui/sidebar/sidebar-context'
 
@@ -29,7 +30,9 @@ export function SidebarBrand({
       {...(href !== undefined ? { href } : {})}
       className={cn(
         'border-border flex h-14 shrink-0 items-center border-b',
-        href !== undefined && 'hover:bg-muted transition-colors',
+        // Full-bleed in the sidebar, which clips its overflow: the ring and outline go inside.
+        href !== undefined &&
+          `hover:bg-muted transition-colors motion-reduce:transition-none ${FOCUS_OUTLINE} focus-visible:-outline-offset-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`,
         className,
       )}
     >
@@ -38,7 +41,7 @@ export function SidebarBrand({
       <span
         style={handoffName !== undefined ? { viewTransitionName: handoffName } : undefined}
         className={cn(
-          'text-foreground truncate text-sm font-bold transition-all duration-base ease-out',
+          'text-foreground truncate text-sm font-bold transition-all motion-reduce:transition-none duration-base ease-out',
           collapsed ? 'w-0 overflow-hidden opacity-0' : 'flex-1 pr-4',
         )}
       >

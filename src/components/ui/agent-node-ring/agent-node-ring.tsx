@@ -45,6 +45,15 @@ const denseEmphasis = cva('', {
   },
 })
 
+// The dot is smaller than a target, so an interactive one answers to an invisible square around it:
+// 24px, or 44px to a finger. The layout box stays the dot, but a scroll container needs padding to
+// fit the square (6px, or 16px to a finger) or it scrolls. Whole squares need dots 24px (44px) apart
+// centre to centre; closer, squares overlap and the later dot wins the overlap, but the raised dot
+// (DENSE_DOT) always answers for itself.
+const DENSE_HIT_AREA =
+  "before:absolute before:left-1/2 before:top-1/2 before:size-6 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''] [@media(pointer:coarse)]:before:size-11"
+const DENSE_DOT = 'relative z-[1]'
+
 const discVariants = cva('relative flex shrink-0 items-center justify-center rounded-full', {
   variants: {
     size: { root: 'size-[120px]', default: 'size-24' },
@@ -90,6 +99,12 @@ export interface AgentNodeRingBaseProps {
   readonly context?: number
   readonly nudgeAt?: number
   readonly hardStopAt?: number
+  /**
+   * A `dense` interactive dot answers to an invisible 24px square around it (44px on coarse
+   * pointers) that takes no layout space. Keep dots that far apart, centre to centre, for whole
+   * targets; closer, the squares overlap and each drawn dot still answers for itself. The square is
+   * in flow px, so it shrinks with a zoomed-out canvas.
+   */
   readonly size?: AgentNodeRingSize
   /**
    * Draws the selection ring. On the interactive node it is also `aria-pressed`; a static node
@@ -117,7 +132,8 @@ export interface AgentNodeRingProps
 /**
  * `interactive={false}`: the same look on a plain `<div>` for a node with nothing to open. Not
  * focusable and not a button, so button-only props (`onClick`, `disabled`, `tabIndex`, ...) are
- * not accepted. The name, state, context and detail still read as the element's text.
+ * not accepted. It is a `group` named by `name` (a passed `aria-label` or `aria-labelledby` wins);
+ * the name, state, context and detail still read as the element's text.
  */
 export interface AgentNodeRingStaticProps
   extends
@@ -174,6 +190,7 @@ export const AgentNodeRing = React.forwardRef<
   },
   ref,
 ) {
+  const nameId = React.useId()
   const label = stateLabel ?? DEFAULT_LABEL[state]
   const clamped =
     context === undefined || Number.isNaN(context) ? 0 : Math.min(100, Math.max(0, context))
@@ -198,6 +215,12 @@ export const AgentNodeRing = React.forwardRef<
     // Typed as the button props the shared JSX tag expects; the div variant carries only the
     // HTML attributes both elements accept.
     ...(props as React.ButtonHTMLAttributes<HTMLButtonElement>),
+    // After the spread, so an optional `aria-labelledby` forwarded as undefined keeps the name.
+    // It outranks aria-label, so it is left off when the consumer passes one.
+    ...(!interactive && {
+      'aria-labelledby':
+        props['aria-labelledby'] ?? (props['aria-label'] === undefined ? nameId : undefined),
+    }),
   }
 
   if (size === 'dense') {
@@ -207,12 +230,17 @@ export const AgentNodeRing = React.forwardRef<
         className={cn(
           agentNodeRingVariants({ size }),
           denseEmphasis({ state, selected }),
+          interactive && DENSE_HIT_AREA,
           className,
         )}
       >
-        <StatusDot data-slot="dot" state={state} className="size-full" />
+        <StatusDot
+          data-slot="dot"
+          state={state}
+          className={cn('size-full', interactive && DENSE_DOT)}
+        />
         <span className="sr-only">
-          {name}
+          <span id={interactive ? undefined : nameId}>{name}</span>
           {!interactive && selected && ', selected'}, {label}
           {context !== undefined && `, context ${percent}%`}
           {charge !== undefined && <>, {charge}</>}
@@ -271,7 +299,11 @@ export const AgentNodeRing = React.forwardRef<
           </>
         )}
       </span>
-      <span data-slot="name" className="text-[22px] font-semibold text-foreground">
+      <span
+        id={interactive ? undefined : nameId}
+        data-slot="name"
+        className="text-[22px] font-semibold text-foreground"
+      >
         {name}
       </span>
       {!interactive && selected && <span className="sr-only">selected</span>}

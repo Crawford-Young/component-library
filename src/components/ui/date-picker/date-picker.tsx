@@ -2,7 +2,7 @@ import * as React from 'react'
 import { DayPicker, type DateRange } from 'react-day-picker'
 import { format } from 'date-fns'
 import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { ANY_FOCUS_OUTLINE, FOCUS_OUTLINE } from '@/lib/focus'
+import { ANY_FOCUS_OUTLINE, FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
@@ -100,6 +100,8 @@ const CalendarDropdown = ({
               className={cn(
                 'w-full text-left px-2 py-1.5 text-sm rounded-sm transition-colors',
                 'disabled:opacity-30 disabled:pointer-events-none',
+                // Inside the row (the list scrolls, so it clips) and legible on the selected fill.
+                FOCUS_BANDS,
                 opt.value === value
                   ? 'bg-accent text-accent-foreground font-medium hover:bg-accent-hover hover:text-accent-hover-foreground'
                   : 'hover:bg-item-hover',

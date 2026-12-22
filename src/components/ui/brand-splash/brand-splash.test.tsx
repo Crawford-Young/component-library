@@ -190,7 +190,7 @@ describe('BrandSplash', () => {
     expect(screen.getByRole('status')).toBeInTheDocument()
   })
 
-  it('halves durations and skips slide transforms under reduced motion', () => {
+  it('halves durations and splits without a slide under reduced motion', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockReturnValue({
@@ -201,10 +201,81 @@ describe('BrandSplash', () => {
     )
     const onComplete = vi.fn()
     render(<BrandSplash wordmark="Cybond" splitIndex={2} onComplete={onComplete} />)
-    advance(200) // initial 400 * 0.5
-    expect(screen.getByText('Cy').parentElement?.className).not.toContain('-translate-x-8')
-    advance(300 + 500) // split 600*0.5 + signal 1000*0.5
+    for (const half of [screen.getByText('Cy').parentElement, screen.getByText('bond')]) {
+      expect(half?.className).toContain('translate-x-8')
+      expect(half?.className).not.toContain('transition-transform')
+    }
+    advance(200 + 300 + 500) // initial 400, split 600, signal 1000, each * 0.5
     expect(onComplete).toHaveBeenCalledTimes(1)
     vi.unstubAllGlobals()
+  })
+
+  describe('under reduced motion', () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockReturnValue({
+          matches: true,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }),
+      )
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const quote = { text: 'Know thyself.', attribution: null }
+
+    it('shows the final state from the first render', () => {
+      const { container } = render(
+        <BrandSplash wordmark="Cybond" splitIndex={2} quote={quote} onComplete={vi.fn()} />,
+      )
+      const possessive = container.querySelector<HTMLElement>('[data-possessive]')!
+      expect(possessive.style.opacity).toBe('1')
+      expect(possessive).toHaveAttribute('aria-hidden', 'false')
+      expect(container.querySelector<HTMLElement>('[data-quote]')!.style.opacity).toBe('1')
+      expect(screen.getByText('bond')).toHaveClass('text-accent')
+    })
+
+    it('completes once and unmounts without a fade', () => {
+      const onComplete = vi.fn()
+      const { container } = render(
+        <BrandSplash wordmark="Cybond" splitIndex={2} onComplete={onComplete} />,
+      )
+      advance(200 + 300 + 500) // the default phases, halved
+      expect(onComplete).toHaveBeenCalledTimes(1)
+      advance(0)
+      expect(container).toBeEmptyDOMElement()
+    })
+
+    it('holds the final frame for an external exit', () => {
+      const onComplete = vi.fn()
+      render(
+        <BrandSplash wordmark="Cybond" splitIndex={2} onComplete={onComplete} exit="external" />,
+      )
+      advance(5000)
+      expect(onComplete).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('status')).toBeInTheDocument()
+    })
+  })
+
+  it('still unmounts when onComplete changes during the exit fade', () => {
+    const splash = (): React.JSX.Element => (
+      <BrandSplash wordmark="Cybond" splitIndex={2} onComplete={() => {}} />
+    )
+    const { container, rerender } = render(splash())
+    advance(400 + 600 + 1000)
+    rerender(splash())
+    advance(250)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('animates the dimmed half only when motion is allowed', () => {
+    render(<BrandSplash wordmark="Cybond" splitIndex={2} signal="dim" onComplete={vi.fn()} />)
+    advance(400 + 600)
+    expect(screen.getByText('bond')).toHaveClass('opacity-40', 'motion-safe:transition-opacity')
+    expect(screen.getByText('bond')).not.toHaveClass('transition-opacity')
   })
 })

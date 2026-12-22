@@ -85,4 +85,11 @@ describe('RadioGroupItem', () => {
   it('has correct displayName', () => {
     expect(RadioGroupItem.displayName).toBeDefined()
   })
+
+  it('draws the selected border and dot in the text-weight accent, not the fill accent (#649)', () => {
+    render(<TestRadioGroup />)
+    const checked = screen.getByLabelText('Option B')
+    expect(checked).toHaveClass('data-[state=checked]:border-accent-text')
+    expect(checked.querySelector('svg')).toHaveClass('fill-accent-text')
+  })
 })

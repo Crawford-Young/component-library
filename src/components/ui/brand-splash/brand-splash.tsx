@@ -71,21 +71,26 @@ export function BrandSplash({
     if (phase === 'done' && !completed.current) {
       completed.current = true
       onComplete()
-      // external exit: hold the final frame — the consumer's view transition
-      // (startBrandHandoff) owns removal
-      if (exit === 'external') return
-      const t = setTimeout(() => setHidden(true), EXIT_MS * scale)
-      return () => clearTimeout(t)
     }
-  }, [phase, onComplete, scale, exit])
+  }, [phase, onComplete])
+
+  // Apart from the effect above: a new `onComplete` during the fade must not cancel the unmount.
+  React.useEffect(() => {
+    // external exit: hold the final frame — the consumer's view transition
+    // (startBrandHandoff) owns removal
+    if (phase !== 'done' || exit === 'external') return
+    const t = setTimeout(() => setHidden(true), reduced ? 0 : EXIT_MS)
+    return () => clearTimeout(t)
+  }, [phase, reduced, exit])
 
   if (hidden) return null
 
   const left = wordmark.slice(0, splitIndex)
   const right = wordmark.slice(splitIndex)
   // hold the split + signal visual through the exit fade so it doesn't snap back to joined
-  const isSplit = phase === 'split' || phase === 'signal' || phase === 'done'
-  const isSignal = phase === 'signal' || phase === 'done'
+  // reduced motion: the final frame from the start, already apart (the possessive needs the gap)
+  const isSignal = reduced || phase === 'signal' || phase === 'done'
+  const isSplit = isSignal || phase === 'split'
   const slide = reduced ? '' : 'transition-transform duration-hero ease-in-out'
 
   return (
@@ -103,15 +108,20 @@ export function BrandSplash({
         style={handoffName !== undefined ? { viewTransitionName: handoffName } : undefined}
         className="flex select-none items-center text-7xl font-bold tracking-[-0.04em] text-foreground motion-safe:animate-brand-enter"
       >
+        {/* motion-reduce: apart in CSS too, so server markup is right before hydration */}
         <span
-          className={cn('relative inline-block', slide, isSplit && !reduced && '-translate-x-8')}
+          className={cn(
+            'relative inline-block motion-reduce:-translate-x-8',
+            slide,
+            isSplit && '-translate-x-8',
+          )}
         >
           <span>{left}</span>
           {possessive ? (
             <span
               data-possessive="true"
               aria-hidden={!isSignal}
-              className="absolute left-full top-0 motion-safe:transition-opacity motion-safe:duration-base motion-safe:ease-out"
+              className="absolute left-full top-0 motion-reduce:opacity-100! motion-safe:transition-opacity motion-safe:duration-base motion-safe:ease-out"
               style={{ opacity: isSignal ? 1 : 0 }}
             >
               {"'s"}
@@ -120,13 +130,15 @@ export function BrandSplash({
         </span>
         <span
           className={cn(
-            'inline-block',
+            'inline-block motion-reduce:translate-x-8',
             slide,
-            isSplit && !reduced && 'translate-x-8',
+            isSplit && 'translate-x-8',
             isSignal &&
               signal === 'glow' &&
               'text-accent drop-shadow-[0_0_20px_rgb(var(--accent)/0.8)]',
-            isSignal && signal === 'dim' && 'opacity-40 transition-opacity duration-base ease-out',
+            isSignal &&
+              signal === 'dim' &&
+              'opacity-40 motion-safe:transition-opacity motion-safe:duration-base motion-safe:ease-out',
           )}
         >
           {right}
@@ -135,7 +147,7 @@ export function BrandSplash({
       {quote ? (
         <div
           data-quote="true"
-          className="flex max-w-sm flex-col items-center gap-1 px-8 text-center motion-safe:transition-opacity motion-safe:duration-slow motion-safe:ease-out"
+          className="flex max-w-sm flex-col items-center gap-1 px-8 text-center motion-reduce:opacity-100! motion-safe:transition-opacity motion-safe:duration-slow motion-safe:ease-out"
           style={{ opacity: isSplit ? 1 : 0 }}
         >
           <p className="text-sm italic leading-relaxed text-muted-foreground">{quote.text}</p>

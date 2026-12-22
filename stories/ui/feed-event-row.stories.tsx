@@ -86,7 +86,7 @@ export const Default: Story = {
 export const Touch: Story = {
   parameters: {
     docs: {
-      description: { story: '`size="touch"`: 96px rows, larger type and 32px icons.' },
+      description: { story: '`size="touch"`: 96px rows, larger type and 24px icons.' },
     },
   },
   render: () => <EventList size="touch" />,

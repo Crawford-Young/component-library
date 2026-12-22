@@ -1,6 +1,7 @@
 'use client'
 import * as React from 'react'
 import { Slot, Slottable } from '@radix-ui/react-slot'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { SidebarContext } from '@/components/ui/sidebar/sidebar-context'
 
@@ -34,9 +35,15 @@ export function SidebarItem({
       {...(asChild ? {} : { href })}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex items-center rounded-md text-sm font-medium transition-colors',
+        'flex items-center rounded-md text-sm font-medium transition-colors motion-reduce:transition-none',
+        // 44px to a finger: taller for real, and wider past the 39px a collapsed sidebar leaves it.
+        'relative [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:before:absolute',
+        "[@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:inset-y-0 [@media(pointer:coarse)]:before:content-['']",
+        // The scroll margin keeps a ring whole when focus scrolls the item to the nav's edge.
+        `scroll-my-1 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         isActive
-          ? 'bg-accent text-accent-foreground'
+          ? // The ring is close to the accent fill, so a gap in the sidebar's surface sets it off.
+            'bg-accent text-accent-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface'
           : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         className,
       )}
@@ -48,7 +55,7 @@ export function SidebarItem({
       </span>
       <span
         className={cn(
-          'truncate transition-all duration-200',
+          'truncate transition-all motion-reduce:transition-none duration-200',
           collapsed ? 'w-0 overflow-hidden opacity-0' : 'flex-1 pr-3',
         )}
       >

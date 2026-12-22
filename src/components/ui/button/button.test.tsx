@@ -74,7 +74,7 @@ describe('Button', () => {
     'rounded-lg',
     'px-6',
     'text-lg',
-    '[&_svg]:size-8',
+    '[&_svg]:size-6',
     '[&_svg]:shrink-0',
   ]
 
@@ -113,7 +113,7 @@ describe('Button', () => {
     const tokens = screen.getByRole('button', { name: 'Settings' }).className.split(/\s+/)
     expect(tokens).toContain('h-24')
     expect(tokens).toContain('min-w-24')
-    expect(tokens).toContain('[&_svg]:size-8')
+    expect(tokens).toContain('[&_svg]:size-6')
   })
 
   it('lets a consumer stack touch content with flex-col', () => {

@@ -1,6 +1,7 @@
 'use client'
 import * as React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 import { SidebarContext } from './sidebar-context'
 
@@ -81,7 +82,7 @@ export function Sidebar({
       <aside
         aria-label="Main sidebar"
         className={cn(
-          'flex h-full flex-col overflow-hidden border-r border-border bg-surface transition-all duration-200',
+          'flex h-full flex-col overflow-hidden border-r border-border bg-surface transition-all motion-reduce:transition-none duration-200',
           collapsed ? 'w-14' : 'w-64',
           className,
         )}
@@ -99,7 +100,7 @@ export function Sidebar({
             type="button"
             onClick={handleToggle}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="flex w-full items-center justify-center rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className={`flex w-full items-center justify-center rounded-md p-2 text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" aria-hidden="true" />

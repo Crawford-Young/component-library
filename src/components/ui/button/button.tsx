@@ -1,12 +1,9 @@
 import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { COARSE_TARGET } from '@/lib/coarse-target'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
-
-// #248: on coarse (touch) pointers the small sizes grow to a 44px minimum target; fine pointers keep
-// the heights below.
-const COARSE_TARGET = '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11'
 
 const buttonVariants = cva(
   `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded text-sm font-medium ring-offset-background transition-colors ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50`,
@@ -26,7 +23,7 @@ const buttonVariants = cva(
         sm: `h-8 rounded px-3 ${COARSE_TARGET}`,
         lg: 'h-11 rounded px-8',
         icon: `h-10 w-10 ${COARSE_TARGET}`,
-        touch: 'h-24 min-w-24 gap-3 rounded-lg px-6 text-lg [&_svg]:size-8 [&_svg]:shrink-0',
+        touch: 'h-24 min-w-24 gap-3 rounded-lg px-6 text-lg [&_svg]:size-6 [&_svg]:shrink-0',
       },
     },
     defaultVariants: {
