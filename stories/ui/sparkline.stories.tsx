@@ -87,3 +87,29 @@ export const InATableRow: Story = {
     </table>
   ),
 }
+
+/** `color="current"` draws in the text colour: a text class, or a `style` with any CSS colour. */
+export const CurrentColor: Story = {
+  render: () => (
+    <ul className="space-y-3 text-sm text-foreground">
+      <li className="flex items-center gap-4">
+        <span className="w-32">Text class</span>
+        <Sparkline
+          label="Followers, last 7 days, one day missing"
+          values={[12, 15, null, 14, null, 19, 22]}
+          color="current"
+          className="text-success-text"
+        />
+      </li>
+      <li className="flex items-center gap-4">
+        <span className="w-32">CSS colour</span>
+        <Sparkline
+          label="Twitch views, last 7 days"
+          values={[120, 180, 150, 210, 190, 260, 310]}
+          color="current"
+          style={{ color: 'rgb(var(--chart-5))' }}
+        />
+      </li>
+    </ul>
+  ),
+}

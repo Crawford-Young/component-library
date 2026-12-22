@@ -31,6 +31,8 @@ const PLOT_MARGIN = { top: 8, right: 8, left: 0, bottom: 0 } as const
 const MISSING = '—'
 const LINE_AXIS = 'line'
 const BACKGROUND_AXIS = 'background'
+// 'zero' is recharts' own default; 'auto' fits both ends to the values, rounded out to nice ticks.
+const Y_DOMAINS = { zero: [0, 'auto'], data: ['auto', 'auto'] } as const
 const BACKGROUND_SWATCH = 'bg-surface-raised border border-border'
 const BORDER = 'rgb(var(--border))'
 const REFERENCE_DASH = '6 4'
@@ -53,6 +55,8 @@ export interface TrendChartBackground extends TrendChartSeries {
 export interface TrendChartReferenceLine {
   readonly label: string
   readonly value: number
+  readonly from?: never
+  readonly to?: never
 }
 
 /** A horizontal band between two values, in either order. */
@@ -60,6 +64,7 @@ export interface TrendChartReferenceBand {
   readonly label: string
   readonly from: number
   readonly to: number
+  readonly value?: never
 }
 
 export type TrendChartReference = TrendChartReferenceLine | TrendChartReferenceBand
@@ -88,6 +93,13 @@ export interface TrendChartProps extends Omit<React.HTMLAttributes<HTMLDivElemen
    * the table caption. One with a non-finite value is left out.
    */
   readonly references?: ReadonlyArray<TrendChartReference>
+  /**
+   * Where the lines' axis runs. `'zero'` (default) starts it at zero. `'data'` fits it to the line
+   * values and references, for values in a narrow range such as body weight. The axis then no longer
+   * starts at zero, so it suits lines, not the `background` bars, whose own hidden axis stays
+   * zero-based.
+   */
+  readonly yDomain?: 'zero' | 'data'
   /** Formats x-axis ticks, tooltip headings and the table rows. */
   readonly xFormat?: (x: string) => string
   readonly emptyMessage?: string
@@ -121,7 +133,7 @@ const resolveReferences = (
   format: (value: number) => string,
 ): ResolvedReference[] =>
   references.flatMap((reference) => {
-    const ends = 'value' in reference ? [reference.value] : [reference.from, reference.to]
+    const ends = reference.value !== undefined ? [reference.value] : [reference.from, reference.to]
     if (!ends.every(Number.isFinite)) return []
     const low = Math.min(...ends)
     const high = Math.max(...ends)
@@ -187,6 +199,7 @@ export const TrendChart = React.forwardRef<HTMLDivElement, TrendChartProps>(
       format,
       background,
       references = [],
+      yDomain = 'zero',
       xFormat = identity,
       emptyMessage = 'No data',
       plotClassName = 'h-48',
@@ -236,6 +249,7 @@ export const TrendChart = React.forwardRef<HTMLDivElement, TrendChartProps>(
               />
               <YAxis
                 yAxisId={LINE_AXIS}
+                domain={Y_DOMAINS[yDomain]}
                 tickFormatter={format}
                 tick={TICK_STYLE}
                 axisLine={false}
@@ -327,7 +341,11 @@ export const TrendChart = React.forwardRef<HTMLDivElement, TrendChartProps>(
           ]}
         />
         <ChartSrTable
-          caption={targets.length === 0 ? undefined : targetTexts.join(', ')}
+          caption={
+            targets.length === 0
+              ? undefined
+              : `${labels.join(', ')} by ${xLabel}. ${targetTexts.join(', ')}`
+          }
           headers={[xLabel, ...labels]}
           rows={rows.map((row) => [
             xFormat(String(row[xKey])),

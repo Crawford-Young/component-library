@@ -4,7 +4,15 @@ import { NEUTRAL_COLOR, tokenColor, type ChartToken } from '../chart-parts/chart
 
 export interface SparklineProps extends Omit<
   React.SVGAttributes<SVGSVGElement>,
-  'aria-label' | 'children' | 'color' | 'preserveAspectRatio' | 'role' | 'values' | 'viewBox'
+  | 'aria-label'
+  | 'children'
+  | 'color'
+  | 'height'
+  | 'preserveAspectRatio'
+  | 'role'
+  | 'values'
+  | 'viewBox'
+  | 'width'
 > {
   /**
    * One value per step (e.g. per day), evenly spaced. `null`, `undefined` and non-finite values
@@ -13,8 +21,12 @@ export interface SparklineProps extends Omit<
   readonly values: ReadonlyArray<number | null | undefined>
   /** What the line shows, for screen readers (e.g. `Views, last 7 days, up 12%`). */
   readonly label: string
-  /** Which `--chart-n` token colours the line (1..6, default 1). Anything else draws a neutral line. */
-  readonly color?: ChartToken
+  /**
+   * Which `--chart-n` token colours the line (1..6, default 1), or `'current'` for the element's
+   * text colour, set with a text class or `style={{ color: 'var(--series-twitch)' }}`. Anything
+   * else draws a neutral line.
+   */
+  readonly color?: ChartToken | 'current'
 }
 
 interface Point {
@@ -31,9 +43,15 @@ const EMPTY_DASH = '2 3'
 
 /** Splits the values into runs of neighbours, each point placed in the view box. */
 const toRuns = (values: SparklineProps['values']): Point[][] => {
-  const finite = values.filter((v): v is number => Number.isFinite(v))
-  const min = Math.min(...finite)
-  const span = Math.max(...finite) - min
+  // A loop, not `Math.min(...values)`: a long series overflows the argument list.
+  let min = Number.POSITIVE_INFINITY
+  let max = Number.NEGATIVE_INFINITY
+  for (const value of values) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue
+    min = Math.min(min, value)
+    max = Math.max(max, value)
+  }
+  const span = max - min
   const runs: Point[][] = []
   let run: Point[] | null = null
   values.forEach((value, i) => {
@@ -55,14 +73,17 @@ const toRuns = (values: SparklineProps['values']): Point[][] => {
   return runs
 }
 
-/** A small line for a table cell or list row, scaled to its own lowest and highest value. */
+/**
+ * A small line for a table cell or list row, scaled to its own lowest and highest value.
+ * `className` sets its size (default `h-6 w-24`).
+ */
 export const Sparkline = React.forwardRef<SVGSVGElement, SparklineProps>(function Sparkline(
   { values, label, color = 1, className, ...props },
   ref,
 ) {
   const runs = toRuns(values)
   const lines = runs.filter((run) => run.length > 1)
-  const stroke = tokenColor(color)
+  const stroke = color === 'current' ? 'currentColor' : tokenColor(color)
 
   return (
     <svg

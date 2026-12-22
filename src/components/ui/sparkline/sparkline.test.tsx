@@ -152,6 +152,50 @@ describe('Sparkline', () => {
     )
   })
 
+  it('strokes the line and dots with the text color for color "current"', () => {
+    const { container } = render(
+      <Sparkline
+        label="Views"
+        values={[1, 2, null, 3]}
+        color="current"
+        style={{ color: 'rgb(1, 2, 3)' }}
+      />,
+    )
+    expect(
+      Array.from(container.querySelectorAll('[data-sparkline]'), (m) => m.getAttribute('stroke')),
+    ).toEqual(['currentColor', 'currentColor'])
+  })
+
+  it('keeps the baseline neutral for color "current"', () => {
+    const { container } = render(<Sparkline label="Views" values={[]} color="current" />)
+    expect(container.querySelector('[data-sparkline="empty"]')).toHaveAttribute(
+      'stroke',
+      'rgb(var(--muted-foreground))',
+    )
+  })
+
+  it('takes its size from className, not width or height props', () => {
+    // @ts-expect-error size is set with className
+    const sized = <Sparkline label="Views" values={[1, 2]} width={200} />
+    // @ts-expect-error size is set with className
+    const tall = <Sparkline label="Views" values={[1, 2]} height={40} />
+    expect([sized, tall]).toHaveLength(2)
+  })
+
+  it('stretches its view box to the box it is given', () => {
+    render(<Sparkline label="Views" values={[1, 2]} />)
+    expect(screen.getByRole('img')).toHaveAttribute('preserveAspectRatio', 'none')
+  })
+
+  it('draws a series far longer than an argument list allows', () => {
+    const length = 500_000
+    const values = Array.from({ length }, (_, i) => i % 2)
+    const { container } = render(<Sparkline label="Views" values={values} />)
+    const d = container.querySelector('[data-sparkline="line"]')?.getAttribute('d') ?? ''
+    expect(d.startsWith(`M0,${VIEW}L`)).toBe(true)
+    expect(d.endsWith(`L${VIEW},0`)).toBe(true)
+  })
+
   it('merges className over its default size, and forwards ref and props', () => {
     const ref = React.createRef<SVGSVGElement>()
     render(

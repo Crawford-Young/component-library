@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
 import * as barrel from './index'
-import { TrendChart, TrendChartTooltip } from './trend-chart'
+import { TrendChart, TrendChartTooltip, type TrendChartReference } from './trend-chart'
 
 expect.extend(toHaveNoViolations)
 
@@ -401,8 +401,60 @@ describe('TrendChart', () => {
         'Line chart: A by x, 2 values, Target: $6.00, Healthy range: $5.00 to $7.00',
       )
       expect(screen.getByRole('table')).toHaveAccessibleName(
-        'Target: $6.00, Healthy range: $5.00 to $7.00',
+        'A by x. Target: $6.00, Healthy range: $5.00 to $7.00',
       )
+    })
+
+    it('captions the table with what it shows, the background series included', () => {
+      render(
+        <TrendChart
+          {...props}
+          xLabel="Week"
+          background={background}
+          references={[{ label: 'Target', value: 6 }]}
+        />,
+      )
+      expect(screen.getByRole('table')).toHaveAccessibleName(
+        'A, Total spend by Week. Target: $6.00',
+      )
+    })
+
+    it('draws a band over the background bars and under the lines', async () => {
+      const { container } = render(
+        <TrendChart
+          {...props}
+          data={values.map((row) => ({ ...row, spend: 900 }))}
+          background={background}
+          references={[range]}
+        />,
+      )
+      await band(container)
+      const rect = container.querySelector('.recharts-reference-area-rect') as Element
+      const paintedAfter = (selector: string): boolean => {
+        const other = container.querySelector(selector) as Element
+        expect(other).not.toBeNull()
+        return (other.compareDocumentPosition(rect) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      }
+      await waitFor(() => expect(paintedAfter('.recharts-bar-rectangle')).toBe(true))
+      expect(paintedAfter('.recharts-line-curve')).toBe(false)
+    })
+
+    it('takes a band carrying an undefined value as a band', async () => {
+      const { container } = render(
+        <TrendChart {...props} references={[{ ...range, value: undefined }]} />,
+      )
+      await band(container)
+      expect(legend()[1]).toHaveTextContent('Healthy range: $5.00 to $7.00')
+    })
+
+    it('rejects a reference that is both a line and a band', () => {
+      // @ts-expect-error a line has no `from`
+      const withFrom: TrendChartReference = { label: 'x', value: 1, from: 0 }
+      // @ts-expect-error a line has no `to`
+      const withTo: TrendChartReference = { label: 'x', value: 1, to: 2 }
+      // @ts-expect-error a band has no `value`
+      const withValue: TrendChartReference = { label: 'x', from: 0, to: 2, value: 1 }
+      expect([withFrom, withTo, withValue]).toHaveLength(3)
     })
 
     it('draws several targets, two with the same label included', () => {
@@ -441,6 +493,93 @@ describe('TrendChart', () => {
       await band(container)
       expect(container.innerHTML).not.toMatch(/#[0-9a-f]{3,6}/i)
       expect(await axe(container)).toHaveNoViolations()
+    })
+  })
+
+  describe('yDomain', () => {
+    const weights = {
+      data: [
+        { x: 'one', a: 77 },
+        { x: 'two', a: 78 },
+        { x: 'three', a: 79 },
+      ],
+      xKey: 'x',
+      series: [{ key: 'a', label: 'A' }],
+      format: (v: number): string => String(v),
+    }
+    const ticks = (container: HTMLElement): number[] =>
+      Array.from(container.querySelectorAll('.recharts-yAxis-tick-labels text')).map((t) =>
+        Number(t.textContent),
+      )
+
+    it('starts the axis at zero by default', () => {
+      const { container } = render(<TrendChart {...weights} />)
+      expect(Math.min(...ticks(container))).toBe(0)
+    })
+
+    it('draws the same chart for zero as for the default', () => {
+      const ids = /recharts\d+-clip|:r\w+:|_r_\w+_/g
+      const plain = render(<TrendChart {...weights} />)
+      const zero = render(<TrendChart {...weights} yDomain="zero" />)
+      expect(zero.container.innerHTML.replace(ids, '')).toBe(
+        plain.container.innerHTML.replace(ids, ''),
+      )
+    })
+
+    it('fits the axis to the data', () => {
+      const { container } = render(<TrendChart {...weights} yDomain="data" />)
+      expect(Math.min(...ticks(container))).toBeGreaterThanOrEqual(75)
+      expect(Math.min(...ticks(container))).toBeLessThanOrEqual(77)
+      expect(Math.max(...ticks(container))).toBeGreaterThanOrEqual(79)
+      expect(Math.max(...ticks(container))).toBeLessThanOrEqual(81)
+    })
+
+    it('fits the axis to the data and the references', () => {
+      const { container } = render(
+        <TrendChart
+          {...weights}
+          yDomain="data"
+          references={[{ label: 'Goal', from: 70, to: 75 }]}
+        />,
+      )
+      expect(Math.min(...ticks(container))).toBeGreaterThanOrEqual(65)
+      expect(Math.min(...ticks(container))).toBeLessThanOrEqual(70)
+      expect(Math.max(...ticks(container))).toBeGreaterThanOrEqual(79)
+      expect(Math.max(...ticks(container))).toBeLessThanOrEqual(85)
+    })
+
+    it.each([
+      [
+        'a flat series',
+        [
+          { x: 'one', a: 77 },
+          { x: 'two', a: 77 },
+        ],
+      ],
+      ['a single point', [{ x: 'one', a: 77 }]],
+    ])('draws %s', (_name, data) => {
+      const { container } = render(<TrendChart {...weights} data={data} yDomain="data" />)
+      const dots = container.querySelectorAll('.recharts-line-dot')
+      expect(dots).toHaveLength(data.length)
+      for (const dot of dots) expect(Number.isFinite(Number(dot.getAttribute('cy')))).toBe(true)
+      expect(Math.min(...ticks(container))).toBeLessThanOrEqual(77)
+      expect(Math.max(...ticks(container))).toBeGreaterThanOrEqual(77)
+    })
+
+    it('keeps the background bars zero-based', () => {
+      const { container } = render(
+        <TrendChart
+          {...weights}
+          data={weights.data.map((row, i) => ({ ...row, spend: 900 + i }))}
+          background={background}
+          yDomain="data"
+        />,
+      )
+      const heights = Array.from(container.querySelectorAll('.recharts-bar-rectangle path'), (p) =>
+        Number(p.getAttribute('height')),
+      )
+      expect(heights).toHaveLength(3)
+      expect(Math.min(...heights) / Math.max(...heights)).toBeGreaterThan(0.99)
     })
   })
 

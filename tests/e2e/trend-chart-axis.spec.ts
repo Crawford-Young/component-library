@@ -7,6 +7,7 @@ const STORIES = [
   'display-trendchart--default',
   'display-trendchart--with-background-bars',
   'display-trendchart--with-references-and-background',
+  'display-trendchart--narrow-range',
 ] as const
 const THEMES = [
   { theme: 'dark', background: '09090b', dark: true },
@@ -43,3 +44,15 @@ for (const story of STORIES) {
     })
   }
 }
+
+test('TrendChart yDomain="data" fits the axis to the values and the band', async ({ page }) => {
+  await openStory(page, 'display-trendchart--narrow-range')
+  const labels = page.locator('.recharts-yAxis-tick-labels text')
+  await expect(labels.first()).toBeAttached()
+  const ticks = (await labels.allTextContents()).map((text) => Number.parseFloat(text))
+  // Values 77-79 and a 70-75 band: the axis runs close around 70-79, not from zero.
+  expect(Math.min(...ticks)).toBeGreaterThanOrEqual(65)
+  expect(Math.min(...ticks)).toBeLessThanOrEqual(70)
+  expect(Math.max(...ticks)).toBeGreaterThanOrEqual(79)
+  expect(Math.max(...ticks)).toBeLessThanOrEqual(85)
+})

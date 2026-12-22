@@ -57,6 +57,23 @@ export const WithReferencesAndBackground: Story = {
   args: { ...WithReferences.args, ...WithBackgroundBars.args },
 }
 
+/** `yDomain="data"`: the axis fits the values and the target band instead of starting at zero. */
+export const NarrowRange: Story = {
+  args: {
+    data: [
+      { week: 'Sep 14', weight: 79 },
+      { week: 'Sep 21', weight: 78.4 },
+      { week: 'Sep 28', weight: 78.6 },
+      { week: 'Oct 5', weight: 77.5 },
+      { week: 'Oct 12', weight: 77 },
+    ],
+    series: [{ key: 'weight', label: 'Body weight' }],
+    format: (v: number) => `${v} kg`,
+    references: [{ label: 'Goal range', from: 70, to: 75 }],
+    yDomain: 'data',
+  },
+}
+
 export const Empty: Story = {
   args: { data: data.slice(0, 3), emptyMessage: 'No closed issues in this range' },
 }
