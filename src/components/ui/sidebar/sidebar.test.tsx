@@ -8,8 +8,11 @@ import { SidebarBrand } from '../sidebar-brand'
 import { SidebarItem } from '../sidebar-item'
 import { Sidebar } from './sidebar'
 
-const PHONE_WIDTH = '[@media(max-width:767px)]:w-14'
-const PHONE_HIDDEN = '[@media(max-width:767px)]:w-0'
+const PENDING_WIDTH = 'w-(--sidebar-w)'
+const PHONE_WIDTH = '[@media(max-width:767px)]:[--sidebar-w:3.5rem]'
+const PHONE_HIDDEN = ['w-0', 'flex-none', 'overflow-hidden', 'pr-0', 'opacity-0'].map(
+  (utility) => `[@media(max-width:767px)]:${utility}`,
+)
 
 const matchMediaDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia')
 
@@ -299,22 +302,41 @@ describe('Sidebar', () => {
     it('server render ignores the viewport and does not read matchMedia', () => {
       const spy = mockViewport(true)
       const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)
-      expect(html).toContain('w-64')
+      expect(html).toContain('[--sidebar-w:16rem]')
       expect(html).toContain('Collapse sidebar')
       expect(spy).not.toHaveBeenCalled()
     })
 
+    function serverAside(ui: React.JSX.Element): HTMLElement {
+      const host = document.createElement('div')
+      host.innerHTML = renderToString(ui)
+      return within(host).getByRole('complementary')
+    }
+
     it('server render is already the collapsed width on a phone, by CSS', () => {
-      const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)
-      expect(html).toContain(PHONE_WIDTH)
+      expect(serverAside(<Sidebar>{<span>nav</span>}</Sidebar>)).toHaveClass(
+        PENDING_WIDTH,
+        '[--sidebar-w:16rem]',
+        PHONE_WIDTH,
+      )
     })
 
-    it.each(['w-80', 'w-full'])(
-      'a %s from the consumer holds on phones from the start',
+    it.each(['w-64', 'w-80', 'w-full', 'w-64 md:w-80'])(
+      'a %s from the consumer replaces the server width',
       (width) => {
-        const html = renderToString(<Sidebar className={width}>{<span>nav</span>}</Sidebar>)
-        expect(html).toContain(width)
-        expect(html).not.toContain(PHONE_WIDTH)
+        const aside = serverAside(<Sidebar className={width}>{<span>nav</span>}</Sidebar>)
+        expect(aside).toHaveClass(...width.split(' '))
+        expect(aside).not.toHaveClass(PENDING_WIDTH)
+      },
+    )
+
+    // A width utility behind the library's own media query would beat these in stylesheet order.
+    it.each(['w-64', 'sm:w-80', 'max-md:w-full'])(
+      'no media-query width competes with a %s from the consumer',
+      (width) => {
+        const aside = serverAside(<Sidebar className={width}>{<span>nav</span>}</Sidebar>)
+        expect(aside).toHaveClass(width)
+        expect(aside.className).not.toMatch(/\]:w-/)
       },
     )
 
@@ -327,18 +349,18 @@ describe('Sidebar', () => {
       const host = document.createElement('div')
       host.innerHTML = renderToString(ui)
       const label = (root: HTMLElement, text: string): HTMLElement => within(root).getByText(text)
-      expect(label(host, 'Home')).toHaveClass(PHONE_HIDDEN)
-      expect(label(host, 'Brand')).toHaveClass(PHONE_HIDDEN)
+      expect(label(host, 'Home')).toHaveClass(...PHONE_HIDDEN)
+      expect(label(host, 'Brand')).toHaveClass(...PHONE_HIDDEN)
       mockViewport(false)
       const { container } = render(ui)
-      expect(label(container, 'Home')).not.toHaveClass(PHONE_HIDDEN)
-      expect(label(container, 'Brand')).not.toHaveClass(PHONE_HIDDEN)
+      expect(label(container, 'Home')).not.toHaveClass(PHONE_HIDDEN[0])
+      expect(label(container, 'Brand')).not.toHaveClass(PHONE_HIDDEN[0])
     })
 
     it('uncontrolled: the CSS phone width is gone once mounted, so the toggle can expand it', async () => {
       mockViewport(true)
       render(<Sidebar>{<span>nav</span>}</Sidebar>)
-      expect(screen.getByRole('complementary')).not.toHaveClass(PHONE_WIDTH)
+      expect(screen.getByRole('complementary')).not.toHaveClass(PENDING_WIDTH)
       await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
       expect(screen.getByRole('complementary')).toHaveClass('w-64')
     })
@@ -346,7 +368,7 @@ describe('Sidebar', () => {
     it('controlled: the server renders the prop width at every viewport', () => {
       const html = renderToString(<Sidebar collapsed={false}>{<span>nav</span>}</Sidebar>)
       expect(html).toContain('w-64')
-      expect(html).not.toContain(PHONE_WIDTH)
+      expect(html).not.toContain(PENDING_WIDTH)
     })
 
     it('uncontrolled: animates the width only once the user has toggled it', async () => {
@@ -379,7 +401,7 @@ describe('Sidebar', () => {
     it('first client render matches the server, then the stored preference applies', async () => {
       // server render: nothing stored is visible
       const html = renderToString(<Sidebar>{<span>nav</span>}</Sidebar>)
-      expect(html).toContain('w-64')
+      expect(html).toContain('[--sidebar-w:16rem]')
       localStorageMock.setItem('sidebar-collapsed', 'true')
       const container = document.createElement('div')
       container.innerHTML = html
@@ -396,6 +418,7 @@ describe('Sidebar', () => {
       expect(recoverable).not.toHaveBeenCalled()
       expect(errors).not.toHaveBeenCalled()
       expect(container.querySelector('aside')).toHaveClass('w-14')
+      expect(container.querySelector('aside')).not.toHaveClass('transition-all')
       await act(async () => root.unmount())
     })
   })

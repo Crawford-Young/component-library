@@ -8,6 +8,11 @@ import { SidebarContext } from './sidebar-context'
 /** Below Tailwind's `md` breakpoint (768px). */
 const MOBILE_MEDIA_QUERY = '(max-width: 767px)'
 
+/** `w-14` on phones and `w-64` above, until the preference is read. Only the variable changes by
+    viewport: a `w-14` behind a media query would outrank a width set in `className`. */
+const PENDING_WIDTH =
+  'w-(--sidebar-w) [--sidebar-w:16rem] [@media(max-width:767px)]:[--sidebar-w:3.5rem]'
+
 /** Phone width collapses by default; a stored 'true' collapses on a wide screen. Both only ever
     collapse, so a stored 'false' never expands over the phone default. */
 function getPreferCollapsed(): boolean {
@@ -67,8 +72,6 @@ export function Sidebar({
   const collapsed = controlled ? collapsedProp : (latched ?? false)
   // The server can't read the viewport, so until the preference is read CSS collapses phones.
   const pending = !controlled && latched === null
-  // The merge drops `w-64` for a width set in `className`, which must hold on phones too.
-  const ownWidth = !cn('w-64', className).split(' ').includes('w-64')
 
   function handleToggle(): void {
     const next = !collapsed
@@ -91,8 +94,7 @@ export function Sidebar({
         className={cn(
           'flex h-full flex-col overflow-hidden border-r border-border bg-surface',
           (controlled || toggled) && 'transition-all motion-reduce:transition-none duration-200',
-          collapsed ? 'w-14' : 'w-64',
-          pending && !ownWidth && '[@media(max-width:767px)]:w-14',
+          pending ? PENDING_WIDTH : collapsed ? 'w-14' : 'w-64',
           className,
         )}
       >
