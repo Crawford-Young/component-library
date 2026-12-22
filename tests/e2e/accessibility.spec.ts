@@ -333,9 +333,17 @@ const stories = [
   { name: 'TrendChart', id: 'display-trendchart--default' },
   { name: 'TrendChart WithBackgroundBars', id: 'display-trendchart--with-background-bars' },
   { name: 'TrendChart Empty', id: 'display-trendchart--empty' },
+  { name: 'TrendChart WithReferences', id: 'display-trendchart--with-references' },
+  {
+    name: 'TrendChart WithReferencesAndBackground',
+    id: 'display-trendchart--with-references-and-background',
+  },
   { name: 'Sparkbars', id: 'display-sparkbars--default' },
   { name: 'Sparkbars AllZero', id: 'display-sparkbars--all-zero' },
   { name: 'Sparkbars InATableRow', id: 'display-sparkbars--in-a-table-row' },
+  { name: 'Sparkline', id: 'display-sparkline--default' },
+  { name: 'Sparkline Shapes', id: 'display-sparkline--shapes' },
+  { name: 'Sparkline InATableRow', id: 'display-sparkline--in-a-table-row' },
   { name: 'Badge Squeezed', id: 'display-badge--squeezed' },
   { name: 'FilterChip Default', id: 'display-filterchip--default' },
   { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
@@ -467,6 +475,15 @@ const lightToneStories = [
   { name: 'StatTile', id: 'display-stattile--default' },
   { name: 'StatTile Worse', id: 'display-stattile--worse' },
   { name: 'StatTile InAGrid', id: 'display-stattile--in-a-grid' },
+  // Target lines, bands and sparklines, light theme.
+  { name: 'TrendChart WithReferences', id: 'display-trendchart--with-references' },
+  {
+    name: 'TrendChart WithReferencesAndBackground',
+    id: 'display-trendchart--with-references-and-background',
+  },
+  { name: 'Sparkline', id: 'display-sparkline--default' },
+  { name: 'Sparkline Shapes', id: 'display-sparkline--shapes' },
+  { name: 'Sparkline InATableRow', id: 'display-sparkline--in-a-table-row' },
   // #138: in-row pieces (muted meta text, xs buttons) pinned in the light theme too.
   { name: 'Card Compact', id: 'display-card--compact' },
   { name: 'Button CoarsePointer', id: 'inputs-button--coarse-pointer' },
