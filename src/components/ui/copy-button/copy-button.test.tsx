@@ -1,6 +1,9 @@
 import * as React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { CopyButton } from './copy-button'
 
 const LINK = 'https://example.com/share/1'
@@ -125,6 +128,71 @@ describe('CopyButton', () => {
     expect(container.querySelector('.lucide-check')).toBeInTheDocument()
     expect(button).not.toHaveTextContent('Copied')
     expect(screen.getByRole('status')).toHaveTextContent('Copied')
+  })
+
+  it('adds only the button where it is used: the status region is at the end of the body', async () => {
+    stubClipboard(() => Promise.resolve())
+    const { container } = render(<CopyButton value={LINK} />)
+    expect([...container.children]).toEqual([screen.getByRole('button')])
+    expect(screen.getByRole('status').parentElement).toBe(document.body)
+    await press()
+    expect([...container.children]).toEqual([screen.getByRole('button')])
+  })
+
+  it('holds its own visually hidden text, which is absolutely positioned', () => {
+    render(<CopyButton value={LINK} size="icon" />)
+    expect(screen.getByRole('button')).toHaveClass('relative')
+  })
+
+  it('announces from inside a Radix dialog, which hides the rest of the body', async () => {
+    stubClipboard(() => Promise.resolve())
+    render(
+      <>
+        <p>Behind</p>
+        <Dialog open>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Share</DialogTitle>
+            <CopyButton value={LINK} />
+          </DialogContent>
+        </Dialog>
+      </>,
+    )
+    expect(screen.getByText('Behind').closest('[aria-hidden="true"]')).not.toBeNull()
+    await press()
+    // A query by role skips anything hidden from the accessibility tree.
+    expect(screen.getByRole('status')).toHaveTextContent('Copied')
+  })
+
+  it.each([
+    ['a native dialog', <dialog key="d" open aria-label="Share" />],
+    ['an aria-modal element', <div key="d" role="dialog" aria-modal="true" aria-label="Share" />],
+  ])('announces from within %s, which shuts out the rest of the page', (_name, modal) => {
+    render(
+      React.cloneElement(
+        modal,
+        undefined,
+        <p>
+          <CopyButton value={LINK} />
+        </p>,
+      ),
+    )
+    expect(screen.getByRole('status').parentElement).toBe(screen.getByRole('dialog'))
+  })
+
+  it('server-renders the button alone and hydrates it without a mismatch', async () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    root.innerHTML = renderToString(<CopyButton value={LINK} />)
+    expect(root.querySelector('[role="status"]')).toBeNull()
+    const onRecoverableError = vi.fn()
+    const app = await act(async () =>
+      hydrateRoot(root, <CopyButton value={LINK} />, { onRecoverableError }),
+    )
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    act(() => app.unmount())
+    expect(screen.queryByRole('status')).toBeNull()
+    root.remove()
   })
 
   it("calls the button's own onClick first and does not copy if it prevents the click", async () => {

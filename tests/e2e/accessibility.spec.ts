@@ -385,6 +385,7 @@ const stories = [
   { name: 'CopyButton', id: 'inputs-copybutton--default' },
   { name: 'CopyButton Variants', id: 'inputs-copybutton--variants' },
   { name: 'CopyButton IconOnly', id: 'inputs-copybutton--icon-only' },
+  { name: 'CopyButton InLayouts', id: 'inputs-copybutton--in-layouts' },
   { name: 'Progress Tones', id: 'feedback-progress--tones' },
   { name: 'ConfirmDialog', id: 'dialogs-confirmdialog--default' },
   { name: 'ConfirmDialog Destructive', id: 'dialogs-confirmdialog--destructive' },
@@ -670,6 +671,7 @@ const lightToneStories = [
   { name: 'CopyButton', id: 'inputs-copybutton--default' },
   { name: 'CopyButton Variants', id: 'inputs-copybutton--variants' },
   { name: 'CopyButton IconOnly', id: 'inputs-copybutton--icon-only' },
+  { name: 'CopyButton InLayouts', id: 'inputs-copybutton--in-layouts' },
   { name: 'Progress Tones', id: 'feedback-progress--tones' },
   { name: 'ConfirmDialog', id: 'dialogs-confirmdialog--default' },
   { name: 'ConfirmDialog Destructive', id: 'dialogs-confirmdialog--destructive' },
@@ -945,9 +947,14 @@ for (const { theme, hex, isDark } of popoverThemes) {
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(isDark)
       await page.locator('#storybook-root button').first().click()
-      await expect(page.locator('#storybook-root [role="status"]').first()).toHaveText(result)
+      // The status region is at the end of the body, outside the story root.
+      const status = page.getByRole('status').filter({ hasText: result })
+      await expect(status).toHaveCount(1)
 
-      const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+      const results = await new AxeBuilder({ page })
+        .include('#storybook-root')
+        .include('body > [role="status"]')
+        .analyze()
 
       expect(results.violations).toEqual([])
     })

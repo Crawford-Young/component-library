@@ -1,7 +1,8 @@
 import * as React from 'react'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
 
 describe('ToggleGroup (single)', () => {
@@ -317,6 +318,43 @@ describe('ToggleGroup disallowDeselect', () => {
     expect(item('Day')).toBeChecked()
     expect(onValueChange).not.toHaveBeenCalled()
   })
+
+  it.each(['click', '{Enter}', ' '])(
+    'holds when a tooltip trigger wraps the item and puts its own data-state on it (%j)',
+    async (press) => {
+      const user = userEvent.setup()
+      const onValueChange = vi.fn()
+      render(
+        <TooltipProvider>
+          <ToggleGroup
+            type="single"
+            defaultValue="day"
+            disallowDeselect
+            onValueChange={onValueChange}
+          >
+            {['day', 'week'].map((value) => (
+              <Tooltip key={value}>
+                <TooltipTrigger asChild>
+                  <ToggleGroupItem value={value}>{value}</ToggleGroupItem>
+                </TooltipTrigger>
+                <TooltipContent>Tip</TooltipContent>
+              </Tooltip>
+            ))}
+          </ToggleGroup>
+        </TooltipProvider>,
+      )
+      const pressItem = async (name: string): Promise<void> => {
+        if (press === 'click') return user.click(item(name))
+        act(() => item(name).focus())
+        return user.keyboard(press)
+      }
+      await pressItem('day')
+      expect(item('day')).toBeChecked()
+      expect(onValueChange).not.toHaveBeenCalled()
+      await pressItem('week')
+      expect(onValueChange.mock.calls).toEqual([['week']])
+    },
+  )
 
   it('a group with nothing selected yet takes a first selection', async () => {
     const user = userEvent.setup()

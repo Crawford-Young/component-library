@@ -58,6 +58,21 @@ const behind = (name: string): HTMLElement => screen.getByRole('button', { name,
 const expectClosed = (): Promise<void> =>
   waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
 
+/** Radix keeps closing content mounted while its animation name changes; happy-dom has none. */
+function keepClosingContentMounted(): void {
+  const real = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(
+    (el, pseudo) =>
+      new Proxy(real(el, pseudo), {
+        get: (style, key) => {
+          if (key === 'animationName') return `${el.getAttribute('data-state')}-animation`
+          const value: unknown = Reflect.get(style, key, style)
+          return typeof value === 'function' ? value.bind(style) : value
+        },
+      }),
+  )
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -120,18 +135,7 @@ describe('ConfirmDialog', () => {
   })
 
   it('ignores the second press of a double click, which lands while it fades out', async () => {
-    // Radix keeps closing content mounted while its animation name changes; happy-dom has none.
-    const real = window.getComputedStyle.bind(window)
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(
-      (el, pseudo) =>
-        new Proxy(real(el, pseudo), {
-          get: (style, key) => {
-            if (key === 'animationName') return `${el.getAttribute('data-state')}-animation`
-            const value: unknown = Reflect.get(style, key, style)
-            return typeof value === 'function' ? value.bind(style) : value
-          },
-        }),
-    )
+    keepClosingContentMounted()
     const onConfirm = vi.fn()
     render(<Controlled onConfirm={onConfirm} />)
     act(() => button('Open').click())
@@ -223,6 +227,175 @@ describe('ConfirmDialog', () => {
       await expectClosed()
     },
   )
+
+  /** A parent that shows the next item in the same dialog, so `open` never turns false between two. */
+  function Queue({
+    onConfirm,
+    items = ['a', 'b'],
+  }: Pick<ConfirmDialogProps, 'onConfirm'> & {
+    readonly items?: readonly string[]
+  }): React.JSX.Element {
+    const [queue, setQueue] = React.useState(items)
+    return (
+      <Confirm
+        title={`Delete ${queue[0]}?`}
+        open={queue.length > 0}
+        onOpenChange={() => setQueue((rest) => rest.slice(1))}
+        onConfirm={onConfirm}
+      />
+    )
+  }
+
+  it('is ready for the next question when the parent keeps it open after async work', async () => {
+    const user = userEvent.setup()
+    const work = [defer(), defer()] as const
+    const onConfirm = vi.fn<() => Promise<void>>()
+    onConfirm.mockReturnValueOnce(work[0].promise).mockReturnValueOnce(work[1].promise)
+    render(<Queue onConfirm={onConfirm} />)
+    await user.click(button('Delete'))
+    expect(button('Working…')).toBeInTheDocument()
+    await act(async () => work[0].resolve())
+    expect(dialog()).toHaveAccessibleName('Delete b?')
+    expect(button('Delete')).not.toHaveAttribute('aria-disabled')
+    expect(button('Cancel')).not.toHaveAttribute('aria-disabled')
+
+    await user.click(button('Delete'))
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+    await act(async () => work[1].resolve())
+    await expectClosed()
+  })
+
+  it('can be escaped when the parent keeps it open after async work', async () => {
+    const user = userEvent.setup()
+    const work = defer()
+    render(<Queue onConfirm={() => work.promise} />)
+    await user.click(button('Delete'))
+    await act(async () => work.resolve())
+    expect(dialog()).toHaveAccessibleName('Delete b?')
+    await user.keyboard('{Escape}')
+    await expectClosed()
+  })
+
+  it('is usable again when nothing answers its request to close', async () => {
+    const user = userEvent.setup()
+    const work = defer()
+    const onConfirm = vi.fn(() => work.promise)
+    render(<Confirm open onConfirm={onConfirm} />)
+    await user.click(button('Delete'))
+    await act(async () => work.resolve())
+    await user.click(button('Delete'))
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['resolve', 'reject'] as const)(
+    'work that settles while a React Activity hides it does not leave it stuck (%s)',
+    async (settle) => {
+      const user = userEvent.setup()
+      const work = defer()
+      const onOpenChange = vi.fn()
+      const App = ({ mode }: { readonly mode: 'visible' | 'hidden' }): React.JSX.Element => (
+        <React.Activity mode={mode}>
+          <Controlled onConfirm={() => work.promise} onOpenChange={onOpenChange} />
+        </React.Activity>
+      )
+      const { rerender } = render(<App mode="visible" />)
+      await user.click(button('Open'))
+      await user.click(button('Delete'))
+      rerender(<App mode="hidden" />)
+      await act(async () => work[settle]())
+      rerender(<App mode="visible" />)
+      if (settle === 'resolve') {
+        await expectClosed()
+        expect(onOpenChange.mock.calls).toEqual([[false]])
+      } else {
+        expect(onOpenChange).not.toHaveBeenCalled()
+        await user.click(button('Cancel'))
+        await expectClosed()
+      }
+    },
+  )
+
+  it('work that settles after it unmounts asks nothing of the parent', async () => {
+    const user = userEvent.setup()
+    const work = defer()
+    const onOpenChange = vi.fn()
+    const { unmount } = render(
+      <Confirm open onConfirm={() => work.promise} onOpenChange={onOpenChange} />,
+    )
+    await user.click(button('Delete'))
+    unmount()
+    await act(async () => work.resolve())
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps the pending label while it fades out, and only then', async () => {
+    keepClosingContentMounted()
+    const work = [defer(), defer()] as const
+    const onConfirm = vi.fn<() => Promise<void>>()
+    onConfirm.mockReturnValueOnce(work[0].promise).mockReturnValueOnce(work[1].promise)
+    render(<Controlled onConfirm={onConfirm} />)
+    const closing = (): HTMLElement => screen.getByRole('alertdialog', { hidden: true })
+
+    act(() => button('Open').click())
+    act(() => button('Delete').click())
+    await act(async () => work[0].resolve())
+    expect(closing()).toHaveAttribute('data-state', 'closed')
+    expect(closing()).toHaveTextContent('Working…')
+
+    // Cancelled after a failed try: it was not working when it closed.
+    act(() => behind('Open').click())
+    expect(closing()).not.toHaveTextContent('Working…')
+    act(() => behind('Delete').click())
+    await act(async () => work[1].reject())
+    act(() => behind('Cancel').click())
+    expect(closing()).toHaveAttribute('data-state', 'closed')
+    expect(closing()).not.toHaveTextContent('Working…')
+  })
+
+  it.each(['resolve', 'reject'] as const)(
+    'waits for a promise that is not a native Promise (%s)',
+    async (settle) => {
+      const user = userEvent.setup()
+      const work = defer()
+      // What a promise library or another realm hands back: only `then` can be relied on.
+      const thenable: PromiseLike<void> = {
+        then: (...callbacks) => work.promise.then(...callbacks),
+      }
+      render(
+        <Confirm trigger={<button>Go</button>} onConfirm={() => thenable as Promise<unknown>} />,
+      )
+      await user.click(button('Go'))
+      await user.click(button('Delete'))
+      expect(button('Working…')).toBeInTheDocument()
+      await act(async () => work[settle]())
+      if (settle === 'resolve') await expectClosed()
+      else expect(button('Delete')).not.toHaveAttribute('aria-disabled')
+    },
+  )
+
+  it('an onConfirm that throws leaves it open and usable, and the error is reported', async () => {
+    const reported: unknown[] = []
+    const report = (event: ErrorEvent): void => {
+      event.preventDefault()
+      reported.push(event.error)
+    }
+    window.addEventListener('error', report)
+    const user = userEvent.setup()
+    const error = new Error('refused')
+    const onConfirm = vi.fn<() => void>().mockImplementationOnce(() => {
+      throw error
+    })
+    render(<Confirm trigger={<button>Go</button>} onConfirm={onConfirm} />)
+    await user.click(button('Go'))
+    await user.click(button('Delete'))
+    window.removeEventListener('error', report)
+    expect(reported).toEqual([error])
+    expect(dialog()).toHaveAttribute('data-state', 'open')
+    expect(button('Delete')).not.toHaveAttribute('aria-disabled')
+    await user.click(button('Delete'))
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+    await expectClosed()
+  })
 
   it('returns focus to whatever opened it when it has no trigger', async () => {
     const user = userEvent.setup()

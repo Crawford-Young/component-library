@@ -91,8 +91,9 @@ const ToggleGroupItem = React.forwardRef<
       )}
       onClick={(event) => {
         onClick?.(event)
-        // Radix skips its own toggle when the click is already prevented.
-        if (ctx.disallowDeselect && event.currentTarget.dataset.state === 'on') {
+        // Radix skips its own toggle when the click is already prevented. Not `data-state`: a
+        // `TooltipTrigger asChild` around the item overwrites that with the tooltip's own.
+        if (ctx.disallowDeselect && event.currentTarget.getAttribute('aria-checked') === 'true') {
           event.preventDefault()
         }
       }}

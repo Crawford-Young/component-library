@@ -1,8 +1,13 @@
 'use client'
 
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { Check, Copy, X } from 'lucide-react'
 import { Button, type ButtonProps } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+
+/** Whatever shuts screen readers out of the rest of the page while it is open. */
+const MODAL = 'dialog, [aria-modal="true"]'
 
 /** How long a result shows before the button goes back to its own content. */
 const RESULT_MS = 2000
@@ -29,8 +34,11 @@ interface ShownResult {
 
 /**
  * Copies `value` and shows the result in place of its content for two seconds. The accessible name
- * is `children` (or `aria-label`) throughout; the result is announced from a status region beside
- * the button. `size="icon"` shows results as an icon only.
+ * is `children` (or `aria-label`) throughout. `size="icon"` shows results as an icon only.
+ *
+ * The result is announced from a status region at the end of the body (or of the modal around the
+ * button), added after mount. Beside the button it would take part in the parent's layout, and
+ * inside it many screen readers would not see it, because a button's children are presentational.
  */
 export const CopyButton = React.forwardRef<HTMLButtonElement, CopyButtonProps>(
   (
@@ -41,12 +49,20 @@ export const CopyButton = React.forwardRef<HTMLButtonElement, CopyButtonProps>(
       failedLabel = 'Copy failed',
       onClick,
       size,
+      className,
       children,
       ...props
     },
     ref,
   ) => {
     const [result, setResult] = React.useState<ShownResult | null>(null)
+    const buttonRef = React.useRef<HTMLButtonElement | null>(null)
+    React.useImperativeHandle(ref, () => buttonRef.current!, [])
+    const [statusHost, setStatusHost] = React.useState<Element | null>(null)
+
+    React.useEffect(() => {
+      setStatusHost(buttonRef.current!.closest(MODAL) ?? document.body)
+    }, [])
 
     React.useEffect(() => {
       if (result === null) return undefined
@@ -73,9 +89,12 @@ export const CopyButton = React.forwardRef<HTMLButtonElement, CopyButtonProps>(
     return (
       <>
         <Button
-          ref={ref}
+          ref={buttonRef}
           type="button"
           size={size}
+          // Holds the visually hidden text below, which is absolutely positioned: without this it
+          // escapes a scrolling container and makes the whole page scroll.
+          className={cn('relative', className)}
           onClick={(event) => {
             onClick?.(event)
             if (!event.defaultPrevented) void copy()
@@ -98,9 +117,14 @@ export const CopyButton = React.forwardRef<HTMLButtonElement, CopyButtonProps>(
             </span>
           )}
         </Button>
-        <span role="status" className="sr-only">
-          {result && <span key={result.id}>{label}</span>}
-        </span>
+        {statusHost &&
+          createPortal(
+            // The explicit `aria-live` is what keeps Radix from hiding it behind an open dialog.
+            <span role="status" aria-live="polite" className="sr-only">
+              {result && <span key={result.id}>{label}</span>}
+            </span>,
+            statusHost,
+          )}
       </>
     )
   },
