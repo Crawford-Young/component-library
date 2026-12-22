@@ -1,5 +1,55 @@
 # @cy/ui
 
+## 0.57.0
+
+### Minor Changes
+
+- cb2188c: Motion, focus, hit-target and icon fixes across the library (#649).
+
+  - **Reduced motion:** `ScrollReveal`, `StaggerReveal`, `SplitText`, `ProgressLine` and `BrandSplash` show their final state at once, before and after hydration (`BrandSplash` still calls `onComplete`, and unmounts even when that prop changes during its fade); reveals are also visible with JavaScript off. `CountUp` shows its final value where `IntersectionObserver` is missing. `Sidebar`, `SidebarItem`, `SidebarBrand`, `Select`, `Tabs`, `Progress`, `HeroCard` and `EmptyState` drop their transitions.
+  - **Focus:** `Sidebar`'s toggle, `SidebarItem`, a linked `SidebarBrand`, the `DatePicker` month / year options and the `NumberInput` steppers show a keyboard focus ring. `Select`, `Sheet`'s close button, `Badge`, `PaginationLink`, the `ActionConfirmCard` reason field and `DataTable`'s rows-per-page select ring on `:focus-visible` only; a `Select` trigger shows no ring after a mouse pick and shows it after a keyboard pick. Overrides written as `focus:ring-*` on `Select`, `Badge` or `PaginationLink` must become `focus-visible:ring-*`.
+  - **Hit targets:** `Sheet`'s close button and `DataTable`'s expander and expand-all button are 24px, 44px on coarse pointers. A dense interactive `AgentNodeRing` answers to 24px (44px coarse) around its dot without a bigger layout box. `ActionConfirmCard` buttons, the `ChatPanel` close button, `PaginationControl` (wraps on a phone), `SidebarItem` and the `NumberInput` steppers are 44px on coarse pointers. `NumberInput` is at least 136px wide there, so its value stays visible; a column narrower than that needs widening.
+  - **Icons and numbers:** icons in `size="touch"` `Button`, `Toggle`, `ToggleGroup` and `ListRow` are 24px (were 32px), `EmptyState` icons 24px (were 28px). `ChatFab`, `ChatPanel` and `CalendarEventChip` draw Lucide icons. `PaginationControl` and `NumberInput` use tabular figures. The selected `RadioGroupItem` uses `--accent-text` (light: 2.54 to 5.48:1 on the page).
+  - **`Spinner`** stays deprecated and exported until the next major; its JSDoc and the README map each prop to `BorderTrace`.
+
+- 43d36d5: New primitives and variants (#649):
+
+  - `ThemeToggle`: light / dark icon button, controlled by `theme` / `onThemeChange` (next-themes' `resolvedTheme` / `setTheme` fit as they are), with its own tooltip; safe to server-render, no layout shift, 44px on coarse pointers.
+  - `ChoiceCard`: one option of a `RadioGroup` as a card. Selected is an accent border, a light tint and a check, so it does not compete with a primary button.
+  - `EmptyPanel`: `EmptyState` in a bordered surface panel, `size` `panel` or `compact`.
+  - `Badge`: tinted `success-subtle`, `warning-subtle`, `destructive-subtle` and `info-subtle` variants.
+  - `DataTable`: column `meta.align: 'right'` right-aligns the header (sort button included) and cells with tabular digits; selected rows show as selected (`data-state="selected"`).
+
+  Changed looks:
+
+  - `Toggle` and `ToggleGroup`: the on state is a tint (`accent-subtle` fill, `accent-text`, accent border) instead of a solid accent fill. The default variant now always has a 1px border, so it is 2px wider.
+    - Overriding the on-state colours now also needs `data-[state=on]:border-*` and `data-[state=on]:text-*`, not only `data-[state=on]:bg-*`.
+    - `className="border"` on a default `Toggle` needs a border colour too (`border border-border`): the variant's own border is transparent.
+  - `DataTable`: a pinned column takes the colour of the panel it sits in and of a selected row. It reads `--panel-surface`, which `Card`, `EmptyPanel`, `HeroCard`, `ChatPanel`, `Dialog`, `AlertDialog`, `Sheet`, `Popover` and `HoverCard` set; set it on a panel of your own whose background is not the page's. Where you put `bg-background` on or inside one of them that holds a pinned table, set it back: `[--panel-surface:var(--background)]`.
+  - `EmptyState`: a `null` or `false` `icon` draws no empty circle.
+
+- c4a766a: Contrast and token fixes (#649). Light `--success-text`, `--warning-text` and `--muted-foreground`
+  are darker so they pass AA on their tints; CarsickYak `--destructive-text` passes AA on raised
+  surfaces. New tokens: `--destructive-hover` (replaces the faded destructive hover on `Button` and
+  `Badge`), `--event-*` and `--event-foreground` (calendar chips, same colours as before), `--overlay`
+  (dialog and sheet scrim) and `--switch-thumb`. `DatePicker`, `ErrorPage`, the `Button` link variant
+  and the week view's current-time label use AA text colours; `ActionConfirmCard`, `TokenChip`,
+  `LeaderboardTable`, `StreakBadge` and `PointBadge` use theme tokens instead of fixed palette
+  classes; the `ChatFab` shadow is neutral.
+
+  Changed looks: `LeaderboardTable` ranks 1 and 3 share one amber and rank 2 is the foreground colour;
+  the "goal" label in `ActionConfirmCard` keeps its purple tint with foreground text; the
+  `StreakBadge` flame is amber instead of orange; outside days in the calendar are muted instead of
+  faded, and a selected outside day is full strength. If you re-themed only `--destructive`, set
+  `--destructive-hover` too, or the hover stays the default red. If you re-themed Tailwind's own palette (for example
+  `--color-blue-600`) to recolour calendar events, override `--event-blue` and its siblings instead.
+
+### Patch Changes
+
+- cb2188c: `AgentNodeRing interactive={false}`: the `group` is now named by the node's `name` (all sizes). A passed `aria-label` or `aria-labelledby` still wins. The interactive button's name is unchanged.
+- cb2188c: A consumer's own fonts now win over the library's defaults. `styles.css` and `themes/carsickyak.css` set `--font-sans`, `--font-serif` and `--font-mono` as low-specificity defaults in the `theme` cascade layer, so a `next/font` variable class, a `:root` rule or a Tailwind `@theme` block overrides them whatever the import order and wherever the theme class sits. The preset maps `font-serif` to `--font-serif`, as it already did for sans and mono. With no fonts set, the rendered defaults are unchanged, except that a CarsickYak theme class on a nested element now sets the default serif for the whole page rather than for that element only.
+- cb2188c: `Progress` draws its bar against `max`. It assumed 100, so `value={3} max={4}` showed 3% instead of 75%. The bar also stays inside its track when `value` is out of range.
+
 ## 0.56.0
 
 ### Minor Changes
