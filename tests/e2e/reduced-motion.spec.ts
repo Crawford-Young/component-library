@@ -214,6 +214,36 @@ test('BrandSplash: the possessive sits between the halves, not on one', async ({
   expect(gap).toBeGreaterThanOrEqual(0)
 })
 
+test('BrandSplash: server markup has the gap before hydration', async ({ page }) => {
+  // The server never knows the preference, so its markup is the first frame without one.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => {
+    const seen = new MutationObserver(() => {
+      const splash = document.querySelector('[data-wordmark]')?.parentElement
+      if (!splash) return
+      seen.disconnect()
+      Object.assign(window, { splashMarkup: splash.outerHTML })
+    })
+    seen.observe(document, { childList: true, subtree: true })
+  })
+  await openStory(page, 'feedback-brandsplash--default')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const shown = await page.evaluate(() => {
+    const host = document.createElement('div')
+    host.innerHTML = (window as unknown as { splashMarkup: string }).splashMarkup
+    document.body.append(host)
+    const mark = host.querySelector('[data-possessive]')!
+    const right = host.querySelector('[data-wordmark] > span:last-child')!
+    return {
+      inlineOpacity: (mark as HTMLElement).style.opacity,
+      opacity: getComputedStyle(mark).opacity,
+      gap: right.getBoundingClientRect().left - mark.getBoundingClientRect().right,
+    }
+  })
+  expect(shown).toMatchObject({ inlineOpacity: '0', opacity: '1' })
+  expect(shown.gap).toBeGreaterThanOrEqual(0)
+})
+
 test.describe('with no reduced-motion preference', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
 

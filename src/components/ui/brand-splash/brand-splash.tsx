@@ -108,7 +108,14 @@ export function BrandSplash({
         style={handoffName !== undefined ? { viewTransitionName: handoffName } : undefined}
         className="flex select-none items-center text-7xl font-bold tracking-[-0.04em] text-foreground motion-safe:animate-brand-enter"
       >
-        <span className={cn('relative inline-block', slide, isSplit && '-translate-x-8')}>
+        {/* motion-reduce: apart in CSS too, so server markup is right before hydration */}
+        <span
+          className={cn(
+            'relative inline-block motion-reduce:-translate-x-8',
+            slide,
+            isSplit && '-translate-x-8',
+          )}
+        >
           <span>{left}</span>
           {possessive ? (
             <span
@@ -123,7 +130,7 @@ export function BrandSplash({
         </span>
         <span
           className={cn(
-            'inline-block',
+            'inline-block motion-reduce:translate-x-8',
             slide,
             isSplit && 'translate-x-8',
             isSignal &&
