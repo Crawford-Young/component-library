@@ -72,12 +72,13 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Navigation
 
-| Component        | Notes                                                                      |
-| ---------------- | -------------------------------------------------------------------------- |
-| `Breadcrumb`     | `Breadcrumb`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbSeparator`    |
-| `NavigationMenu` | Full Radix NavigationMenu with link/dropdown items                         |
-| `Pagination`     | Semantic nav with `PaginationLink`, `PaginationPrevious`, `PaginationNext` |
-| `Tabs`           | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`                           |
+| Component        | Notes                                                                                                                                                                  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Breadcrumb`     | `Breadcrumb`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbSeparator`                                                                                                |
+| `MobileNav`      | Site header menu for phones: `MobileNav`, `MobileNavTrigger`, `MobileNavContent`, `MobileNavItem` (`isActive`, `asChild`); see [Phone header menu](#phone-header-menu) |
+| `NavigationMenu` | Full Radix NavigationMenu with link/dropdown items                                                                                                                     |
+| `Pagination`     | Semantic nav with `PaginationLink`, `PaginationPrevious`, `PaginationNext`                                                                                             |
+| `Tabs`           | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`                                                                                                                       |
 
 ### Disclosure
 
@@ -374,6 +375,31 @@ pnpm add framer-motion
 ```
 
 The `useReducedMotionSafe` hook and pure motion variant builders are also exported from `@crawfordyoung/ui` for composing custom animations against the same token system.
+
+## Phone header menu
+
+`MobileNav` is the menu button of a site header and the full-screen list of links behind it. Both show below `md` (768px) only, so hide the header's own links there with `hidden md:flex`.
+
+```tsx
+import { MobileNav, MobileNavContent, MobileNavItem, MobileNavTrigger } from '@crawfordyoung/ui'
+;<MobileNav>
+  <MobileNavTrigger />
+  <MobileNavContent title="Acme">
+    {links.map((link) => (
+      <MobileNavItem key={link.href} asChild isActive={pathname === link.href}>
+        <Link href={link.href}>{link.label}</Link>
+      </MobileNavItem>
+    ))}
+  </MobileNavContent>
+</MobileNav>
+```
+
+- Without `asChild` an item is an `<a href>`. The item with `isActive` gets `aria-current="page"`.
+- The menu closes on a chosen link, Escape, the close button, Back or Forward, and when the viewport reaches `md`. Focus returns to the menu button without scrolling the page, so an in-page link keeps its place.
+- The menu covers the header and has its own close button. `title` (default "Menu") is its top row and its name; pass the brand there to keep it in view.
+- `open` / `onOpenChange` control it; `aria-label` on the trigger and `closeLabel` on the content rename the two buttons.
+- The safe-area insets need `viewport-fit=cover`, as for the bottom navigation below.
+- In tests, the default window of jsdom and happy-dom is 1024px wide. Where `matchMedia` exists there, an opened menu closes at once; set the width below 768px first.
 
 ## Phone bottom navigation
 

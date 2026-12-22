@@ -761,6 +761,38 @@ test.describe('390px bottom nav', () => {
   }
 })
 
+// The phone menu only exists below md, so the loops above (1280px) never see it. Sweep the closed
+// header, and the open menu, which is portaled outside #storybook-root, at 390px in both themes.
+const mobileNavStories = [
+  { name: 'MobileNav', id: 'navigation-mobilenav--default', scope: '#storybook-root' },
+  { name: 'MobileNav Open', id: 'navigation-mobilenav--open', scope: '[role="dialog"]' },
+  { name: 'MobileNav LongList', id: 'navigation-mobilenav--long-list', scope: '[role="dialog"]' },
+]
+test.describe('390px mobile nav', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  for (const { name, id, scope } of mobileNavStories) {
+    for (const { theme, hex, isDark } of [
+      { theme: 'dark', hex: '09090b', isDark: true },
+      { theme: 'light', hex: 'ffffff', isDark: false },
+    ]) {
+      test(`${name} at 390px (${theme}) has no axe violations`, async ({ page }) => {
+        await openStory(page, id, { background: hex })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+          .toBe(isDark)
+        // The button or the menu must be in the scan, or the guard is vacuous.
+        await expect(
+          page.locator(scope).getByRole('button', { name: /^(Open|Close) menu$/ }),
+        ).toBeVisible()
+
+        const results = await new AxeBuilder({ page }).include(scope).analyze()
+
+        expect(results.violations).toEqual([])
+      })
+    }
+  }
+})
+
 // #185: the event popover opens portaled outside #storybook-root and its dialog had no accessible
 // name (axe aria-dialog-name). The loops above never open it, so open it and sweep the dialog in
 // both themes (dark 09090b, light ffffff).
