@@ -38,7 +38,7 @@ export function LeaderboardTable({ rows, className }: LeaderboardTableProps): Re
             className={cn(
               'border-b border-border transition-colors',
               row.rank === 1
-                ? 'bg-amber-500/5 hover:bg-amber-500/10'
+                ? 'bg-warning/5 hover:bg-warning/10'
                 : row.rank <= 3
                   ? 'hover:bg-muted/50'
                   : 'hover:bg-muted/30',
@@ -49,11 +49,11 @@ export function LeaderboardTable({ rows, className }: LeaderboardTableProps): Re
                 className={cn(
                   'font-mono text-xs font-bold tabular-nums',
                   row.rank === 1
-                    ? 'text-amber-500'
+                    ? 'text-warning-text'
                     : row.rank === 2
-                      ? 'text-slate-400'
+                      ? 'text-foreground'
                       : row.rank === 3
-                        ? 'text-amber-600'
+                        ? 'text-warning-text'
                         : 'text-muted-foreground',
                 )}
               >
@@ -74,7 +74,7 @@ export function LeaderboardTable({ rows, className }: LeaderboardTableProps): Re
                     className={cn(
                       'flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold',
                       row.rank === 1
-                        ? 'bg-amber-500/20 text-amber-600'
+                        ? 'bg-warning/15 text-warning-text'
                         : 'bg-muted text-muted-foreground',
                     )}
                     aria-hidden="true"
@@ -89,7 +89,7 @@ export function LeaderboardTable({ rows, className }: LeaderboardTableProps): Re
               <span
                 className={cn(
                   'font-bold tabular-nums',
-                  row.rank === 1 ? 'text-amber-500' : 'text-foreground',
+                  row.rank === 1 ? 'text-warning-text' : 'text-foreground',
                 )}
               >
                 {row.points}

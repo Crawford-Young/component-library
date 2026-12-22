@@ -47,6 +47,16 @@ describe('Sheet', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
   })
 
+  it('publishes its surface for opaque children (a pinned DataTable column)', async () => {
+    const user = userEvent.setup()
+    render(<TestSheet />)
+    await user.click(screen.getByText('Open right'))
+    expect(await screen.findByRole('dialog')).toHaveClass(
+      'bg-surface',
+      '[--panel-surface:var(--surface)]',
+    )
+  })
+
   it('shows title and description when open', async () => {
     const user = userEvent.setup()
     render(<TestSheet />)
@@ -103,5 +113,19 @@ describe('SheetFooter', () => {
   it('renders children', () => {
     render(<SheetFooter>footer</SheetFooter>)
     expect(screen.getByText('footer')).toBeInTheDocument()
+  })
+})
+
+describe('Sheet overlay colour (#649)', () => {
+  it('dims with the overlay token', () => {
+    render(
+      <Sheet defaultOpen>
+        <SheetContent>
+          <SheetTitle>Title</SheetTitle>
+          <SheetDescription>Body</SheetDescription>
+        </SheetContent>
+      </Sheet>,
+    )
+    expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
   })
 })

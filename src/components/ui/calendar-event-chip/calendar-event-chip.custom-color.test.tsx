@@ -123,7 +123,7 @@ describe('CalendarEventChip colorHex (#277)', () => {
     (colorHex) => {
       render(<CalendarEventChip event={{ ...event, colorHex }} style={style} />)
       const root = chipRoot()
-      expect(root).toHaveClass('bg-blue-600', 'text-white')
+      expect(root).toHaveClass('bg-event-blue', 'text-event-foreground')
       expect(root.style.backgroundColor).toBe('')
       expect(root.style.color).toBe('')
     },
@@ -132,7 +132,7 @@ describe('CalendarEventChip colorHex (#277)', () => {
   it('without colorHex renders exactly as before: variant classes, no inline colour', () => {
     render(<CalendarEventChip event={event} style={style} />)
     const root = chipRoot()
-    expect(root).toHaveClass('bg-blue-600', 'text-white')
+    expect(root).toHaveClass('bg-event-blue', 'text-event-foreground')
     expect(root.style.backgroundColor).toBe('')
   })
 

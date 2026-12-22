@@ -24,6 +24,18 @@ describe('Badge', () => {
     expect(screen.getByText('B').className).toContain(expectedClass)
   })
 
+  it.each([
+    ['success-subtle', 'bg-success/10', 'text-success-text'],
+    ['warning-subtle', 'bg-warning/10', 'text-warning-text'],
+    ['destructive-subtle', 'bg-destructive/10', 'text-destructive-text'],
+    ['info-subtle', 'bg-info/10', 'text-info-text'],
+  ] as const)('renders %s as a tint with its *-text token', (variant, tint, text) => {
+    render(<Badge variant={variant}>B</Badge>)
+    const badge = screen.getByText('B')
+    expect(badge).toHaveClass('border-transparent', tint, text)
+    expect(badge.className).not.toMatch(/hover:/)
+  })
+
   it('never wraps its label when squeezed', () => {
     render(<Badge>B</Badge>)
     expect(screen.getByText('B').className).toContain('whitespace-nowrap')
@@ -100,5 +112,12 @@ describe('Badge - axe', () => {
   it('has no axe violations in the success variant', async () => {
     const { container } = render(<Badge variant="success">Checks passed</Badge>)
     expect(await axe(container)).toHaveNoViolations()
+  })
+})
+
+describe('Badge destructive hover (#649)', () => {
+  it('hovers to the solid destructive-hover token', () => {
+    render(<Badge variant="destructive">Failed</Badge>)
+    expect(screen.getByText('Failed')).toHaveClass('hover:bg-destructive-hover')
   })
 })

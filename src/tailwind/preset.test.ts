@@ -33,3 +33,27 @@ describe('cyUIPreset colors', () => {
     expect(accentMap?.text).toBe('rgb(var(--accent-text) / <alpha-value>)')
   })
 })
+
+describe('cyUIPreset #649 colours', () => {
+  const colors = cyUIPreset.theme?.extend?.colors
+  const colorMap = (typeof colors === 'function' ? {} : (colors ?? {})) as Readonly<
+    Record<string, unknown>
+  >
+
+  it('exposes destructive.hover, overlay and switch-thumb', () => {
+    expect(colorMap.destructive).toMatchObject({
+      hover: 'rgb(var(--destructive-hover) / <alpha-value>)',
+    })
+    expect(colorMap.overlay).toBe('rgb(var(--overlay) / <alpha-value>)')
+    expect(colorMap['switch-thumb']).toBe('rgb(var(--switch-thumb) / <alpha-value>)')
+  })
+
+  it('exposes every event colour and its foreground', () => {
+    expect(colorMap.event).toMatchObject({
+      default: 'rgb(var(--event-default) / <alpha-value>)',
+      lime: 'rgb(var(--event-lime) / <alpha-value>)',
+      foreground: 'rgb(var(--event-foreground) / <alpha-value>)',
+    })
+    expect(Object.keys(colorMap.event as object)).toHaveLength(16)
+  })
+})

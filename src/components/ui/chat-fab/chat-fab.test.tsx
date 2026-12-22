@@ -101,3 +101,12 @@ describe('ChatFab', () => {
     })
   })
 })
+
+describe('ChatFab shadow (#649)', () => {
+  it('casts a neutral shadow', () => {
+    render(<ChatFab onClick={() => undefined} />)
+    const fab = screen.getByRole('button')
+    expect(fab).toHaveClass('shadow-xl')
+    expect(fab.className).not.toContain('shadow-accent')
+  })
+})

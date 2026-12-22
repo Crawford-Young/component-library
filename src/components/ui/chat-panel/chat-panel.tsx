@@ -59,7 +59,7 @@ export function ChatPanel({
         aria-hidden={!open}
         {...props}
         className={cn(
-          'fixed inset-y-0 right-0 z-50 flex w-[380px] max-w-full flex-col border-l border-border bg-surface shadow-xl',
+          'fixed inset-y-0 right-0 z-50 flex w-[380px] max-w-full flex-col border-l border-border bg-surface shadow-xl [--panel-surface:var(--surface)]',
           'transition-transform duration-300 ease-in-out motion-reduce:transition-none',
           open ? 'translate-x-0' : 'translate-x-full',
           className,

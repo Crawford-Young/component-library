@@ -77,13 +77,13 @@ describe('WeekCalendarView', () => {
   it('applies default event color class when color prop omitted', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[events[0]]} />)
     const chip = screen.getByRole('button', { name: /team standup/i })
-    expect(chip.parentElement?.className).toContain('bg-emerald-700')
+    expect(chip.parentElement?.className).toContain('bg-event-default')
   })
 
   it('applies named color class when color prop provided', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[events[1]]} />)
     const chip = screen.getByRole('button', { name: /design review/i })
-    expect(chip.parentElement?.className).toContain('bg-blue-600')
+    expect(chip.parentElement?.className).toContain('bg-event-blue')
   })
 
   it('renders correct number of hour rows with custom hourCount', () => {
@@ -1231,7 +1231,7 @@ describe('TimeGutterLabel SSR safety', () => {
       <WeekCalendarView defaultWeekStart={WEEK_START} events={[]} hourStart={8} hourCount={14} />,
     )
     const label = screen.getByTestId('time-gutter-label')
-    expect(label).toHaveClass('text-accent-subtle-foreground', 'dark:text-primary')
+    expect(label).toHaveClass('text-accent-subtle-foreground', 'dark:text-accent-text')
     expect(label).not.toHaveClass('text-primary')
     vi.useRealTimers()
   })

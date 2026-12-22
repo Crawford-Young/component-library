@@ -62,7 +62,7 @@ export function ChatFab({
           : 'static',
         'flex h-14 w-14 items-center justify-center rounded-full',
         'bg-accent text-accent-foreground',
-        'shadow-xl shadow-accent/30',
+        'shadow-xl',
         'transition-transform duration-150 hover:scale-105 active:scale-95',
         `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
         'motion-reduce:transition-none motion-reduce:hover:scale-100',

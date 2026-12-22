@@ -92,6 +92,29 @@ describe('Toggle', () => {
     expect(btn).toHaveAttribute('data-state', 'on')
   })
 
+  it.each(['default', 'outline'] as const)(
+    'marks the on state of %s with a subtle fill, accent text and accent border',
+    (variant) => {
+      render(<Toggle variant={variant}>B</Toggle>)
+      const btn = screen.getByRole('button')
+      expect(btn).toHaveClass(
+        'data-[state=on]:border-accent',
+        'data-[state=on]:bg-accent-subtle',
+        'data-[state=on]:text-accent-text',
+      )
+      expect(btn).not.toHaveClass('data-[state=on]:bg-accent')
+      expect(btn).not.toHaveClass('data-[state=on]:text-accent-foreground')
+    },
+  )
+
+  it.each([
+    ['default', 'border-transparent'],
+    ['outline', 'border-input'],
+  ] as const)('%s always has a 1px border, so turning on never shifts layout', (variant, color) => {
+    render(<Toggle variant={variant}>B</Toggle>)
+    expect(screen.getByRole('button')).toHaveClass('border', color)
+  })
+
   it('forwards ref', () => {
     const ref = { current: null as HTMLButtonElement | null }
     render(<Toggle ref={ref}>B</Toggle>)
