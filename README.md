@@ -308,6 +308,8 @@ const serif = Lora({ subsets: ['latin'], variable: '--font-serif' })
 <html className={`${sans.variable} ${serif.variable}`}>
 ```
 
+Body text reads `--font-sans` directly, so a font set only through `fontFamily` in your Tailwind config reaches the `font-sans` class but not body text. If you name the `next/font` variables differently and map them with `@theme inline`, the class has to be on `<html>`, not `<body>`.
+
 ## Motion tokens
 
 Motion design tokens are exported as typed constants from `@crawfordyoung/ui` and mirrored as CSS vars in `styles.css`.
