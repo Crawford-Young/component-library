@@ -98,10 +98,6 @@
   --ease-out: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-exit: cubic-bezier(0.5, 0, 0.75, 0);
-
-  /* Typography — filled by consuming project via next/font */
-  --font-sans: system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
 }
 
 .dark {
@@ -172,5 +168,15 @@
   ::view-transition-old(brand-wordmark),
   ::view-transition-new(brand-wordmark) {
     height: 100%;
+  }
+}
+
+/* Font defaults. A consumer's own fonts always win: a `next/font` variable class or a `:root`
+   rule is unlayered, and Tailwind's `@theme` output is `:root` in this same layer. */
+@layer theme {
+  :where(:root) {
+    --font-sans: system-ui, sans-serif;
+    --font-serif: ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+    --font-mono: ui-monospace, monospace;
   }
 }
