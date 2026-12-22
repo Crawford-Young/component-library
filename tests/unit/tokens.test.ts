@@ -311,6 +311,44 @@ describe('tokens.css — WCAG AA contrast', () => {
   })
 })
 
+// ─── #649: Toggle on state, ChoiceCard, subtle Badge ──────────────────────────
+
+/** The alpha of ChoiceCard's selected fill, `bg-accent-subtle/40`. */
+const CHOICE_FILL_ALPHA = 0.4
+/** The alpha of a subtle Badge's tint, `bg-<tone>/10`. */
+const SUBTLE_TINT_ALPHA = 0.1
+
+describe.each([
+  ['light', lightTokens],
+  ['dark', dark],
+  ['carsickyak light', cyLight],
+  ['carsickyak dark', cyDark],
+] as const)('accent and feedback fills — %s', (mode, palette) => {
+  const token = (name: string): [number, number, number] => palette.get(name)!
+
+  it('accent-text is AA on accent-subtle (Toggle on state)', () => {
+    expect(contrast(token('--accent-text'), token('--accent-subtle'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('foreground and accent-text are AA on accent-subtle/40 over every surface (ChoiceCard)', () => {
+    for (const surface of ['--background', '--surface', '--surface-raised'] as const) {
+      const fill = composite(token('--accent-subtle'), token(surface), CHOICE_FILL_ALPHA)
+      for (const text of ['--foreground', '--accent-text'] as const) {
+        expect(contrast(token(text), fill), `${mode} ${text} on ${surface}`).toBeGreaterThanOrEqual(
+          4.5,
+        )
+      }
+    }
+  })
+
+  it('*-text tokens are AA on their own /10 tint over the page (subtle Badge)', () => {
+    for (const tone of ['success', 'warning', 'destructive', 'info'] as const) {
+      const tint = composite(token(`--${tone}`), token('--background'), SUBTLE_TINT_ALPHA)
+      expect(contrast(token(`--${tone}-text`), tint), `${mode} ${tone}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
 // ─── CarsickYak theme (#224) ──────────────────────────────────────────────────
 
 describe('themes/carsickyak.css — specificity and WCAG contrast', () => {

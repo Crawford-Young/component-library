@@ -8,7 +8,18 @@ const meta: Meta<typeof Badge> = {
   argTypes: {
     variant: {
       control: 'select',
-      options: ['default', 'secondary', 'destructive', 'warning', 'success', 'outline'],
+      options: [
+        'default',
+        'secondary',
+        'destructive',
+        'warning',
+        'success',
+        'outline',
+        'success-subtle',
+        'warning-subtle',
+        'destructive-subtle',
+        'info-subtle',
+      ],
     },
   },
 }
@@ -41,6 +52,18 @@ export const AllVariants: Story = {
           </Badge>
         ),
       )}
+    </div>
+  ),
+}
+
+/** Tinted tones, for status labels that repeat down a list or sit beside a solid button. */
+export const Subtle: Story = {
+  render: () => (
+    <div className="flex flex-wrap gap-2">
+      <Badge variant="success-subtle">Checks passed</Badge>
+      <Badge variant="warning-subtle">Needs review</Badge>
+      <Badge variant="destructive-subtle">Failed</Badge>
+      <Badge variant="info-subtle">Queued</Badge>
     </div>
   ),
 }

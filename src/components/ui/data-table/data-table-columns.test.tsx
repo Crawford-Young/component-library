@@ -28,9 +28,12 @@ const data: Item[] = [
 const STICKY = [
   'sticky',
   'left-0',
-  'bg-background',
+  // The panel the table sits on (`Card` and the overlays set the variable), page by default.
+  'bg-[rgb(var(--panel-surface,var(--background)))]',
   'shadow-[inset_-1px_0_0_rgb(var(--border))]',
-  '[tr:hover>&]:bg-surface',
+  // Opaque equal of the row's `surface-raised/50` over that panel.
+  '[@media(hover:hover)]:[tr:hover>&]:bg-[color-mix(in_srgb,rgb(var(--surface-raised)),rgb(var(--panel-surface,var(--background))))]',
+  '[tr[data-state=selected]>&]:bg-surface-raised',
 ]
 
 const headers = (): HTMLElement[] => screen.getAllByRole('columnheader')
@@ -116,6 +119,82 @@ describe('DataTable column meta', () => {
       .map((b) => b.textContent || b.getAttribute('aria-label'))
     expect(buttons).toEqual(['Expand all', 'Name', 'Size', 'Expand row'])
     for (const b of screen.getAllByRole('button')) expect(b).not.toHaveAttribute('tabindex')
+  })
+})
+
+describe('DataTable align: right', () => {
+  const amounts = (meta: DataTableColumnMeta, enableSorting = true): ColumnDef<Item>[] => [
+    { accessorKey: 'name', header: 'Name' },
+    { accessorKey: 'size', header: 'Size', meta, enableSorting },
+  ]
+  const secondCells = (): HTMLElement[] =>
+    screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).getAllByRole('cell')[1])
+
+  it('right-aligns the header and body cells with tabular numbers', () => {
+    render(<DataTable columns={amounts({ align: 'right' }, false)} data={data} />)
+    for (const el of [headers()[1], ...secondCells()]) {
+      expect(el).toHaveClass('text-right', 'tabular-nums')
+      expect(el).not.toHaveClass('text-left')
+    }
+    for (const el of [headers()[0], ...firstCells()]) {
+      expect(el).not.toHaveClass('text-right')
+      expect(el).not.toHaveClass('tabular-nums')
+    }
+  })
+
+  it('pushes the sort button to the right edge, its label flush with the numbers', () => {
+    render(<DataTable columns={amounts({ align: 'right' })} data={data} />)
+    const [name, size] = headers().map((h) => within(h).getByRole('button'))
+    expect(size).toHaveClass('ml-auto', 'flex-row-reverse')
+    expect(size.firstChild).toHaveTextContent('Size')
+    expect(name).not.toHaveClass('ml-auto')
+    expect(name).not.toHaveClass('flex-row-reverse')
+  })
+
+  it('lets className win over the alignment', () => {
+    render(
+      <DataTable columns={amounts({ align: 'right', className: 'text-center' })} data={data} />,
+    )
+    expect(headers()[1]).toHaveClass('text-center', 'tabular-nums')
+    expect(headers()[1]).not.toHaveClass('text-right')
+  })
+})
+
+describe('DataTable selected rows', () => {
+  it('marks a row selected through react-table with data-state, and clears it', async () => {
+    const user = userEvent.setup()
+    render(
+      <DataTable
+        columns={[
+          {
+            id: 'select',
+            header: 'Pick',
+            enableSorting: false,
+            meta: { pinned: 'left' },
+            cell: ({ row }) => (
+              <input
+                type="checkbox"
+                aria-label={`Select ${row.original.name}`}
+                checked={row.getIsSelected()}
+                onChange={row.getToggleSelectedHandler()}
+              />
+            ),
+          },
+          { accessorKey: 'name', header: 'Name' },
+        ]}
+        data={data}
+      />,
+    )
+    const [, alpha, beta] = screen.getAllByRole('row')
+    expect(alpha).not.toHaveAttribute('data-state')
+    await user.click(screen.getByRole('checkbox', { name: 'Select Alpha' }))
+    expect(alpha).toHaveAttribute('data-state', 'selected')
+    expect(beta).not.toHaveAttribute('data-state')
+    await user.click(screen.getByRole('checkbox', { name: 'Select Alpha' }))
+    expect(alpha).not.toHaveAttribute('data-state')
   })
 })
 
