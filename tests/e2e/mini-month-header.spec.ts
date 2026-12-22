@@ -36,6 +36,8 @@ const MIN_SLACK_PX = 4
 /**
  * Pixels the trigger has left for the text beyond the text itself (negative = clipped): its
  * padded content box minus the chevron, minus the measured width of the text.
+ * The chevron counts at its layout width: its bounding box grows by up to 6.6px while it rotates
+ * back after a pick.
  */
 async function slack(page: Page, name: string): Promise<number> {
   return page.getByRole('combobox', { name }).evaluate((trigger) => {
@@ -46,7 +48,8 @@ async function slack(page: Page, name: string): Promise<number> {
     range.selectNodeContents(text)
     const content =
       trigger.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-    return content - icon.getBoundingClientRect().width - range.getBoundingClientRect().width
+    const iconWidth = parseFloat(getComputedStyle(icon).width)
+    return content - iconWidth - range.getBoundingClientRect().width
   })
 }
 
