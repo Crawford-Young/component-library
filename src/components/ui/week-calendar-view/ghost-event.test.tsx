@@ -116,7 +116,7 @@ describe('GhostEvent colorHex (#277)', () => {
 
   it('falls back to the named colour variant for an invalid colorHex', () => {
     const ghost = renderGhost({ color: 'blue', colorHex: 'blue' })
-    expect(ghost).toHaveClass('bg-blue-600')
+    expect(ghost).toHaveClass('bg-event-blue')
     expect(ghost.style.backgroundColor).toBe('')
   })
 })

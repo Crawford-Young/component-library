@@ -385,3 +385,103 @@ describe('themes/carsickyak.css — specificity and WCAG contrast', () => {
     })
   }
 })
+
+// ─── #649 contrast and palette tokens ─────────────────────────────────────────
+
+const PALETTES = [
+  ['light', lightTokens],
+  ['dark', dark],
+  ['carsickyak light', cyLight],
+  ['carsickyak dark', cyDark],
+] as const
+
+const EVENT_NAMES = [
+  'default',
+  'blue',
+  'violet',
+  'green',
+  'red',
+  'amber',
+  'pink',
+  'cyan',
+  'indigo',
+  'teal',
+  'orange',
+  'rose',
+  'sky',
+  'fuchsia',
+  'lime',
+] as const
+
+describe('#649 — contrast pins', () => {
+  it('light --success-text and --warning-text are the deepened values', () => {
+    expect(lightTokens.get('--success-text')).toEqual([20, 116, 55])
+    expect(lightTokens.get('--warning-text')).toEqual([168, 74, 8])
+  })
+
+  it('light success and warning text clear 4.5:1 on their own /10 tint over every surface', () => {
+    for (const tone of ['success', 'warning'] as const) {
+      for (const surface of ['--background', '--surface', '--surface-raised'] as const) {
+        const tint = composite(lightTokens.get(`--${tone}`)!, lightTokens.get(surface)!, 0.1)
+        expect(
+          contrast(lightTokens.get(`--${tone}-text`)!, tint),
+          `${tone} on ${surface}`,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  for (const [mode, palette] of PALETTES) {
+    it(`${mode}: --muted-foreground clears 4.5:1 on --accent-subtle`, () => {
+      expect(
+        contrast(palette.get('--muted-foreground')!, palette.get('--accent-subtle')!),
+      ).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it(`${mode}: --destructive-foreground clears 4.5:1 on the solid --destructive-hover`, () => {
+      expect(palette.get('--destructive-hover')).toEqual([185, 28, 28])
+      expect(
+        contrast(palette.get('--destructive-foreground')!, palette.get('--destructive-hover')!),
+      ).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it(`${mode}: warning text clears 4.5:1 on the leaderboard and point badge tints`, () => {
+      const text = palette.get('--warning-text')!
+      const fill = palette.get('--warning')!
+      for (const surface of ['--background', '--surface'] as const) {
+        const row = composite(fill, palette.get(surface)!, 0.1)
+        expect(contrast(text, composite(fill, palette.get(surface)!, 0.15))).toBeGreaterThanOrEqual(
+          4.5,
+        )
+        expect(contrast(text, composite(fill, row, 0.15)), surface).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(`${mode}: every --event-* colour carries --event-foreground at 4.5:1`, () => {
+      for (const name of EVENT_NAMES) {
+        expect(
+          contrast(palette.get('--event-foreground')!, palette.get(`--event-${name}`)!),
+          name,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+
+  it('carsickyak --destructive-text clears 4.5:1 on every surface, pine --surface-raised included', () => {
+    expect(cyLight.get('--destructive-text')).toEqual([165, 20, 20])
+    expect(cyDark.get('--destructive-text')).toEqual([254, 170, 170])
+    for (const palette of [cyLight, cyDark]) {
+      for (const surface of ['--background', '--surface', '--surface-raised', '--muted'] as const) {
+        expect(
+          contrast(palette.get('--destructive-text')!, palette.get(surface)!),
+          surface,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('declares the overlay and switch thumb tokens', () => {
+    expect(lightTokens.get('--overlay')).toEqual([0, 0, 0])
+    expect(lightTokens.get('--switch-thumb')).toEqual([255, 255, 255])
+  })
+})

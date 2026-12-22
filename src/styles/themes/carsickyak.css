@@ -42,7 +42,7 @@
   /* Feedback text — >=4.5:1 on linen bg, white surface, and /10 tints */
   --success-text: 22 101 52; /* green-800 */
   --warning-text: 146 64 14; /* amber-800 */
-  --destructive-text: 185 28 28; /* red-700 */
+  --destructive-text: 165 20 20; /* 5.13:1 on pine --surface-raised (#649) */
   --info-text: 3 105 161; /* sky-700 */
 
   /* Chart series — >=3.0:1 on CarsickYak light --muted */
@@ -94,7 +94,7 @@
   /* Feedback text — >=4.5:1 on warm-steel bg/surface and /10 tints */
   --success-text: 74 222 128; /* green-400 */
   --warning-text: 251 191 36; /* amber-400 */
-  --destructive-text: 252 140 140; /* light red — 5.32:1 on /10@surface */
+  --destructive-text: 254 170 170; /* light red — 5.26:1 on pine --surface-raised (#649) */
   --info-text: 56 189 248; /* sky-400 — 5.12:1 on /10@surface */
 
   /* Chart series — redeclared so light block never wins on specificity */

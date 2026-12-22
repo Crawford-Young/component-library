@@ -25,3 +25,10 @@ describe('StreakBadge', () => {
     expect(screen.getByText('30')).toBeInTheDocument()
   })
 })
+
+describe('StreakBadge flame colour (#649)', () => {
+  it('uses the chart-3 token', () => {
+    const { container } = render(<StreakBadge streak={3} />)
+    expect(container.querySelector('svg')).toHaveClass('text-chart-3')
+  })
+})
