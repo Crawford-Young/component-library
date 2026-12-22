@@ -644,6 +644,53 @@ describe('AgentNodeRing - interactive={false}', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  it.each(SIZES)('names the group by name alone (%s)', (size) => {
+    render(
+      <AgentNodeRing
+        interactive={false}
+        name="cloud"
+        size={size}
+        state="needs-you"
+        context={42}
+        charge="x#1"
+        selected
+      />,
+    )
+    expect(screen.getByRole('group')).toHaveAccessibleName('cloud')
+  })
+
+  it.each(SIZES)('gives each static node its own name (%s)', (size) => {
+    render(
+      <>
+        <AgentNodeRing interactive={false} name="first" size={size} />
+        <AgentNodeRing interactive={false} name={<em>second</em>} size={size} />
+      </>,
+    )
+    const [first, second] = screen.getAllByRole('group')
+    expect(first).toHaveAccessibleName('first')
+    expect(second).toHaveAccessibleName('second')
+  })
+
+  it.each(SIZES)('lets a consumer aria-label or aria-labelledby win (%s)', (size) => {
+    render(
+      <>
+        <span id="external">external name</span>
+        <AgentNodeRing interactive={false} name="n" size={size} aria-label="custom label" />
+        <AgentNodeRing interactive={false} name="n" size={size} aria-labelledby="external" />
+      </>,
+    )
+    const [labelled, referenced] = screen.getAllByRole('group')
+    expect(labelled).toHaveAccessibleName('custom label')
+    expect(labelled).not.toHaveAttribute('aria-labelledby')
+    expect(referenced).toHaveAccessibleName('external name')
+    expect(referenced).toHaveAttribute('aria-labelledby', 'external')
+  })
+
+  it.each(SIZES)('adds no aria-labelledby to the interactive button (%s)', (size) => {
+    render(<AgentNodeRing name="n" size={size} />)
+    expect(screen.getByRole('button')).not.toHaveAttribute('aria-labelledby')
+  })
+
   it('rejects button-only props at the type level', () => {
     const nodes = [
       // @ts-expect-error onClick has no meaning on a node with nothing to open

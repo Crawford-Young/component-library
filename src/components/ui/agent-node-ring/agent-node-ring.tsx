@@ -117,7 +117,8 @@ export interface AgentNodeRingProps
 /**
  * `interactive={false}`: the same look on a plain `<div>` for a node with nothing to open. Not
  * focusable and not a button, so button-only props (`onClick`, `disabled`, `tabIndex`, ...) are
- * not accepted. The name, state, context and detail still read as the element's text.
+ * not accepted. It is a `group` named by `name` (a passed `aria-label` or `aria-labelledby` wins);
+ * the name, state, context and detail still read as the element's text.
  */
 export interface AgentNodeRingStaticProps
   extends
@@ -174,6 +175,7 @@ export const AgentNodeRing = React.forwardRef<
   },
   ref,
 ) {
+  const nameId = React.useId()
   const label = stateLabel ?? DEFAULT_LABEL[state]
   const clamped =
     context === undefined || Number.isNaN(context) ? 0 : Math.min(100, Math.max(0, context))
@@ -186,7 +188,11 @@ export const AgentNodeRing = React.forwardRef<
     ...(interactive
       ? { type: 'button' as const, 'aria-pressed': selected }
       : // A group keeps each static node's text a separate unit for assistive tech.
-        { role: 'group' }),
+        {
+          role: 'group',
+          // aria-labelledby outranks aria-label, so it is left off when the consumer passes one.
+          'aria-labelledby': props['aria-label'] === undefined ? nameId : undefined,
+        }),
     'data-size': size,
     'data-state': state,
     // A non-finite or non-positive width (e.g. 2 / zoom at zoom 0) would erase the halo and
@@ -212,7 +218,7 @@ export const AgentNodeRing = React.forwardRef<
       >
         <StatusDot data-slot="dot" state={state} className="size-full" />
         <span className="sr-only">
-          {name}
+          <span id={nameId}>{name}</span>
           {!interactive && selected && ', selected'}, {label}
           {context !== undefined && `, context ${percent}%`}
           {charge !== undefined && <>, {charge}</>}
@@ -271,7 +277,7 @@ export const AgentNodeRing = React.forwardRef<
           </>
         )}
       </span>
-      <span data-slot="name" className="text-[22px] font-semibold text-foreground">
+      <span id={nameId} data-slot="name" className="text-[22px] font-semibold text-foreground">
         {name}
       </span>
       {!interactive && selected && <span className="sr-only">selected</span>}
