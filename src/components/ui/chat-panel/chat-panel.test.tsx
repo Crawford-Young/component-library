@@ -13,6 +13,18 @@ describe('ChatPanel', () => {
     expect(screen.getByText('chat content')).toBeInTheDocument()
   })
 
+  it('tells a pinned table column which surface it sits on', () => {
+    const { container } = render(
+      <ChatPanel open onOpenChange={vi.fn()} title="AI Assistant">
+        <p>chat content</p>
+      </ChatPanel>,
+    )
+    expect(container.querySelector('[class*="--panel-surface"]')).toHaveClass(
+      'bg-surface',
+      '[--panel-surface:var(--surface)]',
+    )
+  })
+
   it('does not render children when closed', () => {
     render(
       <ChatPanel open={false} onOpenChange={vi.fn()} title="AI Assistant">

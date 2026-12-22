@@ -57,6 +57,17 @@ describe('HoverCard', () => {
     expect(content?.className).toContain('shadow-md')
   })
 
+  it('publishes its surface for opaque children (a pinned DataTable column)', async () => {
+    const user = userEvent.setup()
+    render(<TestHoverCard />)
+    await user.hover(screen.getByText('Hover me'))
+    await waitFor(() => screen.getByText('Card content'))
+    const content = screen.getByText('Card content').closest('[data-radix-popper-content-wrapper]')
+      ?.firstChild as HTMLElement
+    // `bg-popover` maps to `--surface` in the Tailwind preset.
+    expect(content).toHaveClass('bg-popover', '[--panel-surface:var(--surface)]')
+  })
+
   it('HoverCardContent accepts custom className', async () => {
     const user = userEvent.setup()
     render(

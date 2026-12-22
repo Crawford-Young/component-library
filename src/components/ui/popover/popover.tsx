@@ -17,7 +17,7 @@ const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[8rem] bg-surface border border-border rounded-lg shadow-lg p-4',
+        'z-50 min-w-[8rem] bg-surface border border-border rounded-lg shadow-lg p-4 [--panel-surface:var(--surface)]',
         // Radix may focus the box itself: an outline only on keyboard focus (#318).
         FOCUS_OUTLINE,
         'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',

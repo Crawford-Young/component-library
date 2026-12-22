@@ -16,6 +16,11 @@ describe('Card', () => {
     expect(card.className).toContain('border')
   })
 
+  it('publishes its surface for opaque children (a pinned DataTable column)', () => {
+    render(<Card>content</Card>)
+    expect(screen.getByText('content')).toHaveClass('bg-card', '[--panel-surface:var(--surface)]')
+  })
+
   it('merges custom className', () => {
     render(<Card className="custom">content</Card>)
     expect(screen.getByText('content').className).toContain('custom')

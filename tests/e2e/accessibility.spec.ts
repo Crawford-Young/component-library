@@ -365,6 +365,19 @@ const stories = [
   { name: 'FeedEventRow Touch', id: 'display-feedeventrow--touch' },
   { name: 'FeedEventRow Interactive', id: 'display-feedeventrow--interactive' },
   { name: 'FeedEventRow EventsPanel', id: 'display-feedeventrow--events-panel' },
+  // #649: new primitives and variants, in both themes.
+  { name: 'ThemeToggle', id: 'inputs-themetoggle--default' },
+  { name: 'ThemeToggle States', id: 'inputs-themetoggle--states' },
+  { name: 'ChoiceCard', id: 'inputs-choicecard--default' },
+  { name: 'ChoiceCard BesidePrimaryButton', id: 'inputs-choicecard--beside-primary-button' },
+  { name: 'EmptyPanel Panel', id: 'layout-emptypanel--panel' },
+  { name: 'EmptyPanel Compact', id: 'layout-emptypanel--compact' },
+  { name: 'Badge Subtle', id: 'display-badge--subtle' },
+  { name: 'DataTable RightAligned', id: 'data-datatable--right-aligned' },
+  { name: 'DataTable PinnedInCard', id: 'data-datatable--pinned-in-card' },
+  { name: 'Toggle OnState', id: 'inputs-toggle--on-state' },
+  { name: 'CarsickYakTheme TintsLight', id: 'foundation-carsickyaktheme--tints-light' },
+  { name: 'CarsickYakTheme TintsDark', id: 'foundation-carsickyaktheme--tints-dark' },
 ]
 
 // Framer-motion reveals (ScrollReveal, StaggerReveal) fade opacity 0 -> 1 even under reduced
@@ -415,6 +428,19 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // stories whose light colours differ from dark by construction (calendar, DataTable pinned /
 // empty states, ...); each entry's own comment says why it is here.
 const lightToneStories = [
+  // #649: new primitives and variants, in both themes.
+  { name: 'ThemeToggle', id: 'inputs-themetoggle--default' },
+  { name: 'ThemeToggle States', id: 'inputs-themetoggle--states' },
+  { name: 'ChoiceCard', id: 'inputs-choicecard--default' },
+  { name: 'ChoiceCard BesidePrimaryButton', id: 'inputs-choicecard--beside-primary-button' },
+  { name: 'EmptyPanel Panel', id: 'layout-emptypanel--panel' },
+  { name: 'EmptyPanel Compact', id: 'layout-emptypanel--compact' },
+  { name: 'Badge Subtle', id: 'display-badge--subtle' },
+  { name: 'DataTable RightAligned', id: 'data-datatable--right-aligned' },
+  { name: 'DataTable PinnedInCard', id: 'data-datatable--pinned-in-card' },
+  { name: 'Toggle OnState', id: 'inputs-toggle--on-state' },
+  { name: 'CarsickYakTheme TintsLight', id: 'foundation-carsickyaktheme--tints-light' },
+  { name: 'CarsickYakTheme TintsDark', id: 'foundation-carsickyaktheme--tints-dark' },
   // #249: compact size in a phone column.
   { name: 'TimeInput Compact', id: 'ui-timeinput--compact' },
   { name: 'MiniMonth', id: 'inputs-minimonth--default' },

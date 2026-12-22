@@ -31,7 +31,7 @@ SheetOverlay.displayName = 'SheetOverlay'
 
 const sheetContentVariants = cva(
   [
-    'fixed z-50 bg-surface border-border shadow-lg',
+    'fixed z-50 bg-surface border-border shadow-lg [--panel-surface:var(--surface)]',
     'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out',
     '[animation-duration:300ms]',
     'motion-reduce:transition-none',

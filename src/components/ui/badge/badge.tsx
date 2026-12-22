@@ -17,6 +17,11 @@ const badgeVariants = cva(
         warning: 'border-transparent bg-warning text-warning-foreground hover:bg-warning/80',
         success: 'border-transparent bg-success text-success-foreground hover:bg-success/80',
         outline: 'text-foreground',
+        // Tinted, for a label that should not compete with a solid one.
+        'success-subtle': 'border-transparent bg-success/10 text-success-text',
+        'warning-subtle': 'border-transparent bg-warning/10 text-warning-text',
+        'destructive-subtle': 'border-transparent bg-destructive/10 text-destructive-text',
+        'info-subtle': 'border-transparent bg-info/10 text-info-text',
       },
     },
     defaultVariants: { variant: 'default' },

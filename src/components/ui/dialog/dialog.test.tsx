@@ -47,6 +47,16 @@ describe('Dialog', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
   })
 
+  it('publishes its surface for opaque children (a pinned DataTable column)', async () => {
+    const user = userEvent.setup()
+    render(<TestDialog />)
+    await user.click(screen.getByText('Open'))
+    expect(await screen.findByRole('dialog')).toHaveClass(
+      'bg-surface',
+      '[--panel-surface:var(--surface)]',
+    )
+  })
+
   it('shows title and description when open', async () => {
     const user = userEvent.setup()
     render(<TestDialog />)

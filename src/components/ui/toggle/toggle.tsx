@@ -11,12 +11,16 @@ const toggleVariants = cva(
     'hover:bg-muted hover:text-muted-foreground',
     `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
     'disabled:pointer-events-none disabled:opacity-50',
-    'data-[state=on]:bg-accent data-[state=on]:text-accent-foreground',
+    // A tint, not the solid accent, so an on toggle does not compete with a primary button. Both
+    // variants always have the 1px border, so turning on moves nothing.
+    'data-[state=on]:border-accent data-[state=on]:bg-accent-subtle data-[state=on]:text-accent-text',
+    // Forced colours drop the fill and give every border one colour.
+    'forced-colors:data-[state=on]:border-[color:Highlight]',
   ],
   {
     variants: {
       variant: {
-        default: 'bg-transparent',
+        default: 'border border-transparent bg-transparent',
         outline: 'border border-input bg-transparent hover:bg-accent hover:text-accent-foreground',
       },
       size: {
