@@ -59,6 +59,14 @@ export interface CalendarEvent {
   readonly id: string
   readonly title: string
   /**
+   * One line of plain text under the title and time, e.g. a workout's "5 exercises, 45 min".
+   * Drawn where the chip has room for the line and cut with an ellipsis where it is too wide; it
+   * comes before `location` and `description`. The chip's popover always shows it. While drawn it
+   * is part of the chip's accessible name, as every visible line is. Display-only: no library UI
+   * edits it, and the event callbacks return it unchanged.
+   */
+  readonly subtitle?: string
+  /**
    * Input: any string `new Date()` parses (a `Z` instant, an offset, or offset-less text read as
    * browser-local), always read as an instant. A callback that changes a time emits it as a
    * `toISOString()` instant or offset-less local wall-clock text (`YYYY-MM-DDTHH:MM:SS`), see each
@@ -724,8 +732,18 @@ export function CalendarEventChip({
   const displayHour = startDate.getHours() % 12 || 12
   const displayMin = startDate.getMinutes().toString().padStart(2, '0')
   const displayStartTime = use24h ? fmt24h(startDate) : `${displayHour}:${displayMin}`
-  // Under the title and time, only lines that fit whole: the location, then the description.
-  const detailLines = grid?.detailLines(continuesAllDay ? 0 : 1) ?? Infinity
+  // Under the title and time, only lines that fit whole: the subtitle, the location, then the
+  // description.
+  const lines = grid?.detailLines(continuesAllDay ? 0 : 1) ?? Infinity
+  // A blank subtitle would leave an empty line.
+  const subtitle = event.subtitle?.trim() ? event.subtitle : null
+  // By the drawn height where the grid gives one: an hour is about 4% of a day, but has the room.
+  const showSubtitle =
+    !isShort &&
+    subtitle !== null &&
+    (expanded || grid !== null || (inGrid && heightPct > 10)) &&
+    lines >= 1
+  const detailLines = lines - Number(showSubtitle)
   const showLocation =
     !isShort &&
     event.location !== undefined &&
@@ -964,6 +982,7 @@ export function CalendarEventChip({
                 )}
               </>
             )}
+            {showSubtitle && <div className={cn('truncate text-[9px]', textless)}>{subtitle}</div>}
             {showLocation && (
               <div className={cn('truncate text-[9px]', textless)}>{event.location}</div>
             )}
@@ -1132,6 +1151,9 @@ export function CalendarEventChip({
             <>
               <div className="border-b border-border px-3 pb-2 pt-3">
                 <p className="text-sm font-semibold text-foreground">{event.title}</p>
+                {subtitle !== null && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
+                )}
               </div>
               <div className="space-y-2 px-3 py-2">
                 <div className="flex items-start gap-2 text-muted-foreground">

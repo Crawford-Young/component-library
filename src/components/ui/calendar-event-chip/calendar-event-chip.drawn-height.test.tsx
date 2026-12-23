@@ -90,6 +90,31 @@ describe('CalendarEventChip laid out by its drawn height', () => {
     expect(screen.getByText('Bring the blanket')).toHaveClass('line-clamp-1')
   })
 
+  // 55px is an hour at the default `hourHeight`; the grid's own % would call that 4%.
+  it.each([
+    [28, false],
+    [40, false],
+    [42, true],
+    [55, true],
+  ])('drawn %spx tall, the subtitle shows: %s', (heightPx, shows) => {
+    renderAt(heightPx, {
+      event: { ...EVENT, subtitle: '5 exercises, 45 min' },
+      props: { style: { height: '4%' } },
+    })
+    expect(screen.queryByText('5 exercises, 45 min') !== null).toBe(shows)
+  })
+
+  it('the subtitle comes first, and the lines under it make room', () => {
+    const event = { ...EVENT, subtitle: '5 exercises, 45 min' }
+    const { unmount } = renderAt(42, { event, expanded: true })
+    expect(screen.queryByText('Back yard')).toBeNull()
+    unmount()
+    renderAt(68, { event, expanded: true })
+    const subtitle = screen.getByText('5 exercises, 45 min')
+    expect(subtitle.nextElementSibling).toBe(screen.getByText('Back yard'))
+    expect(screen.getByText('Bring the blanket')).toHaveClass('line-clamp-1')
+  })
+
   it('a chip lower than one line scales its text to its height', () => {
     renderAt(10, { event: QUARTER, props: { onToggleLock: vi.fn() } })
     expect(screen.getByText('Nap').parentElement).toHaveStyle({
