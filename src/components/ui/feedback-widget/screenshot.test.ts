@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { toPng } = vi.hoisted(() => ({ toPng: vi.fn() }))
-vi.mock('html-to-image', () => ({ toPng }))
+const { toSvg } = vi.hoisted(() => ({ toSvg: vi.fn() }))
+vi.mock('html-to-image', () => ({ toSvg }))
 
 import {
   SCREENSHOT_FETCH_INIT,
@@ -10,13 +10,13 @@ import {
   type FeedbackCaptureTarget,
 } from './capture'
 import { FEEDBACK_WIDGET_ATTR, captureFeedbackScreenshot } from './screenshot'
+import { stubDrawing, svgOf, type DrawingStub } from '../../../../tests/mocks/drawing'
 
-interface PngOptions {
+interface SvgOptions {
   readonly width?: number
   readonly height?: number
   readonly style?: Record<string, string>
   readonly backgroundColor?: string
-  readonly pixelRatio: number
   readonly cacheBust: boolean
   readonly filter: (node: Node) => boolean
   readonly imagePlaceholder?: string
@@ -25,9 +25,23 @@ interface PngOptions {
   readonly includeStyleProperties: string[]
 }
 
+const PNG = 'data:image/png;base64,AAAA'
+const SVG_WIDTH = 100
+const SVG_HEIGHT = 50
+
+const SVG = svgOf('<body style="margin: 0px;"></body>', SVG_WIDTH, SVG_HEIGHT)
+
+let drawing: DrawingStub
+
 beforeEach(() => {
-  toPng.mockReset()
-  toPng.mockResolvedValue('data:image/png;base64,AAAA')
+  toSvg.mockReset()
+  toSvg.mockResolvedValue(SVG)
+  drawing = stubDrawing(PNG)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('captureFeedbackScreenshot', () => {
@@ -46,9 +60,9 @@ describe('captureFeedbackScreenshot', () => {
       devicePixelRatio: 1,
     })
 
-    await expect(captureFeedbackScreenshot()).resolves.toBe('data:image/png;base64,AAAA')
+    await expect(captureFeedbackScreenshot()).resolves.toBe(PNG)
 
-    const [node, options] = toPng.mock.calls[0] as [HTMLElement, PngOptions]
+    const [node, options] = toSvg.mock.calls[0] as [HTMLElement, SvgOptions]
     expect(node).toBe(document.body)
     expect(options.width).toBe(800)
     expect(options.height).toBe(600)
@@ -70,7 +84,10 @@ describe('captureFeedbackScreenshot', () => {
 
     await captureFeedbackScreenshot()
 
-    expect((toPng.mock.calls[0]?.[1] as PngOptions).pixelRatio).toBe(expected)
+    expect(drawing.drawings[0]).toMatchObject({
+      width: SVG_WIDTH * expected,
+      height: SVG_HEIGHT * expected,
+    })
   })
 
   it('renders the whole page body for scope "page"', async () => {
@@ -78,7 +95,7 @@ describe('captureFeedbackScreenshot', () => {
 
     await captureFeedbackScreenshot(undefined, { scope: 'page' })
 
-    const [node, options] = toPng.mock.calls[0] as [HTMLElement, PngOptions]
+    const [node, options] = toSvg.mock.calls[0] as [HTMLElement, SvgOptions]
     expect(node).toBe(document.body)
     expect(options.width).toBeUndefined()
     expect(options.style).toEqual({
@@ -86,12 +103,12 @@ describe('captureFeedbackScreenshot', () => {
       overflowX: 'visible',
       overflowY: 'visible',
     })
-    expect(options.pixelRatio).toBe(2)
+    expect(drawing.drawings[0]).toMatchObject({ width: SVG_WIDTH * 2, height: SVG_HEIGHT * 2 })
   })
 
   it('leaves the widget itself out of the picture', async () => {
     await captureFeedbackScreenshot()
-    const { filter } = toPng.mock.calls[0]?.[1] as PngOptions
+    const { filter } = toSvg.mock.calls[0]?.[1] as SvgOptions
 
     const widget = document.createElement('button')
     widget.setAttribute(FEEDBACK_WIDGET_ATTR, '')
@@ -102,16 +119,39 @@ describe('captureFeedbackScreenshot', () => {
 
   it('draws a failed image blank instead of rejecting the capture', async () => {
     await captureFeedbackScreenshot()
-    const options = toPng.mock.calls[0]?.[1] as PngOptions
+    const options = toSvg.mock.calls[0]?.[1] as SvgOptions
 
     expect(options.imagePlaceholder).toMatch(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)
     expect(options.onImageErrorHandler?.()).toBeUndefined()
   })
 
   it('propagates a rendering failure', async () => {
-    toPng.mockRejectedValue(new Error('tainted canvas'))
+    toSvg.mockRejectedValue(new Error('tainted canvas'))
 
     await expect(captureFeedbackScreenshot()).rejects.toThrow('tainted canvas')
+  })
+
+  it('rejects with the event when the browser cannot load the SVG', async () => {
+    drawing.failToLoad = true
+
+    await expect(captureFeedbackScreenshot()).rejects.toMatchObject({ type: 'error' })
+    expect(drawing.drawings).toEqual([])
+  })
+
+  it('draws the SVG as it is when nothing is scrolled', async () => {
+    await captureFeedbackScreenshot()
+
+    expect(drawing.drawings.map(({ source }) => source)).toEqual([SVG])
+  })
+
+  // As html-to-image does: browsers draw nothing on a larger canvas.
+  it('scales a page too long for a canvas down to the longest side one can have', async () => {
+    setViewport({ devicePixelRatio: 2 })
+    toSvg.mockResolvedValue(svgOf('<body></body>', 1024, 16384))
+
+    await captureFeedbackScreenshot(undefined, { scope: 'page' })
+
+    expect(drawing.drawings[0]).toMatchObject({ width: 1024, height: 16384 })
   })
 })
 
@@ -126,14 +166,14 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
   it('unclips the cloned body and keeps the live scroll lock in place', async () => {
     document.body.setAttribute('data-scroll-locked', '1')
     let during: string | null = 'unset'
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       during = document.body.getAttribute('data-scroll-locked')
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
 
-    const style = (toPng.mock.calls[0]?.[1] as PngOptions).style
+    const style = (toSvg.mock.calls[0]?.[1] as SvgOptions).style
     expect(style).toMatchObject({
       overflow: 'visible',
       overflowX: 'visible',
@@ -157,7 +197,7 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
       rect.mockRestore()
     }
 
-    const style = (toPng.mock.calls[0]?.[1] as PngOptions).style
+    const style = (toSvg.mock.calls[0]?.[1] as SvgOptions).style
     expect(style?.marginLeft).toBe('8px')
     expect(style?.marginTop).toBe('-92px')
     expect(style?.width).toBe('640px')
@@ -173,8 +213,9 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
 
     await captureFeedbackScreenshot()
 
-    const options = toPng.mock.calls[0]?.[1] as PngOptions
+    const options = toSvg.mock.calls[0]?.[1] as SvgOptions
     expect(options.backgroundColor).toBe(expected)
+    expect(drawing.drawings[0].background).toBe(expected)
     expect(options.style?.backgroundColor).toBe(getComputedStyle(document.body).backgroundColor)
   })
 
@@ -184,9 +225,33 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
 
     await captureFeedbackScreenshot()
 
-    const options = toPng.mock.calls[0]?.[1] as PngOptions
+    const options = toSvg.mock.calls[0]?.[1] as SvgOptions
     expect(options.backgroundColor).toBe('rgb(0, 0, 255)')
     expect(options.style?.backgroundColor).toBe('rgb(255, 255, 255)')
+  })
+
+  it('leaves a scrolled body its overflow and its height, so it can be scrolled there too', async () => {
+    document.body.style.height = '420px'
+    document.body.scrollTop = 40
+    toSvg.mockImplementation(async (_: Node, { filter }: SvgOptions) => {
+      filter(document.body)
+      return SVG
+    })
+
+    try {
+      await captureFeedbackScreenshot()
+      await captureFeedbackScreenshot(undefined, { scope: 'page' })
+    } finally {
+      document.body.scrollTop = 0
+    }
+
+    const [viewport, page] = toSvg.mock.calls.map((call) => (call[1] as SvgOptions).style)
+    expect(viewport?.overflow).toBeUndefined()
+    expect(viewport?.height).toBe('420px')
+    expect(page).toEqual({})
+    for (const { source } of drawing.drawings) {
+      expect(decodeURIComponent(source)).toContain('scroll-snap-type:both mandatory')
+    }
   })
 
   it('renders a given root as is, with no overrides', async () => {
@@ -194,7 +259,7 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
 
     await captureFeedbackScreenshot(root)
 
-    const [node, options] = toPng.mock.calls[0] as [HTMLElement, PngOptions]
+    const [node, options] = toSvg.mock.calls[0] as [HTMLElement, SvgOptions]
     expect(node).toBe(root)
     expect(options.style).toBeUndefined()
     expect(options.width).toBeUndefined()
@@ -224,9 +289,9 @@ describe('captureFeedbackScreenshot — style properties', () => {
   async function listed(properties: readonly string[]): Promise<string[]> {
     live.splice(0, live.length, ...properties)
     let during: string[] = []
-    toPng.mockImplementation(async (_: Node, options: PngOptions) => {
+    toSvg.mockImplementation(async (_: Node, options: SvgOptions) => {
       during = [...options.includeStyleProperties]
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
     await captureFeedbackScreenshot()
     return during
@@ -304,7 +369,13 @@ describe('captureFeedbackScreenshot — style properties', () => {
     shadow.innerHTML = '<svg><rect fill="var(--in-shadow)" /></svg>'
     const framed = document.implementation.createHTMLDocument()
     Object.defineProperty(document.querySelector('iframe'), 'contentDocument', { value: framed })
-    framed.body.innerHTML = '<svg><rect fill="var(--in-frame)" /></svg>'
+    framed.body.innerHTML = '<svg><rect fill="var(--in-frame)" /></svg><iframe srcdoc=""></iframe>'
+    // Its own window's class in a browser: `instanceof HTMLIFrameElement` is false for it here.
+    const inner = framed.querySelector('iframe')!
+    Object.setPrototypeOf(inner, HTMLElement.prototype)
+    const nested = document.implementation.createHTMLDocument()
+    Object.defineProperty(inner, 'contentDocument', { value: nested })
+    nested.body.innerHTML = '<svg><rect fill="var(--in-nested-frame)" /></svg>'
 
     const used = [
       '--chart-1',
@@ -315,6 +386,7 @@ describe('captureFeedbackScreenshot — style properties', () => {
       '--chart-2',
       '--in-shadow',
       '--in-frame',
+      '--in-nested-frame',
     ]
 
     await expect(listed([...used, '--in-title', '--tw-shadow'])).resolves.toEqual(used)
@@ -352,17 +424,16 @@ describe('captureFeedbackScreenshot — style properties', () => {
   it('keeps the animation properties when the page body carries an animation', async () => {
     document.body.innerHTML = '<style>.a { animation: fade 1s }</style>'
 
-    await expect(listed(['animation-name', 'transition-duration'])).resolves.toEqual([
-      'animation-name',
-    ])
+    const kept = ['animation-name', 'scroll-timeline-name', 'timeline-scope', 'view-timeline-axis']
+    await expect(listed([...kept, 'transition-duration'])).resolves.toEqual(kept)
   })
 
   // The library keeps the first array it is given for the life of the page.
   it('refills one array per capture and hands it back whole afterwards', async () => {
     await listed(['color', 'cursor'])
     await listed(['color', 'cursor'])
-    const [first, second] = toPng.mock.calls.map(
-      (call) => (call[1] as PngOptions).includeStyleProperties,
+    const [first, second] = toSvg.mock.calls.map(
+      (call) => (call[1] as SvgOptions).includeStyleProperties,
     )
 
     expect(second).toBe(first)
@@ -378,7 +449,7 @@ describe('captureFeedbackScreenshot — hidden elements', () => {
   async function kept(html: string): Promise<boolean> {
     document.body.innerHTML = html
     await captureFeedbackScreenshot()
-    const { filter } = toPng.mock.calls.at(-1)?.[1] as PngOptions
+    const { filter } = toSvg.mock.calls.at(-1)?.[1] as SvgOptions
     return filter(document.body.querySelector('[data-target]')!)
   }
 
@@ -428,10 +499,10 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
 
   it("keeps html-to-image's fetched-resource warns out of the capture during a capture", async () => {
     const c = makeConsoleCapture()
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       c.target.console.warn(NOT_FOUND_WARN)
       c.target.console.warn(FETCH_FAILED_WARN)
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -461,7 +532,7 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
   it('still captures and forwards every other console line during a capture', async () => {
     const c = makeConsoleCapture()
     const detail = { retry: 2 }
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       c.target.console.warn('slow frame', detail)
       // Not html-to-image's exact shape (one string argument): kept.
       c.target.console.warn(NOT_FOUND_WARN, detail)
@@ -469,7 +540,7 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
       c.target.console.warn('Failed to fetch')
       // Only warn is filtered.
       c.target.console.error(NOT_FOUND_WARN)
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -490,12 +561,12 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
   })
 
   it.each([
-    ['resolves', () => toPng.mockResolvedValue('data:image/png;base64,AAAA')],
-    ['rejects', () => toPng.mockRejectedValue(new Error('tainted canvas'))],
+    ['resolves', () => toSvg.mockResolvedValue(SVG)],
+    ['rejects', () => toSvg.mockRejectedValue(new Error('tainted canvas'))],
     [
       'throws',
       () =>
-        toPng.mockImplementation(() => {
+        toSvg.mockImplementation(() => {
           throw new Error('sync failure')
         }),
     ],
@@ -513,7 +584,7 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
   it('filters until the last of two overlapping captures settles', async () => {
     const c = makeConsoleCapture()
     const settle: ((shot: string) => void)[] = []
-    toPng.mockImplementation(
+    toSvg.mockImplementation(
       () =>
         new Promise<string>((resolve) => {
           settle.push(resolve)
@@ -525,12 +596,12 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
     await vi.waitFor(() => expect(settle).toHaveLength(1))
     const second = captureFeedbackScreenshot()
     await vi.waitFor(() => expect(settle).toHaveLength(2))
-    settle[0]?.('data:image/png;base64,AAAA')
+    settle[0]?.(SVG)
     await first
     c.target.console.warn(NOT_FOUND_WARN)
     expect(c.messages()).toEqual([])
 
-    settle[1]?.('data:image/png;base64,BBBB')
+    settle[1]?.(SVG)
     await second
     c.target.console.warn(NOT_FOUND_WARN)
     expect(c.messages()).toEqual([NOT_FOUND_WARN])
@@ -545,11 +616,11 @@ describe('captureFeedbackScreenshot — html-to-image console lines', () => {
       seen.push(args)
       captured(...args)
     }
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       c.target.console.warn = consumerPatch
       c.target.console.warn(NOT_FOUND_WARN)
       c.target.console.warn('consumer line')
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -593,7 +664,7 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
 
   it('hands html-to-image a request init it never spreads, the marker the capture skips', async () => {
     await captureFeedbackScreenshot()
-    const { fetchRequestInit } = toPng.mock.calls[0]?.[1] as PngOptions
+    const { fetchRequestInit } = toSvg.mock.calls[0]?.[1] as SvgOptions
 
     expect(fetchRequestInit).toBeDefined()
     expect(fetchRequestInit).toBe(SCREENSHOT_FETCH_INIT)
@@ -624,7 +695,7 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
 
   it("records the app's own fetches made while a screenshot renders", async () => {
     const c = makeNetworkCapture()
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       await c.appFetch('/api/events?week=2026-12-06')
       // Equal to the marker but not it: an app's own empty init is still the app's request.
       await c.appFetch('/api/events', {})
@@ -633,7 +704,7 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
         'https://cdn.example.com/private/avatar.png?1765540800000',
         SCREENSHOT_FETCH_INIT,
       )
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -673,14 +744,14 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
       ],
     })
     const c = makeNetworkCapture()
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       await c.appFetch(IMPORT_URL)
       await c.appFetch(CROSS_ORIGIN_SHEET)
       await c.appFetch(READABLE_SHEET)
       // html-to-image's stylesheet fetch passes no init and a string URL: any other shape is kept.
       await c.appFetch(IMPORT_URL, {})
       await c.appFetch(new URL(CROSS_ORIGIN_SHEET))
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -699,7 +770,7 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
     const sheets: object[] = []
     Object.defineProperty(document, 'styleSheets', { configurable: true, get: () => sheets })
     const c = makeNetworkCapture()
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       // Loaded while html-to-image was being imported or cloning: absent when the window opened.
       sheets.push(
         {
@@ -712,7 +783,7 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
       )
       await c.appFetch(CROSS_ORIGIN_SHEET)
       await c.appFetch(IMPORT_URL)
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -746,8 +817,7 @@ describe("captureFeedbackScreenshot — html-to-image's own requests", () => {
 
   it('skips the marker in real html-to-image, which passes it to fetch by reference', async () => {
     const actual = await vi.importActual<typeof import('html-to-image')>('html-to-image')
-    // toSvg runs the same clone + inline pass as toPng, without the canvas happy-dom lacks.
-    toPng.mockImplementation((node: HTMLElement, options: object) => actual.toSvg(node, options))
+    toSvg.mockImplementation((node: HTMLElement, options: object) => actual.toSvg(node, options))
     const realFetch = vi.fn(
       async (..._args: unknown[]) =>
         new Response(new Blob(['png'], { type: 'image/png' }), { status: 200 }),
@@ -807,9 +877,9 @@ const LIBRARY_ERRORS: readonly (readonly unknown[])[] = [
 describe('captureFeedbackScreenshot — html-to-image console.error lines', () => {
   it('keeps them out of the capture during a capture and still logs them', async () => {
     const c = makeNetworkCapture()
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       for (const args of LIBRARY_ERRORS) c.target.console.error(...args)
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -836,11 +906,11 @@ describe('captureFeedbackScreenshot — html-to-image console.error lines', () =
       [new Error('Error loading remote stylesheet'), sheetError],
       ['Week grid failed to render', sheetError],
     ]
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       for (const args of nearMisses) c.target.console.error(...args)
       // Only console.error carries these shapes.
       c.target.console.warn('Error loading remote stylesheet', sheetError)
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
@@ -865,13 +935,13 @@ const URL_FETCH_ERRORS = [
 describe('captureFeedbackScreenshot — fetch error messages html-to-image warns', () => {
   it('leaves out the ones that name a URL and keeps the bare network-failure ones', async () => {
     const c = makeNetworkCapture()
-    toPng.mockImplementation(async () => {
+    toSvg.mockImplementation(async () => {
       for (const message of URL_FETCH_ERRORS) c.target.console.warn(message)
       // Chromium, Firefox and Safari network failures: no URL in the message.
       c.target.console.warn('Failed to fetch')
       c.target.console.warn('NetworkError when attempting to fetch resource.')
       c.target.console.warn('Load failed')
-      return 'data:image/png;base64,AAAA'
+      return SVG
     })
 
     await captureFeedbackScreenshot()
