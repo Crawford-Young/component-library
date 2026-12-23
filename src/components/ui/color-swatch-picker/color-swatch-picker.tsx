@@ -42,6 +42,8 @@ export interface ColorSwatchPickerProps {
   readonly label?: string
   readonly size?: 'sm' | 'md'
   readonly className?: string
+  /** Set on the group element. */
+  readonly id?: string
   /** Names the group from an element elsewhere (a visible label); replaces `label`. */
   readonly 'aria-labelledby'?: string
   readonly 'aria-invalid'?: React.AriaAttributes['aria-invalid']
@@ -56,6 +58,7 @@ export function ColorSwatchPicker({
   label = 'Color',
   size = 'md',
   className,
+  id,
   'aria-labelledby': ariaLabelledBy,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
@@ -65,6 +68,7 @@ export function ColorSwatchPicker({
     // accepts it on a group; the lint rule's role table predates that.
     // eslint-disable-next-line jsx-a11y/role-supports-aria-props
     <div
+      id={id}
       className={cn('flex flex-wrap gap-1.5', className)}
       role="group"
       aria-label={ariaLabelledBy ? undefined : label}

@@ -111,13 +111,15 @@ describe('TaskTimeFields', () => {
   })
 })
 
+const SPINBUTTONS = ['Start time hour', 'Start time minute', 'End time hour', 'End time minute']
+
 describe('TaskTimeFields aria wiring (#242)', () => {
   it('is not a group without aria props', () => {
     render(<TaskTimeFields {...makeProps()} />)
     expect(screen.queryByRole('group')).toBeNull()
   })
 
-  it('names and describes the group, and marks both time inputs invalid', () => {
+  it('names the group and leaves the description to both time inputs', () => {
     render(
       <>
         <span id="lbl">When</span>
@@ -130,23 +132,42 @@ describe('TaskTimeFields aria wiring (#242)', () => {
       </>,
     )
     const group = screen.getByRole('group', { name: 'When' })
-    expect(group).toHaveAttribute('aria-describedby', 'err')
-    expect(screen.getByRole('spinbutton', { name: 'End time minute' })).toHaveAttribute(
-      'aria-describedby',
-      'err',
-    )
-    for (const name of [
-      'Start time hour',
-      'Start time minute',
-      'End time hour',
-      'End time minute',
-    ]) {
-      expect(screen.getByRole('spinbutton', { name })).toHaveAttribute('aria-invalid', 'true')
+    expect(group).not.toHaveAttribute('aria-describedby')
+    for (const name of SPINBUTTONS) {
+      const input = screen.getByRole('spinbutton', { name })
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAttribute('aria-describedby', 'err')
     }
   })
 
-  it('describes the group alone with only aria-describedby', () => {
+  it('is not a group with only aria-describedby', () => {
     render(<TaskTimeFields {...makeProps()} aria-describedby="err" />)
-    expect(screen.getByRole('group')).toHaveAttribute('aria-describedby', 'err')
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(screen.getByRole('spinbutton', { name: 'Start time hour' })).toHaveAttribute(
+      'aria-describedby',
+      'err',
+    )
+  })
+
+  it.each([
+    ['start', 'Start', 'End'],
+    ['end', 'End', 'Start'],
+  ] as const)('invalidField="%s" targets that time input alone', (invalidField, hit, miss) => {
+    render(
+      <TaskTimeFields
+        {...makeProps()}
+        invalidField={invalidField}
+        aria-describedby="err"
+        aria-invalid
+      />,
+    )
+    for (const part of ['hour', 'minute']) {
+      const target = screen.getByRole('spinbutton', { name: `${hit} time ${part}` })
+      expect(target).toHaveAttribute('aria-invalid', 'true')
+      expect(target).toHaveAttribute('aria-describedby', 'err')
+      const other = screen.getByRole('spinbutton', { name: `${miss} time ${part}` })
+      expect(other).not.toHaveAttribute('aria-invalid')
+      expect(other).not.toHaveAttribute('aria-describedby')
+    }
   })
 })

@@ -100,8 +100,8 @@ describe('DataTable tree rows', () => {
     const byName = (n: string) => bodyRows().find((r) => within(r).queryByText(n))!
     const firstCell = (n: string) => within(byName(n)).getAllByRole('cell')[0]
     expect(firstCell('Zeta').style.paddingLeft).toBe('')
-    expect(firstCell('Zed-b').style.paddingLeft).toBe('calc(1rem + 1 * 1.5rem)')
-    expect(firstCell('Leaf').style.paddingLeft).toBe('calc(1rem + 2 * 1.5rem)')
+    expect(firstCell('Zed-b').style.paddingLeft).toBe('calc(0.75rem + 1 * 1.5rem)')
+    expect(firstCell('Leaf').style.paddingLeft).toBe('calc(0.75rem + 2 * 1.5rem)')
     expect(within(byName('Leaf')).getAllByRole('cell')[1].style.paddingLeft).toBe('')
   })
 
