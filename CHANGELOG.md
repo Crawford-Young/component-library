@@ -1,5 +1,23 @@
 # @cy/ui
 
+## 0.60.0
+
+### Minor Changes
+
+- 63cf920: `WeekCalendarView`: on touch, once a long press has selected an event, a tap on another timed event
+  adds it to the selection and a tap on a selected one takes it out, where a tap used to open the event. With
+  nothing selected, and on all-day events, a tap opens the event as before. Mouse, pen and keyboard are unchanged.
+  `CalendarEventChip` has a new `tapToSelect` prop for the same behaviour, off by default.
+
+### Patch Changes
+
+- 7aff5ae: `FeedbackWidget`'s screenshot is faster. It now copies only the style properties that can show in a
+  still image (no transitions or logical duplicates, and only the custom properties that inline
+  styles, SVGs and `<style>` elements use) and skips elements that are `display: none`. On a dense
+  calendar week in Chromium at 1280x800 the median capture went from 2.6-3.9 s to 1.0-1.8 s.
+- 7aff5ae: Long chart labels with no spaces now wrap instead of running off the right edge, in `ChartLegend`, the legends and hover cards of `TrendChart` and `StackedBarChart`, and in the `DayTimeline` legend. Chart hover cards are at most 256px (or 65% of the window) wide, a long value wraps before its label does, and the colour swatches keep their size.
+- 7aff5ae: Long lists in `Select`, `DropdownMenu`, `ContextMenu` and their submenus now stop at the edge of the window and scroll. Before, a list taller than the window ran off it and the hidden items could not be reached with the mouse or by touch.
+
 ## 0.59.0
 
 ### Minor Changes
