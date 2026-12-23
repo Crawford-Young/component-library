@@ -875,6 +875,107 @@ describe('multi-select', () => {
     expect(screen.getByRole('dialog', { name: 'Bravo' })).toBeInTheDocument()
   })
 
+  it('a tap opens an event again once the only selected one is deleted', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={EVENTS}
+          dayCount={4}
+          defaultSelectedEventIds={[]}
+          onEventDelete={vi.fn()}
+        />,
+      )
+      tap(chip('Alpha'))
+      fireEvent.pointerDown(chip('Alpha'), { pointerType: 'touch' })
+      act(() => vi.advanceTimersByTime(500))
+      fireEvent.pointerUp(chip('Alpha'), { pointerType: 'touch' })
+      expect(chip('Alpha')).toHaveAccessibleName(/, selected$/)
+      act(() => vi.advanceTimersByTime(500))
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Alpha' })).getByRole('button', {
+          name: 'Delete',
+        }),
+      )
+      tap(chip('Bravo'))
+      expect(screen.getByRole('dialog', { name: 'Bravo' })).toBeInTheDocument()
+      expect(chip('Bravo')).not.toHaveAccessibleName(/selected/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a tap opens an event again once a resync drops the only selected one', () => {
+    const view = (events: CalendarEvent[], resyncToken: number): React.ReactElement => (
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={events}
+        resyncToken={resyncToken}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+      />
+    )
+    const { rerender } = render(view(EVENTS, 1))
+    rerender(view([BRAVO, CHARLIE], 2))
+    tap(chip('Bravo'))
+    expect(screen.getByRole('dialog', { name: 'Bravo' })).toBeInTheDocument()
+    expect(chip('Bravo')).not.toHaveAccessibleName(/selected/)
+  })
+
+  it('while a selection exists, a tap on an all-day event still fires onEventClick', () => {
+    const onChange = vi.fn()
+    const onEventClick = vi.fn()
+    const holiday: CalendarEvent = {
+      id: 'h',
+      title: 'Holiday',
+      start: '2026-05-07T00:00:00',
+      end: '2026-05-08T00:00:00',
+      allDay: true,
+    }
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[...EVENTS, holiday]}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+        onSelectedEventIdsChange={onChange}
+        onEventClick={onEventClick}
+      />,
+    )
+    tap(chip('Holiday'))
+    expect(onEventClick).toHaveBeenCalledExactlyOnceWith(
+      holiday,
+      expect.objectContaining({ source: holiday }),
+    )
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('while a selection exists, a tap on either piece of an overnight event toggles the event', () => {
+    const onChange = vi.fn()
+    const night: CalendarEvent = {
+      id: 'n',
+      title: 'Night shift',
+      start: '2026-05-07T20:00:00',
+      end: '2026-05-08T09:00:00',
+    }
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[ALPHA, night]}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+        onSelectedEventIdsChange={onChange}
+      />,
+    )
+    expect(screen.getAllByRole('button', { name: /^Night shift/ })).toHaveLength(2)
+    tap(chip('Night shift', 1))
+    expect(onChange).toHaveBeenLastCalledWith(['a', 'n'])
+    tap(chip('Night shift', 0))
+    expect(onChange).toHaveBeenLastCalledWith(['a'])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('controlled ids drive the chips; toggles only report', () => {
     const onChange = vi.fn()
     render(

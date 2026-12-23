@@ -1920,6 +1920,29 @@ describe('multi-select (company-ops#33)', () => {
       expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
     })
 
+    it.each([
+      [499, 1],
+      [500, 0],
+    ])('a click %ims after the finger lifts toggles %i times', (wait, toggles) => {
+      vi.useFakeTimers(TIMERS)
+      const { onSelectToggle, trigger } = renderChip({ tapToSelect: true })
+      press(trigger, 'touch')
+      act(() => vi.advanceTimersByTime(wait))
+      fireEvent.click(trigger)
+      expect(onSelectToggle).toHaveBeenCalledTimes(toggles)
+      expect(screen.queryAllByRole('dialog')).toHaveLength(1 - toggles)
+    })
+
+    it('a tap on a chip whose popover is open closes it and selects nothing', () => {
+      const { onSelectToggle, trigger } = renderChip({ tapToSelect: true })
+      fireEvent.click(trigger)
+      expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+      press(trigger, 'touch')
+      fireEvent.click(trigger)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(onSelectToggle).not.toHaveBeenCalled()
+    })
+
     it('Enter after a tap still opens the popover', async () => {
       const { onSelectToggle, onClick, trigger } = renderChip({ tapToSelect: true })
       press(trigger, 'touch')

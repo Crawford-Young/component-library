@@ -188,7 +188,7 @@ export interface WeekCalendarViewProps {
    * `selectedEventIds`, `defaultSelectedEventIds`, `onSelectedEventIdsChange` or
    * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space
    * and a 500ms touch long-press, and on every touch tap on a timed event while a selection exists
-   * (fixed ids with no `onSelectedEventIdsChange` only highlight, so a tap still opens the event); a recurrence or
+   * (not with fixed ids and no `onSelectedEventIdsChange`: a tap then opens the event as before); a recurrence or
    * overnight-overflow instance selects its base event id. Escape and a press on an empty grid cell clear the selection.
    *
    * Dragging a selected event while two or more are selected moves every selected event by the
@@ -1676,7 +1676,8 @@ export function WeekCalendarView({
       use24h,
       selected: selection.isSelected(originalId),
       onSelectToggle: selectionEnabled ? () => toggleSelection(originalId) : undefined,
-      tapToSelect: selectedIds.length > 0 && canChangeSelection,
+      // By event, not by id: a deleted event's id can outlive it in `selectedIds`.
+      tapToSelect: selectedEvents.length > 0 && canChangeSelection,
       onClick:
         onEventClick === undefined
           ? undefined

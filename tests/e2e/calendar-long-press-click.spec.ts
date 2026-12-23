@@ -107,6 +107,24 @@ test.describe('long press select on a 1024px touch screen #280', () => {
     await expect(page.getByRole('dialog', { name: 'Stretch' })).toBeVisible()
   })
 
+  test('a tap on the selected event whose popover is open closes it', async ({ page }) => {
+    await showStory(page)
+    const cdp = await page.context().newCDPSession(page)
+    const target = water(page)
+    const popover = page.getByRole('dialog', { name: 'Water' })
+
+    await tap(cdp, target)
+    await expect(popover).toBeVisible()
+    await longPress(page, cdp, target)
+    const toolbar = page.getByRole('toolbar', { name: 'Selected events' })
+    await expect(toolbar).toContainText('1 selected')
+    await expect(popover).toBeVisible()
+
+    await tap(cdp, target)
+    await expect(popover).toHaveCount(0)
+    await expect(toolbar).toContainText('1 selected')
+  })
+
   test('a cancelled long press stops guarding clicks once its expiry passes', async ({ page }) => {
     await showStory(page)
     const cdp = await page.context().newCDPSession(page)
