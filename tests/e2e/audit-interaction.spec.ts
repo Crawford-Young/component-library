@@ -245,8 +245,11 @@ interface Target {
   readonly id: string
   readonly find: (page: Page) => Locator
   readonly open?: (page: Page) => Promise<void>
-  /** Height with a mouse, which must not change. */
-  readonly fineHeight: number
+  /**
+   * Height with a mouse, which must not change. Left out where the system font sets it (a native
+   * select): then the control must be exactly as tall as it is with no minimum height.
+   */
+  readonly fineHeight?: number
   /** Narrowest it may get on a phone, where that is more than the target size. */
   readonly coarseWidth?: number
 }
@@ -262,7 +265,6 @@ const targets: readonly Target[] = [
     name: 'DataTable rows per page',
     id: 'data-datatable--with-page-size-selector',
     find: (page) => page.getByRole('combobox', { name: 'Rows per page' }),
-    fineHeight: 29,
     // Its content width: narrower clips the chosen value.
     coarseWidth: 56,
   },
@@ -290,7 +292,17 @@ test.describe('targets', () => {
     test(`${target.name} keeps its size with a mouse`, async ({ page }) => {
       await openStory(page, target.id)
       await target.open?.(page)
-      expect((await size(target.find(page))).height).toBe(target.fineHeight)
+      const control = target.find(page)
+      const { height } = await size(control)
+      if (target.fineHeight !== undefined) {
+        expect(height).toBe(target.fineHeight)
+        return
+      }
+      await control.evaluate((el) => {
+        ;(el as HTMLElement).style.minHeight = '0'
+      })
+      expect(height).toBe((await size(control)).height)
+      expect(height).toBeLessThan(COARSE_MIN)
     })
   }
 })
