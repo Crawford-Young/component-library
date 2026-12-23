@@ -300,6 +300,67 @@ describe('createScrollRecorder', () => {
     expect(styleOf(after, 'id="two"')).toContain(SNAP)
   })
 
+  describe('the places of elements left out', () => {
+    const RULES = '<style>.x + .x { filter: blur(9px) }</style>'
+    const HELD = 'style="display:none!important"'
+
+    async function renderBox(inside: string, rules = RULES): Promise<string> {
+      const root = setUp(`<main><div data-box>${inside}</div>${rules}</main>`)
+      const { after } = await render(root)
+      return /<div [^>]*data-box[^>]*>(.*?)<\/div>/.exec(after)![1].replace(/ style="[^!"]*"/g, '')
+    }
+
+    it.each([
+      ['first', '<i data-out></i><b>1</b>', `<i data-out="" ${HELD}></i><b>1</b>`],
+      [
+        'between two',
+        '<b>1</b><i data-out></i><u data-out></u><b>2</b>',
+        `<b>1</b><i data-out="" ${HELD}></i><u data-out="" ${HELD}></u><b>2</b>`,
+      ],
+      ['last', '<b>1</b>text<i data-out></i>', `<b>1</b>text<i data-out="" ${HELD}></i>`],
+      ['alone', '<i data-out></i>', `<i data-out="" ${HELD}></i>`],
+    ])('are held where it was %s', async (_, inside, expected) => {
+      await expect(renderBox(inside)).resolves.toBe(expected)
+    })
+
+    it('are not held without rules of the page to count them', async () => {
+      await expect(renderBox('<i data-out></i><b>1</b>', '')).resolves.toBe('<b>1</b>')
+    })
+
+    it('carry what a rule selects by, and nothing that loads, runs or is private', async () => {
+      const inside = `<img data-out class="a" id="b" aria-label="c" src="https://x.test/d.png"
+        srcset="e.png 2x" onclick="f()" x-on:click="g" @click.outside="h" value="i" alt="j" />`
+      await expect(renderBox(inside)).resolves.toBe(
+        `<img data-out="" class="a" id="b" aria-label="c" ${HELD}></img>`,
+      )
+    })
+
+    it('match `:empty` only if the element did', async () => {
+      await expect(renderBox('<i data-out><!-- a --></i><p data-out>secret</p>')).resolves.toBe(
+        `<i data-out="" ${HELD}></i><p data-out="" ${HELD}>-</p>`,
+      )
+    })
+
+    it('stay valid XML, whatever the names and values', async () => {
+      const root = setUp(`<main>${RULES}<p data-out></p></main>`)
+      const odd = document.createElement('o.p')
+      odd.setAttribute('data-out', 'a"b<c>&\u0001\ud83d\ude00\ud83d')
+      root.append(odd)
+
+      const { after } = await render(root)
+
+      expect(after).toContain(`<span data-out="a&quot;b&lt;c>&amp;    " ${HELD}></span>`)
+    })
+
+    it('come after the web fonts html-to-image embeds in the root', async () => {
+      const root = setUp(`<main><i data-out></i>${RULES}<b>1</b></main>`)
+      const { after } = await render(root, '@font-face { font-family: PF }')
+      expect(after).toMatch(
+        /PF \}<\/style><i data-out="" style="display:none!important"><\/i><style/,
+      )
+    })
+  })
+
   // Computed sizes of a `content-box` leave out the scrollbars, which the clone adds again.
   it.each<[string, string, Geometry, string]>([
     [

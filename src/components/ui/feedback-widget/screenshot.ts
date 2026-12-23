@@ -266,40 +266,6 @@ function isUnpainted(node: Node): boolean {
   )
 }
 
-// Selectors that match by an element's siblings or content.
-const COUNTING_SELECTOR = /:(?:first|last|only|nth|has|empty)|[+~]/i
-
-// Never copied when hidden: html-to-image turns the first two into pictures and rejects when it
-// cannot (no source, or pixels of another site's), and copies what the other two show, not them.
-const LEFT_OUT_WHEN_HIDDEN = new Set(['canvas', 'video', 'iframe', 'slot'])
-
-/**
- * Whether a `<style>` the clone keeps matches elements by their siblings. Leaving a hidden element
- * out would shift such a rule to another element, and could uncover what it masks.
- */
-function countsSiblings(root: HTMLElement): boolean {
-  return Array.from(root.querySelectorAll('style')).some((style) =>
-    COUNTING_SELECTOR.test(style.textContent as string),
-  )
-}
-
-/**
- * Which nodes the clone gets. With `keepHidden`, a hidden element still counts as a sibling, but
- * none of its contents are copied: they can be most of a page.
- */
-function createNodeFilter(keepHidden: boolean): (node: Node) => boolean {
-  const emptied = new WeakSet<Node>()
-  return (node) => {
-    const { parentNode } = node
-    const parent = parentNode instanceof ShadowRoot ? parentNode.host : parentNode
-    if (isWidgetNode(node) || (parent !== null && emptied.has(parent))) return false
-    if (!isUnpainted(node)) return true
-    if (!keepHidden || LEFT_OUT_WHEN_HIDDEN.has((node as Element).localName)) return false
-    emptied.add(node)
-    return true
-  }
-}
-
 /** Draws an SVG data URL as html-to-image's own `toCanvas` does, to the same size and colour. */
 async function rasterize(svg: string, ratio: number, background?: string): Promise<string> {
   const image = new Image()
@@ -343,7 +309,6 @@ async function renderPng(
   const node = root ?? document.body
   const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
   const scroll = createScrollRecorder(node)
-  const isCloned = createNodeFilter(countsSiblings(node))
   refill(stillPictureProperties())
   try {
     const svg = await toSvg(node, {
@@ -353,7 +318,7 @@ async function renderPng(
       onImageErrorHandler: () => undefined,
       includeStyleProperties: styleProperties,
       filter: (child: Node) => {
-        const keep = isCloned(child)
+        const keep = !isWidgetNode(child) && !isUnpainted(child)
         if (keep) scroll.keep(child)
         return keep
       },

@@ -42,6 +42,7 @@ function bands(count: number, width = '100%', css = ''): string {
 const STICKY = `<div style="position:sticky;top:0;z-index:1;flex:none;height:30px;background:#000"></div>`
 const FILL = 'height:100%;box-sizing:border-box;'
 
+const HANGING_URL = '/image-that-never-answers.png'
 const FONT_URL = '/web-font-for-this-spec.woff2'
 const WEB_FONT = `@font-face { font-family: Spec; src: url(${FONT_URL}) } body { font-family: Spec }`
 
@@ -142,11 +143,15 @@ const CASES: Readonly<Record<string, Case>> = {
       `<div data-scroll style="height:300px;overflow:auto">${STICKY}${bands(20)}</div>`,
     scroll: [[0, 190]],
   },
-  'a box after a hidden video and a large hidden part, under a sibling rule': {
+  // Each would make the capture fail, hang or take seconds if it were copied.
+  'a box after many kinds of hidden element, under a sibling rule': {
     html:
-      `<style>.own + .own { background: #f39c12 }</style>` +
+      `<style>.own + .own { background: #f39c12 }.own:first-of-type { background: #000 }</style>` +
       `<video style="display:none"></video>` +
-      `<div style="display:none">${'<p><b>a</b></p>'.repeat(3000)}</div>` +
+      `<div style="display:none" x-on:click="a" @click.outside="b"><o:p>a</o:p></div>` +
+      `<img style="display:none" src="${HANGING_URL}">` +
+      `<input type="hidden" value="&#1;">` +
+      `${'<p style="display:none">a</p>'.repeat(4500)}` +
       `<div class="own"></div><div data-scroll class="own" style="height:300px;overflow:auto">` +
       `${bands(20)}</div>`,
     scroll: [[0, 190]],
@@ -175,6 +180,7 @@ const CASES: Readonly<Record<string, Case>> = {
 }
 
 async function openPage(page: Page, { html, css }: Case, background: string): Promise<void> {
+  await page.route(`**${HANGING_URL}*`, () => undefined)
   // Any bytes do: the font only has to be embedded.
   await page.route(`**${FONT_URL}*`, (route) => route.fulfill({ body: 'x' }))
   await page.setViewportSize(VIEWPORT)
