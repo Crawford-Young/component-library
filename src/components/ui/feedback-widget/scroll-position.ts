@@ -88,7 +88,9 @@ function hasRules(element: Element): boolean {
 function boxWithin(scroller: HTMLElement, child: Element): Box {
   const outer = scroller.getBoundingClientRect()
   const inner = child.getBoundingClientRect()
-  const scale = outer.width / scroller.offsetWidth
+  // `offsetWidth` is a whole number: a difference below one pixel is its rounding, not a transform.
+  const rounded = Math.abs(outer.width - scroller.offsetWidth) < 1
+  const scale = rounded ? 1 : outer.width / scroller.offsetWidth
   const left = (inner.left - outer.left) / scale - scroller.clientLeft + scroller.scrollLeft
   const top = (inner.top - outer.top) / scale - scroller.clientTop + scroller.scrollTop
   return { left, top, right: left + inner.width / scale, bottom: top + inner.height / scale }
@@ -180,13 +182,14 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
       const position = scrolled.get(element)
       const style = getComputedStyle(element)
       // Known limits, drawn from the top as before: single-line inputs, lists of options, vertical
-      // writing modes, flex or grid boxes with no child in flow, and, on a page with a `<style>` in
-      // its body, textareas and any box with no child in flow.
+      // writing modes, a textarea's placeholder, flex or grid boxes with no child in flow, and, on a
+      // page with a `<style>` in its body, textareas and any box with no child in flow.
       if (
         position === undefined ||
         tag.close === tag.start ||
         element.localName === 'select' ||
-        (pageHasRules && element.localName === 'textarea') ||
+        (element.localName === 'textarea' &&
+          (pageHasRules || (element as HTMLTextAreaElement).value === '')) ||
         /^(vertical|sideways)/.test(style.writingMode)
       ) {
         return

@@ -135,6 +135,26 @@ describe('createScrollRecorder', () => {
     },
   )
 
+  it('does not take the rounding of a fractional width for a transform', async () => {
+    const root = setUp(
+      '<div data-scroll style="display: flex"><i style="display: block" data-first></i></div>',
+      [0, 6000],
+    )
+    layOut(root, { offset: [201, 100], client: [201, 100], rect: [0, 0, 200.5, 100] })
+    layOut(root.querySelector('[data-first]')!, { rect: [0, -6000, 40, 10] })
+
+    const { after } = await render(root)
+
+    expect(styleOf(after, 'data-first')).toContain('scroll-margin:-6000px 161px 6090px 0px')
+  })
+
+  it('leaves a scrolled placeholder, which a div would not draw, as it was', async () => {
+    const root = setUp('<div><textarea data-scroll placeholder="a"></textarea></div>', [0, 50])
+    const { before, after } = await render(root)
+
+    expect(after).toBe(before)
+  })
+
   it('leaves a flex box with no child in flow as it was', async () => {
     const { before, after } = await render(
       setUp('<div data-scroll style="display: flex">text</div>', [0, 50]),
