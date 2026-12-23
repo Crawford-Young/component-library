@@ -109,10 +109,17 @@ jobs:
           path: storybook-static/
           retention-days: 1
 
-  e2e:
-    name: E2E Accessibility
+  # Every browser test, split across runners. Starts with the other jobs, not after them.
+  # To change the number of shards, edit only the matrix.
+  e2e-shard:
+    name: E2E shard (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04 # Playwright 1.59 has no chromium build for ubuntu 26.04 (ubuntu-latest since 2026-10)
-    needs: [lint-and-typecheck, test]
+    timeout-minutes: 30
+    strategy:
+      # Let every shard finish, so one failure does not hide another's.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -136,7 +143,7 @@ jobs:
         run: pnpm playwright install chromium --with-deps
 
       - name: Run E2E tests
-        run: pnpm playwright test
+        run: pnpm playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           CI: true
 
@@ -144,6 +151,24 @@ jobs:
         uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
           retention-days: 7
+          # A re-run attempt reuses the run's artifact names.
+          overwrite: true
+
+  # The check name merges wait for. It runs even when a job it needs failed or was cancelled
+  # (`always()`: a skipped check would read as a pass) and passes only when all of them succeeded.
+  e2e:
+    name: E2E Accessibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [lint-and-typecheck, test, e2e-shard]
+    if: always()
+    steps:
+      - name: Require lint, unit tests and every browser shard
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
