@@ -205,6 +205,7 @@ const stories = [
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
   // #345: short chips with room for a second line at hourHeight 100 (light-theme entry below).
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
+  { name: 'WeekCalendarView ChipHeights', id: 'data-weekcalendarview--chip-heights' },
   { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {
     name: 'CalendarEventChip LockedNoCheckbox',
@@ -573,6 +574,7 @@ const lightToneStories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
+  { name: 'WeekCalendarView ChipHeights', id: 'data-weekcalendarview--chip-heights' },
   // #245: the bottom-nav shell at 1280px, light theme.
   { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
   // #568: overflowing static content in the shell's main (focusable scroll region).
