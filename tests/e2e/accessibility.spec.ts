@@ -207,9 +207,14 @@ const stories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   // #344: a one-line chip whose streak wraps away with its time (light and popover entries below).
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  {
+    name: 'CalendarEventChip LongDescriptionReadOnly',
+    id: 'data-calendareventchip--long-description-read-only',
+  },
   // #345: short chips with room for a second line at hourHeight 100 (light-theme entry below).
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   { name: 'WeekCalendarView ChipHeights', id: 'data-weekcalendarview--chip-heights' },
+  { name: 'WeekCalendarView Subtitles', id: 'data-weekcalendarview--subtitles' },
   { name: 'CalendarEventChip CustomLockLabels', id: 'data-calendareventchip--custom-lock-labels' },
   {
     name: 'CalendarEventChip LockedNoCheckbox',
@@ -393,6 +398,7 @@ const stories = [
   { name: 'EmptyPanel Panel', id: 'layout-emptypanel--panel' },
   { name: 'EmptyPanel Compact', id: 'layout-emptypanel--compact' },
   { name: 'Badge Subtle', id: 'display-badge--subtle' },
+  { name: 'Badge LinksAndButtons', id: 'display-badge--links-and-buttons' },
   { name: 'DataTable RightAligned', id: 'data-datatable--right-aligned' },
   { name: 'DataTable PinnedInCard', id: 'data-datatable--pinned-in-card' },
   { name: 'Toggle OnState', id: 'inputs-toggle--on-state' },
@@ -472,6 +478,7 @@ const lightToneStories = [
   { name: 'EmptyPanel Panel', id: 'layout-emptypanel--panel' },
   { name: 'EmptyPanel Compact', id: 'layout-emptypanel--compact' },
   { name: 'Badge Subtle', id: 'display-badge--subtle' },
+  { name: 'Badge LinksAndButtons', id: 'display-badge--links-and-buttons' },
   { name: 'DataTable RightAligned', id: 'data-datatable--right-aligned' },
   { name: 'DataTable PinnedInCard', id: 'data-datatable--pinned-in-card' },
   { name: 'Toggle OnState', id: 'inputs-toggle--on-state' },
@@ -620,8 +627,13 @@ const lightToneStories = [
   // #337: one-line chips give the title its room before the time, light theme.
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  {
+    name: 'CalendarEventChip LongDescriptionReadOnly',
+    id: 'data-calendareventchip--long-description-read-only',
+  },
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   { name: 'WeekCalendarView ChipHeights', id: 'data-weekcalendarview--chip-heights' },
+  { name: 'WeekCalendarView Subtitles', id: 'data-weekcalendarview--subtitles' },
   // #245: the bottom-nav shell at 1280px, light theme.
   { name: 'AppShell WithBottomNav', id: 'layout-appshell--with-bottom-nav' },
   // #568: overflowing static content in the shell's main (focusable scroll region).
@@ -891,6 +903,10 @@ const openPopoverStories = [
   { name: 'WeekCalendarView', id: 'data-weekcalendarview--default' },
   // #344: the popover's streak line.
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  {
+    name: 'CalendarEventChip LongDescriptionReadOnly',
+    id: 'data-calendareventchip--long-description-read-only',
+  },
 ]
 const popoverThemes = [
   { theme: 'dark', hex: '09090b', isDark: true },

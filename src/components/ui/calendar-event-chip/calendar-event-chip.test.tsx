@@ -83,6 +83,47 @@ describe('CalendarEventChip', () => {
     ).toBeInTheDocument()
   })
 
+  it('a drawn subtitle is one line under the title and part of the name', () => {
+    render(
+      <CalendarEventChip
+        event={{ ...event, subtitle: '5 exercises, 45 min', location: 'Room 5' }}
+        style={{ ...style, height: '12%' }}
+      />,
+    )
+    expect(screen.getByText('5 exercises, 45 min')).toHaveClass('truncate')
+    expect(
+      screen.getByRole('button', {
+        name: 'Team standup 5 exercises, 45 min Room 5 , 9:00–9:30 AM',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('a chip with no room for the subtitle leaves it to the popover', async () => {
+    render(
+      <CalendarEventChip
+        event={{ ...event, subtitle: '5 exercises, 45 min' }}
+        style={{ ...style, height: '4%' }}
+      />,
+    )
+    expect(screen.queryByText('5 exercises, 45 min')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Team standup , 9:00–9:30 AM' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('5 exercises, 45 min')
+  })
+
+  it('a blank subtitle draws no line', () => {
+    const { container } = render(
+      <CalendarEventChip
+        event={{ ...event, subtitle: '  ' }}
+        style={{ ...style, height: '12%' }}
+      />,
+    )
+    const withBlank = container.innerHTML
+    const plain = render(<CalendarEventChip event={event} style={{ ...style, height: '12%' }} />)
+    expect(withBlank.replace(/radix-[^"]*/g, '')).toBe(
+      plain.container.innerHTML.replace(/radix-[^"]*/g, ''),
+    )
+  })
+
   it('popover opens on click and shows time range', async () => {
     render(<CalendarEventChip event={event} style={style} />)
     await userEvent.click(screen.getByRole('button', { name: /team standup/i }))

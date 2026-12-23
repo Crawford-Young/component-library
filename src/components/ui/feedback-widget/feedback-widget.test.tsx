@@ -8,11 +8,12 @@ import { getFeedbackCapture } from './capture'
 import { FeedbackWidget, type FeedbackWidgetProps } from './feedback-widget'
 import { FEEDBACK_WIDGET_ATTR } from './screenshot'
 import type { FeedbackContext, FeedbackReport } from './types'
+import { stubDrawing, svgOf } from '../../../../tests/mocks/drawing'
 
 expect.extend(toHaveNoViolations)
 
-const { toPng } = vi.hoisted(() => ({ toPng: vi.fn() }))
-vi.mock('html-to-image', () => ({ toPng }))
+const { toSvg } = vi.hoisted(() => ({ toSvg: vi.fn() }))
+vi.mock('html-to-image', () => ({ toSvg }))
 
 const SHOT = 'data:image/png;base64,iVBORw0KGgo='
 
@@ -93,11 +94,13 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>): Promise<HTM
 }
 
 beforeEach(() => {
-  toPng.mockReset()
-  toPng.mockResolvedValue(SHOT)
+  toSvg.mockReset()
+  toSvg.mockResolvedValue(svgOf('<body></body>', 100, 50))
+  stubDrawing(SHOT)
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -112,7 +115,7 @@ describe('FeedbackWidget — screenshotScope', () => {
 
     await openDialog(user)
 
-    expect(toPng.mock.calls[0]?.[0]).toBe(root())
+    expect(toSvg.mock.calls[0]?.[0]).toBe(root())
   })
 })
 
@@ -220,7 +223,7 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     const page = document.createElement('main')
     document.body.append(page)
 
-    const options = toPng.mock.calls[0]?.[1] as { filter: (node: Node) => boolean }
+    const options = toSvg.mock.calls[0]?.[1] as { filter: (node: Node) => boolean }
 
     // Radix's backdrop: a full-screen fixed layer sharing the dialog's open state.
     expect(overlay).toHaveClass('fixed', 'inset-0')
@@ -276,7 +279,7 @@ describe('FeedbackWidget — trigger and capture lifecycle', () => {
     await user.click(screen.getByRole('button', { name: 'Send report' }))
 
     await screen.findByText('Report sent.')
-    expect(toPng).toHaveBeenCalledTimes(1)
+    expect(toSvg).toHaveBeenCalledTimes(1)
     const report: FeedbackReport = onSubmit.mock.calls[0]![0]
     expect(report.screenshot).toBe(SHOT)
     expect(report.context.console.map((c) => c.message)).toContain('seen by the shared capture')

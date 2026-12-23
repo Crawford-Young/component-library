@@ -80,6 +80,29 @@ export const Default: Story = {
   },
 }
 
+/** With no actions wired, a popover taller than its room is a tab stop, so keys can scroll it. */
+export const LongDescriptionReadOnly: Story = {
+  render: (args) => (
+    <div className="relative h-48 w-56 rounded border">
+      <CalendarEventChip {...args} />
+    </div>
+  ),
+  args: {
+    event: {
+      id: 'long-description',
+      title: 'Quarterly review',
+      start: '2026-05-04T14:00:00',
+      end: '2026-05-04T15:00:00',
+      description: Array.from(
+        { length: 60 },
+        (_, i) => `Agenda item ${i + 1}: results, risks and next steps.`,
+      ).join(' '),
+      color: 'violet',
+    },
+    style: chipStyle,
+  },
+}
+
 export const WithDescription: Story = {
   render: (args) => (
     <div className="relative h-48 w-56 rounded border">

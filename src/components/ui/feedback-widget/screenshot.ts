@@ -1,4 +1,5 @@
 import { SCREENSHOT_FETCH_INIT, openScreenshotWindow } from './capture'
+import { createScrollRecorder, isScrolled } from './scroll-position'
 
 /** Elements carrying this attribute (the widget's own trigger and dialog) are left out of shots. */
 export const FEEDBACK_WIDGET_ATTR = 'data-feedback-widget'
@@ -6,6 +7,9 @@ export const FEEDBACK_WIDGET_ATTR = 'data-feedback-widget'
 // Capped at 2x: sharper than 1x for what the owner sees, still small enough to post through a
 // serverless route body limit.
 const MAX_PIXEL_RATIO = 2
+
+// The longest side of a canvas browsers still draw, and the one html-to-image scales down to.
+const MAX_CANVAS_SIDE = 16384
 
 // A 1x1 transparent PNG: drawn in place of an `<img>` whose fetch fails (CSP `connect-src`, CORS,
 // offline), so one blocked avatar leaves a blank box instead of rejecting the whole capture.
@@ -24,7 +28,8 @@ export interface FeedbackScreenshotOptions {
  * default only the visible viewport (`document.body` shifted by the scroll offset and cropped to
  * the window size, on the page's canvas colour); `{ scope: 'page' }` renders the whole body. Both
  * override a body scroll lock on the clone only; the live page is never modified. A given `root`
- * is always rendered whole, as is. Cloning runs on the main thread: on a dense page the page (and
+ * is always rendered whole, as is. Containers scrolled on their own show their current position in
+ * every case. Cloning runs on the main thread: on a dense page the page (and
  * an open dialog) can stop responding until the clone finishes. The library is a regular
  * dependency (as an optional peer it broke consumer builds that never use the widget: bundlers
  * resolve the import even in unused chunks) loaded with a dynamic `import()` on first capture, so
@@ -78,6 +83,8 @@ function isWidgetNode(node: Node): boolean {
   )
 }
 
+type LibraryOptions = NonNullable<Parameters<typeof import('html-to-image').toSvg>[1]>
+
 // What `getComputedStyle` reports for an unset background.
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 
@@ -109,15 +116,22 @@ const UNLOCKED_BODY: Readonly<Record<string, string>> = {
   overflowY: 'visible',
 }
 
-function viewportOptions(): Partial<Parameters<typeof import('html-to-image').toPng>[1]> {
+/** The overrides, unless the body is a scroller of its own, which has to stay one to be scrolled. */
+function bodyOverflow(): Readonly<Record<string, string>> {
+  return isScrolled(document.body) ? {} : UNLOCKED_BODY
+}
+
+function viewportOptions(): LibraryOptions {
   const body = document.body
-  const { marginLeft, marginTop } = getComputedStyle(body)
+  const { height, marginLeft, marginTop } = getComputedStyle(body)
   return {
     width: window.innerWidth,
     height: window.innerHeight,
     backgroundColor: canvasBackground(),
     style: {
-      ...UNLOCKED_BODY,
+      ...bodyOverflow(),
+      // html-to-image writes the frame's height, which would move the end of a scrolled body.
+      ...(isScrolled(body) ? { height } : {}),
       // html-to-image writes `backgroundColor` onto the root clone; `style` is applied after it,
       // so the body keeps its own colour while the canvas around it gets the page's.
       backgroundColor: getComputedStyle(body).backgroundColor,
@@ -138,7 +152,10 @@ function viewportOptions(): Partial<Parameters<typeof import('html-to-image').to
 // can make stacking or containing blocks, and so do `scroll-snap-*`, `scroll-margin-*` and
 // `scroll-padding-*`, since a snap container starts at its first snap position.
 const MOTION_AND_INPUT_PROPERTY =
-  /^(transition|timeline|view-timeline|trigger-scope|scroll-(behavior|timeline|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
+  /^(transition|trigger-scope|scroll-(behavior|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
+
+// A scroll-driven animation stands where its timeline puts it, so these stay or go together.
+const ANIMATION_PROPERTY = /^(animation|timeline|(scroll|view)-timeline)/
 
 const PHYSICAL_SIDE = { 'block-start': 'top', 'block-end': 'bottom' } as const
 const PHYSICAL_EDGE = { ...PHYSICAL_SIDE, 'inline-start': 'left', 'inline-end': 'right' } as const
@@ -172,8 +189,10 @@ function clonedCssTexts(scope: ParentNode, texts: string[] = []): string[] {
   const own = 'getAttribute' in scope ? [scope as Element] : []
   for (const element of [...own, ...Array.from(scope.querySelectorAll('*'))]) {
     if (element.shadowRoot !== null) clonedCssTexts(element.shadowRoot, texts)
-    if (element instanceof HTMLIFrameElement && element.contentDocument?.body) {
-      clonedCssTexts(element.contentDocument.body, texts)
+    // Not `instanceof`: a frame inside a frame belongs to the outer frame's classes.
+    if (element.localName === 'iframe') {
+      const body = (element as HTMLIFrameElement).contentDocument?.body
+      if (body) clonedCssTexts(body, texts)
     }
     if (element.localName === 'style') {
       texts.push(String(element.textContent))
@@ -213,7 +232,7 @@ function stillPictureProperties(): string[] {
   const animated = texts.some((text) => text.includes('animation'))
   return live.filter((name) => {
     if (name.startsWith('--')) return referenced.has(name)
-    if (name.startsWith('animation')) return animated
+    if (ANIMATION_PROPERTY.test(name)) return animated
     const physical = physicalName(name)
     return !MOTION_AND_INPUT_PROPERTY.test(name) && (physical === name || !listed.has(physical))
   })
@@ -248,26 +267,65 @@ function isUnpainted(node: Node): boolean {
   )
 }
 
+/** Draws an SVG data URL as html-to-image's own `toCanvas` does, to the same size and colour. */
+async function rasterize(svg: string, ratio: number, background?: string): Promise<string> {
+  const image = new Image()
+  await new Promise((resolve, reject) => {
+    image.onload = resolve
+    image.onerror = reject
+    image.decoding = 'async'
+    image.src = svg
+  })
+  await image.decode()
+  await new Promise(requestAnimationFrame)
+  // From the text: the picture's `naturalWidth` is rounded.
+  const [width, height] = Array.from(svg.matchAll(/%20(?:width|height)%3D%22([\d.]+)/g))
+    .slice(0, 2)
+    .map((match) => Number(match[1]) * ratio)
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const longest = Math.max(canvas.width, canvas.height)
+  if (longest > MAX_CANVAS_SIDE) {
+    canvas.width = (canvas.width * MAX_CANVAS_SIDE) / longest
+    canvas.height = (canvas.height * MAX_CANVAS_SIDE) / longest
+  }
+  const context = canvas.getContext('2d') as CanvasRenderingContext2D
+  if (background !== undefined) {
+    context.fillStyle = background
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL()
+}
+
 async function renderPng(
   root: HTMLElement | undefined,
   options: FeedbackScreenshotOptions,
 ): Promise<string> {
-  const { toPng } = await import('html-to-image')
+  const { toSvg } = await import('html-to-image')
   const viewport = root === undefined && (options.scope ?? 'viewport') === 'viewport'
-  const scoped =
-    root !== undefined ? {} : viewport ? viewportOptions() : { style: { ...UNLOCKED_BODY } }
+  const scoped: LibraryOptions =
+    root !== undefined ? {} : viewport ? viewportOptions() : { style: { ...bodyOverflow() } }
+  const node = root ?? document.body
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
+  const scroll = createScrollRecorder(node)
   refill(stillPictureProperties())
   try {
-    return await toPng(root ?? document.body, {
-      pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
+    const svg = await toSvg(node, {
       cacheBust: true,
       fetchRequestInit: SCREENSHOT_FETCH_INIT,
       imagePlaceholder: TRANSPARENT_PIXEL,
       onImageErrorHandler: () => undefined,
       includeStyleProperties: styleProperties,
-      filter: (node: Node) => !isWidgetNode(node) && !isUnpainted(node),
+      filter: (child: Node) => {
+        const keep = !isWidgetNode(child) && !isUnpainted(child)
+        if (keep) scroll.keep(child)
+        return keep
+      },
       ...scoped,
     })
+    return await rasterize(scroll.apply(svg), pixelRatio, scoped.backgroundColor)
   } finally {
     // Whole again, so a consumer's own html-to-image calls, which share the array, miss nothing.
     refill(liveStyleProperties())

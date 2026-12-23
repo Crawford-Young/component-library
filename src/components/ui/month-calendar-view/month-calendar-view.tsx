@@ -65,7 +65,7 @@ export interface MonthCalendarViewProps {
   readonly defaultSelectedEventIds?: readonly string[]
   /** Fires with the next id list whenever the selection changes. */
   readonly onSelectedEventIdsChange?: (ids: readonly string[]) => void
-  /** Rendered above the grid in a `role="toolbar"` while ids are selected. */
+  /** Rendered above the grid in a `role="toolbar"` while a current event is selected. */
   readonly selectionToolbar?: (ctx: EventSelectionContext) => React.ReactNode
   /** Fires once per selected event moved by `moveByDays`, with the shifted event. */
   readonly onEventMove?: (event: CalendarEvent) => void
@@ -320,6 +320,8 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
     const selectedEvents = ids
       .map((id) => localEvents.find((e) => e.id === id))
       .filter((e): e is CalendarEvent => e !== undefined)
+    // By event, not by id: a deleted event's id can outlive it in `ids`.
+    const hasSelectedEvents = selectedEvents.length > 0
 
     // Patch `fn` over the selected events the locked-change gate allows, then report each one.
     const updateSelected = (
@@ -362,7 +364,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
     }
 
     const activate = (event: CalendarEvent, additive: boolean): void => {
-      if (additive || hasSelection) toggle(event.id)
+      if (additive || hasSelectedEvents) toggle(event.id)
       else onEventClick?.(event)
     }
 
@@ -389,7 +391,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
         aria-label={ariaLabel}
         className={cn('relative flex w-full min-w-0 flex-col gap-2', className)}
       >
-        {hasSelection && selectionToolbar ? (
+        {hasSelectedEvents && selectionToolbar ? (
           <div role="toolbar" aria-label="Selected events" className="flex flex-wrap gap-2">
             {selectionToolbar(toolbarCtx)}
           </div>
@@ -426,7 +428,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       outside ? 'bg-muted text-muted-foreground' : 'bg-background',
                     )}
                     onClick={() => {
-                      if (hasSelection) clear()
+                      if (hasSelectedEvents) clear()
                       else onDayClick?.(localDayStart(day))
                     }}
                   >

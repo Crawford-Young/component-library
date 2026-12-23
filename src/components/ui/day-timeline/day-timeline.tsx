@@ -4,6 +4,7 @@ import { cva } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ChartLegend } from '@/components/ui/chart-parts'
+import { ChartSrTable } from '@/components/ui/chart-parts/chart-parts'
 import {
   HOURS_PER_DAY,
   MINUTES_PER_HOUR,
@@ -207,36 +208,18 @@ export const DayTimeline = React.forwardRef<HTMLDivElement, DayTimelineProps>(
             color: colorOf(i),
           }))}
         />
-        <table className="sr-only">
-          <thead>
-            <tr>
-              <th>Day</th>
-              <th>Kind</th>
-              <th>Start</th>
-              <th>End</th>
-            </tr>
-          </thead>
-          <tbody>
-            {drawn.flatMap((d) => [
-              ...d.spans.map((s, i) => (
-                <tr key={`s${d.day}-${i}`}>
-                  <td>{dayFormat(d.day)}</td>
-                  <td>{kindOf(s.kind).kind.label}</td>
-                  <td>{clock(s.startMs)}</td>
-                  <td>{clock(s.endMs)}</td>
-                </tr>
-              )),
-              ...d.marks.map((m, i) => (
-                <tr key={`m${d.day}-${i}`}>
-                  <td>{dayFormat(d.day)}</td>
-                  <td>{m.label}</td>
-                  <td>{clock(m.atMs)}</td>
-                  <td />
-                </tr>
-              )),
-            ])}
-          </tbody>
-        </table>
+        <ChartSrTable
+          headers={['Day', 'Kind', 'Start', 'End']}
+          rows={drawn.flatMap((d) => [
+            ...d.spans.map((s) => [
+              dayFormat(d.day),
+              kindOf(s.kind).kind.label,
+              clock(s.startMs),
+              clock(s.endMs),
+            ]),
+            ...d.marks.map((m) => [dayFormat(d.day), m.label, clock(m.atMs), '']),
+          ])}
+        />
       </div>
     )
   },

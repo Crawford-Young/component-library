@@ -122,9 +122,17 @@ describe('Badge - axe', () => {
   })
 })
 
-describe('Badge destructive hover (#649)', () => {
-  it('hovers to the solid destructive-hover token', () => {
-    render(<Badge variant="destructive">Failed</Badge>)
-    expect(screen.getByText('Failed')).toHaveClass('hover:bg-destructive-hover')
+describe('Badge hover', () => {
+  it.each([
+    ['default', 'bg-accent-hover'],
+    ['secondary', 'bg-secondary/80'],
+    ['destructive', 'bg-destructive-hover'],
+    ['warning', 'bg-warning/80'],
+    ['success', 'bg-success/80'],
+  ] as const)('%s changes on hover only as a link or button', (variant, fill) => {
+    render(<Badge variant={variant}>B</Badge>)
+    const badge = screen.getByText('B')
+    expect(badge).toHaveClass(`[:is(a,button)&]:hover:${fill}`)
+    expect(badge.className).not.toMatch(/(^|\s)hover:/)
   })
 })

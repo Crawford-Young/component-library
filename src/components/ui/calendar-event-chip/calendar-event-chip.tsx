@@ -20,6 +20,7 @@ import {
 import { customColorStyle } from '@/lib/color'
 import { CHILD_FOCUS_BANDS, FOCUS_BANDS, FOCUS_OUTLINE, HAS_HANDOFF } from '@/lib/focus'
 import { MS_PER_MINUTE } from '@/lib/minutes'
+import { useOverflowTabStop } from '@/lib/use-overflow-tab-stop'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
@@ -57,6 +58,15 @@ export type RecurrenceFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 export interface CalendarEvent {
   readonly id: string
   readonly title: string
+  /**
+   * One line of plain text under the title and time, e.g. a workout's "5 exercises, 45 min".
+   * Drawn on a timed chip of 30 minutes or more with room for the line, cut with an ellipsis where
+   * it is too wide; it comes before `location` and `description`. The chip's default popover always
+   * shows it; month pills, the "+N more" list and the all-day row draw only the title. While drawn
+   * it is part of the chip's accessible name, as every visible line is. Display-only: no library
+   * UI edits it, and the event callbacks return it unchanged.
+   */
+  readonly subtitle?: string
   /**
    * Input: any string `new Date()` parses (a `Z` instant, an offset, or offset-less text read as
    * browser-local), always read as an instant. A callback that changes a time emits it as a
@@ -344,7 +354,7 @@ function InlineStreak({
   readonly scaled: boolean
 }): React.JSX.Element {
   return (
-    <span className="ml-1 inline-flex items-center gap-0.5 align-bottom">
+    <span className="ml-1 inline-flex shrink-0 items-center gap-0.5 align-bottom">
       <Flame className={scaled ? 'h-[1em] w-[1em]' : 'h-2.5 w-2.5'} aria-hidden />
       <span aria-hidden>{streak}</span>
       <span className="sr-only">{`${streak}-day streak`}</span>
@@ -595,6 +605,7 @@ export function CalendarEventChip({
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const returnFocus = useReturnFocus(triggerRef)
   const [isEditing, setIsEditing] = React.useState(false)
+  const { ref: popoverRef, tabIndex: popoverTabIndex } = useOverflowTabStop()
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
   const longPressRef = React.useRef<PendingLongPress | null>(null)
   // Set when a long-press toggled the selection: the browser's context menu must not open.
@@ -722,8 +733,18 @@ export function CalendarEventChip({
   const displayHour = startDate.getHours() % 12 || 12
   const displayMin = startDate.getMinutes().toString().padStart(2, '0')
   const displayStartTime = use24h ? fmt24h(startDate) : `${displayHour}:${displayMin}`
-  // Under the title and time, only lines that fit whole: the location, then the description.
-  const detailLines = grid?.detailLines(continuesAllDay ? 0 : 1) ?? Infinity
+  // Under the title and time, only lines that fit whole: the subtitle, the location, then the
+  // description.
+  const lines = grid?.detailLines(continuesAllDay ? 0 : 1) ?? Infinity
+  // A blank subtitle would leave an empty line.
+  const subtitle = event.subtitle?.trim() ? event.subtitle : null
+  // By the drawn height where the grid gives one: an hour is about 4% of a day, but has the room.
+  const showSubtitle =
+    !isShort &&
+    subtitle !== null &&
+    (expanded || grid !== null || (inGrid && heightPct > 10)) &&
+    lines >= 1
+  const detailLines = lines - Number(showSubtitle)
   const showLocation =
     !isShort &&
     event.location !== undefined &&
@@ -784,13 +805,11 @@ export function CalendarEventChip({
   // The sr-only range below already names the start time: the visible start alone is hidden from
   // the name so it is not read twice (#604).
   const startTimeOnly = !continuesAllDay && !showTimeRange && showStartTime
-  // The streak stays in the name, so with one the hidden text gets its own span.
-  const hideWrapper = startTimeOnly && !showStreak ? true : undefined
-  const timeContent = (
-    <>
-      {startTimeOnly && showStreak ? <span aria-hidden="true">{timeText}</span> : timeText}
-      {showStreak && <InlineStreak streak={event.streak!} scaled={scaledText !== undefined} />}
-    </>
+  const hideTime = startTimeOnly ? true : undefined
+  // Under the title it sits beside the time's unbroken span, so a chip too narrow for both keeps
+  // the time. On a one-line chip the two wrap away together.
+  const streakContent = showStreak && (
+    <InlineStreak streak={event.streak!} scaled={scaledText !== undefined} />
   )
 
   return (
@@ -928,8 +947,12 @@ export function CalendarEventChip({
                     )}
                   >
                     <span aria-hidden="true">{'\u200b'}</span>
-                    <span className="inline-block whitespace-nowrap" aria-hidden={hideWrapper}>
-                      {timeContent}
+                    <span
+                      className="inline-block whitespace-nowrap"
+                      aria-hidden={showStreak ? undefined : hideTime}
+                    >
+                      {showStreak ? <span aria-hidden={hideTime}>{timeText}</span> : timeText}
+                      {streakContent}
                     </span>
                   </span>
                 )}
@@ -955,13 +978,15 @@ export function CalendarEventChip({
                       textless,
                     )}
                   >
-                    <span className="shrink-0 whitespace-nowrap" aria-hidden={hideWrapper}>
-                      {timeContent}
+                    <span className="shrink-0 whitespace-nowrap" aria-hidden={hideTime}>
+                      {timeText}
                     </span>
+                    {streakContent}
                   </div>
                 )}
               </>
             )}
+            {showSubtitle && <div className={cn('truncate text-[9px]', textless)}>{subtitle}</div>}
             {showLocation && (
               <div className={cn('truncate text-[9px]', textless)}>{event.location}</div>
             )}
@@ -1012,8 +1037,10 @@ export function CalendarEventChip({
           </button>
         </PopoverTrigger>
         <PopoverContent
+          ref={popoverRef}
+          tabIndex={popoverTabIndex}
           aria-label={isUntitled ? 'Event' : event.title}
-          className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
+          className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           side={placement.side}
           align="start"
           sideOffset={placement.sideOffset}
@@ -1127,7 +1154,10 @@ export function CalendarEventChip({
           ) : (
             <>
               <div className="border-b border-border px-3 pb-2 pt-3">
-                <p className="text-sm font-semibold text-foreground">{event.title}</p>
+                <p className="break-words text-sm font-semibold text-foreground">{event.title}</p>
+                {subtitle !== null && (
+                  <p className="mt-0.5 break-words text-xs text-muted-foreground">{subtitle}</p>
+                )}
               </div>
               <div className="space-y-2 px-3 py-2">
                 <div className="flex items-start gap-2 text-muted-foreground">
@@ -1152,13 +1182,13 @@ export function CalendarEventChip({
                 {event.location !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
                     <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                    <p className="text-xs">{event.location}</p>
+                    <p className="min-w-0 break-words text-xs">{event.location}</p>
                   </div>
                 )}
                 {event.description !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
                     <AlignRight className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                    <p className="text-xs">{event.description}</p>
+                    <p className="min-w-0 break-words text-xs">{event.description}</p>
                   </div>
                 )}
               </div>

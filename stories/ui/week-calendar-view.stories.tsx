@@ -1918,6 +1918,25 @@ const CHIP_HEIGHT_EVENTS: readonly CalendarEvent[] = [
   },
 ]
 
+/** Workouts from 30 minutes to 2 hours: the subtitle is drawn wherever its line fits. */
+export const Subtitles: Story = {
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 7,
+    hourCount: 5,
+    events: [30, 45, 60, 90, 120].map((minutes, i) => ({
+      id: `subtitle-${minutes}`,
+      title: `Workout ${minutes}`,
+      subtitle: `${i + 3} exercises, ${minutes} min, warm-up and stretch included`,
+      start: new Date(2026, 4, 4 + i, 8).toISOString(),
+      end: new Date(2026, 4, 4 + i, 8, minutes).toISOString(),
+      location: minutes === 120 ? `https://example.com/${'longlink'.repeat(15)}` : 'Gym',
+      streak: minutes === 120 ? 12 : undefined,
+      color: 'teal',
+    })),
+  },
+}
+
 export const ChipHeights: Story = {
   parameters: {
     docs: {

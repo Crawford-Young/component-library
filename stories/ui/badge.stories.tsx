@@ -1,3 +1,4 @@
+import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { Badge } from '@/components/ui/badge'
 
@@ -80,5 +81,23 @@ export const AsChildSpan: Story = {
         <span>span badge</span>
       </Badge>
     </button>
+  ),
+}
+
+/** A badge that is itself a link or a button changes colour on hover; a plain label does not. */
+export const LinksAndButtons: Story = {
+  render: () => (
+    <div className="flex flex-wrap gap-2">
+      {(['default', 'secondary', 'destructive', 'warning', 'success'] as const).map((v) => (
+        <React.Fragment key={v}>
+          <Badge asChild variant={v}>
+            <a href="#badge">{v} link</a>
+          </Badge>
+          <Badge asChild variant={v}>
+            <button type="button">{v} button</button>
+          </Badge>
+        </React.Fragment>
+      ))}
+    </div>
   ),
 }
