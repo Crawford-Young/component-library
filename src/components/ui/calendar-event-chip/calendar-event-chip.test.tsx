@@ -1907,6 +1907,19 @@ describe('multi-select (company-ops#33)', () => {
       expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
     })
 
+    it('a click with no press of its own after a long press opens the popover', () => {
+      vi.useFakeTimers(TIMERS)
+      const { onSelectToggle, trigger } = renderChip({ tapToSelect: true })
+      fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(500))
+      fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+      expect(onSelectToggle).toHaveBeenCalledOnce()
+      act(() => vi.advanceTimersByTime(5000))
+      fireEvent.click(trigger)
+      expect(onSelectToggle).toHaveBeenCalledOnce()
+      expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+    })
+
     it('Enter after a tap still opens the popover', async () => {
       const { onSelectToggle, onClick, trigger } = renderChip({ tapToSelect: true })
       press(trigger, 'touch')

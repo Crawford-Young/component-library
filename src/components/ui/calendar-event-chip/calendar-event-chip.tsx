@@ -627,6 +627,7 @@ export function CalendarEventChip({
       timer: setTimeout(() => {
         longPressRef.current = null
         longPressFiredRef.current = true
+        touchPressRef.current = false
         disarmClickGuardRef.current?.()
         disarmClickGuardRef.current = armClickGuard(rootRef.current!.ownerDocument)
         onSelectToggle(event)

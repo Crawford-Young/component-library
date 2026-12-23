@@ -836,6 +836,22 @@ describe('multi-select', () => {
     expect(screen.getByRole('dialog', { name: 'Bravo' })).toBeInTheDocument()
   })
 
+  it('a tap asks the owner of controlled selected ids to add the event', () => {
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        selectedEventIds={['a']}
+        onSelectedEventIdsChange={onChange}
+      />,
+    )
+    tap(chip('Bravo'))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(['a', 'b'])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('while a selection exists, a tap adds or removes an event; otherwise it opens it', () => {
     const onChange = vi.fn()
     render(

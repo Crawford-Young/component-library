@@ -187,7 +187,8 @@ export interface WeekCalendarViewProps {
    * Controlled selected event ids. Multi-select is opt-in: it turns on when any of
    * `selectedEventIds`, `defaultSelectedEventIds`, `onSelectedEventIdsChange` or
    * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space
-   * and a 500ms touch long-press, and on every touch tap on a timed event while a selection exists; a recurrence or
+   * and a 500ms touch long-press, and on every touch tap on a timed event while a selection exists
+   * (fixed ids with no `onSelectedEventIdsChange` only highlight, so a tap still opens the event); a recurrence or
    * overnight-overflow instance selects its base event id. Escape and a press on an empty grid cell clear the selection.
    *
    * Dragging a selected event while two or more are selected moves every selected event by the

@@ -1024,7 +1024,7 @@ export const Selection: Story = {
     docs: {
       description: {
         story:
-          'Multi-select is opt-in via `selectionToolbar`. Ctrl/Cmd+click chips (or long-press on touch, then tap others) to select; the toolbar offers moves, delete and clear through the selection ctx. Escape or a press on an empty cell clears.',
+          'Multi-select is opt-in via `selectionToolbar`. Ctrl/Cmd+click chips (or long-press on touch, then tap other timed events) to select; the toolbar offers moves, delete and clear through the selection ctx. Escape or a press on an empty cell clears.',
       },
     },
   },
