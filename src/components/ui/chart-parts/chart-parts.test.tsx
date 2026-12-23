@@ -2,7 +2,7 @@ import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it } from 'vitest'
-import { ChartLegend, ChartLegendList, type ChartLegendItem } from './chart-parts'
+import { ChartLegend, ChartLegendList, ChartSrTable, type ChartLegendItem } from './chart-parts'
 
 expect.extend(toHaveNoViolations)
 
@@ -84,5 +84,15 @@ describe('ChartLegendList (internal)', () => {
     expect(screen.getByText('Budget').querySelector('span')?.className).toContain(
       'bg-surface-raised',
     )
+  })
+})
+
+describe('ChartSrTable (internal)', () => {
+  it('hides a captioned table through a wrapper, since a table ignores a 1px width', () => {
+    render(<ChartSrTable caption="Spend by week" headers={['Week']} rows={[['Oct 5']]} />)
+    const table = screen.getByRole('table', { name: 'Spend by week' })
+    expect(table).not.toHaveClass('sr-only')
+    expect(table.parentElement).toHaveClass('sr-only')
+    expect(screen.getByRole('cell', { name: 'Oct 5' })).toBeInTheDocument()
   })
 })

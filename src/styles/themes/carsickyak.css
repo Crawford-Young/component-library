@@ -19,7 +19,7 @@
   /* Borders */
   --border: 200 211 196;
   --border-subtle: 226 231 222;
-  --input: 133 128 118; /* control edges: 3.01:1 or more wherever one sits */
+  --input: 133 128 118; /* control edges: 3.01:1 or more on the page, a surface and a hovered table row */
 
   /* Text */
   --foreground: 43 42 38; /* #2B2A26 charcoal */
