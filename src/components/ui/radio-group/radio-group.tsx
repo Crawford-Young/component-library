@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'
 import { cn } from '@/lib/utils'
+import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
 import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
 
 export const RadioGroup = React.forwardRef<
@@ -19,7 +20,8 @@ export const RadioGroupItem = React.forwardRef<
     ref={ref}
     className={cn(
       'aspect-square h-4 w-4 rounded-full border border-input text-accent-text',
-      `${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
+      `${ANY_FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background`,
+      COARSE_HIT_AREA,
       'disabled:cursor-not-allowed disabled:opacity-50',
       'data-[state=checked]:border-accent-text',
       className,

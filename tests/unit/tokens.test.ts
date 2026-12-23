@@ -545,3 +545,61 @@ describe('#649 — contrast pins', () => {
     expect(lightTokens.get('--switch-thumb')).toEqual([255, 255, 255])
   })
 })
+
+// ─── Form control edges and hover text ────────────────────────────────────────
+
+describe('control contrast pins', () => {
+  // Exact values: each is the first step along its hue that clears 3:1 where a control sits, so a
+  // form looks no heavier than it must.
+  it.each([
+    ['light', lightTokens, [143, 143, 145]],
+    ['dark', dark, [105, 105, 113]],
+    ['carsickyak light', cyLight, [133, 128, 118]],
+    ['carsickyak dark', cyDark, [133, 133, 146]],
+  ] as const)('%s: --input is the smallest step past 3:1', (_mode, palette, value) => {
+    expect(palette.get('--input')).toEqual(value)
+  })
+
+  it('leaves --border, which draws dividers and cards, as it was', () => {
+    expect(PALETTES.map(([, palette]) => palette.get('--border'))).toEqual([
+      [228, 228, 231],
+      [39, 39, 42],
+      [200, 211, 196],
+      [70, 70, 77],
+    ])
+  })
+
+  for (const [mode, palette] of PALETTES) {
+    const background = palette.get('--background')!
+    const surface = palette.get('--surface')!
+    const raised = palette.get('--surface-raised')!
+    // A page, a card, and a hovered table row (`surface-raised/50`) on either.
+    const under = {
+      background,
+      surface,
+      'hovered row': composite(raised, background, 0.5),
+      'hovered row on a card': composite(raised, surface, 0.5),
+    }
+
+    it.each(['--input', '--accent-text'] as const)(
+      `${mode}: %s, an unchecked or checked edge, clears 3:1 wherever a control sits`,
+      (token) => {
+        for (const [name, fill] of Object.entries(under)) {
+          expect(contrast(palette.get(token)!, fill), name).toBeGreaterThanOrEqual(3)
+        }
+      },
+    )
+
+    it(`${mode}: the switch thumb clears 3:1 on the off track`, () => {
+      expect(
+        contrast(palette.get('--switch-thumb') ?? [255, 255, 255], palette.get('--input')!),
+      ).toBeGreaterThanOrEqual(3)
+    })
+
+    it(`${mode}: hovered primary text clears 4.5:1 on --accent-hover`, () => {
+      expect(
+        contrast(palette.get('--accent-hover-foreground')!, palette.get('--accent-hover')!),
+      ).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})

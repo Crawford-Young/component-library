@@ -28,7 +28,7 @@ const AccordionTrigger = React.forwardRef<
       className={cn(
         'flex flex-1 items-center justify-between py-4 text-sm font-medium text-foreground',
         'transition-all hover:underline',
-        `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
+        `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background`,
         '[&[data-state=open]>svg]:rotate-180',
         className,
       )}
