@@ -3,6 +3,7 @@ import { DayPicker, type DateRange } from 'react-day-picker'
 import { format } from 'date-fns'
 import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { ANY_FOCUS_OUTLINE, FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL, FORCED_FILL_CHILD, FORCED_FILL_INNER_FOCUS } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
@@ -103,7 +104,7 @@ const CalendarDropdown = ({
                 // Inside the row (the list scrolls, so it clips) and legible on the selected fill.
                 FOCUS_BANDS,
                 opt.value === value
-                  ? 'bg-accent text-accent-foreground font-medium hover:bg-accent-hover hover:text-accent-hover-foreground'
+                  ? `bg-accent text-accent-foreground font-medium hover:bg-accent-hover hover:text-accent-hover-foreground ${FORCED_FILL} ${FORCED_FILL_INNER_FOCUS}`
                   : 'hover:bg-item-hover',
               )}
             >
@@ -149,15 +150,16 @@ const Calendar = ({
         'hover:bg-item-hover hover:text-foreground',
         `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         'aria-selected:opacity-100',
+        FORCED_FILL_CHILD,
       ),
-      selected:
-        'bg-accent text-accent-foreground hover:bg-accent-hover hover:text-accent-hover-foreground rounded-md font-medium',
+      selected: `bg-accent text-accent-foreground hover:bg-accent-hover hover:text-accent-hover-foreground rounded-md font-medium ${FORCED_FILL}`,
       // Gated on aria-selected: a selected today keeps the selected fill's own text colour.
       today: 'font-semibold [&:not([aria-selected])]:text-accent-text',
       outside: '[&:not([aria-selected])]:text-muted-foreground',
       disabled: 'opacity-30 pointer-events-none',
+      // Forced colours: a band top and bottom, joining the filled ends. The cell also has `selected`.
       range_middle:
-        'aria-selected:bg-accent-subtle aria-selected:text-accent-subtle-foreground rounded-none',
+        'aria-selected:bg-accent-subtle aria-selected:text-accent-subtle-foreground rounded-none forced-colors:aria-selected:bg-[color:Canvas] forced-colors:aria-selected:text-[color:CanvasText] forced-colors:aria-selected:shadow-[inset_0_2px_0_0_Highlight,inset_0_-2px_0_0_Highlight]',
       range_start: 'rounded-l-md rounded-r-none',
       range_end: 'rounded-r-md rounded-l-none',
       hidden: 'invisible',

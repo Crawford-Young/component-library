@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import * as React from 'react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
 
 describe('ToggleGroup (single)', () => {
@@ -263,5 +265,141 @@ describe('ToggleGroupItem', () => {
     // Radix ToggleGroup type="single" renders items with role="radio"; disabled sets data-disabled
     const item = screen.getByRole('radio', { name: 'X' })
     expect(item).toHaveAttribute('data-disabled')
+  })
+})
+
+describe('ToggleGroup disallowDeselect', () => {
+  interface RangeProps {
+    readonly value?: string
+    readonly defaultValue?: string
+    readonly disallowDeselect?: boolean
+    readonly onValueChange?: (value: string) => void
+    readonly onItemClick?: () => void
+  }
+  const Range = ({ onItemClick, ...props }: RangeProps): React.JSX.Element => (
+    <ToggleGroup type="single" aria-label="Range" {...props}>
+      <ToggleGroupItem value="day" onClick={onItemClick}>
+        Day
+      </ToggleGroupItem>
+      <ToggleGroupItem value="week">Week</ToggleGroupItem>
+    </ToggleGroup>
+  )
+  const item = (name: string): HTMLElement => screen.getByRole('radio', { name })
+
+  it('uncontrolled: pressing the selected item keeps it selected and reports nothing', async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(<Range defaultValue="day" disallowDeselect onValueChange={onValueChange} />)
+    await user.click(item('Day'))
+    expect(item('Day')).toBeChecked()
+    expect(onValueChange).not.toHaveBeenCalled()
+    await user.click(item('Week'))
+    expect(item('Week')).toBeChecked()
+    expect(item('Day')).not.toBeChecked()
+    expect(onValueChange.mock.calls).toEqual([['week']])
+  })
+
+  it('controlled: pressing the selected item reports nothing', async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(<Range value="day" disallowDeselect onValueChange={onValueChange} />)
+    await user.click(item('Day'))
+    expect(onValueChange).not.toHaveBeenCalled()
+    await user.click(item('Week'))
+    expect(onValueChange.mock.calls).toEqual([['week']])
+  })
+
+  it.each(['{Enter}', ' '])('the keyboard cannot deselect either (%j)', async (key) => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(<Range defaultValue="day" disallowDeselect onValueChange={onValueChange} />)
+    item('Day').focus()
+    await user.keyboard(key)
+    expect(item('Day')).toBeChecked()
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it.each(['click', '{Enter}', ' '])(
+    'holds when a tooltip trigger wraps the item and puts its own data-state on it (%j)',
+    async (press) => {
+      const user = userEvent.setup()
+      const onValueChange = vi.fn()
+      render(
+        <TooltipProvider>
+          <ToggleGroup
+            type="single"
+            defaultValue="day"
+            disallowDeselect
+            onValueChange={onValueChange}
+          >
+            {['day', 'week'].map((value) => (
+              <Tooltip key={value}>
+                <TooltipTrigger asChild>
+                  <ToggleGroupItem value={value}>{value}</ToggleGroupItem>
+                </TooltipTrigger>
+                <TooltipContent>Tip</TooltipContent>
+              </Tooltip>
+            ))}
+          </ToggleGroup>
+        </TooltipProvider>,
+      )
+      const pressItem = async (name: string): Promise<void> => {
+        if (press === 'click') return user.click(item(name))
+        act(() => item(name).focus())
+        return user.keyboard(press)
+      }
+      await pressItem('day')
+      expect(item('day')).toBeChecked()
+      expect(onValueChange).not.toHaveBeenCalled()
+      await pressItem('week')
+      expect(onValueChange.mock.calls).toEqual([['week']])
+    },
+  )
+
+  it('a group with nothing selected yet takes a first selection', async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(<Range disallowDeselect onValueChange={onValueChange} />)
+    await user.click(item('Day'))
+    expect(item('Day')).toBeChecked()
+    expect(onValueChange.mock.calls).toEqual([['day']])
+  })
+
+  it("still calls the item's own onClick, selected or not", async () => {
+    const user = userEvent.setup()
+    const onItemClick = vi.fn()
+    render(<Range defaultValue="day" disallowDeselect onItemClick={onItemClick} />)
+    await user.click(item('Day'))
+    expect(onItemClick).toHaveBeenCalledOnce()
+  })
+
+  it.each([undefined, false])(
+    'without it (%s) a second press deselects, as before',
+    async (off) => {
+      const user = userEvent.setup()
+      const onValueChange = vi.fn()
+      render(<Range defaultValue="day" disallowDeselect={off} onValueChange={onValueChange} />)
+      await user.click(item('Day'))
+      expect(item('Day')).not.toBeChecked()
+      expect(onValueChange.mock.calls).toEqual([['']])
+    },
+  )
+
+  it('does not reach the DOM', () => {
+    // React reports an unknown camelCase attribute instead of writing it.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    render(<Range defaultValue="day" disallowDeselect />)
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
+  it('is a type error with type="multiple"', () => {
+    const multiple = (
+      // @ts-expect-error a multiple group may always be emptied
+      <ToggleGroup type="multiple" disallowDeselect>
+        <ToggleGroupItem value="a">A</ToggleGroupItem>
+      </ToggleGroup>
+    )
+    expect(multiple).toBeDefined()
   })
 })

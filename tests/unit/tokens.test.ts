@@ -517,6 +517,13 @@ describe('#649 — contrast pins', () => {
       }
     })
 
+    // WCAG 1.4.11: the bar is what shows the value. --accent-text on --muted is pinned at 4.5 above.
+    it(`${mode}: the warning Progress bar clears 3:1 on its --muted track`, () => {
+      expect(
+        contrast(palette.get('--warning-text')!, palette.get('--muted')!),
+      ).toBeGreaterThanOrEqual(3)
+    })
+
     it(`${mode}: every --event-* colour carries --event-foreground at 4.5:1`, () => {
       for (const name of EVENT_NAMES) {
         expect(

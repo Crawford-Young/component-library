@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as TabsPrimitive from '@radix-ui/react-tabs'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL_ACTIVE } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 const Tabs = TabsPrimitive.Root
@@ -44,11 +45,12 @@ const tabsTriggerVariants = cva(
           'relative text-muted-foreground',
           'after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:rounded-full after:bg-transparent',
           'data-[state=active]:text-foreground',
-          'data-[state=active]:after:bg-accent',
+          'data-[state=active]:after:bg-accent forced-colors:data-[state=active]:after:bg-[color:Highlight]',
         ],
         pills: [
           'rounded text-muted-foreground',
           'data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs',
+          FORCED_FILL_ACTIVE,
         ],
       },
     },

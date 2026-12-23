@@ -4,15 +4,33 @@ import { type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { toggleVariants } from '@/components/ui/toggle'
 
-type ToggleGroupContextValue = VariantProps<typeof toggleVariants>
+interface ToggleGroupContextValue extends VariantProps<typeof toggleVariants> {
+  readonly disallowDeselect: boolean
+}
 
 const ToggleGroupContext = React.createContext<ToggleGroupContextValue>({
   variant: 'default',
   size: 'default',
+  disallowDeselect: false,
 })
 
+interface SingleSelection {
+  readonly type: 'single'
+  /**
+   * Pressing the selected item does nothing, so a selection can be changed but not cleared:
+   * `onValueChange` is never called with `''`. The group may still start with nothing selected.
+   */
+  readonly disallowDeselect?: boolean
+}
+
+interface MultipleSelection {
+  readonly type: 'multiple'
+  readonly disallowDeselect?: never
+}
+
 type ToggleGroupProps = React.ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Root> &
-  VariantProps<typeof toggleVariants>
+  VariantProps<typeof toggleVariants> &
+  (SingleSelection | MultipleSelection)
 
 /**
  * Roles follow Radix 1.2 (#195): `type="single"` renders a `radiogroup` of `radio` items
@@ -22,21 +40,35 @@ type ToggleGroupProps = React.ComponentPropsWithoutRef<typeof ToggleGroupPrimiti
 const ToggleGroup = React.forwardRef<
   React.ElementRef<typeof ToggleGroupPrimitive.Root>,
   ToggleGroupProps
->(({ className, variant = 'default', size = 'default', children, ...props }, ref) => (
-  <ToggleGroupPrimitive.Root
-    ref={ref}
-    className={cn(
-      'flex items-center justify-center gap-1',
-      props.orientation === 'vertical' && 'flex-col items-stretch',
+>(
+  (
+    {
       className,
-    )}
-    // Radix 1.2 sets only data-orientation; radiogroup and toolbar both take aria-orientation.
-    aria-orientation={props.orientation}
-    {...props}
-  >
-    <ToggleGroupContext.Provider value={{ variant, size }}>{children}</ToggleGroupContext.Provider>
-  </ToggleGroupPrimitive.Root>
-))
+      variant = 'default',
+      size = 'default',
+      disallowDeselect = false,
+      children,
+      ...props
+    },
+    ref,
+  ) => (
+    <ToggleGroupPrimitive.Root
+      ref={ref}
+      className={cn(
+        'flex items-center justify-center gap-1',
+        props.orientation === 'vertical' && 'flex-col items-stretch',
+        className,
+      )}
+      // Radix 1.2 sets only data-orientation; radiogroup and toolbar both take aria-orientation.
+      aria-orientation={props.orientation}
+      {...props}
+    >
+      <ToggleGroupContext.Provider value={{ variant, size, disallowDeselect }}>
+        {children}
+      </ToggleGroupContext.Provider>
+    </ToggleGroupPrimitive.Root>
+  ),
+)
 ToggleGroup.displayName = 'ToggleGroup'
 
 type ToggleGroupItemProps = React.ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Item> &
@@ -45,7 +77,7 @@ type ToggleGroupItemProps = React.ComponentPropsWithoutRef<typeof ToggleGroupPri
 const ToggleGroupItem = React.forwardRef<
   React.ElementRef<typeof ToggleGroupPrimitive.Item>,
   ToggleGroupItemProps
->(({ className, variant, size, ...props }, ref) => {
+>(({ className, variant, size, onClick, ...props }, ref) => {
   const ctx = React.useContext(ToggleGroupContext)
   return (
     <ToggleGroupPrimitive.Item
@@ -57,6 +89,14 @@ const ToggleGroupItem = React.forwardRef<
           className,
         }),
       )}
+      onClick={(event) => {
+        onClick?.(event)
+        // Radix skips its own toggle when the click is already prevented. Not `data-state`: a
+        // `TooltipTrigger asChild` around the item overwrites that with the tooltip's own.
+        if (ctx.disallowDeselect && event.currentTarget.getAttribute('aria-checked') === 'true') {
+          event.preventDefault()
+        }
+      }}
       {...props}
     />
   )

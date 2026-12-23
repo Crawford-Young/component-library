@@ -65,6 +65,11 @@ export interface ListRowProps
   readonly size?: ListRowSize | null
 }
 
+// Forced colours drop the consumer's `has-[[aria-current=true]]:` row background: a line inside the
+// row's edge marks it instead, apart from the main's focus outline outside its own.
+const forcedColorsCurrent =
+  'forced-colors:has-[>[aria-current]:not([aria-current=false])]:outline-2 forced-colors:has-[>[aria-current]:not([aria-current=false])]:-outline-offset-2 forced-colors:has-[>[aria-current]:not([aria-current=false])]:outline-[color:Highlight]'
+
 const mainInteractive = `transition-colors hover:bg-surface-raised ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`
 
 /**
@@ -139,6 +144,7 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
         data-size={resolvedSize}
         className={cn(
           'flex items-center gap-1 rounded',
+          forcedColorsCurrent,
           resolvedSize === 'settings' &&
             'border-b border-border [:not(li)>&:last-child]:border-b-0 [li:last-child>&]:border-b-0',
           className,

@@ -44,6 +44,19 @@ describe('Progress', () => {
   })
 
   it.each([
+    [undefined, 'bg-accent-text'],
+    ['default', 'bg-accent-text'],
+    ['warning', 'bg-warning-text'],
+  ] as const)('tone %s fills the bar with %s', (tone, expectedClass) => {
+    const { container } = render(<Progress value={60} tone={tone} />)
+    const indicator = container.querySelector('[data-radix-progress-indicator]') as HTMLElement
+    expect(indicator).toHaveClass(expectedClass)
+    // One fill in normal rendering; the other `bg-` is the forced-colours variant.
+    expect(indicator.className.match(/(?<!\S)bg-/g)).toHaveLength(1)
+    expect(screen.getByRole('progressbar')).not.toHaveAttribute('tone')
+  })
+
+  it.each([
     [60, undefined, 'translateX(-40%)'],
     [3, 4, 'translateX(-25%)'],
     [150, 200, 'translateX(-25%)'],

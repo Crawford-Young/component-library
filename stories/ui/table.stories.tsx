@@ -104,3 +104,29 @@ export const Simple: Story = {
     </Table>
   ),
 }
+
+/** `data-state="selected"` marks a selected row. */
+export const SelectedRow: Story = {
+  render: () => (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Name</TableHead>
+          <TableHead>Role</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {[
+          { name: 'Alice Johnson', role: 'Admin' },
+          { name: 'Bob Smith', role: 'Editor' },
+          { name: 'Carol White', role: 'Viewer' },
+        ].map((user, i) => (
+          <TableRow key={user.name} data-state={i === 1 ? 'selected' : undefined}>
+            <TableCell className="font-medium">{user.name}</TableCell>
+            <TableCell className="text-muted-foreground">{user.role}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  ),
+}

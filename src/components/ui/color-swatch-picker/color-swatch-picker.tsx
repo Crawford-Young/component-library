@@ -4,6 +4,7 @@ import * as React from 'react'
 
 import { eventColorVariants, type CalendarEventColor } from '@/components/ui/calendar-event-chip'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_SWATCH, FORCED_SWATCH_REST, FORCED_SWATCH_SELECTED } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -83,7 +84,10 @@ export function ColorSwatchPicker({
             SWATCH_SIZE_CLASSES[size],
             'cursor-pointer overflow-visible rounded-full p-0',
             `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`,
-            value === c && 'ring-2 ring-ring ring-offset-1',
+            FORCED_SWATCH,
+            value === c
+              ? `ring-2 ring-ring ring-offset-1 ${FORCED_SWATCH_SELECTED}`
+              : FORCED_SWATCH_REST,
           )}
         />
       ))}
