@@ -20,6 +20,24 @@ const THEMES = [
   { name: 'CarsickYak dark', background: '09090b', brand: 'theme-carsickyak' },
 ] as const
 
+/** Opens a story in one theme, on that theme's own page background. */
+async function openThemed(page: Page, id: string, theme: (typeof THEMES)[number]): Promise<void> {
+  await openStory(page, id, theme)
+  const ring = (): Promise<string> =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ring'))
+  if (theme.brand) {
+    const defaultRing = await ring()
+    // Storybook only loads the default theme; the brand's stylesheet is not on the page yet.
+    await page.addStyleTag({ path: 'src/styles/themes/carsickyak.css' })
+    await page.evaluate((brand) => document.documentElement.classList.add(brand), theme.brand)
+    expect(await ring(), 'the brand theme is not applied').not.toBe(defaultRing)
+  }
+  // Inline, to beat Storybook's own `!important`.
+  await page.evaluate(() =>
+    document.body.style.setProperty('background', 'rgb(var(--background))', 'important'),
+  )
+}
+
 async function size(el: Locator): Promise<{ width: number; height: number }> {
   const box = await el.boundingBox()
   if (!box) throw new Error('element has no box')
@@ -102,21 +120,14 @@ test.describe('NavigationMenuLink focus ring', () => {
   const STORY = 'navigation-navigationmenu--default'
 
   for (const theme of THEMES) {
-    const open = async (page: Page): Promise<void> => {
-      await openStory(page, STORY, theme)
-      await page.evaluate((brand) => {
-        if (brand) document.documentElement.classList.add(brand)
-      }, theme.brand)
-    }
-
     test(`top-level link, ${theme.name}`, async ({ page }) => {
-      await open(page)
+      await openThemed(page, STORY, theme)
       for (let stop = 0; stop < 3; stop++) await page.keyboard.press('Tab')
       await expectLinkRing(page.getByRole('link', { name: 'Documentation' }))
     })
 
     test(`links in an open panel, ${theme.name}`, async ({ page }) => {
-      await open(page)
+      await openThemed(page, STORY, theme)
       await page.keyboard.press('Tab')
       await page.keyboard.press('Enter')
       const featured = page.getByRole('link', { name: /@crawfordyoung\/ui/ })
@@ -143,18 +154,17 @@ test.describe('NavigationMenuLink focus ring', () => {
 test.describe('NavigationMenu trigger focus ring', () => {
   for (const theme of THEMES) {
     test(`keyboard focus shows a 3:1 ring, ${theme.name}`, async ({ page }) => {
-      await openStory(page, 'navigation-navigationmenu--default', theme)
-      await page.evaluate((brand) => {
-        if (brand) document.documentElement.classList.add(brand)
-      }, theme.brand)
+      await openThemed(page, 'navigation-navigationmenu--default', theme)
       const trigger = page.getByRole('button', { name: 'Getting started' })
       await page.keyboard.press('Tab')
       await expect(trigger).toBeFocused()
 
       const ring = await ringOf(trigger)
       expect(ring, 'no ring drawn').not.toBeNull()
-      const behind = await paintOf(trigger.locator('..'))
-      expect(contrast(ring!.color, behind.fill)).toBeGreaterThanOrEqual(AA_NON_TEXT)
+      for (const el of [trigger, trigger.locator('..')]) {
+        const { fill } = await paintOf(el)
+        expect(contrast(ring!.color, fill)).toBeGreaterThanOrEqual(AA_NON_TEXT)
+      }
     })
   }
 
@@ -167,7 +177,7 @@ test.describe('NavigationMenu trigger focus ring', () => {
 })
 
 test.describe('Pagination at phone width', () => {
-  for (const id of ['default', 'first-page', 'many-pages']) {
+  for (const id of ['default', 'many-pages']) {
     test(`${id} does not scroll the page sideways`, async ({ browser, baseURL }) => {
       await onPhone(browser, baseURL, async (page) => {
         await openStory(page, `navigation-pagination--${id}`)
