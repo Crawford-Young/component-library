@@ -38,10 +38,14 @@ function setUp(html: string, scroll: readonly [left: number, top: number] = [0, 
 }
 
 /** Clones `root` with the real html-to-image, applies the positions, and decodes both SVGs. */
-async function render(root: HTMLElement): Promise<{ before: string; after: string }> {
+async function render(
+  root: HTMLElement,
+  fontEmbedCSS?: string,
+): Promise<{ before: string; after: string }> {
   const recorder = createScrollRecorder(root)
   const svg = await toSvg(root, {
     skipFonts: true,
+    fontEmbedCSS,
     includeStyleProperties: ['display'],
     filter: (node) => {
       const keep = !(node instanceof Element && node.hasAttribute('data-out'))
@@ -277,6 +281,23 @@ describe('createScrollRecorder', () => {
     expect(after).toContain('<img')
     expect(after.match(/scroll-snap-type/g)).toHaveLength(1)
     expect(styleOf(after, 'data-scroll')).toContain(SNAP)
+  })
+
+  // html-to-image embeds the page's web fonts as a `<style>` before the root's own children.
+  it.each([
+    ['', 'no style of its own'],
+    ['<style>.own { color: red }</style>', 'a style of its own first'],
+  ])('scrolls the right child on a page with web fonts and %s (%s)', async (own) => {
+    const root = setUp(
+      `<main>${own}<p id="one">a</p><div id="two" data-scroll><p>b</p></div></main>`,
+      [0, 50],
+    )
+
+    const { after } = await render(root, '@font-face { font-family: PF }')
+
+    expect(after).toContain('<style>@font-face')
+    expect(styleOf(after, 'id="one"')).not.toContain(SNAP)
+    expect(styleOf(after, 'id="two"')).toContain(SNAP)
   })
 
   // Computed sizes of a `content-box` leave out the scrollbars, which the clone adds again.

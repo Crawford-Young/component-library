@@ -42,6 +42,9 @@ function bands(count: number, width = '100%', css = ''): string {
 const STICKY = `<div style="position:sticky;top:0;z-index:1;flex:none;height:30px;background:#000"></div>`
 const FILL = 'height:100%;box-sizing:border-box;'
 
+const FONT_URL = '/web-font-for-this-spec.woff2'
+const WEB_FONT = `@font-face { font-family: Spec; src: url(${FONT_URL}) } body { font-family: Spec }`
+
 interface Case {
   readonly html: string
   /** In the page's own stylesheet, which html-to-image does not copy. */
@@ -131,6 +134,23 @@ const CASES: Readonly<Record<string, Case>> = {
       `<div style="display:none"></div><div></div>${bands(20)}</div>`,
     scroll: [[0, 15]],
   },
+  // html-to-image embeds the font in front of the page's own elements.
+  'the second of two boxes on a page with a web font': {
+    css: WEB_FONT,
+    html:
+      `<div style="height:200px;overflow:auto">${bands(9)}</div>` +
+      `<div data-scroll style="height:300px;overflow:auto">${STICKY}${bands(20)}</div>`,
+    scroll: [[0, 190]],
+  },
+  'a box after a hidden video and a large hidden part, under a sibling rule': {
+    html:
+      `<style>.own + .own { background: #f39c12 }</style>` +
+      `<video style="display:none"></video>` +
+      `<div style="display:none">${'<p><b>a</b></p>'.repeat(3000)}</div>` +
+      `<div class="own"></div><div data-scroll class="own" style="height:300px;overflow:auto">` +
+      `${bands(20)}</div>`,
+    scroll: [[0, 190]],
+  },
   'a page body that scrolls itself': {
     css:
       'html { height: 100%; overflow: hidden }' +
@@ -155,6 +175,8 @@ const CASES: Readonly<Record<string, Case>> = {
 }
 
 async function openPage(page: Page, { html, css }: Case, background: string): Promise<void> {
+  // Any bytes do: the font only has to be embedded.
+  await page.route(`**${FONT_URL}*`, (route) => route.fulfill({ body: 'x' }))
   await page.setViewportSize(VIEWPORT)
   await openStory(page, STORY, { background })
   await page.evaluate(

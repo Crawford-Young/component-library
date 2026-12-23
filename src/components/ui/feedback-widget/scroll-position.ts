@@ -37,6 +37,8 @@ type ClonedElement = readonly [element: Element, tag: Tag]
 const OPEN = '%3C'
 const QUOTE = '%22'
 const STYLE_ATTRIBUTE = '%20style%3D%22'
+// The fonts html-to-image embeds. The clone of a page's own `<style>` has a `style` attribute.
+const EMBEDDED_FONTS = '%3Cstyle%3E'
 const XHTML = 'http://www.w3.org/1999/xhtml'
 
 // Comments, CDATA and processing instructions, then tags: a serializer escapes every other `<`
@@ -240,11 +242,14 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
       if (/start|center|end/.test(getComputedStyle(element).scrollSnapAlign)) {
         addStyle(tag, 'scroll-snap-align:none')
       }
-      // The library adds its own elements (pseudo-element styles, `<use>` targets) after these.
+      // The library puts the fonts it embeds before these, in the root only, and its other elements
+      // (pseudo-element styles, `<use>` targets) after them.
+      const fonts = tag.children.length > 0 && svg.startsWith(EMBEDDED_FONTS, tag.children[0].start)
+      const tags = fonts ? tag.children.slice(1) : tag.children
       const children = (kept.get(element) as readonly Element[])
         .filter((child) => kept.has(child))
-        .slice(0, tag.children.length)
-        .map((child, index): ClonedElement => [child, tag.children[index]])
+        .slice(0, tags.length)
+        .map((child, index): ClonedElement => [child, tags[index]])
       for (const [child, childTag] of children) visit(child, childTag)
       // After the children, so that a chosen child's snap area is not reset above.
       scroll(element as HTMLElement, tag, children)

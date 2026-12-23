@@ -467,11 +467,51 @@ describe('captureFeedbackScreenshot — hidden elements', () => {
   // Without it, `:first-child` would match, and so mask or uncover, another element.
   it.each([
     [':first-child', '.a > :first-child { filter: blur(9px) }', true],
+    [':NTH-CHILD, in capitals', '.a > :NTH-CHILD(2) { filter: blur(9px) }', true],
     ['an adjacent sibling', '.b + p { filter: blur(9px) }', true],
     ['a class only', '.b { filter: blur(9px) }', false],
   ])('with rules in the body for %s, keeps a hidden element: %s', async (_, rule, expected) => {
     const html = `<style>${rule}</style><p data-target style="display: none"></p>`
     await expect(kept(html)).resolves.toBe(expected)
+  })
+
+  const COUNTING_RULE = '<style>.b + p { filter: blur(9px) }</style>'
+
+  // Copying one can reject (no source, another site's pixels), and so lose the whole picture.
+  it.each(['video', 'canvas', 'iframe', 'slot'])(
+    'leaves out a hidden <%s> even then',
+    async (name) => {
+      const html = `${COUNTING_RULE}<${name} data-target style="display: none"></${name}>`
+      await expect(kept(html)).resolves.toBe(false)
+    },
+  )
+
+  it('copies a hidden element it keeps for its place without its contents', async () => {
+    document.body.innerHTML = `${COUNTING_RULE}<div style="display: none"><p>x</p></div><p>y</p>`
+    const [, hidden, shown] = document.body.children
+    const host = shown.appendChild(document.createElement('div'))
+    host.style.display = 'none'
+    const shadowed = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('p'))
+    await captureFeedbackScreenshot()
+    const { filter } = toSvg.mock.calls.at(-1)?.[1] as SvgOptions
+
+    expect([hidden, hidden.firstChild!, host, shadowed].map(filter)).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ])
+    expect(filter(shown.firstChild!)).toBe(true)
+  })
+
+  it('copies all of a hidden wrapper of a style element, whose rules apply', async () => {
+    const html = `${COUNTING_RULE}<div style="display: none"><style data-target></style></div>`
+    document.body.innerHTML = html
+    await captureFeedbackScreenshot()
+    const { filter } = toSvg.mock.calls.at(-1)?.[1] as SvgOptions
+    const wrapper = document.body.lastElementChild!
+
+    expect([wrapper, wrapper.firstChild!].map(filter)).toEqual([true, true])
   })
 
   it.each([
