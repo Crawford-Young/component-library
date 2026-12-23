@@ -39,7 +39,7 @@ const REFERENCE_DASH = '6 4'
 // Between recharts' bars (300) and lines (400), so background bars don't hide a band.
 const BAND_Z_INDEX = 350
 const TARGET_SWATCH = 'h-0 w-4 rounded-none border-t-2 border-dashed border-foreground'
-const BAND_SWATCH = 'border border-dashed border-muted-foreground bg-muted-foreground/15'
+const BAND_SWATCH = 'border border-dashed border-muted-foreground bg-muted-foreground/10'
 
 export interface TrendChartSeries {
   readonly key: string
@@ -94,7 +94,7 @@ export interface TrendChartProps extends Omit<React.HTMLAttributes<HTMLDivElemen
    */
   readonly references?: ReadonlyArray<TrendChartReference>
   /**
-   * Where the lines' axis runs. `'zero'` (default) starts it at zero. `'data'` fits it to the line
+   * Where the lines' axis runs. `'zero'` (default) always includes zero. `'data'` fits it to the line
    * values and references, for values in a narrow range such as body weight. The axis then no longer
    * starts at zero, so it suits lines, not the `background` bars, whose own hidden axis stays
    * zero-based.
@@ -300,7 +300,7 @@ export const TrendChart = React.forwardRef<HTMLDivElement, TrendChartProps>(
                     ifOverflow="extendDomain"
                     zIndex={BAND_Z_INDEX}
                     fill="rgb(var(--muted-foreground))"
-                    fillOpacity={0.15}
+                    fillOpacity={0.1}
                     stroke="rgb(var(--muted-foreground))"
                     strokeDasharray={REFERENCE_DASH}
                   />

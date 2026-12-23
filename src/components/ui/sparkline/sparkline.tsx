@@ -54,7 +54,8 @@ const toRuns = (values: SparklineProps['values']): Point[][] => {
   const span = max - min
   const runs: Point[][] = []
   let run: Point[] | null = null
-  values.forEach((value, i) => {
+  // `Array.from` turns array holes into `undefined`; `forEach` alone would skip them.
+  Array.from(values).forEach((value, i) => {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       run = null
       return

@@ -104,6 +104,16 @@ describe('Sparkline', () => {
     expect(dots(container)).toEqual([{ x: 50, y: 50 }])
   })
 
+  it('breaks the line at an array hole', () => {
+    const values = new Array<number>(4)
+    values[0] = 1
+    values[2] = 3
+    values[3] = 1
+    const { container } = render(<Sparkline label="Views" values={values} />)
+    expect(runs(container)).toHaveLength(1)
+    expect(dots(container)).toHaveLength(1)
+  })
+
   it.each([
     ['no values', []],
     ['only gaps', [null, undefined, null]],
