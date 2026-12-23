@@ -1,5 +1,40 @@
 # @cy/ui
 
+## 0.59.0
+
+### Minor Changes
+
+- 54523b1: `ColorSwatchPicker` accepts an `id`, set on the group element.
+- 54523b1: `MobileNav`, `MobileNavTrigger`, `MobileNavContent`, `MobileNavItem` and `MobileNavClose`: a site header's menu for phones. A 44px menu button opens a full-screen list of links below `md` (768px). Links are yours: an `<a href>`, or a framework `Link` through `asChild`; `isActive` marks the current page. `MobileNavClose` makes a brand link in the top row close the menu, `actions` holds controls beside the close button, and `navLabel` names the `<nav>`. The menu closes on a chosen item, Escape, the close button, Back or Forward, and when the viewport reaches `md`. Focus returns to the menu button without scrolling the page, also after an item that leaves the reader there (a button, a new tab, a download, `mailto:`). After an in-page link Tab goes on from its target, and focus your app moved stays where it is.
+- 54523b1: A line sparkline, and targets on `TrendChart`:
+
+  - `Sparkline`: a small inline SVG line for a table cell or list row (`values`, required `label`, `color` 1..6, or `'current'` to take the text colour from a class or `style`), scaled to its own lowest and highest value and sized with `className`. `null`, missing and non-finite values are gaps, a lone value between gaps is a dot, and no values draw a dashed baseline. It ships no recharts.
+  - `TrendChart`: `references` draws horizontal target lines (`{ label, value }`) and bands (`{ label, from, to }`). The axis extends to show them, and each is named with its value in the legend, the `aria-label` and the table caption. Without the prop nothing changes.
+  - `TrendChart`: `yDomain="data"` fits the lines' axis to their values and the references instead of always including zero (the default, unchanged), for narrow-range values such as weight.
+  - `TrendChart`: with `background` set, y-axis labels that fit the 60px axis are no longer cut off. The hidden background axis took their place and pushed them outside the chart.
+  - `TrendChart` and `StackedBarChart`: the screen-reader table no longer makes a phone page scroll sideways. It now sits in a visually hidden wrapper; its cells are unchanged.
+
+- 54523b1: Visible change: `Table` and `DataTable` are denser. A one-line body row is now 48px tall and cells
+  and header cells have 12px side padding (before: 16px all round in cells). Taller content still
+  grows the row. To keep the old look, pass `className="p-4"` to `TableCell` and `className="px-4"`
+  to `TableHead`; in `DataTable`, set `meta: { className: 'px-4 py-4' }` on a column, noting that it
+  reaches the header cell too and that nested tree rows indent from 12px.
+
+  If you already set tighter cells (`p-2`, `py-1`), those rows get taller, up to 48px, because the
+  height is now a class of its own: add `h-10` for a 40px row, or `h-auto` to size to the content.
+
+- 54523b1: `TaskTimeFields` has a new `invalidField` prop (`'start'` or `'end'`) that puts `aria-invalid` and
+  `aria-describedby` on that time input only. Without it both inputs get them, as before. The wrapper
+  is now a `role="group"` only when you pass `aria-labelledby`, and it no longer carries
+  `aria-describedby`, so the message is not read twice.
+
+### Patch Changes
+
+- 54523b1: `Button`'s `default`, `destructive` and `secondary` variants have a border in forced colours (Windows
+  High Contrast), where they used to show as bare text. Nothing changes in normal colours. In
+  forced colours it is 1px and wins over a border width you set yourself (`border-0`, `border-2`); use
+  `forced-colors:border-0` to drop it. A button sized by its text grows 2px there.
+
 ## 0.58.0
 
 ### Minor Changes
