@@ -2,7 +2,7 @@ import * as React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MobileNav,
   MobileNavClose,
@@ -285,6 +285,34 @@ describe('MobileNav', () => {
     expect(latest.mock.calls).toEqual([[false]])
   })
 
+  it.each([
+    ['MobileNavItem', MobileNavItem],
+    ['MobileNavClose', MobileNavClose],
+  ])('reports a double click on a %s, still there while the menu fades, once', (_, Part) => {
+    animateMenu()
+    const onOpenChange = vi.fn()
+    render(
+      <MobileNav defaultOpen onOpenChange={onOpenChange}>
+        <MobileNavContent>
+          <Part>Go</Part>
+        </MobileNavContent>
+      </MobileNav>,
+    )
+    const control = screen.getByText('Go')
+    fireEvent.click(control)
+    fireEvent.click(control)
+    expect(control).toBeInTheDocument()
+    expect(onOpenChange.mock.calls).toEqual([[false]])
+  })
+
+  it('asks again on the next click when the parent kept it open', () => {
+    const onOpenChange = vi.fn()
+    render(<TestNav open onOpenChange={onOpenChange} />)
+    fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
+    expect(onOpenChange.mock.calls).toEqual([[false], [false]])
+  })
+
   it('works where window.matchMedia does not exist (jsdom)', async () => {
     vi.stubGlobal('matchMedia', undefined)
     const user = userEvent.setup()
@@ -416,6 +444,17 @@ describe('MobileNavContent', () => {
     expect(getTrigger()).not.toHaveFocus()
   })
 
+  it('calls the consumer onBlur', () => {
+    const onBlur = vi.fn()
+    render(<TestNav defaultOpen content={{ onBlur }} />)
+    act(() => screen.getByRole('link', { name: 'Projects' }).focus())
+    expect(onBlur).toHaveBeenCalledOnce()
+    expect(onBlur.mock.calls[0]![0]).toHaveProperty(
+      'target',
+      screen.getByRole('button', { name: 'Close menu' }),
+    )
+  })
+
   it('runs onCloseAutoFocus after a chosen link too', async () => {
     const onCloseAutoFocus = vi.fn((event: Event) => {
       event.preventDefault()
@@ -464,7 +503,6 @@ describe('MobileNavItem', () => {
     const calls: string[] = []
     render(
       <MobileNav defaultOpen onOpenChange={(open) => calls.push(`open ${String(open)}`)}>
-        <MobileNavTrigger />
         <MobileNavContent>
           <MobileNavItem href="#a" onClick={() => calls.push('click')}>
             A
@@ -475,8 +513,6 @@ describe('MobileNavItem', () => {
     await user.click(screen.getByRole('link', { name: 'A' }))
     expect(calls).toEqual(['click', 'open false'])
     expect(queryMenu()).not.toBeInTheDocument()
-    await act(settle)
-    expect(getTrigger()).not.toHaveFocus()
   })
 
   it.each(['ctrlKey', 'metaKey', 'shiftKey', 'altKey'])(
@@ -529,7 +565,7 @@ describe('MobileNavItem', () => {
     expect(queryMenu()).not.toBeInTheDocument()
   })
 
-  it('closes from a button rendered with asChild, such as Sign out, as a chosen item', async () => {
+  it('closes from a button rendered with asChild, such as Sign out, and returns focus', async () => {
     const user = userEvent.setup()
     const signOut = vi.fn()
     render(
@@ -547,12 +583,39 @@ describe('MobileNavItem', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(signOut).toHaveBeenCalledOnce()
     expect(queryMenu()).not.toBeInTheDocument()
-    await settle()
-    expect(getTrigger()).not.toHaveFocus()
+    await waitFor(() => expect(getTrigger()).toHaveFocus())
+  })
+
+  it('closes from a button even with a modifier key held, which means nothing to it', () => {
+    const signOut = vi.fn()
+    render(
+      <MobileNav defaultOpen>
+        <MobileNavContent>
+          <MobileNavItem asChild>
+            <button type="button" onClick={signOut}>
+              Sign out
+            </button>
+          </MobileNavItem>
+        </MobileNavContent>
+      </MobileNav>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }), { shiftKey: true })
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(queryMenu()).not.toBeInTheDocument()
   })
 })
 
 describe('MobileNavClose', () => {
+  it('ends a long name in an ellipsis, which a flex container never draws for its own text', () => {
+    render(<MobileNavClose>Acme</MobileNavClose>)
+    expect(screen.getByRole('button', { name: 'Acme' })).toHaveClass(
+      'inline-block',
+      'truncate',
+      // Beside an icon the name is an element, and the consumer's to truncate.
+      'has-[>*]:inline-flex',
+    )
+  })
+
   it('is a button that closes the menu and returns focus, for anything but a link', async () => {
     const user = userEvent.setup()
     const ref = React.createRef<HTMLElement>()
@@ -627,31 +690,35 @@ describe('MobileNavClose', () => {
 })
 
 /*
- * After a link that the app routes itself (its handler prevents the default), Tab must go on from
- * the content. The browser's Tab start is the last focused element; tests/e2e/mobile-nav.spec.ts
- * presses the key.
+ * The browser's Tab start is the last focused element, so these record what was focused;
+ * tests/e2e/mobile-nav.spec.ts presses the key.
  */
-describe('focus after a chosen link', () => {
-  const PAGE = `${window.location.href.split('#')[0]!}#writing`
+describe('focus after a chosen item', () => {
+  const PAGE = window.location.href.split('#')[0]!
 
-  function Page({
-    href,
-    children,
-    onChoose,
-  }: {
-    readonly href?: string
-    readonly children?: React.ReactNode
+  interface HappyWindow {
+    readonly happyDOM: { readonly settings: { readonly navigation: object } }
+  }
+
+  interface PageProps {
+    /** The item's own attributes. */
+    readonly link?: React.ComponentPropsWithoutRef<typeof MobileNavItem>
+    /** The app handles the click itself, as a router's Link does, instead of the browser. */
+    readonly isRouted?: boolean
     readonly onChoose?: () => void
-  }): React.JSX.Element {
+    readonly children?: React.ReactNode
+  }
+
+  function Page({ link, isRouted = false, onChoose, children }: PageProps): React.JSX.Element {
     return (
       <>
         <MobileNav defaultOpen>
           <MobileNavTrigger />
           <MobileNavContent>
             <MobileNavItem
-              href={href}
+              {...link}
               onClick={(event) => {
-                event.preventDefault()
+                if (isRouted) event.preventDefault()
                 onChoose?.()
               }}
             >
@@ -682,10 +749,24 @@ describe('focus after a chosen link', () => {
     await act(settle)
   }
 
+  beforeAll(() => {
+    // Happy DOM would fetch the page a followed link leads to, and take its URL.
+    const { settings } = (window as unknown as HappyWindow).happyDOM
+    Object.assign(settings.navigation, {
+      disableMainFrameNavigation: true,
+      disableChildPageNavigation: true,
+      disableFallbackToSetURL: true,
+    })
+  })
+
   it('keeps the focus the app moved', async () => {
     const heading = React.createRef<HTMLHeadingElement>()
     render(
-      <Page href="/writing" onChoose={() => queueMicrotask(() => heading.current?.focus())}>
+      <Page
+        link={{ href: '/writing' }}
+        isRouted
+        onChoose={() => queueMicrotask(() => heading.current?.focus())}
+      >
         <h1 ref={heading} tabIndex={-1}>
           Writing
         </h1>
@@ -695,22 +776,47 @@ describe('focus after a chosen link', () => {
     expect(screen.getByRole('heading', { name: 'Writing' })).toHaveFocus()
   })
 
-  it('gives back the focus the app moved while the menu still held it', async () => {
-    const heading = React.createRef<HTMLHeadingElement>()
+  it.each([
+    [
+      'a routed link',
+      <a href="/writing" key="link">
+        Go
+      </a>,
+    ],
+    [
+      'a button that opens a search field',
+      <button type="button" key="button">
+        Go
+      </button>,
+    ],
+  ])('gives back the focus the app moved while the menu still held it: %s', async (_, item) => {
+    const field = React.createRef<HTMLInputElement>()
     render(
-      <Page href="/writing" onChoose={() => heading.current?.focus()}>
-        <h1 ref={heading} tabIndex={-1}>
-          Writing
-        </h1>
-      </Page>,
+      <>
+        <MobileNav defaultOpen>
+          <MobileNavTrigger />
+          <MobileNavContent>
+            <MobileNavItem
+              asChild
+              onClick={(event) => {
+                event.preventDefault()
+                field.current?.focus()
+              }}
+            >
+              {item}
+            </MobileNavItem>
+          </MobileNavContent>
+        </MobileNav>
+        <input ref={field} aria-label="Search" />
+      </>,
     )
     await choose()
-    expect(screen.getByRole('heading', { name: 'Writing' })).toHaveFocus()
+    expect(screen.getByLabelText('Search')).toHaveFocus()
   })
 
   it('ignores a focus the open menu refused before the link was chosen', async () => {
     render(
-      <Page href="/writing">
+      <Page link={{ href: '/writing' }} isRouted>
         <input aria-label="Search" />
       </Page>,
     )
@@ -720,26 +826,103 @@ describe('focus after a chosen link', () => {
     expect(screen.getByLabelText('Search')).not.toHaveFocus()
   })
 
-  it.each([PAGE, '#writing'])(
-    'starts Tab at the target of %s and leaves no trace',
-    async (href) => {
+  const LEAVES_READER_HERE: readonly (readonly [string, PageProps['link']])[] = [
+    ['a new tab', { href: '/writing', target: '_blank' }],
+    ['a new tab at an in-page target', { href: '#writing', target: '_blank' }],
+    ['a named window', { href: '/writing', target: 'help' }],
+    ['a mail link', { href: 'mailto:hello@example.com' }],
+    ['a phone link', { href: 'tel:+15550100' }],
+    ['a download', { href: '/cv.pdf', download: 'cv.pdf' }],
+    ['no href', {}],
+  ]
+
+  it.each([
+    ...LEAVES_READER_HERE,
+    ['a #hash with no target', { href: '#missing' }],
+    ['a malformed #hash', { href: '#%E0%A4%A' }],
+  ] as const)('returns to the trigger for %s, which the browser handles', async (_, link) => {
+    render(
+      <Page link={link}>
+        <section id="writing" />
+      </Page>,
+    )
+    await choose()
+    expect(getTrigger()).toHaveFocus()
+  })
+
+  it.each(LEAVES_READER_HERE)(
+    'returns to the trigger for %s, which the app handles',
+    async (_, link) => {
       render(
-        <Page href={href}>
-          <section id="writing" data-testid="target" />
+        <Page link={link} isRouted>
+          <section id="writing" />
         </Page>,
       )
-      const focused = recordFocus()
       await choose()
-      const target = screen.getByTestId('target')
-      expect(focused.at(-1)).toBe(target)
-      expect(target).not.toHaveAttribute('tabindex')
-      expect(document.body).toHaveFocus()
+      expect(getTrigger()).toHaveFocus()
     },
   )
 
+  // Focusing the target here too would run the page's focus handlers for nothing.
+  it.each(['#writing', '#', '#top', '#Top'])(
+    'leaves the Tab start of %s to the browser that follows it',
+    async (href) => {
+      render(
+        <Page link={{ href }}>
+          <section id="writing" />
+        </Page>,
+      )
+      const focused = recordFocus()
+      vi.spyOn(document.body, 'matches').mockReturnValue(false)
+      await choose()
+      expect(focused).toEqual([])
+    },
+  )
+
+  it.each([
+    [`${PAGE}#writing`, { id: 'writing' }],
+    ['#writing', { id: 'writing' }],
+    ['#caf%C3%A9', { id: 'café' }],
+    ['#café', { id: 'café' }],
+    // An id that is itself percent-encoded wins, as in the browser.
+    ['#caf%C3%A9', { id: 'caf%C3%A9' }],
+    ['#100%', { id: '100%' }],
+    ['#a#b', { id: 'a#b' }],
+    ['#top', { id: 'top' }],
+  ])('starts Tab at the target of %s and leaves no trace', async (href, target) => {
+    render(
+      <Page link={{ href }} isRouted>
+        <section {...target} data-testid="target" />
+      </Page>,
+    )
+    const focused = recordFocus()
+    await choose()
+    const section = screen.getByTestId('target')
+    expect(focused.at(-1)).toBe(section)
+    expect(section).not.toHaveAttribute('tabindex')
+    expect(document.body).toHaveFocus()
+  })
+
+  it('finds a target by the name of an anchor, but of nothing else', async () => {
+    render(
+      <Page link={{ href: '#writing' }} isRouted>
+        <input name="writing" />
+        <span
+          ref={(host) => {
+            // React's types no longer have the attribute.
+            if (host) host.innerHTML = '<a name="writing" data-testid="target"></a>'
+          }}
+        />
+      </Page>,
+    )
+    const focused = recordFocus()
+    await choose()
+    expect(focused.at(-1)).toBe(screen.getByTestId('target'))
+  })
+
   it('focuses a target that takes focus', async () => {
     render(
-      <Page href="#writing">
+      <Page link={{ href: '#writing' }} isRouted>
         <h2 id="writing" tabIndex={-1}>
           Writing
         </h2>
@@ -753,11 +936,13 @@ describe('focus after a chosen link', () => {
 
   it.each([
     ['another page', '/writing#writing'],
-    ['a missing target', '#missing'],
-    ['no href, as on a button', undefined],
+    ['a missing target, such as the page of a hash router', '#/missing'],
+    ['a malformed #hash', '#%E0%A4%A'],
+    ['#', '#'],
+    ['#top', '#top'],
   ])('starts Tab at the top of the page for %s', async (_, href) => {
     render(
-      <Page href={href}>
+      <Page link={{ href }} isRouted>
         <section id="writing" />
       </Page>,
     )
@@ -767,5 +952,28 @@ describe('focus after a chosen link', () => {
     await choose()
     expect(focused.at(-1)).toBe(document.body)
     expect(document.body).not.toHaveAttribute('tabindex')
+  })
+
+  it('forgets the choice when the parent opens the menu again', async () => {
+    const item = (
+      <MobileNavItem href="/writing" onClick={(event) => event.preventDefault()}>
+        Go
+      </MobileNavItem>
+    )
+    const nav = (open: boolean): React.JSX.Element => (
+      <MobileNav open={open}>
+        <MobileNavTrigger />
+        <MobileNavContent>{item}</MobileNavContent>
+      </MobileNav>
+    )
+    const { rerender } = render(nav(true))
+    fireEvent.click(screen.getByText('Go'))
+    rerender(nav(false))
+    await act(settle)
+    expect(getTrigger()).not.toHaveFocus()
+    rerender(nav(true))
+    rerender(nav(false))
+    await act(settle)
+    expect(getTrigger()).toHaveFocus()
   })
 })

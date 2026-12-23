@@ -778,6 +778,16 @@ const mobileNavStories = [
     id: 'navigation-mobilenav--brand-and-actions-open',
     scope: '[role="dialog"]',
   },
+  {
+    name: 'MobileNav StayingItems',
+    id: 'navigation-mobilenav--staying-items',
+    scope: '#storybook-root',
+  },
+  {
+    name: 'MobileNav StayingItemsOpen',
+    id: 'navigation-mobilenav--staying-items-open',
+    scope: '[role="dialog"]',
+  },
 ]
 const mobileNavThemes = [
   { theme: 'dark', hex: '09090b', isDark: true, carsickyak: false },

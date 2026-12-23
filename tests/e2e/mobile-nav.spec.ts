@@ -10,6 +10,7 @@ import { openStory } from './story'
 const DEFAULT = 'navigation-mobilenav--default'
 const OPEN = 'navigation-mobilenav--open'
 const BRAND = 'navigation-mobilenav--brand-and-actions'
+const STAYING = 'navigation-mobilenav--staying-items'
 const LONG_LIST = 'navigation-mobilenav--long-list'
 const PHONE = { width: 390, height: 844 }
 /** Exactly Tailwind's `md`: the first width without the menu. */
@@ -216,6 +217,41 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       await expect(trigger(page)).not.toBeFocused()
     })
 
+    // A followed link, then a button, each chosen by keyboard as the finding was.
+    for (const name of ['Docs (new tab)', 'Email us', 'Sign out']) {
+      test(`"${name}" leaves the reader here, so focus returns to the trigger`, async ({
+        page,
+      }) => {
+        await openMenu(page, STAYING)
+        // After the menu, so that Tab from the end of the page is not Tab from its top.
+        await page.evaluate(() => {
+          const tail = document.createElement('button')
+          tail.textContent = 'End of page'
+          document.body.append(tail)
+        })
+        const item = menu(page).getByText(name, { exact: true })
+        const opened = name.startsWith('Docs') ? page.context().waitForEvent('page') : null
+        await item.focus()
+        await page.keyboard.press('Enter')
+        await (await opened)?.close()
+        await expectGone(page)
+        await expect(trigger(page)).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(page.getByRole('link', { name: 'Help' })).toBeFocused()
+      })
+    }
+
+    test('a button that opens a dialog leaves focus in the dialog', async ({ page }) => {
+      await openMenu(page, STAYING)
+      await menu(page).getByRole('button', { name: 'Search' }).click()
+      const field = page.getByRole('textbox', { name: 'Search terms' })
+      await expect(field).toBeFocused()
+      await expect(menu(page)).toHaveCount(0)
+      // Radix hands focus over in a timer after the menu is gone.
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)))
+      await expect(field).toBeFocused()
+    })
+
     test('a click that opens the link elsewhere leaves the menu open', async ({ page }) => {
       await openMenu(page, BRAND)
       const elsewhere: readonly ClickOptions[] = [
@@ -310,3 +346,32 @@ test("the title does not cut a link's focus ring", async ({ page }) => {
   expect(ring).toBeGreaterThan(0)
   expect(room).toBeGreaterThanOrEqual(ring)
 })
+
+for (const width of [390, 320]) {
+  test(`a long brand ends in an ellipsis, clear of the actions, at ${String(width)}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: PHONE.height })
+    await openMenu(page, BRAND)
+    const brand = menu(page).getByRole('link', { name: 'Acme' })
+    const height = (await brand.boundingBox())!.height
+    await brand.evaluate((link) => {
+      link.textContent = 'Acme International Research and Development Company'
+    })
+    const long = page.getByRole('dialog').getByRole('link', { name: /^Acme International/ })
+    const { hidden, style, textRight } = await long.evaluate((link) => {
+      const { display, textOverflow, paddingRight } = getComputedStyle(link)
+      return {
+        hidden: link.scrollWidth - link.clientWidth,
+        style: { display, textOverflow },
+        textRight: link.getBoundingClientRect().right - parseFloat(paddingRight),
+      }
+    })
+    expect(hidden).toBeGreaterThan(0)
+    // `text-overflow` does nothing in a flex container.
+    expect(style).toEqual({ display: 'inline-block', textOverflow: 'ellipsis' })
+    const toggle = (await page.getByRole('button', { name: 'Toggle theme' }).boundingBox())!
+    expect(toggle.x - textRight).toBeGreaterThanOrEqual(8)
+    expect((await long.boundingBox())!.height).toBe(height)
+  })
+}

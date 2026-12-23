@@ -27,9 +27,11 @@ import { cn } from '@/lib/utils'
 /** Tailwind's `md`, matching the `md:hidden` classes below. */
 const DESKTOP_QUERY = '(min-width: 48rem)'
 
-/** The link that closed the menu. */
+/** The item or `MobileNavClose` that closed the menu. */
 interface Choice {
   readonly click: MouseEvent
+  /** False for a button, a new tab, a download or `mailto:`: the reader stays where they are. */
+  readonly navigates: boolean
   /** What an in-page `#hash` link points at. */
   readonly target: HTMLElement | null
 }
@@ -49,25 +51,54 @@ const MobileNavContext = React.createContext<MobileNavContextValue>({
   choiceRef: React.createRef(),
 })
 
-const isLink = (element: HTMLElement): element is HTMLAnchorElement => element.matches('a')
+const isLink = (element: HTMLElement): element is HTMLAnchorElement => element.matches('a[href]')
 
 /** A click that opens or saves a link elsewhere and leaves this page as it is. */
-const isModified = (event: React.MouseEvent): boolean =>
-  event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+const opensElsewhere = (event: React.MouseEvent<HTMLElement>): boolean =>
+  isLink(event.currentTarget) && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
 
-function hashTarget(element: HTMLElement): HTMLElement | null {
-  if (!isLink(element)) return null
-  const [page] = element.href.split('#')
-  const [currentPage] = window.location.href.split('#')
-  // As written: `element.hash` is percent-encoded, an id is not.
-  const id = element.getAttribute('href')?.split('#')[1]
-  return id && page === currentPage ? document.getElementById(id) : null
+/** Whether following the link changes this tab's page, or the place in it. */
+const navigatesTab = (link: HTMLAnchorElement): boolean =>
+  /^(_self|_top|_parent)?$/i.test(link.target) &&
+  !link.hasAttribute('download') &&
+  // Not `mailto:` or `tel:`. A web view may serve the app from a scheme of its own.
+  link.protocol === window.location.protocol
+
+const findTarget = (id: string): HTMLElement | null =>
+  document.getElementById(id) ??
+  Array.from(document.getElementsByName(id)).find((element) => element.matches('a')) ??
+  null
+
+function decodeHash(hash: string): string {
+  try {
+    return decodeURIComponent(hash)
+  } catch {
+    return hash
+  }
 }
 
-const toChoice = (event: React.MouseEvent<HTMLElement>): Choice => ({
-  click: event.nativeEvent,
-  target: hashTarget(event.currentTarget),
-})
+/** The element the browser scrolls to for a `#hash` link of this page; the body for `#top`. */
+function hashTarget(link: HTMLAnchorElement): HTMLElement | null {
+  const [page] = link.href.split('#')
+  const [currentPage] = window.location.href.split('#')
+  // As written: `link.hash` is percent-encoded, an id usually is not.
+  const hash = /#(.*)/.exec(link.getAttribute('href')!)?.[1]
+  if (hash === undefined || page !== currentPage) return null
+  return (
+    findTarget(hash) ??
+    findTarget(decodeHash(hash)) ??
+    (/^(top)?$/i.test(hash) ? document.body : null)
+  )
+}
+
+function toChoice({ currentTarget, nativeEvent }: React.MouseEvent<HTMLElement>): Choice {
+  const navigates = isLink(currentTarget) && navigatesTab(currentTarget)
+  return {
+    click: nativeEvent,
+    navigates,
+    target: navigates ? hashTarget(currentTarget) : null,
+  }
+}
 
 /** Makes `target` the place Tab goes on from, as the browser does when it follows a `#hash`. */
 function startTabAt(target: HTMLElement): void {
@@ -85,7 +116,7 @@ export interface MobileNavProps {
   readonly open?: boolean
   readonly defaultOpen?: boolean
   /**
-   * Also fires when the menu closes itself: a chosen link, Back / Forward, or reaching `md`. The
+   * Also fires when the menu closes itself: a chosen item, Back / Forward, or reaching `md`. The
    * menu is not shown at `md` and up, even if `open` stays true.
    */
   readonly onOpenChange?: (open: boolean) => void
@@ -107,10 +138,14 @@ export function MobileNav({
   const choiceRef = React.useRef<Choice | null>(null)
   // An inline onOpenChange is new each render: read from a ref, it re-runs no effect below.
   const onOpenChangeRef = React.useRef(onOpenChange)
+  const openRef = React.useRef(open)
   React.useEffect(() => {
     onOpenChangeRef.current = onOpenChange
-  }, [onOpenChange])
+    openRef.current = open
+  }, [onOpenChange, open])
   const setOpen = React.useCallback((next: boolean, choice?: Choice): void => {
+    // The second click of a double click, on a menu still showing its exit animation.
+    if (next === openRef.current) return
     choiceRef.current = choice ?? null
     setUncontrolledOpen(next)
     onOpenChangeRef.current?.(next)
@@ -119,6 +154,11 @@ export function MobileNav({
     () => ({ setOpen, isDesktop, triggerRef, choiceRef }),
     [setOpen, isDesktop],
   )
+
+  React.useEffect(() => {
+    // A parent can reopen the menu without `setOpen`.
+    if (open) choiceRef.current = null
+  }, [open])
 
   React.useEffect(() => {
     if (!open) return
@@ -148,7 +188,7 @@ export interface MobileNavTriggerProps extends React.ComponentPropsWithoutRef<'b
   readonly children?: React.ReactNode
 }
 
-/** The 44px menu button. Focus returns to it when the menu closes without a chosen link. */
+/** The 44px menu button. Focus returns to it when the menu closes, unless a link led elsewhere. */
 export const MobileNavTrigger = React.forwardRef<HTMLButtonElement, MobileNavTriggerProps>(
   ({ 'aria-label': ariaLabel = 'Open menu', className, children, ...props }, ref) => {
     const { triggerRef } = React.useContext(MobileNavContext)
@@ -218,7 +258,7 @@ export const MobileNavContent = React.forwardRef<HTMLDivElement, MobileNavConten
       closeRef.current?.focus()
     }
     // The menu takes focus back until it is closed: from a `useLayoutEffect` or `autoFocus` of the
-    // render that closes it, too. Kept, so a chosen link can give it to where the app put it.
+    // render that closes it, too. Kept, so a chosen item can give it to where the app put it.
     const refusedFocusRef = React.useRef<React.FocusEvent | null>(null)
     const handOverFocus = (event: Event): void => {
       onCloseAutoFocus?.(event)
@@ -228,17 +268,16 @@ export const MobileNavContent = React.forwardRef<HTMLDivElement, MobileNavConten
       // Already moved, by the app (a new page's heading) or by the reader.
       if (document.activeElement !== document.body) return
       const choice = choiceRef.current
-      if (choice === null) {
-        triggerRef.current?.focus({ preventScroll: true })
-        return
-      }
       const refused = refusedFocusRef.current
-      if (refused && refused.timeStamp >= choice.click.timeStamp) {
+      if (choice && refused && refused.timeStamp >= choice.click.timeStamp) {
         ;(refused.relatedTarget as HTMLElement).focus({ preventScroll: true })
-      } else if (choice.click.defaultPrevented) {
-        // Not prevented, the browser follows the link and moves its Tab start there itself.
+      } else if (choice?.navigates && choice.click.defaultPrevented) {
         startTabAt(choice.target ?? document.body)
+      } else if (!choice?.target) {
+        // Also after a link the browser follows to another page: it may download a file instead.
+        triggerRef.current?.focus({ preventScroll: true })
       }
+      // Else the browser follows the link to a target in this page and starts Tab there itself.
     }
     if (isDesktop) return null
     return (
@@ -247,7 +286,7 @@ export const MobileNavContent = React.forwardRef<HTMLDivElement, MobileNavConten
         <SheetOverlay className="md:hidden" />
         <DialogPrimitive.Content
           ref={ref}
-          // No description: older Radix versions in our range warn unless this is explicit.
+          // No description: Radix 1.1.15, in our range, warns unless this is explicit.
           aria-describedby={undefined}
           onOpenAutoFocus={startOnClose}
           onCloseAutoFocus={handOverFocus}
@@ -310,8 +349,9 @@ export interface MobileNavItemProps extends React.AnchorHTMLAttributes<HTMLAncho
 }
 
 /**
- * One link. Choosing it closes the menu, whether or not its handler prevents the default. A click
- * that opens it elsewhere (Ctrl, Cmd, Shift, middle button) does not.
+ * One link, or a button through `asChild`. Choosing it closes the menu, whether or not its handler
+ * prevents the default. A click that opens a link elsewhere (Ctrl, Cmd, Shift, middle button) does
+ * not.
  */
 export const MobileNavItem = React.forwardRef<HTMLElement, MobileNavItemProps>(
   ({ isActive = false, asChild = false, className, onClick, ...props }, ref) => {
@@ -332,7 +372,7 @@ export const MobileNavItem = React.forwardRef<HTMLElement, MobileNavItemProps>(
         )}
         onClick={(event) => {
           onClick?.(event)
-          if (!isModified(event)) setOpen(false, toChoice(event))
+          if (!opensElsewhere(event)) setOpen(false, toChoice(event))
         }}
         {...props}
       />
@@ -348,9 +388,9 @@ export interface MobileNavCloseProps extends React.ButtonHTMLAttributes<HTMLButt
 
 /**
  * Closes the menu from outside the list: the brand link in `title`, or a control in `actions`.
- * At least 44px and otherwise unstyled. It closes even when a handler prevents the default, as
- * framework Links do. A link in it closes the menu like a `MobileNavItem`; anything else closes
- * it like the close button, with focus back on the trigger.
+ * At least 44px and otherwise unstyled. A name too long for the row ends in an ellipsis; beside an
+ * icon, put it in a `<span className="truncate">`. It closes and moves focus as a `MobileNavItem`
+ * does, also when a handler prevents the default, as framework Links do.
  */
 export const MobileNavClose = React.forwardRef<HTMLElement, MobileNavCloseProps>(
   ({ asChild = false, className, onClick, ...props }, ref) => {
@@ -361,14 +401,16 @@ export const MobileNavClose = React.forwardRef<HTMLElement, MobileNavCloseProps>
         ref={ref as React.Ref<HTMLButtonElement>}
         type={asChild ? undefined : 'button'}
         className={cn(
-          '-mx-1 inline-flex min-h-11 min-w-11 max-w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg px-1',
+          '-mx-1 inline-block min-h-11 min-w-11 max-w-[calc(100%+0.5rem)] rounded-lg px-1',
+          // Text of its own is centered and ends in an ellipsis: a flex container would cut it.
+          'content-center truncate align-middle',
+          'has-[>*]:inline-flex has-[>*]:items-center has-[>*]:gap-2',
           `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
           className,
         )}
         onClick={(event) => {
           onClick?.(event)
-          if (!isLink(event.currentTarget)) setOpen(false)
-          else if (!isModified(event)) setOpen(false, toChoice(event))
+          if (!opensElsewhere(event)) setOpen(false, toChoice(event))
         }}
         {...props}
       />

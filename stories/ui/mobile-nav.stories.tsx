@@ -1,5 +1,7 @@
 import * as React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import {
   MobileNav,
   MobileNavClose,
@@ -25,7 +27,7 @@ const meta: Meta<typeof MobileNav> = {
     docs: {
       description: {
         component:
-          "A site header's menu for phones: a 44px menu button that opens a full-screen list of links. Choosing a link, Escape, the close button, Back / Forward or growing past `md` closes it. Focus returns to the button, except after a chosen link: then Tab goes on from what the link leads to, and focus your app moved itself stays put. The links are yours: `MobileNavItem` is an `<a>`, or your framework's Link with `asChild`; `isActive` marks the current page with `aria-current`. `MobileNavClose` makes a brand link in `title` close the menu too, and `actions` holds controls beside the close button. At `md` and up neither the button nor the menu is shown, so the header shows its own links there. View at a phone width.",
+          "A site header's menu for phones: a 44px menu button that opens a full-screen list of links. Choosing an item, Escape, the close button, Back / Forward or growing past `md` closes it. Focus returns to the button, except after a link to another place in this tab: then Tab goes on from there. Focus your app moved itself stays put. The links are yours: `MobileNavItem` is an `<a>`, or your framework's Link with `asChild`; `isActive` marks the current page with `aria-current`. `MobileNavClose` makes a brand link in `title` close the menu too, and `actions` holds controls beside the close button. At `md` and up neither the button nor the menu is shown, so the header shows its own links there. View at a phone width.",
       },
       // An open menu covers its whole page, so each docs preview gets its own.
       story: { inline: false, height: '480px' },
@@ -169,3 +171,55 @@ function RouterDemo({
 export const BrandAndActions: Story = { render: () => <RouterDemo /> }
 
 export const BrandAndActionsOpen: Story = { render: () => <RouterDemo defaultOpen /> }
+
+function StayingItemsDemo({
+  defaultOpen = false,
+}: {
+  readonly defaultOpen?: boolean
+}): React.JSX.Element {
+  const [isSearching, setIsSearching] = React.useState(false)
+  const [isSignedIn, setIsSignedIn] = React.useState(true)
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="flex h-16 items-center justify-between border-b border-border px-4">
+        <span className="font-semibold">Acme</span>
+        <MobileNav defaultOpen={defaultOpen}>
+          <MobileNavTrigger />
+          <MobileNavContent title="Acme">
+            <MobileNavItem href="?path=/docs" target="_blank" rel="noreferrer">
+              Docs (new tab)
+            </MobileNavItem>
+            <MobileNavItem href="mailto:hello@example.com">Email us</MobileNavItem>
+            <MobileNavItem asChild>
+              <button type="button" className="w-full" onClick={() => setIsSearching(true)}>
+                Search
+              </button>
+            </MobileNavItem>
+            <MobileNavItem asChild>
+              <button type="button" className="w-full" onClick={() => setIsSignedIn(!isSignedIn)}>
+                {isSignedIn ? 'Sign out' : 'Sign in'}
+              </button>
+            </MobileNavItem>
+          </MobileNavContent>
+        </MobileNav>
+      </header>
+      <main className="space-y-3 px-4 py-6">
+        <p className="text-sm">{isSignedIn ? 'Signed in' : 'Signed out'}</p>
+        <a href="#help" className="text-sm underline">
+          Help
+        </a>
+      </main>
+      <Dialog open={isSearching} onOpenChange={setIsSearching}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Search</DialogTitle>
+          <Input aria-label="Search terms" />
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+/** A new tab, a mail link and buttons: the reader stays on the page, so focus does too. */
+export const StayingItems: Story = { render: () => <StayingItemsDemo /> }
+
+export const StayingItemsOpen: Story = { render: () => <StayingItemsDemo defaultOpen /> }
