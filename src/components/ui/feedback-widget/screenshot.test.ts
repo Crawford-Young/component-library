@@ -406,6 +406,13 @@ describe('captureFeedbackScreenshot — style properties', () => {
     document.body.removeAttribute('style')
   })
 
+  it('skips a cross-origin frame, whose document cannot be read', async () => {
+    document.body.innerHTML = '<iframe srcdoc=""></iframe><p style="color: var(--used)"></p>'
+    Object.defineProperty(document.querySelector('iframe'), 'contentDocument', { value: null })
+
+    await expect(listed(['--used', '--unused'])).resolves.toEqual(['--used'])
+  })
+
   it.each([
     ['an upper-case VAR()', '<svg><rect fill="VAR(--used)" /></svg>', '--used'],
     ['an escaped name', '<svg><rect fill="var(--c\\.5)" /></svg>', '--c.5'],

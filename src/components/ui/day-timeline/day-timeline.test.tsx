@@ -224,6 +224,8 @@ describe('DayTimeline', () => {
   it('exposes spans and marks in an sr-only table', () => {
     render(<DayTimeline days={days} kinds={kinds} />)
     const table = screen.getByRole('table')
+    // A table ignores a 1px width, so the wrapper is what clips.
+    expect(table.parentElement).toHaveClass('sr-only')
     expect(
       within(table)
         .getAllByRole('columnheader')
