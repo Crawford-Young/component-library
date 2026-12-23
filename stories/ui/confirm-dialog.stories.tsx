@@ -105,3 +105,41 @@ function StaysOpenOnFailureDemo(): React.JSX.Element {
 
 /** Controlled, without a trigger. The first try fails and the dialog stays open; the second works. */
 export const StaysOpenOnFailure: Story = { render: () => <StaysOpenOnFailureDemo /> }
+
+const DRAFTS = ['Spring plan', 'Budget', 'Reading list'] as const
+
+function QueueDemo(): React.JSX.Element {
+  const [queue, setQueue] = React.useState<readonly string[]>([])
+  const [deleted, setDeleted] = React.useState<readonly string[]>([])
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <Button
+        variant="outline"
+        onClick={() => {
+          setDeleted([])
+          setQueue(DRAFTS)
+        }}
+      >
+        Review drafts
+      </Button>
+      <p className="text-sm text-muted-foreground">
+        Deleted: {deleted.length === 0 ? 'none' : deleted.join(', ')}
+      </p>
+      <ConfirmDialog
+        open={queue.length > 0}
+        onOpenChange={() => setQueue((rest) => rest.slice(1))}
+        title={`Delete ${queue[0] ?? 'draft'}?`}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        tone="destructive"
+        onConfirm={() => setDeleted((done) => [...done, queue[0]!])}
+      />
+    </div>
+  )
+}
+
+/**
+ * One dialog that asks about several items in turn. A double click or a held Enter answers only the
+ * question it started on.
+ */
+export const Queue: Story = { render: () => <QueueDemo /> }

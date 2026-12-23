@@ -107,6 +107,12 @@ const FILLED: readonly (Pair & {
     on: (p) => p.getByRole('button', { name: 'Bold' }),
     off: (p) => p.getByRole('button', { name: 'Italic' }),
   },
+  {
+    name: 'ToggleGroup inside tooltips',
+    story: 'inputs-togglegroup--with-tooltips',
+    on: (p) => p.getByRole('radio', { name: 'Align left' }),
+    off: (p) => p.getByRole('radio', { name: 'Align center' }),
+  },
   ...(['default', 'outline'] as const).map((variant) => ({
     name: `Toggle ${variant}`,
     story: 'inputs-toggle--on-state',
@@ -242,6 +248,20 @@ for (const { theme, background, colorScheme } of THEMES) {
       const inactive = await pseudoFill(page.getByRole('tab', { name: 'Analytics' }), '::after')
       expect(contrast(active, await canvas(page))).toBeGreaterThanOrEqual(AA_NON_TEXT)
       expect(inactive).toEqual(await canvas(page))
+    })
+
+    test('a selected row keeps its line on a pinned first cell', async ({ page }) => {
+      await openStory(page, 'data-datatable--pinned-in-card', { background })
+      const row = page.locator('#storybook-root tbody tr').first()
+      const checkbox = row.getByRole('checkbox')
+      const cell = row.locator('td').first()
+      expect((await lookOf(cell)).outlineWidth).toBe(0)
+      await checkbox.click()
+      await expect(page.locator('tr[data-state=selected]')).toHaveCount(1)
+      const look = await lookOf(cell)
+      expectOutline(look, look.fill, 'selected')
+      // Drawn inside the cell, or the next cell would cover it.
+      expect(look.outlineOffset).toBeLessThan(0)
     })
 
     test('a current ListRow has a line round the whole row, focus one round its main', async ({

@@ -15,6 +15,9 @@ const toggleVariants = cva(
     // A tint, not the solid accent, so an on toggle does not compete with a primary button. Both
     // variants always have the 1px border, so turning on moves nothing.
     'data-[state=on]:border-accent data-[state=on]:bg-accent-subtle data-[state=on]:text-accent-text',
+    // The same by ARIA state: a `TooltipTrigger asChild` around it overwrites `data-state`.
+    'aria-pressed:border-accent aria-pressed:bg-accent-subtle aria-pressed:text-accent-text',
+    'aria-checked:border-accent aria-checked:bg-accent-subtle aria-checked:text-accent-text',
     FORCED_FILL_ON,
   ],
   {

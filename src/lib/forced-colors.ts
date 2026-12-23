@@ -20,9 +20,15 @@
 export const FORCED_FILL =
   'forced-colors:forced-color-adjust-none forced-colors:border-[color:Highlight] forced-colors:bg-[color:Highlight] forced-colors:text-[color:HighlightText] forced-colors:hover:bg-[color:Highlight] forced-colors:hover:text-[color:HighlightText] forced-colors:focus-visible:outline-[color:CanvasText]'
 
-/** {@link FORCED_FILL} for Radix's `data-state="on"`. */
-export const FORCED_FILL_ON =
-  'forced-colors:data-[state=on]:forced-color-adjust-none forced-colors:data-[state=on]:border-[color:Highlight] forced-colors:data-[state=on]:bg-[color:Highlight] forced-colors:data-[state=on]:text-[color:HighlightText] forced-colors:data-[state=on]:focus-visible:outline-[color:CanvasText]'
+/**
+ * {@link FORCED_FILL} for a toggle: Radix's `data-state="on"`, and the ARIA states for when a
+ * `TooltipTrigger asChild` around it overwrites `data-state`.
+ */
+export const FORCED_FILL_ON = [
+  'forced-colors:data-[state=on]:forced-color-adjust-none forced-colors:data-[state=on]:border-[color:Highlight] forced-colors:data-[state=on]:bg-[color:Highlight] forced-colors:data-[state=on]:text-[color:HighlightText] forced-colors:data-[state=on]:focus-visible:outline-[color:CanvasText]',
+  'forced-colors:aria-pressed:forced-color-adjust-none forced-colors:aria-pressed:border-[color:Highlight] forced-colors:aria-pressed:bg-[color:Highlight] forced-colors:aria-pressed:text-[color:HighlightText] forced-colors:aria-pressed:focus-visible:outline-[color:CanvasText]',
+  'forced-colors:aria-checked:forced-color-adjust-none forced-colors:aria-checked:border-[color:Highlight] forced-colors:aria-checked:bg-[color:Highlight] forced-colors:aria-checked:text-[color:HighlightText] forced-colors:aria-checked:focus-visible:outline-[color:CanvasText]',
+].join(' ')
 
 /** {@link FORCED_FILL} for Radix's `data-state="active"`. */
 export const FORCED_FILL_ACTIVE =

@@ -265,6 +265,42 @@ describe('ConfirmDialog', () => {
     await expectClosed()
   })
 
+  it('answers one question per double click when the parent asks the next one in place', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    render(<Queue onConfirm={onConfirm} />)
+    await user.dblClick(button('Delete'))
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(dialog()).toHaveAccessibleName('Delete b?')
+
+    await user.click(button('Delete'))
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+    await expectClosed()
+  })
+
+  it.each(['Delete', 'Cancel'])('answers one question per held Enter on %s', async (name) => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    render(<Queue onConfirm={onConfirm} />)
+    act(() => button(name).focus())
+    await user.keyboard('{Enter>4/}')
+    expect(onConfirm).toHaveBeenCalledTimes(name === 'Delete' ? 1 : 0)
+    expect(dialog()).toHaveAccessibleName('Delete b?')
+    await user.keyboard('{Escape}')
+    await expectClosed()
+  })
+
+  it('opens once while Enter is held on the trigger', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(<Confirm trigger={<button>Ask</button>} onOpenChange={onOpenChange} />)
+    const trigger = button('Ask')
+    act(() => trigger.focus())
+    await user.keyboard('{Enter>4/}')
+    expect(onOpenChange.mock.calls).toEqual([[true]])
+    expect(dialog()).toBeInTheDocument()
+  })
+
   it('can be escaped when the parent keeps it open after async work', async () => {
     const user = userEvent.setup()
     const work = defer()

@@ -383,6 +383,7 @@ const stories = [
 
   // The app-built components, in both themes. Their results and dialogs are swept further down.
   { name: 'ToggleGroup AlwaysOneSelected', id: 'inputs-togglegroup--always-one-selected' },
+  { name: 'ToggleGroup WithTooltips', id: 'inputs-togglegroup--with-tooltips' },
   { name: 'CopyButton', id: 'inputs-copybutton--default' },
   { name: 'CopyButton Variants', id: 'inputs-copybutton--variants' },
   { name: 'CopyButton IconOnly', id: 'inputs-copybutton--icon-only' },
@@ -392,6 +393,7 @@ const stories = [
   { name: 'ConfirmDialog Destructive', id: 'dialogs-confirmdialog--destructive' },
   { name: 'ConfirmDialog Pending', id: 'dialogs-confirmdialog--pending' },
   { name: 'ConfirmDialog StaysOpenOnFailure', id: 'dialogs-confirmdialog--stays-open-on-failure' },
+  { name: 'ConfirmDialog Queue', id: 'dialogs-confirmdialog--queue' },
 ]
 
 // Framer-motion reveals (ScrollReveal, StaggerReveal) fade opacity 0 -> 1 even under reduced
@@ -669,6 +671,7 @@ const lightToneStories = [
   { name: 'StreakBadge', id: 'display-streakbadge--short' },
   // The app-built components, in both themes. Their results and dialogs are swept further down.
   { name: 'ToggleGroup AlwaysOneSelected', id: 'inputs-togglegroup--always-one-selected' },
+  { name: 'ToggleGroup WithTooltips', id: 'inputs-togglegroup--with-tooltips' },
   { name: 'CopyButton', id: 'inputs-copybutton--default' },
   { name: 'CopyButton Variants', id: 'inputs-copybutton--variants' },
   { name: 'CopyButton IconOnly', id: 'inputs-copybutton--icon-only' },
@@ -678,6 +681,7 @@ const lightToneStories = [
   { name: 'ConfirmDialog Destructive', id: 'dialogs-confirmdialog--destructive' },
   { name: 'ConfirmDialog Pending', id: 'dialogs-confirmdialog--pending' },
   { name: 'ConfirmDialog StaysOpenOnFailure', id: 'dialogs-confirmdialog--stays-open-on-failure' },
+  { name: 'ConfirmDialog Queue', id: 'dialogs-confirmdialog--queue' },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -968,6 +972,7 @@ const confirmDialogStories = [
   { story: 'destructive' },
   { story: 'pending', confirm: 'Disconnect', then: 'Disconnecting…' },
   { story: 'stays-open-on-failure', confirm: 'Remove', then: 'Remove', alert: true },
+  { story: 'queue' },
 ]
 
 for (const { story, confirm, then, alert } of confirmDialogStories) {

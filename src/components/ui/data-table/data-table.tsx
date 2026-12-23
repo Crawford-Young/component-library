@@ -68,6 +68,8 @@ const PINNED = [
   '[@media(hover:hover)]:[tr:hover>&]:bg-[color-mix(in_srgb,rgb(var(--surface-raised)),rgb(var(--panel-surface,var(--background))))]',
   '[tr[data-state=selected]>&]:bg-surface-raised',
   '[tr[data-state=selected]>&]:shadow-[inset_-1px_0_0_rgb(var(--muted-foreground)/0.5)]',
+  // In forced colours the cell covers the row's selected line, so it draws its own.
+  'forced-colors:[tr[data-state=selected]>&]:outline-2 forced-colors:[tr[data-state=selected]>&]:-outline-offset-2 forced-colors:[tr[data-state=selected]>&]:outline-[color:Highlight]',
 ]
 
 const ALIGN_RIGHT = 'text-right tabular-nums'

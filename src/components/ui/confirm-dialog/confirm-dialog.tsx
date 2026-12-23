@@ -31,6 +31,9 @@ export interface ConfirmDialogProps {
    * on reject. The rejection is not reported anywhere, so show or log the error in here (toast,
    * then rethrow). Give work that may hang its own timeout. If this throws instead of returning, the
    * dialog also stays open and usable, and the error is reported as for any event handler.
+   *
+   * Return the promise: a call that returns nothing (TanStack Query's `mutate`, not `mutateAsync`)
+   * counts as finished at once.
    */
   readonly onConfirm: () => void | Promise<unknown>
   /** Controls the dialog, together with `onOpenChange`. Not needed with a `trigger`. */
@@ -49,6 +52,14 @@ interface Run {
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   return typeof (value as PromiseLike<unknown> | null | undefined)?.then === 'function'
+}
+
+/**
+ * A held Enter clicks a focused button again and again. Without this, holding it would confirm the
+ * next question of a parent that keeps the dialog open, or reopen the dialog from its trigger.
+ */
+function ignoreHeldEnter(event: React.KeyboardEvent): void {
+  if (event.repeat && event.key === 'Enter') event.preventDefault()
 }
 
 const PENDING_CLASS = 'aria-disabled:pointer-events-none aria-disabled:opacity-50'
@@ -109,8 +120,10 @@ export function ConfirmDialog({
   function confirm(event: React.MouseEvent): void {
     // Radix closes on click; closing is decided here.
     event.preventDefault()
-    // Still clickable while it fades out, so a double click would confirm twice.
-    if (pending || !isOpen) return
+    // `detail` counts the clicks of a double click: the later ones never confirm, or they would
+    // answer the next question when the parent keeps the dialog open. Keyboard clicks have 0.
+    // `isOpen`: the button stays clickable while the dialog fades out.
+    if (event.detail > 1 || pending || !isOpen) return
     const result: unknown = onConfirm()
     if (!isThenable(result)) {
       changeOpen(false)
@@ -133,7 +146,11 @@ export function ConfirmDialog({
         if (next || !pending) changeOpen(next)
       }}
     >
-      {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
+      {trigger && (
+        <AlertDialogTrigger asChild onKeyDown={ignoreHeldEnter}>
+          {trigger}
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent
         // A phone keeps a 1rem gutter each side; the parts' own box runs edge to edge there.
         className={cn('max-w-[calc(100vw-2rem)] sm:max-w-lg', className)}
@@ -151,7 +168,11 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           {/* aria-disabled, not disabled: a disabled button would drop the keyboard focus. */}
-          <AlertDialogCancel aria-disabled={showsPending || undefined} className={PENDING_CLASS}>
+          <AlertDialogCancel
+            aria-disabled={showsPending || undefined}
+            className={PENDING_CLASS}
+            onKeyDown={ignoreHeldEnter}
+          >
             {cancelLabel}
           </AlertDialogCancel>
           <AlertDialogAction
@@ -162,6 +183,7 @@ export function ConfirmDialog({
               PENDING_CLASS,
             )}
             onClick={confirm}
+            onKeyDown={ignoreHeldEnter}
           >
             {showsPending ? pendingLabel : confirmLabel}
           </AlertDialogAction>

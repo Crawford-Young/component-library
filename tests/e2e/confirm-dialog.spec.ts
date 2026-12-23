@@ -34,3 +34,26 @@ test('on a phone the dialog keeps a gutter on both sides', async ({ page }) => {
   expect(box.x).toBeCloseTo(GUTTER_PX, 0)
   expect(box.x + box.width).toBeCloseTo(PHONE.width - GUTTER_PX, 0)
 })
+
+test.describe('one press answers one question when the next one takes its place', () => {
+  test.beforeEach(async ({ page }) => {
+    await openStory(page, 'dialogs-confirmdialog--queue')
+    await page.getByRole('button', { name: 'Review drafts' }).click()
+    await expect(page.getByRole('alertdialog', { name: 'Delete Spring plan?' })).toBeVisible()
+  })
+
+  test('double click', async ({ page }) => {
+    await page.getByRole('button', { name: 'Delete', exact: true }).dblclick()
+    await expect(page.getByRole('alertdialog', { name: 'Delete Budget?' })).toBeVisible()
+    await expect(page.getByText('Deleted: Spring plan', { exact: true })).toBeAttached()
+  })
+
+  test('held Enter', async ({ page }) => {
+    await page.getByRole('button', { name: 'Delete', exact: true }).focus()
+    // Every `down` after the first is an auto-repeat.
+    for (let press = 0; press < 5; press++) await page.keyboard.down('Enter')
+    await page.keyboard.up('Enter')
+    await expect(page.getByRole('alertdialog', { name: 'Delete Budget?' })).toBeVisible()
+    await expect(page.getByText('Deleted: Spring plan', { exact: true })).toBeAttached()
+  })
+})
