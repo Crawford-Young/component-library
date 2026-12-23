@@ -138,8 +138,20 @@ for (const theme of THEMES) {
           const { text, fill } = await paintOf(target)
           const name = `${id} ${await target.textContent()}`
           expect(contrast(text, fill), name).toBeGreaterThanOrEqual(AA_TEXT)
-          if (!name.endsWith('outline')) expect(fill, name).not.toEqual(resting)
+          expect(fill, name).not.toEqual(resting)
         }
+      }
+    })
+
+    test('Badge: a plain label keeps its fill on hover', async ({ page }) => {
+      await openThemed(page, 'display-badge--all-variants', theme)
+      const badges = page.locator('#storybook-root div > div')
+      await expect(badges).toHaveCount(SOLID_AND_OUTLINE_BADGES)
+      for (const badge of await badges.all()) {
+        await page.mouse.move(0, 0)
+        const resting = (await paintOf(badge)).fill
+        await badge.hover()
+        expect((await paintOf(badge)).fill, `${await badge.textContent()}`).toEqual(resting)
       }
     })
 
@@ -173,10 +185,14 @@ for (const theme of THEMES) {
 }
 
 const NOTE_TONES = 5
+const SOLID_AND_OUTLINE_BADGES = 6
 const HOVERED: readonly Omit<Control, 'name'>[] = [
   { id: 'inputs-button--default', find: (page) => page.getByRole('button') },
   { id: 'inputs-button--secondary', find: (page) => page.getByRole('button') },
-  { id: 'display-badge--all-variants', find: (page) => page.locator('#storybook-root div > div') },
+  {
+    id: 'display-badge--links-and-buttons',
+    find: (page) => page.locator('#storybook-root div > *'),
+  },
 ]
 
 const RINGED: readonly Control[] = [
