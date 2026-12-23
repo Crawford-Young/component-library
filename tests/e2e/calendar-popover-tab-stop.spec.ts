@@ -32,3 +32,13 @@ test('a popover that fits is no tab stop', async ({ page }) => {
   const dialog = await openPopover(page, 'with-description', 'Design review')
   await expect(dialog).toHaveAttribute('tabindex', '-1')
 })
+
+test('the popover box shows a ring when the keyboard focuses it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  await openStory(page, 'data-calendareventchip--long-description-read-only')
+  await page.getByRole('button', { name: /^Quarterly review/ }).focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Quarterly review' })
+  await expect(dialog).toBeFocused()
+  await expect(dialog).toHaveCSS('box-shadow', /0px 0px 0px 2px inset/)
+})

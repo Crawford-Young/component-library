@@ -899,6 +899,10 @@ const openPopoverStories = [
   { name: 'WeekCalendarView', id: 'data-weekcalendarview--default' },
   // #344: the popover's streak line.
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  {
+    name: 'CalendarEventChip LongDescriptionReadOnly',
+    id: 'data-calendareventchip--long-description-read-only',
+  },
 ]
 const popoverThemes = [
   { theme: 'dark', hex: '09090b', isDark: true },

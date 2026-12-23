@@ -320,6 +320,8 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
     const selectedEvents = ids
       .map((id) => localEvents.find((e) => e.id === id))
       .filter((e): e is CalendarEvent => e !== undefined)
+    // By event, not by id: a deleted event's id can outlive it in `ids`.
+    const hasSelectedEvents = selectedEvents.length > 0
 
     // Patch `fn` over the selected events the locked-change gate allows, then report each one.
     const updateSelected = (
@@ -362,8 +364,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
     }
 
     const activate = (event: CalendarEvent, additive: boolean): void => {
-      // By event, not by id: a deleted event's id can outlive it in `ids`.
-      if (additive || selectedEvents.length > 0) toggle(event.id)
+      if (additive || hasSelectedEvents) toggle(event.id)
       else onEventClick?.(event)
     }
 
@@ -390,7 +391,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
         aria-label={ariaLabel}
         className={cn('relative flex w-full min-w-0 flex-col gap-2', className)}
       >
-        {hasSelection && selectionToolbar ? (
+        {hasSelectedEvents && selectionToolbar ? (
           <div role="toolbar" aria-label="Selected events" className="flex flex-wrap gap-2">
             {selectionToolbar(toolbarCtx)}
           </div>
@@ -427,7 +428,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       outside ? 'bg-muted text-muted-foreground' : 'bg-background',
                     )}
                     onClick={() => {
-                      if (hasSelection) clear()
+                      if (hasSelectedEvents) clear()
                       else onDayClick?.(localDayStart(day))
                     }}
                   >
