@@ -48,10 +48,11 @@ export interface DataTableColumnMeta {
   readonly className?: string
 }
 
-// A 24px button whose margins leave its 16px icon where it was. To a finger it is 44px: the row is
-// tall enough to hold that, and the label moves right (the leaf spacer matches) so it is not covered.
+// A 24px button whose margins keep its 16px icon on the cell's text edge. To a finger it is 44px:
+// the row is tall enough to hold that, it starts 2px inside the cell so the scroll frame does not
+// clip its focus ring, and the label moves right (the leaf spacer matches) so it is not covered.
 const EXPANDER =
-  '-m-1 mr-0 inline-flex size-6 items-center justify-center align-middle [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:-ml-3 [@media(pointer:coarse)]:mr-1 [@media(pointer:coarse)]:size-11'
+  '-m-1 mr-0 inline-flex size-6 items-center justify-center align-middle [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:-ml-2.5 [@media(pointer:coarse)]:mr-1 [@media(pointer:coarse)]:size-11'
 
 /**
  * Pinned cells need an opaque background to cover what scrolls under them, so each of the row's
@@ -290,7 +291,7 @@ export function DataTable<TData>({
                       {isTree && index === 0 && !row.getCanExpand() && (
                         <span
                           aria-hidden="true"
-                          className="mr-1 inline-block size-4 align-middle [@media(pointer:coarse)]:mr-5"
+                          className="mr-1 inline-block size-4 align-middle [@media(pointer:coarse)]:mr-5.5"
                         />
                       )}
                       {isTree && index === 0 && row.getCanExpand() && (

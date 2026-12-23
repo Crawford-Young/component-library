@@ -27,7 +27,10 @@ export interface TaskTimeFieldsProps {
    * which would read the message a second time.
    */
   readonly 'aria-describedby'?: string
-  /** Which time the error is about. Omitted, both inputs get `aria-invalid` / `aria-describedby`. */
+  /**
+   * Which time the error is about: only that input gets `aria-invalid` / `aria-describedby`, which
+   * you still pass. Omitted, both inputs get them.
+   */
   readonly invalidField?: 'start' | 'end'
 }
 

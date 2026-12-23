@@ -11,6 +11,7 @@ const STORIES = [
 const ROW_HEIGHT = 48
 const BORDER = 1
 const SIDE_PADDING = 12
+const FOCUS_RING = 2
 
 interface Column {
   readonly head: number
@@ -52,6 +53,21 @@ function readColumns(page: Page): Promise<Column[]> {
   })
 }
 
+/** Where the given text starts in the table body. */
+function textLeft(page: Page, text: string): Promise<number> {
+  return page.evaluate((wanted) => {
+    const body = document.querySelector('#storybook-root tbody')!
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      if (node.textContent!.trim() !== wanted) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return range.getBoundingClientRect().left
+    }
+    throw new Error(`no text "${wanted}"`)
+  }, text)
+}
+
 for (const story of STORIES) {
   test(`table density: 48px rows and aligned left edges (${story})`, async ({ page }) => {
     await openStory(page, story)
@@ -83,6 +99,20 @@ test('table density: the touch expander stays inside its cell', async ({ browser
   const button = (await expander.boundingBox())!
   const cell = (await page.locator('#storybook-root tbody td').first().boundingBox())!
   expect(button.width).toBe(44)
-  expect(button.x).toBeGreaterThanOrEqual(cell.x)
+  // The focus ring is 2px outside the button.
+  expect(button.x - FOCUS_RING).toBeGreaterThanOrEqual(cell.x)
+
+  // Both are top-level rows: one has children (an expander), the other is a leaf (a spacer).
+  const parentLabel = await textLeft(page, 'strate')
+  const leafLabel = await textLeft(page, 'component-library')
+  expect(Math.abs(parentLabel - leafLabel)).toBeLessThan(BORDER)
+  expect(parentLabel).toBeGreaterThanOrEqual(button.x + button.width)
   await context.close()
+})
+
+test('table density: "No results." starts where header text starts', async ({ page }) => {
+  await openStory(page, 'data-datatable--empty')
+  const head = (await page.locator('#storybook-root thead th').first().boundingBox())!
+  const message = await textLeft(page, 'No results.')
+  expect(Math.abs(message - head.x - SIDE_PADDING)).toBeLessThanOrEqual(BORDER)
 })
