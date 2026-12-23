@@ -126,7 +126,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Send"
               onClick={handleSend}
-              className={`rounded-md bg-primary px-3 py-1 ${COARSE_TARGET} text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+              className={`rounded-md bg-primary px-3 py-1 ${COARSE_TARGET} text-xs font-medium text-primary-foreground transition-colors hover:bg-accent-hover ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
               Send
             </button>

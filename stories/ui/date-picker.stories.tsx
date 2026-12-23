@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { Calendar, DatePicker } from '@/components/ui/date-picker'
+import { Calendar, DatePicker, DateRangePicker } from '@/components/ui/date-picker'
 
 const meta: Meta<typeof DatePicker> = {
   title: 'Inputs/DatePicker',
@@ -19,6 +19,10 @@ export const WithDropdownNavigation: Story = {
   render: () => (
     <DatePicker placeholder="Pick a date" captionLayout="dropdown" fromYear={2000} toYear={2040} />
   ),
+}
+
+export const Range: Story = {
+  render: () => <DateRangePicker placeholder="Pick a range" />,
 }
 
 export const CustomTrigger: Story = {

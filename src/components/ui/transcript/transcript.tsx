@@ -4,18 +4,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
-/*
- * Tone text mixes the feedback token 60/40 with --foreground: the raw tokens
- * are tuned for fills and fall below 4.5:1 as small text (destructive on the
- * dark background is ~4.1:1, warning on white ~2.1:1). Mixing toward the
- * foreground lightens in dark mode and darkens in light mode, so one class
- * clears AA in both.
- */
+// The `*-text` tokens: the plain feedback tokens are tuned for fills, too faint as small text.
 const toneText = {
-  success: 'text-[color:color-mix(in_srgb,rgb(var(--success))_60%,rgb(var(--foreground)))]',
-  warning: 'text-[color:color-mix(in_srgb,rgb(var(--warning))_60%,rgb(var(--foreground)))]',
-  error: 'text-[color:color-mix(in_srgb,rgb(var(--destructive))_60%,rgb(var(--foreground)))]',
-  info: 'text-[color:color-mix(in_srgb,rgb(var(--info))_60%,rgb(var(--foreground)))]',
+  success: 'text-success-text',
+  warning: 'text-warning-text',
+  error: 'text-destructive-text',
+  info: 'text-info-text',
 } as const
 
 const focusRing = `rounded-sm ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`

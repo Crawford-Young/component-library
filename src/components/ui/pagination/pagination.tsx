@@ -41,7 +41,7 @@ const PaginationLink = ({ className, isActive, children, ...props }: PaginationL
       'inline-flex h-9 min-w-9 items-center justify-center rounded px-3',
       'text-sm font-medium transition-colors duration-150',
       'border border-transparent',
-      `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
+      `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background`,
       isActive
         ? `border-border bg-surface text-foreground pointer-events-none ${FORCED_FILL}`
         : 'text-muted-foreground hover:bg-surface-raised hover:text-foreground',

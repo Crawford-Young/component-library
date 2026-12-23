@@ -232,7 +232,7 @@ const DatePicker = ({
             disabled={disabled}
             aria-label={label}
             className={cn(
-              'inline-flex min-w-[176px] items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm',
+              'inline-flex min-w-[176px] items-center gap-2 rounded-md border border-input bg-surface px-3 py-2 text-sm',
               'ring-offset-background transition-colors',
               'hover:bg-item-hover',
               `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
@@ -322,7 +322,7 @@ const DateRangePicker = ({
             disabled={disabled}
             aria-label={label}
             className={cn(
-              'inline-flex min-w-[220px] items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm',
+              'inline-flex min-w-[220px] items-center gap-2 rounded-md border border-input bg-surface px-3 py-2 text-sm',
               'ring-offset-background transition-colors',
               'hover:bg-item-hover',
               `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,

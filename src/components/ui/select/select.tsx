@@ -23,7 +23,8 @@ const SelectTrigger = React.forwardRef<
         'rounded border border-input bg-background px-3 py-2',
         'text-sm placeholder:text-muted-foreground',
         FOCUS_OUTLINE,
-        !pointer && 'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        !pointer &&
+          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background',
         'disabled:cursor-not-allowed disabled:opacity-50',
         '[&>span]:line-clamp-1',
         className,

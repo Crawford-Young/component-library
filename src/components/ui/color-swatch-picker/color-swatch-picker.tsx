@@ -82,7 +82,7 @@ export function ColorSwatchPicker({
           className={cn(
             eventColorVariants({ color: c }),
             SWATCH_SIZE_CLASSES[size],
-            'cursor-pointer overflow-visible rounded-full p-0',
+            'cursor-pointer overflow-visible rounded-full p-0 ring-offset-background',
             `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`,
             FORCED_SWATCH,
             value === c
