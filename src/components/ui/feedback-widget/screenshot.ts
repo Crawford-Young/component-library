@@ -132,6 +132,99 @@ function viewportOptions(): Partial<Parameters<typeof import('html-to-image').to
   }
 }
 
+// html-to-image reads every listed property of every node, so the list leaves out what cannot show
+// in a still picture. Excluded rather than included: an unknown or new property is always kept.
+// `will-change`, `contain`, `perspective`, `container-type` and `view-transition-*` stay, since they
+// can make stacking or containing blocks.
+const MOTION_AND_INPUT_PROPERTY =
+  /^(animation|transition|timeline|view-timeline|trigger-scope|scroll-(margin|padding|snap|behavior|timeline|initial-target|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
+
+const PHYSICAL_SIDE = { 'block-start': 'top', 'block-end': 'bottom' } as const
+const PHYSICAL_EDGE = { ...PHYSICAL_SIDE, 'inline-start': 'left', 'inline-end': 'right' } as const
+
+/** The physical name of a logical property (horizontal left-to-right), or the name unchanged. */
+function physicalName(name: string): string {
+  return name
+    .replace(/inline-size$/, 'width')
+    .replace(/block-size$/, 'height')
+    .replace(/^(overflow|overscroll-behavior)-inline$/, '$1-x')
+    .replace(/^(overflow|overscroll-behavior)-block$/, '$1-y')
+    .replace(
+      /(inset-)?(block|inline)-(start|end)/,
+      (side) => PHYSICAL_EDGE[side.replace('inset-', '') as keyof typeof PHYSICAL_EDGE],
+    )
+    .replace(
+      /(start|end)-(start|end)-(radius|shape)$/,
+      (_, block: string, inline: string, kind: string) =>
+        `${block === 'start' ? 'top' : 'bottom'}-${inline === 'start' ? 'left' : 'right'}-${kind}`,
+    )
+}
+
+/**
+ * The custom properties that `var()` refers to where the clone still needs them: html-to-image
+ * styles no child of an `<svg>` (a chart's `fill="rgb(var(--chart-1))"` resolves in the clone), and
+ * a `<style>` element is copied as written. Everywhere else it copies resolved values.
+ */
+function referencedCustomProperties(scope: ParentNode, names = new Set<string>()): Set<string> {
+  for (const element of Array.from(scope.querySelectorAll('*'))) {
+    if (element.shadowRoot !== null) referencedCustomProperties(element.shadowRoot, names)
+    if (element instanceof HTMLIFrameElement && element.contentDocument?.body) {
+      referencedCustomProperties(element.contentDocument.body, names)
+    }
+    const texts =
+      element.localName === 'style'
+        ? [String(element.textContent)]
+        : element.closest('svg') !== null
+          ? Array.from(element.attributes, (attribute) => attribute.value)
+          : []
+    for (const text of texts) {
+      for (const [, name] of text.matchAll(/var\(\s*(--[^\s,)]+)/g)) names.add(name as string)
+    }
+  }
+  return names
+}
+
+// One array, refilled per capture: html-to-image keeps the first array it is given for the life of
+// the page, for every caller sharing the module (`getStyleProperties` in its `lib/util.js`).
+const styleProperties: string[] = []
+
+function liveStyleProperties(): string[] {
+  return Array.from(getComputedStyle(document.documentElement))
+}
+
+function stillPictureProperties(): string[] {
+  const live = liveStyleProperties()
+  const listed = new Set(live)
+  const referenced = referencedCustomProperties(document.body)
+  return live.filter((name) => {
+    if (name.startsWith('--')) return referenced.has(name)
+    const physical = physicalName(name)
+    return !MOTION_AND_INPUT_PROPERTY.test(name) && (physical === name || !listed.has(physical))
+  })
+}
+
+function refill(properties: readonly string[]): void {
+  styleProperties.splice(0, styleProperties.length, ...properties)
+}
+
+// Painted even when `display: none`, or changing what else is painted: `<style>` rules apply, a
+// `<source>` picks the image, a select shows a hidden option's label, and a `<details>` without its
+// `<summary>` draws a default one.
+const KEPT_WHEN_HIDDEN = new Set(['style', 'source', 'option', 'optgroup', 'summary'])
+
+/**
+ * A `display: none` element paints nothing. An `<svg>`, or a wrapper of one, stays: its sprites and
+ * gradients paint wherever a visible element refers to them.
+ */
+function isUnpainted(node: Node): boolean {
+  if (!(node instanceof Element) || getComputedStyle(node).display !== 'none') return false
+  return (
+    !KEPT_WHEN_HIDDEN.has(node.localName) &&
+    node.localName !== 'svg' &&
+    node.querySelector('svg') === null
+  )
+}
+
 async function renderPng(
   root: HTMLElement | undefined,
   options: FeedbackScreenshotOptions,
@@ -140,13 +233,20 @@ async function renderPng(
   const viewport = root === undefined && (options.scope ?? 'viewport') === 'viewport'
   const scoped =
     root !== undefined ? {} : viewport ? viewportOptions() : { style: { ...UNLOCKED_BODY } }
-  return toPng(root ?? document.body, {
-    pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
-    cacheBust: true,
-    fetchRequestInit: SCREENSHOT_FETCH_INIT,
-    imagePlaceholder: TRANSPARENT_PIXEL,
-    onImageErrorHandler: () => undefined,
-    filter: (node: Node) => !isWidgetNode(node),
-    ...scoped,
-  })
+  refill(stillPictureProperties())
+  try {
+    return await toPng(root ?? document.body, {
+      pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
+      cacheBust: true,
+      fetchRequestInit: SCREENSHOT_FETCH_INIT,
+      imagePlaceholder: TRANSPARENT_PIXEL,
+      onImageErrorHandler: () => undefined,
+      includeStyleProperties: styleProperties,
+      filter: (node: Node) => !isWidgetNode(node) && !isUnpainted(node),
+      ...scoped,
+    })
+  } finally {
+    // Whole again, so a consumer's own html-to-image calls, which share the array, miss nothing.
+    refill(liveStyleProperties())
+  }
 }
