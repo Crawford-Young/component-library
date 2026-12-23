@@ -2,7 +2,7 @@ import * as React from 'react'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
 export interface CountUpProps {
-  /** Target number to count up to. Animation plays once on first viewport entry; subsequent changes update the displayed value without re-animating. */
+  /** Target number to count up to. Animation plays once on first viewport entry; a later change is shown at once, without re-animating, even mid-count. */
   to: number
   suffix?: string
   duration?: number
@@ -32,11 +32,9 @@ export const CountUp = React.forwardRef<HTMLSpanElement, CountUpProps>(
     )
 
     React.useEffect(() => {
-      if (reduced || typeof IntersectionObserver === 'undefined') {
-        setValue(to)
-        return
-      }
-      if (started.current) return
+      // A new `to` shows at once: the cleanup has already cancelled any count in flight.
+      setValue(to)
+      if (reduced || typeof IntersectionObserver === 'undefined' || started.current) return
       let rafId = 0
       const observer = new IntersectionObserver(
         ([entry]) => {

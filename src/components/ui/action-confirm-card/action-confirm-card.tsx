@@ -111,7 +111,7 @@ export function ActionConfirmCard({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Why not? (optional)"
-            className={`w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground ${FOCUS_OUTLINE} focus-visible:ring-1 focus-visible:ring-ring`}
+            className={`w-full rounded-md border border-input bg-background px-3 py-1.5 ${COARSE_TARGET} text-sm text-foreground placeholder:text-muted-foreground ${FOCUS_OUTLINE} focus-visible:ring-1 focus-visible:ring-ring`}
           />
           <div className="flex justify-end gap-2">
             <button

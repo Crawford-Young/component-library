@@ -44,6 +44,7 @@ const NavigationMenuTrigger = React.forwardRef<
       'bg-background px-4 py-2 text-sm font-medium text-foreground',
       'hover:bg-item-hover hover:text-foreground',
       `focus:bg-item-hover focus:text-foreground ${ANY_FOCUS_OUTLINE}`,
+      'focus-visible:ring-2 focus-visible:ring-ring',
       'disabled:pointer-events-none disabled:opacity-50',
       'data-[active]:bg-item-hover data-[state=open]:bg-item-hover',
       'transition-colors duration-150',

@@ -126,3 +126,10 @@ describe('PaginationEllipsis', () => {
     expect(PaginationEllipsis.displayName).toBe('PaginationEllipsis')
   })
 })
+
+describe('PaginationContent on a narrow screen', () => {
+  it('wraps its rows, centred', () => {
+    render(<PaginationContent aria-label="pages" />)
+    expect(screen.getByRole('list', { name: 'pages' })).toHaveClass('flex-wrap', 'justify-center')
+  })
+})

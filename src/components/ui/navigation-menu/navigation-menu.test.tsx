@@ -153,3 +153,13 @@ describe('NavigationMenu', () => {
     expect(NavigationMenuIndicator.displayName).toBeDefined()
   })
 })
+
+describe('NavigationMenuTrigger focus', () => {
+  it('draws the focus ring on keyboard focus only', () => {
+    render(<TestMenu />)
+    expect(screen.getByRole('button', { name: /products/i })).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring',
+    )
+  })
+})
