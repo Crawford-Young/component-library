@@ -135,9 +135,10 @@ function viewportOptions(): Partial<Parameters<typeof import('html-to-image').to
 // html-to-image reads every listed property of every node, so the list leaves out what cannot show
 // in a still picture. Excluded rather than included: an unknown or new property is always kept.
 // `will-change`, `contain`, `perspective`, `container-type` and `view-transition-*` stay, since they
-// can make stacking or containing blocks.
+// can make stacking or containing blocks, and so do `scroll-snap-*`, `scroll-margin-*` and
+// `scroll-padding-*`, since a snap container starts at its first snap position.
 const MOTION_AND_INPUT_PROPERTY =
-  /^(transition|timeline|view-timeline|trigger-scope|scroll-(margin|padding|snap|behavior|timeline|initial-target|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
+  /^(transition|timeline|view-timeline|trigger-scope|scroll-(behavior|timeline|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
 
 const PHYSICAL_SIDE = { 'block-start': 'top', 'block-end': 'bottom' } as const
 const PHYSICAL_EDGE = { ...PHYSICAL_SIDE, 'inline-start': 'left', 'inline-end': 'right' } as const
@@ -167,7 +168,9 @@ function physicalName(name: string): string {
  * elements.
  */
 function clonedCssTexts(scope: ParentNode, texts: string[] = []): string[] {
-  for (const element of Array.from(scope.querySelectorAll('*'))) {
+  // Not `instanceof Element`: a framed body belongs to its own window's classes.
+  const own = 'getAttribute' in scope ? [scope as Element] : []
+  for (const element of [...own, ...Array.from(scope.querySelectorAll('*'))]) {
     if (element.shadowRoot !== null) clonedCssTexts(element.shadowRoot, texts)
     if (element instanceof HTMLIFrameElement && element.contentDocument?.body) {
       clonedCssTexts(element.contentDocument.body, texts)
@@ -183,10 +186,12 @@ function clonedCssTexts(scope: ParentNode, texts: string[] = []): string[] {
   return texts
 }
 
+// Any `--name`, not only inside `var()`: a `@container style(--mode: dark)` reads one too.
 function referencedCustomProperties(texts: readonly string[]): Set<string> {
   const names = new Set<string>()
   for (const text of texts) {
-    for (const [, name] of text.matchAll(/var\(\s*(--[^\s,)]+)/g)) names.add(name as string)
+    const unescaped = text.replace(/\\/g, '')
+    for (const [name] of unescaped.matchAll(/--[^\s,:;(){}]+/g)) names.add(name)
   }
   return names
 }
@@ -234,6 +239,7 @@ const KEPT_WHEN_HIDDEN = new Set([
 /**
  * A `display: none` element paints nothing. An `<svg>` stays, since its sprites and gradients paint
  * wherever a visible element refers to them, and so does a wrapper of anything that still counts.
+ * Known limit: a body `<style>` that counts siblings (`:nth-child`) counts without the skipped ones.
  */
 function isUnpainted(node: Node): boolean {
   if (!(node instanceof Element) || getComputedStyle(node).display !== 'none') return false
