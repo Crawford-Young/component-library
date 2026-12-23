@@ -1,5 +1,46 @@
 # @cy/ui
 
+## 0.58.0
+
+### Minor Changes
+
+- d1c884c: Things the apps had each built for themselves:
+
+  - `ToggleGroup`: `disallowDeselect` (with `type="single"`) makes pressing the selected item do nothing, so `onValueChange` is never called with `''`.
+  - `CopyButton`: a `Button` that copies `value`, shows "Copied" or "Copy failed" for two seconds and announces it to screen readers. `onCopyResult` reports the outcome, e.g. for a toast.
+  - `ConfirmDialog`: one question and one action, on top of `AlertDialog`. An async `onConfirm` holds the dialog open while it runs and cannot be started twice, and a double click or a held Enter confirms once even when the parent asks its next question in the same open dialog; if it rejects, the dialog stays open. The rejection is not reported anywhere, so show the error in `onConfirm`. `tone` defaults to `default`, unlike `AlertDialogAction`, so a dialog that deletes something passes `tone="destructive"`.
+  - `Progress`: `tone="warning"`.
+  - `useMatchMedia(query)`: the library's own media query hook, now exported. `false` on the server and while hydrating.
+
+  Changed look: the default `Progress` bar uses `--accent-text` instead of `--accent`, a darker green in the light theme, because the old one did not stand out enough from its track (2.31:1, WCAG asks for 3:1). The default dark theme looks the same; the CarsickYak theme changes to its own `--accent-text`.
+
+  Windows high contrast (forced colors): selected, checked and current states that were only a background, text colour or ring were invisible there and now show. `Toggle`, `ToggleGroup`, `CalendarViewSwitcher`, pill `Tabs`, `FilterChip`, `Pagination`, `PaginationControl`, `BottomNavItem`, active `Sidebar` items, `TimeInput` AM/PM and the `DatePicker` calendar's selected day are filled with the system highlight colour; underline `Tabs`, a current `ListRow`, a selected `TableRow`, `AgentNodeCard`, `AgentNodeRing` and `MonthCalendarView` event get a highlight line. Colour swatches keep their colours, and `Switch`, `Slider` and `Progress` show their track and fill. Filled controls set `forced-color-adjust: none` while selected, so an icon or badge with its own colour inside one keeps that colour. Normal rendering is unchanged, except that a `Toggle` or `ToggleGroupItem` used as a tooltip's trigger now keeps its on look, which the tooltip used to remove.
+
+- d1c884c: `ThemeToggle` takes `tooltipSide` (`top` by default), so in a sidebar footer its tooltip can open to the side instead of covering the button above. The README warns that a hand-copied Tailwind colour map silently misses the colours later versions add.
+
+### Patch Changes
+
+- d1c884c: Form controls are easier to see, and easier to tap.
+
+  - Field borders (now including the `DatePicker` and `DateRangePicker` buttons), unchecked checkboxes, radios and `ChoiceCard` options, and the off track of `Switch` are darker in light themes and lighter in dark ones, so they reach 3:1 against the page, a card and a hovered table row. The change is in the `--input` token; `--border` is unchanged, so cards and dividers look the same. An app that sets its own `--input` keeps its own colour.
+  - A checked `Checkbox`, an on `Switch` and a chosen `ChoiceCard` get an edge in the accent text colour, which reaches 3:1 where the green fill alone did not.
+  - The gap inside the focus ring is the page colour instead of white in dark and CarsickYak themes (`Checkbox`, `RadioGroupItem`, `Switch`, `Select`, `PaginationLink`, `ColorSwatchPicker`, `Badge`, `Accordion`, `ChatFab`, `HeroCard`).
+  - Text on a hovered primary `Button`, default `Badge` or `ActionConfirmCard` Send button, and on `Transcript` success, warning and error lines, reaches 4.5:1 in every theme.
+  - **If your app sets its own `--accent`, set the rest of the accent tokens too.** Components now also draw with `--accent-hover` (hovered primary `Button`, default `Badge` and `ActionConfirmCard` Send, which used a lighter `--accent` before) and `--accent-text` (the edge of a checked `Checkbox`, an on `Switch` and a chosen `ChoiceCard`). They are not derived from `--accent`, so any you leave out stay the default green. Set `--accent`, `--accent-foreground`, `--accent-hover`, `--accent-hover-foreground`, `--accent-text`, `--accent-subtle`, `--accent-subtle-foreground` and `--ring` together, in light and dark; the README has a full example.
+  - On touch screens `Checkbox` and `RadioGroupItem` answer to a 30 by 34px area: 7px past the box at each side, 4px above and 14px below. They are drawn at the same size and place, and a sticky header, footer or pinned column still covers them without a `z-index`.
+    - Rows 24px or more apart in a flex or grid column (a `RadioGroup`) keep all their own taps; in a plain block or a list, a row's `<label>` can lose up to 4px at its top to the control above. Closer rows lose the difference at the bottom of each band, and under about 20px apart the lower row starts to take taps on the box above.
+    - Links, fields and buttons at least 8px away keep their taps, except a block-level one straight below a control in a plain block parent: an `Input` 8px below a `Checkbox` loses the top 6px across the width of the area. Leave 14px there, or use a flex or grid column. Something placed before a control at a smaller gap than 8px loses the overlap.
+    - A scroll container that fits tightly round a control needs 14px of padding below it and 7px at its end side, or it scrolls.
+
+- d1c884c: Interaction fixes: the `NavigationMenu` trigger shows a focus ring on keyboard focus,
+  `NavigationMenuLink` shows an inset one, `Pagination` wraps on narrow screens instead of
+  scrolling the page sideways (`PaginationContent` now centres its items), `CountUp` shows a `to`
+  value that changes after it first rendered (without counting again), and the `DataTable` sort
+  buttons and rows-per-page select and the `ActionConfirmCard` reason input are at least 44px on
+  touch screens.
+- d1c884c: `WeekCalendarView` chips now lay out by the height they are drawn at, so a small `hourHeight` no longer cuts a title or a time through its middle. A chip with no room for two lines puts its title and time on one, a location or description shows only where its whole line fits, and a chip lower than one line of text draws the text smaller. A chip under 24px tall leaves its quick actions to the popover. At the default `hourHeight`, a 30-minute chip that also squeezed in a location or description now drops that line. All-day chips that open an event are 44px tall on touch. The colour swatches in the create form no longer show a white ring gap in dark theme.
+- d1c884c: `Sidebar` no longer slides the page after first paint. On a phone, server-rendered HTML already has the collapsed width with its `SidebarItem` and `SidebarBrand` labels hidden, and applying the starting state (phone width or a stored collapse) changes the width at once. The width animates only when the user presses the toggle, or when a controlled `collapsed` changes. A width set through `className` is left alone. `SidebarContextValue` gains an optional `pending`, true until the starting state is read, for labels you render from `SidebarContext` yourself.
+
 ## 0.57.0
 
 ### Minor Changes
