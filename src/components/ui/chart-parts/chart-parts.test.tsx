@@ -19,7 +19,7 @@ describe('ChartLegend', () => {
 
   it.each([0, 7, 1.5, Number.NaN])('draws a neutral swatch for invalid color %s', (color) => {
     render(<ChartLegend items={[{ key: 'k', label: 'Odd', color: color as never }]} />)
-    const cls = screen.getByText('Odd').querySelector('span')?.className ?? ''
+    const cls = screen.getByText('Odd').closest('li')?.querySelector('span')?.className ?? ''
     expect(cls).toContain('bg-muted-foreground')
     expect(cls).not.toContain('bg-chart')
   })
@@ -32,7 +32,10 @@ describe('ChartLegend', () => {
 
   it('marks each entry with a decorative swatch', () => {
     render(<ChartLegend items={ITEMS} />)
-    expect(screen.getByText('Opus').querySelector('span')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('Opus').closest('li')?.querySelector('span')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    )
   })
 
   it.each([
@@ -44,7 +47,9 @@ describe('ChartLegend', () => {
     [6, 'bg-chart-6'],
   ] as const)('maps color %i to %s', (color, expected) => {
     render(<ChartLegend items={[{ key: 'k', label: 'Only', color }]} />)
-    expect(screen.getByText('Only').querySelector('span')?.className).toContain(expected)
+    expect(screen.getByText('Only').closest('li')?.querySelector('span')?.className).toContain(
+      expected,
+    )
   })
 
   it('labels the list "Legend" by default', () => {
@@ -81,7 +86,7 @@ describe('ChartLegendList (internal)', () => {
     render(
       <ChartLegendList items={[{ key: 'bg', label: 'Budget', swatch: 'bg-surface-raised' }]} />,
     )
-    expect(screen.getByText('Budget').querySelector('span')?.className).toContain(
+    expect(screen.getByText('Budget').closest('li')?.querySelector('span')?.className).toContain(
       'bg-surface-raised',
     )
   })

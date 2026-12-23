@@ -97,3 +97,29 @@ export const WithRadioItems: Story = {
     </DropdownMenu>
   ),
 }
+
+const LONG_LIST_LENGTH = 100
+
+/** Taller than the window: the menu and its submenu stop at the window's edge and scroll. */
+export const LongList: Story = {
+  render: () => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">Open long menu</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {Array.from({ length: LONG_LIST_LENGTH }, (_, index) => (
+              <DropdownMenuItem key={index}>Sub {index + 1}</DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        {Array.from({ length: LONG_LIST_LENGTH }, (_, index) => (
+          <DropdownMenuItem key={index}>Item {index + 1}</DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ),
+}

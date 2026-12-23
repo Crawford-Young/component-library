@@ -81,7 +81,10 @@ const SelectContent = React.forwardRef<
         'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
         'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
         'data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2',
-        position === 'popper' && 'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
+        position === 'popper' && [
+          'max-h-[var(--radix-select-content-available-height)]',
+          'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
+        ],
         'motion-reduce:animate-none',
         className,
       )}

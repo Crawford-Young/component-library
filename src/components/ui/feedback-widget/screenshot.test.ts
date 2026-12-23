@@ -22,6 +22,7 @@ interface PngOptions {
   readonly imagePlaceholder?: string
   readonly onImageErrorHandler?: () => unknown
   readonly fetchRequestInit?: RequestInit
+  readonly includeStyleProperties: string[]
 }
 
 beforeEach(() => {
@@ -198,6 +199,214 @@ describe('captureFeedbackScreenshot — clone overrides', () => {
     expect(options.style).toBeUndefined()
     expect(options.width).toBeUndefined()
     expect(options.backgroundColor).toBeUndefined()
+  })
+})
+
+// html-to-image reads every listed property of every node, so the list and the node set are trimmed
+// to what can show in a still picture.
+describe('captureFeedbackScreenshot — style properties', () => {
+  const live: string[] = []
+
+  beforeEach(() => {
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      element === document.documentElement
+        ? (Object.assign([...live], { backgroundColor: '' }) as unknown as CSSStyleDeclaration)
+        : real(element, pseudo),
+    )
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.replaceChildren()
+  })
+
+  async function listed(properties: readonly string[]): Promise<string[]> {
+    live.splice(0, live.length, ...properties)
+    let during: string[] = []
+    toPng.mockImplementation(async (_: Node, options: PngOptions) => {
+      during = [...options.includeStyleProperties]
+      return 'data:image/png;base64,AAAA'
+    })
+    await captureFeedbackScreenshot()
+    return during
+  }
+
+  it('keeps what can change the picture, unknown properties included, in order', async () => {
+    const kept = [
+      'color',
+      'contain',
+      'container-type',
+      'perspective',
+      'scrollbar-width',
+      'scroll-marker-group',
+      // A snap container starts at its first snap position, so these move what is painted.
+      'scroll-initial-target',
+      'scroll-margin-top',
+      'scroll-padding-left',
+      'scroll-snap-type',
+      'view-transition-name',
+      'will-change',
+      'z-index',
+      'a-property-from-the-future',
+    ]
+
+    await expect(listed(kept)).resolves.toEqual(kept)
+  })
+
+  it.each([
+    'animation-name',
+    'transition-duration',
+    'scroll-behavior',
+    'scroll-timeline-name',
+    'view-timeline-axis',
+    'timeline-scope',
+    'timeline-trigger-name',
+    'trigger-scope',
+    'cursor',
+    'pointer-events',
+    'touch-action',
+    'interest-delay-start',
+  ])('leaves out %s, which a still picture cannot show', async (property) => {
+    await expect(listed(['color', property])).resolves.toEqual(['color'])
+  })
+
+  it.each([
+    ['inline-size', 'width'],
+    ['min-block-size', 'min-height'],
+    ['contain-intrinsic-inline-size', 'contain-intrinsic-width'],
+    ['margin-inline-start', 'margin-left'],
+    ['padding-block-end', 'padding-bottom'],
+    ['inset-inline-end', 'right'],
+    ['inset-block-start', 'top'],
+    ['border-block-start-color', 'border-top-color'],
+    ['border-start-end-radius', 'border-top-right-radius'],
+    ['corner-end-start-shape', 'corner-bottom-left-shape'],
+    ['overflow-inline', 'overflow-x'],
+  ])('leaves out %s only when %s is listed too', async (logical, physical) => {
+    await expect(listed([logical, physical])).resolves.toEqual([physical])
+    await expect(listed([logical])).resolves.toEqual([logical])
+  })
+
+  // The clone keeps inline styles, svg attributes and style elements as written, so their `var()`s
+  // resolve against the custom properties copied onto their ancestors.
+  it('keeps only the custom properties the clone still refers to', async () => {
+    document.body.innerHTML = `
+      <svg><rect fill="rgb(var(--chart-1))" style="stroke: var( --ring, var(--fallback))" />
+        <foreignObject><div style="color: var(--in-foreign)"></div></foreignObject></svg>
+      <style>.a { color: var(--from-style) }</style>
+      <div style="--series: rgb(var(--chart-2))"><svg><rect fill="var(--series)" /></svg></div>
+      <div title="var(--in-title)"></div>
+      <section></section>
+      <iframe srcdoc=""></iframe>`
+    // happy-dom loads no frame (`srcdoc` keeps it from logging that), so give this one a document.
+    const shadow = document.querySelector('section')!.attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<svg><rect fill="var(--in-shadow)" /></svg>'
+    const framed = document.implementation.createHTMLDocument()
+    Object.defineProperty(document.querySelector('iframe'), 'contentDocument', { value: framed })
+    framed.body.innerHTML = '<svg><rect fill="var(--in-frame)" /></svg>'
+
+    const used = [
+      '--chart-1',
+      '--ring',
+      '--fallback',
+      '--in-foreign',
+      '--from-style',
+      '--chart-2',
+      '--in-shadow',
+      '--in-frame',
+    ]
+
+    await expect(listed([...used, '--in-title', '--tw-shadow'])).resolves.toEqual(used)
+  })
+
+  it('reads the inline style of the page body and of a framed one', async () => {
+    document.body.setAttribute('style', '--series: rgb(var(--on-body))')
+    document.body.innerHTML = '<iframe srcdoc=""></iframe>'
+    const framed = document.implementation.createHTMLDocument()
+    Object.defineProperty(document.querySelector('iframe'), 'contentDocument', { value: framed })
+    framed.body.setAttribute('style', '--series: rgb(var(--on-frame))')
+
+    await expect(listed(['--on-body', '--on-frame', '--unused'])).resolves.toEqual([
+      '--on-body',
+      '--on-frame',
+    ])
+    document.body.removeAttribute('style')
+  })
+
+  it.each([
+    ['an upper-case VAR()', '<svg><rect fill="VAR(--used)" /></svg>', '--used'],
+    ['an escaped name', '<svg><rect fill="var(--c\\.5)" /></svg>', '--c.5'],
+    [
+      'a style query',
+      '<style>@container style(--mode: dark) { a { color: red } }</style>',
+      '--mode',
+    ],
+  ])('keeps a custom property named by %s', async (_, html, name) => {
+    document.body.innerHTML = html
+
+    await expect(listed([name, '--unused'])).resolves.toEqual([name])
+  })
+
+  // The head's `animation: none` reaches the clone only as a copied value.
+  it('keeps the animation properties when the page body carries an animation', async () => {
+    document.body.innerHTML = '<style>.a { animation: fade 1s }</style>'
+
+    await expect(listed(['animation-name', 'transition-duration'])).resolves.toEqual([
+      'animation-name',
+    ])
+  })
+
+  // The library keeps the first array it is given for the life of the page.
+  it('refills one array per capture and hands it back whole afterwards', async () => {
+    await listed(['color', 'cursor'])
+    await listed(['color', 'cursor'])
+    const [first, second] = toPng.mock.calls.map(
+      (call) => (call[1] as PngOptions).includeStyleProperties,
+    )
+
+    expect(second).toBe(first)
+    expect(first).toEqual(['color', 'cursor'])
+  })
+})
+
+describe('captureFeedbackScreenshot — hidden elements', () => {
+  afterEach(() => {
+    document.body.replaceChildren()
+  })
+
+  async function kept(html: string): Promise<boolean> {
+    document.body.innerHTML = html
+    await captureFeedbackScreenshot()
+    const { filter } = toPng.mock.calls.at(-1)?.[1] as PngOptions
+    return filter(document.body.querySelector('[data-target]')!)
+  }
+
+  it('leaves out a display:none element', async () => {
+    await expect(kept('<div data-target style="display: none"><p>x</p></div>')).resolves.toBe(false)
+  })
+
+  it.each([
+    ['a shown element', '<div data-target></div>'],
+    ['an invisible one', '<div data-target style="visibility: hidden"></div>'],
+    ['a style element', '<style data-target style="display: none"></style>'],
+    ['an svg', '<svg data-target style="display: none"></svg>'],
+    ['a wrapper of an svg', '<div data-target style="display: none"><svg></svg></div>'],
+    [
+      'a wrapper of a style element',
+      '<div data-target style="display: none"><style></style></div>',
+    ],
+    ['a datalist', '<datalist data-target style="display: none"></datalist>'],
+    [
+      'a wrapper of a datalist',
+      '<div data-target style="display: none"><datalist></datalist></div>',
+    ],
+    ['a picture source', '<picture><source data-target style="display: none" /></picture>'],
+    ['an option', '<select><option data-target style="display: none"></option></select>'],
+    ['an option group', '<select><optgroup data-target style="display: none"></optgroup></select>'],
+    ['a summary', '<details><summary data-target style="display: none"></summary></details>'],
+  ])('keeps %s', async (_, html) => {
+    await expect(kept(html)).resolves.toBe(true)
   })
 })
 

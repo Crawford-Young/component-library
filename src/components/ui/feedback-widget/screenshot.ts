@@ -132,6 +132,122 @@ function viewportOptions(): Partial<Parameters<typeof import('html-to-image').to
   }
 }
 
+// html-to-image reads every listed property of every node, so the list leaves out what cannot show
+// in a still picture. Excluded rather than included: an unknown or new property is always kept.
+// `will-change`, `contain`, `perspective`, `container-type` and `view-transition-*` stay, since they
+// can make stacking or containing blocks, and so do `scroll-snap-*`, `scroll-margin-*` and
+// `scroll-padding-*`, since a snap container starts at its first snap position.
+const MOTION_AND_INPUT_PROPERTY =
+  /^(transition|timeline|view-timeline|trigger-scope|scroll-(behavior|timeline|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
+
+const PHYSICAL_SIDE = { 'block-start': 'top', 'block-end': 'bottom' } as const
+const PHYSICAL_EDGE = { ...PHYSICAL_SIDE, 'inline-start': 'left', 'inline-end': 'right' } as const
+
+/** The physical name of a logical property (horizontal left-to-right), or the name unchanged. */
+function physicalName(name: string): string {
+  return name
+    .replace(/inline-size$/, 'width')
+    .replace(/block-size$/, 'height')
+    .replace(/^(overflow|overscroll-behavior)-inline$/, '$1-x')
+    .replace(/^(overflow|overscroll-behavior)-block$/, '$1-y')
+    .replace(
+      /(inset-)?(block|inline)-(start|end)/,
+      (side) => PHYSICAL_EDGE[side.replace('inset-', '') as keyof typeof PHYSICAL_EDGE],
+    )
+    .replace(
+      /(start|end)-(start|end)-(radius|shape)$/,
+      (_, block: string, inline: string, kind: string) =>
+        `${block === 'start' ? 'top' : 'bottom'}-${inline === 'start' ? 'left' : 'right'}-${kind}`,
+    )
+}
+
+/**
+ * The CSS text the clone carries as written, which it resolves itself: every inline `style` (kept
+ * under the copied values, so a wrapper's `--series: rgb(var(--chart-1))` still needs `--chart-1`),
+ * all attributes inside an `<svg>` (html-to-image styles none of its children), and `<style>`
+ * elements.
+ */
+function clonedCssTexts(scope: ParentNode, texts: string[] = []): string[] {
+  // Not `instanceof Element`: a framed body belongs to its own window's classes.
+  const own = 'getAttribute' in scope ? [scope as Element] : []
+  for (const element of [...own, ...Array.from(scope.querySelectorAll('*'))]) {
+    if (element.shadowRoot !== null) clonedCssTexts(element.shadowRoot, texts)
+    if (element instanceof HTMLIFrameElement && element.contentDocument?.body) {
+      clonedCssTexts(element.contentDocument.body, texts)
+    }
+    if (element.localName === 'style') {
+      texts.push(String(element.textContent))
+    } else if (element.closest('svg') !== null) {
+      for (const attribute of Array.from(element.attributes)) texts.push(attribute.value)
+    } else {
+      texts.push(element.getAttribute('style') ?? '')
+    }
+  }
+  return texts
+}
+
+// Any `--name`, not only inside `var()`: a `@container style(--mode: dark)` reads one too.
+function referencedCustomProperties(texts: readonly string[]): Set<string> {
+  const names = new Set<string>()
+  for (const text of texts) {
+    const unescaped = text.replace(/\\/g, '')
+    for (const [name] of unescaped.matchAll(/--[^\s,:;(){}]+/g)) names.add(name)
+  }
+  return names
+}
+
+// One array, refilled per capture: html-to-image keeps the first array it is given for the life of
+// the page, for every caller sharing the module (`getStyleProperties` in its `lib/util.js`).
+const styleProperties: string[] = []
+
+function liveStyleProperties(): string[] {
+  return Array.from(getComputedStyle(document.documentElement))
+}
+
+function stillPictureProperties(): string[] {
+  const live = liveStyleProperties()
+  const listed = new Set(live)
+  const texts = clonedCssTexts(document.body)
+  const referenced = referencedCustomProperties(texts)
+  // An animation the clone carries as written may be switched off by a rule it does not carry.
+  const animated = texts.some((text) => text.includes('animation'))
+  return live.filter((name) => {
+    if (name.startsWith('--')) return referenced.has(name)
+    if (name.startsWith('animation')) return animated
+    const physical = physicalName(name)
+    return !MOTION_AND_INPUT_PROPERTY.test(name) && (physical === name || !listed.has(physical))
+  })
+}
+
+function refill(properties: readonly string[]): void {
+  styleProperties.splice(0, styleProperties.length, ...properties)
+}
+
+// Painted even when `display: none`, or changing what else is painted: `<style>` rules apply, a
+// `<source>` picks the image, a select shows a hidden option's label, a `<details>` without its
+// `<summary>` draws a default one, and a `<datalist>` gives a range input its ticks.
+const KEPT_WHEN_HIDDEN = new Set([
+  'svg',
+  'style',
+  'source',
+  'option',
+  'optgroup',
+  'summary',
+  'datalist',
+])
+
+/**
+ * A `display: none` element paints nothing. An `<svg>` stays, since its sprites and gradients paint
+ * wherever a visible element refers to them, and so does a wrapper of anything that still counts.
+ * Known limit: a body `<style>` that counts siblings (`:nth-child`) counts without the skipped ones.
+ */
+function isUnpainted(node: Node): boolean {
+  if (!(node instanceof Element) || getComputedStyle(node).display !== 'none') return false
+  return (
+    !KEPT_WHEN_HIDDEN.has(node.localName) && node.querySelector('svg, style, datalist') === null
+  )
+}
+
 async function renderPng(
   root: HTMLElement | undefined,
   options: FeedbackScreenshotOptions,
@@ -140,13 +256,20 @@ async function renderPng(
   const viewport = root === undefined && (options.scope ?? 'viewport') === 'viewport'
   const scoped =
     root !== undefined ? {} : viewport ? viewportOptions() : { style: { ...UNLOCKED_BODY } }
-  return toPng(root ?? document.body, {
-    pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
-    cacheBust: true,
-    fetchRequestInit: SCREENSHOT_FETCH_INIT,
-    imagePlaceholder: TRANSPARENT_PIXEL,
-    onImageErrorHandler: () => undefined,
-    filter: (node: Node) => !isWidgetNode(node),
-    ...scoped,
-  })
+  refill(stillPictureProperties())
+  try {
+    return await toPng(root ?? document.body, {
+      pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
+      cacheBust: true,
+      fetchRequestInit: SCREENSHOT_FETCH_INIT,
+      imagePlaceholder: TRANSPARENT_PIXEL,
+      onImageErrorHandler: () => undefined,
+      includeStyleProperties: styleProperties,
+      filter: (node: Node) => !isWidgetNode(node) && !isUnpainted(node),
+      ...scoped,
+    })
+  } finally {
+    // Whole again, so a consumer's own html-to-image calls, which share the array, miss nothing.
+    refill(liveStyleProperties())
+  }
 }
