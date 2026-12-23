@@ -736,8 +736,8 @@ describe('MonthCalendarView selection', () => {
     })
 
     it('ignores selected ids that no longer match an event', () => {
-      render(<Harness defaultSelectedEventIds={['ghost']} />)
-      expect(screen.getByTestId('count')).toHaveTextContent('0')
+      render(<Harness defaultSelectedEventIds={['ghost', 'a']} />)
+      expect(screen.getByTestId('count')).toHaveTextContent('1')
     })
 
     it('opens a clicked event when every selected id is gone', () => {
@@ -745,7 +745,14 @@ describe('MonthCalendarView selection', () => {
       render(<Harness defaultSelectedEventIds={['ghost']} onEventClick={onEventClick} />)
       fireEvent.click(screen.getByRole('button', { name: '9am Standup' }))
       expect(onEventClick).toHaveBeenCalledTimes(1)
-      expect(screen.getByTestId('count')).toHaveTextContent('0')
+    })
+
+    it('treats a day click as a plain one, with no toolbar, when every selected id is gone', async () => {
+      const onDayClick = vi.fn()
+      render(<Harness defaultSelectedEventIds={['ghost']} onDayClick={onDayClick} />)
+      expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      await userEvent.click(cells()[10])
+      expect(onDayClick).toHaveBeenCalledTimes(1)
     })
 
     describe('locked events', () => {

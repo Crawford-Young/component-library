@@ -1036,7 +1036,7 @@ export function CalendarEventChip({
           ref={popoverRef}
           tabIndex={popoverTabIndex}
           aria-label={isUntitled ? 'Event' : event.title}
-          className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
+          className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           side={placement.side}
           align="start"
           sideOffset={placement.sideOffset}
