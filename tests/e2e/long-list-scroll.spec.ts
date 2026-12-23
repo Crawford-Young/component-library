@@ -52,6 +52,8 @@ for (const viewport of VIEWPORTS) {
           page.getByRole('menu'),
           page.getByRole('menuitem', { name: 'Item 100' }),
         )
+        // Storybook opens in the dark theme: its scrollbar must not be a white track.
+        await expect(page.getByRole('menu')).toHaveCSS('color-scheme', 'dark')
         await page.mouse.wheel(0, -WHEEL_STEP)
         await page.getByRole('menuitem', { name: 'More' }).click()
         await expectScrolls(
