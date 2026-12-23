@@ -154,6 +154,18 @@ describe('NavigationMenu', () => {
   })
 })
 
+describe('NavigationMenuLink focus', () => {
+  it('draws an inset ring on keyboard focus only, keeping the forced-colours outline', () => {
+    render(<TestMenu />)
+    expect(screen.getByRole('link', { name: 'About' })).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-inset',
+      'focus-visible:ring-ring',
+      'focus:outline-transparent',
+    )
+  })
+})
+
 describe('NavigationMenuTrigger focus', () => {
   it('draws the focus ring on keyboard focus only', () => {
     render(<TestMenu />)

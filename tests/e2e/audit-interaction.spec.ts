@@ -1,9 +1,10 @@
 import { devices, expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { AA_NON_TEXT, contrast } from './contrast'
+import { paintOf, type Rgb } from './paint'
 import { openStory } from './story'
 
 /*
- * Interaction fixes measured in a real browser: the navigation trigger's focus ring, pagination
+ * Interaction fixes measured in a real browser: the navigation menu's focus rings, pagination
  * on a phone, CountUp following `to`, and 44px targets on a coarse pointer only.
  */
 
@@ -43,6 +44,102 @@ async function onPhone(
   await context.close()
 }
 
+interface Ring {
+  readonly color: Rgb
+  readonly inset: boolean
+}
+
+/** The box-shadow ring an element draws (a visible, non-zero spread), or null. */
+function ringOf(el: Locator): Promise<Ring | null> {
+  return el.evaluate((node) => {
+    const ring = getComputedStyle(node)
+      .boxShadow.split(/,(?![^(]*\))/)
+      .map((s) => s.trim())
+      .find((s) => /0px 0px 0px [1-9][\d.]*px( inset)?$/.test(s) && !/, 0\)/.test(s))
+    if (!ring) return null
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    ctx.fillStyle = ring.replace(/( -?[\d.]+px){4}( inset)?$/, '')
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+    return { color: [r!, g!, b!] as const, inset: ring.endsWith('inset') }
+  })
+}
+
+/** Sides of `el` that an ancestor's overflow cuts off; an inset ring is whole when none are. */
+function cutSides(el: Locator): Promise<string[]> {
+  return el.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const cut = new Set<string>()
+    for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up)
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+      const outer = up.getBoundingClientRect()
+      const left = outer.left + up.clientLeft
+      const top = outer.top + up.clientTop
+      if (box.left < left) cut.add('left')
+      if (box.top < top) cut.add('top')
+      if (box.right > left + up.clientWidth) cut.add('right')
+      if (box.bottom > top + up.clientHeight) cut.add('bottom')
+    }
+    return Array.from(cut)
+  })
+}
+
+/** A focused link's inset ring: 3:1 against its focus fill and the surface around it, uncut. */
+async function expectLinkRing(link: Locator): Promise<void> {
+  await expect(link).toBeFocused()
+  const ring = await ringOf(link)
+  expect(ring, 'no ring drawn').not.toBeNull()
+  expect(ring!.inset).toBe(true)
+  const fill = (await paintOf(link)).fill
+  const surface = (await paintOf(link.locator('..'))).fill
+  expect(contrast(ring!.color, fill), 'against the focus fill').toBeGreaterThanOrEqual(AA_NON_TEXT)
+  expect(contrast(ring!.color, surface), 'against the surface').toBeGreaterThanOrEqual(AA_NON_TEXT)
+  await expect.poll(() => cutSides(link)).toEqual([])
+}
+
+test.describe('NavigationMenuLink focus ring', () => {
+  const STORY = 'navigation-navigationmenu--default'
+
+  for (const theme of THEMES) {
+    const open = async (page: Page): Promise<void> => {
+      await openStory(page, STORY, theme)
+      await page.evaluate((brand) => {
+        if (brand) document.documentElement.classList.add(brand)
+      }, theme.brand)
+    }
+
+    test(`top-level link, ${theme.name}`, async ({ page }) => {
+      await open(page)
+      for (let stop = 0; stop < 3; stop++) await page.keyboard.press('Tab')
+      await expectLinkRing(page.getByRole('link', { name: 'Documentation' }))
+    })
+
+    test(`links in an open panel, ${theme.name}`, async ({ page }) => {
+      await open(page)
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      const featured = page.getByRole('link', { name: /@crawfordyoung\/ui/ })
+      await expect(featured).toBeVisible()
+      await page.keyboard.press('Tab')
+      await expectLinkRing(featured)
+      await page.keyboard.press('Tab')
+      await expectLinkRing(page.getByRole('link', { name: /^Installation/ }))
+    })
+  }
+
+  test('a mouse click draws no ring', async ({ page }) => {
+    await openStory(page, STORY)
+    await page.evaluate(() =>
+      document.addEventListener('click', (event) => event.preventDefault(), true),
+    )
+    const link = page.getByRole('link', { name: 'Documentation' })
+    await link.click()
+    await expect(link).toBeFocused()
+    await expect(link).toHaveCSS('box-shadow', 'none')
+  })
+})
+
 test.describe('NavigationMenu trigger focus ring', () => {
   for (const theme of THEMES) {
     test(`keyboard focus shows a 3:1 ring, ${theme.name}`, async ({ page }) => {
@@ -54,24 +151,10 @@ test.describe('NavigationMenu trigger focus ring', () => {
       await page.keyboard.press('Tab')
       await expect(trigger).toBeFocused()
 
-      const read = await trigger.evaluate((node) => {
-        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-        const rgb = (color: string): number[] => {
-          ctx.fillStyle = color
-          ctx.fillRect(0, 0, 1, 1)
-          return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3))
-        }
-        const shadows = getComputedStyle(node).boxShadow.split(/,(?![^(]*\))/)
-        const ring = shadows.find(
-          (s) => /0px 0px 0px [1-9][\d.]*px$/.test(s.trim()) && !/, 0\)/.test(s),
-        )
-        return {
-          ring: ring ? rgb(ring.trim().replace(/( -?[\d.]+px){4}$/, '')) : null,
-          page: rgb(getComputedStyle(document.body).backgroundColor),
-        }
-      })
-      expect(read.ring, 'no ring drawn').not.toBeNull()
-      expect(contrast(read.ring!, read.page)).toBeGreaterThanOrEqual(AA_NON_TEXT)
+      const ring = await ringOf(trigger)
+      expect(ring, 'no ring drawn').not.toBeNull()
+      const behind = await paintOf(trigger.locator('..'))
+      expect(contrast(ring!.color, behind.fill)).toBeGreaterThanOrEqual(AA_NON_TEXT)
     })
   }
 

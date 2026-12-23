@@ -4,6 +4,9 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ANY_FOCUS_OUTLINE, MENU_ITEM_FOCUS_OUTLINE } from '@/lib/focus'
 
+/** Keyboard focus ring of the trigger and the links. */
+const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-ring'
+
 const NavigationMenu = React.forwardRef<
   React.ElementRef<typeof NavigationMenuPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof NavigationMenuPrimitive.Root>
@@ -44,7 +47,7 @@ const NavigationMenuTrigger = React.forwardRef<
       'bg-background px-4 py-2 text-sm font-medium text-foreground',
       'hover:bg-item-hover hover:text-foreground',
       `focus:bg-item-hover focus:text-foreground ${ANY_FOCUS_OUTLINE}`,
-      'focus-visible:ring-2 focus-visible:ring-ring',
+      FOCUS_RING,
       'disabled:pointer-events-none disabled:opacity-50',
       'data-[active]:bg-item-hover data-[state=open]:bg-item-hover',
       'transition-colors duration-150',
@@ -97,6 +100,8 @@ const NavigationMenuLink = React.forwardRef<
       'text-sm text-foreground transition-colors duration-150',
       'hover:bg-item-hover hover:text-foreground',
       'focus:bg-item-hover focus:text-foreground',
+      // Inset: the viewport clips its overflow, which would cut an outer ring.
+      `${FOCUS_RING} focus-visible:ring-inset`,
       className,
     )}
     {...props}
