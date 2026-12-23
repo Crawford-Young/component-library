@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { COARSE_TARGET } from '@/lib/coarse-target'
 import { ActionConfirmCard } from './action-confirm-card'
 
 describe('ActionConfirmCard', () => {
@@ -186,5 +187,17 @@ describe('ActionConfirmCard', () => {
     for (const btn of [cancelBtn, sendBtn]) {
       expect(btn).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring')
     }
+  })
+})
+
+describe('ActionConfirmCard deny reason', () => {
+  it('has a 44px target on a coarse pointer', () => {
+    render(
+      <ActionConfirmCard action="Do it" entityType="habit" onConfirm={vi.fn()} onDeny={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
+    expect(screen.getByRole('textbox', { name: 'Reason for denying' })).toHaveClass(
+      ...COARSE_TARGET.split(' '),
+    )
   })
 })

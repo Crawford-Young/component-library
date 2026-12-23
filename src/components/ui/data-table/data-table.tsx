@@ -233,7 +233,7 @@ export function DataTable<TData>({
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
                         className={cn(
-                          `flex select-none items-center gap-1 rounded ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
+                          `flex select-none items-center gap-1 rounded ${COARSE_TARGET} ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
                           // Reversed, so the label is flush with the numbers under it.
                           alignRight && 'ml-auto flex-row-reverse',
                         )}
@@ -341,7 +341,7 @@ export function DataTable<TData>({
                   table.setPageSize(Number(e.target.value))
                   table.setPageIndex(0)
                 }}
-                className={`rounded border border-input bg-background px-2 py-1 text-sm text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+                className={`rounded border border-input bg-background px-2 py-1 [@media(pointer:coarse)]:min-h-11 text-sm text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
               >
                 {pageSizeOptions.map((s) => (
                   <option key={s} value={s}>
