@@ -740,6 +740,14 @@ describe('MonthCalendarView selection', () => {
       expect(screen.getByTestId('count')).toHaveTextContent('0')
     })
 
+    it('opens a clicked event when every selected id is gone', () => {
+      const onEventClick = vi.fn()
+      render(<Harness defaultSelectedEventIds={['ghost']} onEventClick={onEventClick} />)
+      fireEvent.click(screen.getByRole('button', { name: '9am Standup' }))
+      expect(onEventClick).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('count')).toHaveTextContent('0')
+    })
+
     describe('locked events', () => {
       const FIXED = ev('x', 'Shift', new Date(2026, 11, 10, 8, 0), new Date(2026, 11, 10, 16, 0), {
         locked: true,

@@ -362,7 +362,8 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
     }
 
     const activate = (event: CalendarEvent, additive: boolean): void => {
-      if (additive || hasSelection) toggle(event.id)
+      // By event, not by id: a deleted event's id can outlive it in `ids`.
+      if (additive || selectedEvents.length > 0) toggle(event.id)
       else onEventClick?.(event)
     }
 
