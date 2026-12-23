@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
 
 export type CalendarNavSource = 'prev' | 'next' | 'select' | 'today'
 
@@ -150,42 +151,45 @@ export function CalendarNavBar({
       */}
       <div className="flex min-w-0 flex-1 basis-[16rem] items-center gap-1">
         <div className="mx-auto flex min-w-0 items-center gap-1">
-          <select
+          <NativeSelect
             aria-label="Day"
             value={day}
             onChange={handleDayChange}
-            className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
+            wrapperClassName="shrink-0"
+            className="py-0.5 pl-1 pr-5 text-xs"
           >
             {Array.from({ length: 31 }, (_, i) => (
               <option key={i + 1} value={i + 1}>
                 {i + 1}
               </option>
             ))}
-          </select>
-          <select
+          </NativeSelect>
+          <NativeSelect
             aria-label="Month"
             value={month}
             onChange={handleMonthChange}
-            className="min-w-0 rounded border bg-background px-1 py-0.5 text-xs"
+            wrapperClassName="min-w-0"
+            className="py-0.5 pl-1 pr-5 text-xs"
           >
             {MONTHS.map((m, i) => (
               <option key={i} value={i}>
                 {m}
               </option>
             ))}
-          </select>
-          <select
+          </NativeSelect>
+          <NativeSelect
             aria-label="Year"
             value={year}
             onChange={handleYearChange}
-            className="shrink-0 rounded border bg-background px-1 py-0.5 text-xs"
+            wrapperClassName="shrink-0"
+            className="py-0.5 pl-1 pr-5 text-xs"
           >
             {years.map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <Button
           type="button"

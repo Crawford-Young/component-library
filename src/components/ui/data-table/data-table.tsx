@@ -15,6 +15,7 @@ import {
 } from '@tanstack/react-table'
 import { ChevronsUpDown, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { NativeSelect } from '@/components/ui/native-select'
 import { COARSE_TARGET } from '@/lib/coarse-target'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import {
@@ -337,7 +338,7 @@ export function DataTable<TData>({
           {pageSizeOptions && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <label htmlFor={pageSizeId}>Rows per page</label>
-              <select
+              <NativeSelect
                 id={pageSizeId}
                 aria-label="Rows per page"
                 value={pageSize}
@@ -345,14 +346,14 @@ export function DataTable<TData>({
                   table.setPageSize(Number(e.target.value))
                   table.setPageIndex(0)
                 }}
-                className={`rounded border border-input bg-background px-2 py-1 [@media(pointer:coarse)]:min-h-11 text-sm text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+                className={`border-input py-1 pl-2 pr-6 [@media(pointer:coarse)]:min-h-11 text-sm ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
               >
                 {pageSizeOptions.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           )}
           {table.getPageCount() > 1 && (
