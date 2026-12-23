@@ -229,7 +229,7 @@ The deployed Storybook host must stay out of search results: it is a component g
 
 ## Vercel deploys — `main` only
 
-`vercel.json` normally sets `git.deploymentEnabled` to `{ "main": true, "**": false }` (`main` is paused at `false` until 20:30Z on 2026-12-23, over the daily limit; npm releases don't need it): only `main` deploys, so branch and PR pushes make no preview (previews used up the account's daily deployment limit). A PR that needs a preview says so in its body, and the director enables it by adding `"<branch>": true` to that branch's `vercel.json` (Vercel reads the config from the deployed commit; a branch matching several patterns deploys if any is `true`), removed again before merge. Before/after pictures come from local Playwright captures, not previews.
+`vercel.json` normally sets `git.deploymentEnabled` to `{ "main": true, "**": false }`: only `main` deploys, so branch and PR pushes make no preview (previews used up the account's daily deployment limit). A PR that needs a preview says so in its body, and the director enables it by adding `"<branch>": true` to that branch's `vercel.json` (Vercel reads the config from the deployed commit; a branch matching several patterns deploys if any is `true`), removed again before merge. Before/after pictures come from local Playwright captures, not previews.
 
 ## Extension conventions (slot generalization, 2026-07-21)
 
