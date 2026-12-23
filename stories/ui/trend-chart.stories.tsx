@@ -78,11 +78,15 @@ export const Empty: Story = {
   args: { data: data.slice(0, 3), emptyMessage: 'No closed issues in this range' },
 }
 
-/** A series label with no spaces breaks in the legend and in the hover card. */
+/** Series labels and x values with no spaces break in the legend and in the hover card. */
 export const LongLabel: Story = {
   args: {
+    data: data.map((row) => ({
+      ...row,
+      week: `mcp_server_google_calendar_list_events_${row.week}`,
+    })),
     series: [
-      { key: 'perIssue', label: 'claude-session-'.repeat(16) },
+      { key: 'perIssue', label: 'claude_session_'.repeat(16) },
       { key: 'perPr', label: '$ per merged PR' },
     ],
   },

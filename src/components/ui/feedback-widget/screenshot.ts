@@ -137,7 +137,7 @@ function viewportOptions(): Partial<Parameters<typeof import('html-to-image').to
 // `will-change`, `contain`, `perspective`, `container-type` and `view-transition-*` stay, since they
 // can make stacking or containing blocks.
 const MOTION_AND_INPUT_PROPERTY =
-  /^(animation|transition|timeline|view-timeline|trigger-scope|scroll-(margin|padding|snap|behavior|timeline|initial-target|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
+  /^(transition|timeline|view-timeline|trigger-scope|scroll-(margin|padding|snap|behavior|timeline|initial-target|axis-lock)|interest-delay|cursor$|pointer-events$|touch-action$)/
 
 const PHYSICAL_SIDE = { 'block-start': 'top', 'block-end': 'bottom' } as const
 const PHYSICAL_EDGE = { ...PHYSICAL_SIDE, 'inline-start': 'left', 'inline-end': 'right' } as const
@@ -161,25 +161,32 @@ function physicalName(name: string): string {
 }
 
 /**
- * The custom properties that `var()` refers to where the clone still needs them: html-to-image
- * styles no child of an `<svg>` (a chart's `fill="rgb(var(--chart-1))"` resolves in the clone), and
- * a `<style>` element is copied as written. Everywhere else it copies resolved values.
+ * The CSS text the clone carries as written, which it resolves itself: every inline `style` (kept
+ * under the copied values, so a wrapper's `--series: rgb(var(--chart-1))` still needs `--chart-1`),
+ * all attributes inside an `<svg>` (html-to-image styles none of its children), and `<style>`
+ * elements.
  */
-function referencedCustomProperties(scope: ParentNode, names = new Set<string>()): Set<string> {
+function clonedCssTexts(scope: ParentNode, texts: string[] = []): string[] {
   for (const element of Array.from(scope.querySelectorAll('*'))) {
-    if (element.shadowRoot !== null) referencedCustomProperties(element.shadowRoot, names)
+    if (element.shadowRoot !== null) clonedCssTexts(element.shadowRoot, texts)
     if (element instanceof HTMLIFrameElement && element.contentDocument?.body) {
-      referencedCustomProperties(element.contentDocument.body, names)
+      clonedCssTexts(element.contentDocument.body, texts)
     }
-    const texts =
-      element.localName === 'style'
-        ? [String(element.textContent)]
-        : element.closest('svg') !== null
-          ? Array.from(element.attributes, (attribute) => attribute.value)
-          : []
-    for (const text of texts) {
-      for (const [, name] of text.matchAll(/var\(\s*(--[^\s,)]+)/g)) names.add(name as string)
+    if (element.localName === 'style') {
+      texts.push(String(element.textContent))
+    } else if (element.closest('svg') !== null) {
+      for (const attribute of Array.from(element.attributes)) texts.push(attribute.value)
+    } else {
+      texts.push(element.getAttribute('style') ?? '')
     }
+  }
+  return texts
+}
+
+function referencedCustomProperties(texts: readonly string[]): Set<string> {
+  const names = new Set<string>()
+  for (const text of texts) {
+    for (const [, name] of text.matchAll(/var\(\s*(--[^\s,)]+)/g)) names.add(name as string)
   }
   return names
 }
@@ -195,9 +202,13 @@ function liveStyleProperties(): string[] {
 function stillPictureProperties(): string[] {
   const live = liveStyleProperties()
   const listed = new Set(live)
-  const referenced = referencedCustomProperties(document.body)
+  const texts = clonedCssTexts(document.body)
+  const referenced = referencedCustomProperties(texts)
+  // An animation the clone carries as written may be switched off by a rule it does not carry.
+  const animated = texts.some((text) => text.includes('animation'))
   return live.filter((name) => {
     if (name.startsWith('--')) return referenced.has(name)
+    if (name.startsWith('animation')) return animated
     const physical = physicalName(name)
     return !MOTION_AND_INPUT_PROPERTY.test(name) && (physical === name || !listed.has(physical))
   })
@@ -208,20 +219,26 @@ function refill(properties: readonly string[]): void {
 }
 
 // Painted even when `display: none`, or changing what else is painted: `<style>` rules apply, a
-// `<source>` picks the image, a select shows a hidden option's label, and a `<details>` without its
-// `<summary>` draws a default one.
-const KEPT_WHEN_HIDDEN = new Set(['style', 'source', 'option', 'optgroup', 'summary'])
+// `<source>` picks the image, a select shows a hidden option's label, a `<details>` without its
+// `<summary>` draws a default one, and a `<datalist>` gives a range input its ticks.
+const KEPT_WHEN_HIDDEN = new Set([
+  'svg',
+  'style',
+  'source',
+  'option',
+  'optgroup',
+  'summary',
+  'datalist',
+])
 
 /**
- * A `display: none` element paints nothing. An `<svg>`, or a wrapper of one, stays: its sprites and
- * gradients paint wherever a visible element refers to them.
+ * A `display: none` element paints nothing. An `<svg>` stays, since its sprites and gradients paint
+ * wherever a visible element refers to them, and so does a wrapper of anything that still counts.
  */
 function isUnpainted(node: Node): boolean {
   if (!(node instanceof Element) || getComputedStyle(node).display !== 'none') return false
   return (
-    !KEPT_WHEN_HIDDEN.has(node.localName) &&
-    node.localName !== 'svg' &&
-    node.querySelector('svg') === null
+    !KEPT_WHEN_HIDDEN.has(node.localName) && node.querySelector('svg, style, datalist') === null
   )
 }
 

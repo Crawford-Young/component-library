@@ -19,7 +19,8 @@ const fitOf = (locator: Locator): Promise<Fit> =>
     return {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       right: Math.max(...Array.from(range.getClientRects()).map((r) => r.right)),
-      limit: document.documentElement.clientWidth,
+      // The element's own edge: text can leave the card and still be on the page.
+      limit: Math.min(document.documentElement.clientWidth, el.getBoundingClientRect().right),
     }
   })
 

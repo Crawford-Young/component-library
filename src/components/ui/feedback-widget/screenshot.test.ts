@@ -286,14 +286,15 @@ describe('captureFeedbackScreenshot — style properties', () => {
     await expect(listed([logical])).resolves.toEqual([logical])
   })
 
-  // html-to-image deep-clones an svg and styles none of its children, so their `var()`s resolve
-  // against the custom properties copied onto the svg and its ancestors.
-  it('keeps only the custom properties an svg or a body style element refers to', async () => {
+  // The clone keeps inline styles, svg attributes and style elements as written, so their `var()`s
+  // resolve against the custom properties copied onto their ancestors.
+  it('keeps only the custom properties the clone still refers to', async () => {
     document.body.innerHTML = `
       <svg><rect fill="rgb(var(--chart-1))" style="stroke: var( --ring, var(--fallback))" />
         <foreignObject><div style="color: var(--in-foreign)"></div></foreignObject></svg>
       <style>.a { color: var(--from-style) }</style>
-      <div style="color: var(--html-only)"></div>
+      <div style="--series: rgb(var(--chart-2))"><svg><rect fill="var(--series)" /></svg></div>
+      <div title="var(--in-title)"></div>
       <section></section>
       <iframe srcdoc=""></iframe>`
     // happy-dom loads no frame (`srcdoc` keeps it from logging that), so give this one a document.
@@ -309,11 +310,21 @@ describe('captureFeedbackScreenshot — style properties', () => {
       '--fallback',
       '--in-foreign',
       '--from-style',
+      '--chart-2',
       '--in-shadow',
       '--in-frame',
     ]
 
-    await expect(listed([...used, '--html-only', '--tw-shadow'])).resolves.toEqual(used)
+    await expect(listed([...used, '--in-title', '--tw-shadow'])).resolves.toEqual(used)
+  })
+
+  // The head's `animation: none` reaches the clone only as a copied value.
+  it('keeps the animation properties when the page body carries an animation', async () => {
+    document.body.innerHTML = '<style>.a { animation: fade 1s }</style>'
+
+    await expect(listed(['animation-name', 'transition-duration'])).resolves.toEqual([
+      'animation-name',
+    ])
   })
 
   // The library keeps the first array it is given for the life of the page.
@@ -351,6 +362,15 @@ describe('captureFeedbackScreenshot — hidden elements', () => {
     ['a style element', '<style data-target style="display: none"></style>'],
     ['an svg', '<svg data-target style="display: none"></svg>'],
     ['a wrapper of an svg', '<div data-target style="display: none"><svg></svg></div>'],
+    [
+      'a wrapper of a style element',
+      '<div data-target style="display: none"><style></style></div>',
+    ],
+    ['a datalist', '<datalist data-target style="display: none"></datalist>'],
+    [
+      'a wrapper of a datalist',
+      '<div data-target style="display: none"><datalist></datalist></div>',
+    ],
     ['a picture source', '<picture><source data-target style="display: none" /></picture>'],
     ['an option', '<select><option data-target style="display: none"></option></select>'],
     ['an option group', '<select><optgroup data-target style="display: none"></optgroup></select>'],

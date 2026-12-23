@@ -58,7 +58,7 @@ export function ChartTooltipCard({
 }): React.JSX.Element {
   return (
     <div className="max-w-64 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground">
-      <p className="mb-1 font-medium">{heading}</p>
+      <p className="mb-1 font-medium [overflow-wrap:anywhere]">{heading}</p>
       <ul className="space-y-0.5">
         {rows.map((row) => (
           <li key={row.key} className="flex items-center justify-between gap-4">

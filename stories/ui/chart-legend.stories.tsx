@@ -24,7 +24,7 @@ export const LongLabel: Story = {
   args: {
     items: [
       { key: 'a', label: 'Opus', color: 1 },
-      { key: 'b', label: 'claude-session-'.repeat(16), color: 2 },
+      { key: 'b', label: 'claude_session_'.repeat(16), color: 2 },
       { key: 'c', label: 'Haiku', color: 3 },
     ],
   },

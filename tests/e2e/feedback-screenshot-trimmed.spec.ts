@@ -9,7 +9,13 @@ const MODULE = '/src/components/ui/feedback-widget/screenshot.ts'
 // A dense page, and a chart whose svg children take their colours from `var()`.
 const STORIES = ['data-weekcalendarview--dense-week', 'display-trendchart--default']
 
-async function capture(page: Page, story: string, allProperties: boolean): Promise<string> {
+interface Capture {
+  readonly png: string
+  /** Whether the clone read `cursor`, which only the full list holds. */
+  readonly readCursor: boolean
+}
+
+async function capture(page: Page, story: string, allProperties: boolean): Promise<Capture> {
   await openStory(page, story)
   const source = await (await page.request.get(MODULE)).text()
   // The exact URL the module imports, so both share one instance of the library.
@@ -30,12 +36,22 @@ async function capture(page: Page, story: string, allProperties: boolean): Promi
       // The first capture fixes which array the library holds; the chart added after it needs a
       // custom property that capture had no use for.
       await captureFeedbackScreenshot()
+      // The second chart reads its colour through a wrapper's inline alias.
       document.body.insertAdjacentHTML(
         'afterbegin',
         '<svg width="40" height="40" style="position:fixed;top:0;left:0;z-index:999">' +
-          '<rect width="40" height="40" fill="rgb(var(--chart-6))"/></svg>',
+          '<rect width="40" height="40" fill="rgb(var(--chart-6))"/></svg>' +
+          '<div style="--series:rgb(var(--chart-5));position:fixed;top:0;left:40px;z-index:999">' +
+          '<svg width="40" height="40"><rect width="40" height="40" fill="var(--series)"/></svg>' +
+          '</div>',
       )
-      return captureFeedbackScreenshot()
+      let readCursor = false
+      const read = CSSStyleDeclaration.prototype.getPropertyValue
+      CSSStyleDeclaration.prototype.getPropertyValue = function (name: string): string {
+        if (name === 'cursor') readCursor = true
+        return read.call(this, name)
+      }
+      return { png: await captureFeedbackScreenshot(), readCursor }
     },
     { module: MODULE, library: library as string, allProperties },
   )
@@ -46,7 +62,9 @@ for (const story of STORIES) {
     const full = await capture(page, story, true)
     const trimmed = await capture(page, story, false)
 
-    expect(trimmed.startsWith('data:image/png')).toBe(true)
-    expect(trimmed === full).toBe(true)
+    expect(full.readCursor).toBe(true)
+    expect(trimmed.readCursor).toBe(false)
+    expect(trimmed.png.startsWith('data:image/png')).toBe(true)
+    expect(trimmed.png === full.png).toBe(true)
   })
 }
