@@ -253,6 +253,8 @@ export default { plugins: { '@tailwindcss/postcss': {} } }
 
 **Load the preset; don't copy its colours by hand.** Tailwind emits no CSS for a colour it doesn't know and reports no error, so a hand-copied map silently loses every token a later version adds (0.57.0 added `event.*`, `overlay`, `switch-thumb` and `destructive.hover`: without them, dialog scrims, switch thumbs, calendar chips and the destructive hover lose their colour). If you can't load the whole preset, spread `cyUIPreset.theme?.extend?.colors` into your own `theme.extend.colors`; the radii, fonts, durations and animations then stay yours to copy. Either way `styles.css` must be imported, because it defines the variables those colours read.
 
+A CSS-first app that doesn't load the preset also has no `animate-in` / `fade-in-0` / `slide-in-from-*` utilities, so menus, dialogs and popovers open without their fade. Load the preset, or add [`tw-animate-css`](https://github.com/Wombosvideo/tw-animate-css) (`@import 'tw-animate-css';` after `tailwindcss`), which defines the same classes.
+
 ### Tailwind 4 migration
 
 From 0.54.0 the library compiles with, and is tested against, Tailwind 4 only. Coming from a Tailwind 3 setup:

@@ -207,6 +207,10 @@ const stories = [
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   // #344: a one-line chip whose streak wraps away with its time (light and popover entries below).
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  {
+    name: 'CalendarEventChip LongDescriptionReadOnly',
+    id: 'data-calendareventchip--long-description-read-only',
+  },
   // #345: short chips with room for a second line at hourHeight 100 (light-theme entry below).
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   { name: 'WeekCalendarView ChipHeights', id: 'data-weekcalendarview--chip-heights' },
@@ -620,6 +624,10 @@ const lightToneStories = [
   // #337: one-line chips give the title its room before the time, light theme.
   { name: 'CalendarEventChip TitleFirst', id: 'data-calendareventchip--title-first' },
   { name: 'CalendarEventChip ShortStreak', id: 'data-calendareventchip--short-streak' },
+  {
+    name: 'CalendarEventChip LongDescriptionReadOnly',
+    id: 'data-calendareventchip--long-description-read-only',
+  },
   { name: 'WeekCalendarView LargeHourHeight', id: 'data-weekcalendarview--large-hour-height' },
   { name: 'WeekCalendarView ChipHeights', id: 'data-weekcalendarview--chip-heights' },
   // #245: the bottom-nav shell at 1280px, light theme.

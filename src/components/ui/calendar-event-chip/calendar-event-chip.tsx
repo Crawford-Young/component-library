@@ -20,6 +20,7 @@ import {
 import { customColorStyle } from '@/lib/color'
 import { CHILD_FOCUS_BANDS, FOCUS_BANDS, FOCUS_OUTLINE, HAS_HANDOFF } from '@/lib/focus'
 import { MS_PER_MINUTE } from '@/lib/minutes'
+import { useOverflowTabStop } from '@/lib/use-overflow-tab-stop'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ColorSwatchPicker } from '@/components/ui/color-swatch-picker'
@@ -586,6 +587,7 @@ export function CalendarEventChip({
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const returnFocus = useReturnFocus(triggerRef)
   const [isEditing, setIsEditing] = React.useState(false)
+  const { ref: popoverRef, tabIndex: popoverTabIndex } = useOverflowTabStop()
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
   const longPressRef = React.useRef<PendingLongPress | null>(null)
   // Set when a long-press toggled the selection: the browser's context menu must not open.
@@ -984,6 +986,8 @@ export function CalendarEventChip({
           </button>
         </PopoverTrigger>
         <PopoverContent
+          ref={popoverRef}
+          tabIndex={popoverTabIndex}
           aria-label={isUntitled ? 'Event' : event.title}
           className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
           side={placement.side}
