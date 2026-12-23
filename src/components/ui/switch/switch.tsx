@@ -8,10 +8,11 @@ const switchVariants = cva(
   [
     'peer inline-flex shrink-0 cursor-pointer items-center rounded-full',
     'border-2 border-transparent',
-    `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
+    `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background`,
     'disabled:cursor-not-allowed disabled:opacity-50',
     'transition-colors',
-    'data-[state=checked]:bg-accent data-[state=unchecked]:bg-input',
+    'data-[state=checked]:border-accent-text data-[state=checked]:bg-accent data-[state=unchecked]:bg-input',
+    'forced-colors:data-[state=checked]:bg-[color:Highlight]',
   ],
   {
     variants: {
@@ -30,6 +31,7 @@ const thumbVariants = cva(
     'pointer-events-none block rounded-full bg-switch-thumb shadow-lg ring-0',
     'transition-transform duration-200',
     'animate-switch-thumb motion-reduce:animate-none',
+    'forced-colors:bg-[color:CanvasText] forced-colors:data-[state=checked]:bg-[color:HighlightText]',
   ],
   {
     variants: {

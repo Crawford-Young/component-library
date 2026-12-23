@@ -517,6 +517,13 @@ describe('#649 — contrast pins', () => {
       }
     })
 
+    // WCAG 1.4.11: the bar is what shows the value. --accent-text on --muted is pinned at 4.5 above.
+    it(`${mode}: the warning Progress bar clears 3:1 on its --muted track`, () => {
+      expect(
+        contrast(palette.get('--warning-text')!, palette.get('--muted')!),
+      ).toBeGreaterThanOrEqual(3)
+    })
+
     it(`${mode}: every --event-* colour carries --event-foreground at 4.5:1`, () => {
       for (const name of EVENT_NAMES) {
         expect(
@@ -544,4 +551,63 @@ describe('#649 — contrast pins', () => {
     expect(lightTokens.get('--overlay')).toEqual([0, 0, 0])
     expect(lightTokens.get('--switch-thumb')).toEqual([255, 255, 255])
   })
+})
+
+// ─── Form control edges and hover text ────────────────────────────────────────
+
+describe('control contrast pins', () => {
+  // Exact values: each is the first step along its hue that clears 3:1 where a control sits, so a
+  // form looks no heavier than it must.
+  it.each([
+    ['light', lightTokens, [143, 143, 145]],
+    ['dark', dark, [105, 105, 113]],
+    ['carsickyak light', cyLight, [133, 128, 118]],
+    ['carsickyak dark', cyDark, [133, 133, 146]],
+  ] as const)('%s: --input is the smallest step past 3:1', (_mode, palette, value) => {
+    expect(palette.get('--input')).toEqual(value)
+  })
+
+  it('leaves --border, which draws dividers and cards, as it was', () => {
+    expect(PALETTES.map(([, palette]) => palette.get('--border'))).toEqual([
+      [228, 228, 231],
+      [39, 39, 42],
+      [200, 211, 196],
+      [70, 70, 77],
+    ])
+  })
+
+  for (const [mode, palette] of PALETTES) {
+    const background = palette.get('--background')!
+    const surface = palette.get('--surface')!
+    const raised = palette.get('--surface-raised')!
+    // A page, a card, and a hovered table row (`surface-raised/50`) on either.
+    const under = {
+      background,
+      surface,
+      'hovered row': composite(raised, background, 0.5),
+      'hovered row on a card': composite(raised, surface, 0.5),
+    }
+
+    it.each(['--input', '--accent-text'] as const)(
+      `${mode}: %s, an unchecked or checked edge, clears 3:1 wherever a control sits`,
+      (token) => {
+        for (const [name, fill] of Object.entries(under)) {
+          expect(contrast(palette.get(token)!, fill), name).toBeGreaterThanOrEqual(3)
+        }
+      },
+    )
+
+    it(`${mode}: the switch thumb clears 3:1 on the off track`, () => {
+      expect(
+        contrast(palette.get('--switch-thumb') ?? [255, 255, 255], palette.get('--input')!),
+      ).toBeGreaterThanOrEqual(3)
+    })
+
+    // A hovered Button, Badge or Send keeps its resting text colour, so a consumer's own survives.
+    it(`${mode}: --accent-foreground is the hover text too, 4.5:1 on --accent-hover`, () => {
+      const text = palette.get('--accent-foreground')!
+      expect(palette.get('--accent-hover-foreground')).toEqual(text)
+      expect(contrast(text, palette.get('--accent-hover')!)).toBeGreaterThanOrEqual(4.5)
+    })
+  }
 })

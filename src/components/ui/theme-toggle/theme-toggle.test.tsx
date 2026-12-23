@@ -70,6 +70,17 @@ describe('ThemeToggle', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(text)
   })
 
+  it.each([
+    [undefined, 'top'],
+    ['right', 'right'],
+  ] as const)('with tooltipSide %s its tooltip opens on the %s', async (tooltipSide, side) => {
+    const user = userEvent.setup()
+    render(<ThemeToggle theme="dark" onThemeChange={vi.fn()} tooltipSide={tooltipSide} />)
+    await user.hover(button())
+    const tooltip = await screen.findByRole('tooltip')
+    expect(tooltip.closest('[data-side]')).toHaveAttribute('data-side', side)
+  })
+
   it('takes a translated name and tooltip', async () => {
     const user = userEvent.setup()
     render(

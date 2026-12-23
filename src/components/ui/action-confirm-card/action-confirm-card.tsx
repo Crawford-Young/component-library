@@ -111,7 +111,7 @@ export function ActionConfirmCard({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Why not? (optional)"
-            className={`w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground ${FOCUS_OUTLINE} focus-visible:ring-1 focus-visible:ring-ring`}
+            className={`w-full rounded-md border border-input bg-background px-3 py-1.5 ${COARSE_TARGET} text-sm text-foreground placeholder:text-muted-foreground ${FOCUS_OUTLINE} focus-visible:ring-1 focus-visible:ring-ring`}
           />
           <div className="flex justify-end gap-2">
             <button
@@ -126,7 +126,7 @@ export function ActionConfirmCard({
               type="button"
               aria-label="Send"
               onClick={handleSend}
-              className={`rounded-md bg-primary px-3 py-1 ${COARSE_TARGET} text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+              className={`rounded-md bg-primary px-3 py-1 ${COARSE_TARGET} text-xs font-medium text-primary-foreground transition-colors hover:bg-accent-hover ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
             >
               Send
             </button>

@@ -101,6 +101,12 @@ describe('Toggle', () => {
         'data-[state=on]:border-accent',
         'data-[state=on]:bg-accent-subtle',
         'data-[state=on]:text-accent-text',
+        'aria-pressed:border-accent',
+        'aria-pressed:bg-accent-subtle',
+        'aria-pressed:text-accent-text',
+        'aria-checked:border-accent',
+        'aria-checked:bg-accent-subtle',
+        'aria-checked:text-accent-text',
       )
       expect(btn).not.toHaveClass('data-[state=on]:bg-accent')
       expect(btn).not.toHaveClass('data-[state=on]:text-accent-foreground')

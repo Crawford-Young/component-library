@@ -30,25 +30,26 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Inputs
 
-| Component           | Notes                                                                                                                                                                                                                                                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`            | 6 variants × 6 sizes (incl. 28px `xs` for in-row actions, 96px `touch`; `default` / `sm` / `xs` / `icon` reach a 44px minimum on coarse pointers), `asChild` via Radix Slot                                                                               |
-| `Checkbox`          | Controlled and uncontrolled                                                                                                                                                                                                                               |
-| `ChoiceCard`        | One option of a set as a card, inside a `RadioGroup`: `title`, `description`, `icon` slots; selected = 2px accent border, light tint and a check, so it never competes with a primary `Button`; no layout shift                                           |
-| `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`                                                                                                                            |
-| `DatePicker`        | Popover + react-day-picker v9 — `renderTrigger` custom trigger slot, `calendarClassNames`/`calendarComponents` pass-through                                                                                                                               |
-| `Input`             | Forwarded ref, fully accessible                                                                                                                                                                                                                           |
-| `MagneticButton`    | `Button` with magnetic cursor pull (≤8px, `SPRING_MAGNETIC`) — hero CTAs on cinematic surfaces only; falls back to plain `Button` on touch / reduced motion                                                                                               |
-| `RadioGroup`        | `RadioGroup`, `RadioGroupItem`                                                                                                                                                                                                                            |
-| `Select`            | `Select`, `SelectContent`, `SelectItem`, `SelectTrigger`, `SelectValue`                                                                                                                                                                                   |
-| `Slider`            | Single value, forwarded ref                                                                                                                                                                                                                               |
-| `Switch`            | Controlled and uncontrolled                                                                                                                                                                                                                               |
-| `TaskTimeFields`    | Date + start/end time; `use24h` toggles 12h/24h display                                                                                                                                                                                                   |
-| `TimeInput`         | Scroll-spinner time field — `size` (`sm` / `md` / `compact`: ~40px narrower, for a phone column where `sm` overflows; buttons stay 24px wide, 44px tall on touch), `use24h` AM/PM toggle                                                                  |
-| `Textarea`          | Forwarded ref, resizable                                                                                                                                                                                                                                  |
-| `ThemeToggle`       | Light / dark icon button, controlled by `theme` / `onThemeChange` (next-themes: `<ThemeToggle theme={resolvedTheme} onThemeChange={setTheme} />`); server-renderable with no layout shift, 44px on coarse pointers, tooltip included (no provider needed) |
-| `Toggle`            | default / outline × sm / md / lg / touch (icon over label); on = `accent-subtle` tint, `accent-text` and an `accent` border, never a solid accent fill                                                                                                    |
-| `ToggleGroup`       | single (`radiogroup`) / multiple (`toolbar`), `touch` size, vertical rail; items look like `Toggle`                                                                                                                                                       |
+| Component           | Notes                                                                                                                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`            | 6 variants × 6 sizes (incl. 28px `xs` for in-row actions, 96px `touch`; `default` / `sm` / `xs` / `icon` reach a 44px minimum on coarse pointers), `asChild` via Radix Slot                                                                                                       |
+| `Checkbox`          | Controlled and uncontrolled                                                                                                                                                                                                                                                       |
+| `ChoiceCard`        | One option of a set as a card, inside a `RadioGroup`: `title`, `description`, `icon` slots; selected = 2px accent border, light tint and a check, so it never competes with a primary `Button`; no layout shift                                                                   |
+| `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`                                                                                                                                                    |
+| `CopyButton`        | A `Button` that copies `value`: shows "Copied" or "Copy failed" for two seconds and announces it, with a steady accessible name; `onCopyResult`, `copiedLabel` / `failedLabel`, `size="icon"` for an icon only                                                                    |
+| `DatePicker`        | Popover + react-day-picker v9 — `renderTrigger` custom trigger slot, `calendarClassNames`/`calendarComponents` pass-through                                                                                                                                                       |
+| `Input`             | Forwarded ref, fully accessible                                                                                                                                                                                                                                                   |
+| `MagneticButton`    | `Button` with magnetic cursor pull (≤8px, `SPRING_MAGNETIC`) — hero CTAs on cinematic surfaces only; falls back to plain `Button` on touch / reduced motion                                                                                                                       |
+| `RadioGroup`        | `RadioGroup`, `RadioGroupItem`                                                                                                                                                                                                                                                    |
+| `Select`            | `Select`, `SelectContent`, `SelectItem`, `SelectTrigger`, `SelectValue`                                                                                                                                                                                                           |
+| `Slider`            | Single value, forwarded ref                                                                                                                                                                                                                                                       |
+| `Switch`            | Controlled and uncontrolled                                                                                                                                                                                                                                                       |
+| `TaskTimeFields`    | Date + start/end time; `use24h` toggles 12h/24h display                                                                                                                                                                                                                           |
+| `TimeInput`         | Scroll-spinner time field — `size` (`sm` / `md` / `compact`: ~40px narrower, for a phone column where `sm` overflows; buttons stay 24px wide, 44px tall on touch), `use24h` AM/PM toggle                                                                                          |
+| `Textarea`          | Forwarded ref, resizable                                                                                                                                                                                                                                                          |
+| `ThemeToggle`       | Light / dark icon button, controlled by `theme` / `onThemeChange` (next-themes: `<ThemeToggle theme={resolvedTheme} onThemeChange={setTheme} />`); server-renderable with no layout shift, 44px on coarse pointers, tooltip included, no provider needed (`tooltipSide` moves it) |
+| `Toggle`            | default / outline × sm / md / lg / touch (icon over label); on = `accent-subtle` tint, `accent-text` and an `accent` border, never a solid accent fill                                                                                                                            |
+| `ToggleGroup`       | single (`radiogroup`) / multiple (`toolbar`), `touch` size, vertical rail; items look like `Toggle`; `disallowDeselect` (single only) makes pressing the selected item do nothing, so a selection is never cleared                                                                |
 
 ### Form
 
@@ -59,16 +60,17 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Overlays
 
-| Component     | Notes                                                                                                                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AlertDialog` | `AlertDialog`, `AlertDialogContent`, `AlertDialogAction`, `AlertDialogCancel`                                                                                                                                                 |
-| `ChatFab`     | Floating assistant button; `bottomOffset` lifts it above a sticky bottom bar (+ safe-area inset)                                                                                                                              |
-| `Dialog`      | `Dialog`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`                                                                                                                                 |
-| `FormDialog`  | Composed form-dialog shell — title/description header, scrollable form body (children), Cancel/Save footer wired via `formId`; `footer` render-prop receives `FormDialogFooterContext`; `isPending`, `submitDisabled`, `size` |
-| `Popover`     | `Popover`, `PopoverContent`, `PopoverTrigger`                                                                                                                                                                                 |
-| `Sheet`       | `Sheet`, `SheetContent` — side: top / right / bottom / left                                                                                                                                                                   |
-| `Toast`       | Sonner wrapper themed to design tokens                                                                                                                                                                                        |
-| `Tooltip`     | `Tooltip`, `TooltipContent`, `TooltipProvider`, `TooltipTrigger`                                                                                                                                                              |
+| Component       | Notes                                                                                                                                                                                                                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AlertDialog`   | `AlertDialog`, `AlertDialogContent`, `AlertDialogAction`, `AlertDialogCancel`                                                                                                                                                                                                                                                                               |
+| `ChatFab`       | Floating assistant button; `bottomOffset` lifts it above a sticky bottom bar (+ safe-area inset)                                                                                                                                                                                                                                                            |
+| `ConfirmDialog` | One question, one action, built on `AlertDialog`: `title` / `description` / `confirmLabel`, `tone` default / destructive (it defaults to `default`: pass `tone="destructive"` when it deletes), `trigger` or `open` + `onOpenChange`; an async `onConfirm` holds it open (`pendingLabel`) and a rejection keeps it open, so report the error in `onConfirm` |
+| `Dialog`        | `Dialog`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`                                                                                                                                                                                                                                                               |
+| `FormDialog`    | Composed form-dialog shell — title/description header, scrollable form body (children), Cancel/Save footer wired via `formId`; `footer` render-prop receives `FormDialogFooterContext`; `isPending`, `submitDisabled`, `size`                                                                                                                               |
+| `Popover`       | `Popover`, `PopoverContent`, `PopoverTrigger`                                                                                                                                                                                                                                                                                                               |
+| `Sheet`         | `Sheet`, `SheetContent` — side: top / right / bottom / left                                                                                                                                                                                                                                                                                                 |
+| `Toast`         | Sonner wrapper themed to design tokens                                                                                                                                                                                                                                                                                                                      |
+| `Tooltip`       | `Tooltip`, `TooltipContent`, `TooltipProvider`, `TooltipTrigger`                                                                                                                                                                                                                                                                                            |
 
 ### Navigation
 
@@ -152,7 +154,7 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `Alert`              | `Alert`, `AlertTitle`, `AlertDescription` — default / destructive                                         |
 | `ErrorBoundary`      | Class boundary for render errors — `fallback` node or render-prop, `onError` callback                     |
 | `ErrorPage`          | Full-page error state — 404/500 defaults, custom title/description, `action` slot                         |
-| `Progress`           | Animated progress bar                                                                                     |
+| `Progress`           | Animated progress bar; `size` sm / default / lg, `tone` default / warning                                 |
 | `RouteErrorFallback` | Next.js `error.tsx` fallback — `ErrorPage` + retry `Button` wired to `reset`, optional `digest` reference |
 
 ### AI / Tokens
@@ -247,6 +249,8 @@ export default { presets: [cyUIPreset] } satisfies Config
 export default { plugins: { '@tailwindcss/postcss': {} } }
 ```
 
+**Load the preset; don't copy its colours by hand.** Tailwind emits no CSS for a colour it doesn't know and reports no error, so a hand-copied map silently loses every token a later version adds (0.57.0 added `event.*`, `overlay`, `switch-thumb` and `destructive.hover`: without them, dialog scrims, switch thumbs, calendar chips and the destructive hover lose their colour). If you can't load the whole preset, spread `cyUIPreset.theme?.extend?.colors` into your own `theme.extend.colors`; the radii, fonts, durations and animations then stay yours to copy. Either way `styles.css` must be imported, because it defines the variables those colours read.
+
 ### Tailwind 4 migration
 
 From 0.54.0 the library compiles with, and is tested against, Tailwind 4 only. Coming from a Tailwind 3 setup:
@@ -290,14 +294,45 @@ All colors are CSS custom properties mapped to Tailwind utilities via the preset
 
 ```css
 :root {
-  --accent: 16 185 129; /* your brand accent (R G B) */
-  --background: 255 255 255;
+  --background: 255 255 255; /* R G B */
 }
 
 .dark {
   --background: 9 9 11;
 }
 ```
+
+A brand accent is a set of tokens, not `--accent` alone. The others are not derived from it, so the
+ones you leave out stay the default green: a primary `Button` turns green on hover, and a checked
+`Checkbox` keeps a green edge. Set them together, in both themes:
+
+```css
+:root {
+  --accent: 37 99 235; /* solid fill: primary Button, Badge, checked Checkbox */
+  --accent-foreground: 255 255 255; /* text on it, hovered or not */
+  --accent-hover: 29 78 216; /* that fill, hovered */
+  --accent-hover-foreground: 255 255 255; /* same as --accent-foreground */
+  --accent-text: 29 78 216; /* accent as text and icons, and the edge of a checked control */
+  --accent-subtle: 219 234 254; /* tint: a Toggle that is on, a chosen ChoiceCard */
+  --accent-subtle-foreground: 30 64 175; /* text on the tint */
+  --ring: 37 99 235; /* focus ring */
+}
+
+.dark {
+  --accent: 96 165 250;
+  --accent-foreground: 0 0 0;
+  --accent-hover: 147 197 253;
+  --accent-hover-foreground: 0 0 0;
+  --accent-text: 96 165 250;
+  --accent-subtle: 23 37 84;
+  --accent-subtle-foreground: 191 219 254;
+  --ring: 96 165 250;
+}
+```
+
+Keep `--accent-foreground` at 4.5:1 on both `--accent` and `--accent-hover`, `--accent-text` at 4.5:1
+on the page, and `--ring` at 3:1 on it. If your own classes use `accent-active`, set `--accent-active`
+and `--accent-active-foreground` too.
 
 See [`src/styles/tokens.css`](src/styles/tokens.css) for the full token list.
 
@@ -374,6 +409,14 @@ pnpm add framer-motion
 ```
 
 The `useReducedMotionSafe` hook and pure motion variant builders are also exported from `@crawfordyoung/ui` for composing custom animations against the same token system.
+
+## Media queries
+
+`useMatchMedia(query)` tells a component whether a CSS media query matches, live. It is `false` on the server and during hydration, then takes the real value, so markup never mismatches. Prefer a CSS media query for anything CSS can do.
+
+```tsx
+const isWide = useMatchMedia('(min-width: 768px)')
+```
 
 ## Phone bottom navigation
 

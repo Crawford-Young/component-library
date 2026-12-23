@@ -2,8 +2,9 @@
 import * as React from 'react'
 import { Slot, Slottable } from '@radix-ui/react-slot'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
-import { SidebarContext } from '@/components/ui/sidebar/sidebar-context'
+import { PENDING_LABEL, SidebarContext } from '@/components/ui/sidebar/sidebar-context'
 
 export interface SidebarItemProps {
   readonly icon: React.ReactNode
@@ -27,7 +28,7 @@ export function SidebarItem({
   asChild = false,
   children,
 }: SidebarItemProps): React.JSX.Element {
-  const { collapsed } = React.useContext(SidebarContext)
+  const { collapsed, pending } = React.useContext(SidebarContext)
   const Comp = asChild ? Slot : 'a'
 
   return (
@@ -43,7 +44,7 @@ export function SidebarItem({
         `scroll-my-1 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         isActive
           ? // The ring is close to the accent fill, so a gap in the sidebar's surface sets it off.
-            'bg-accent text-accent-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface'
+            `bg-accent text-accent-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${FORCED_FILL}`
           : 'text-muted-foreground hover:bg-muted hover:text-foreground',
         className,
       )}
@@ -57,6 +58,7 @@ export function SidebarItem({
         className={cn(
           'truncate transition-all motion-reduce:transition-none duration-200',
           collapsed ? 'w-0 overflow-hidden opacity-0' : 'flex-1 pr-3',
+          pending && PENDING_LABEL,
         )}
       >
         {label}

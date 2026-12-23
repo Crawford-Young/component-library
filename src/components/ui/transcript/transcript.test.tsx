@@ -136,7 +136,7 @@ describe('TranscriptNote', () => {
   })
 
   it.each(['success', 'warning', 'error', 'info'] as const)(
-    'applies a token-mixed colour for the %s tone',
+    'uses the feedback text token for the %s tone',
     (tone) => {
       const ref = React.createRef<HTMLLIElement>()
       inList(
@@ -146,7 +146,7 @@ describe('TranscriptNote', () => {
       )
       expect(ref.current).toHaveAttribute('data-tone', tone)
       const token = tone === 'error' ? 'destructive' : tone
-      expect(screen.getByText('msg').parentElement!.className).toContain(`var(--${token})`)
+      expect(screen.getByText('msg').parentElement).toHaveClass(`text-${token}-text`)
     },
   )
 })
@@ -244,7 +244,7 @@ describe('TranscriptToolCall', () => {
   it('shows "Waiting for permission…" only for the waiting status', () => {
     const { unmount } = inList(<TranscriptToolCall status="waiting" head="h" />)
     const line = screen.getByText('Waiting for permission…')
-    expect(line.parentElement!.className).toContain('var(--warning)')
+    expect(line.parentElement!.className).toContain('text-warning-text')
     unmount()
     inList(<TranscriptToolCall status="success" head="h" />)
     expect(screen.queryByText('Waiting for permission…')).toBeNull()
