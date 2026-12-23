@@ -5,15 +5,18 @@ import { COARSE_TARGET } from '@/lib/coarse-target'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
+// Forced colours (Windows High Contrast) replace the fill, which is all that draws these buttons.
+const FORCED_EDGE = 'forced-colors:border'
+
 const buttonVariants = cva(
   `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded text-sm font-medium ring-offset-background transition-colors ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50`,
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-accent-hover',
-        destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive-hover',
+        default: `bg-primary text-primary-foreground hover:bg-accent-hover ${FORCED_EDGE}`,
+        destructive: `bg-destructive text-destructive-foreground hover:bg-destructive-hover ${FORCED_EDGE}`,
         outline: 'border border-input bg-background hover:bg-accent hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        secondary: `bg-secondary text-secondary-foreground hover:bg-secondary/80 ${FORCED_EDGE}`,
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-accent-subtle-foreground underline-offset-4 hover:underline dark:text-accent-text',
       },

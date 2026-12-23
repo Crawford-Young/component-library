@@ -48,7 +48,8 @@ export interface DataTableColumnMeta {
   readonly className?: string
 }
 
-// A 24px button whose margins keep its 16px icon on the cell's text edge. To a finger it is 44px:
+// A 24px button whose margins keep its 16px icon on the cell's text edge. To a finger it is 44px
+// and the icon sits 4px further in:
 // the row is tall enough to hold that, it starts 2px inside the cell so the scroll frame does not
 // clip its focus ring, and the label moves right (the leaf spacer matches) so it is not covered.
 const EXPANDER =
