@@ -13,6 +13,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL } from '@/lib/forced-colors'
 import { useMatchMedia } from '@/lib/use-match-media'
 import { cn } from '@/lib/utils'
 
@@ -370,7 +371,7 @@ export const MobileNavItem = React.forwardRef<HTMLElement, MobileNavItemProps>(
           // The scroll margin keeps a ring whole when focus scrolls the item to the list's edge.
           `scroll-my-1 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
           isActive
-            ? 'bg-accent-subtle font-semibold text-accent-subtle-foreground'
+            ? `bg-accent-subtle font-semibold text-accent-subtle-foreground ${FORCED_FILL}`
             : 'font-medium text-foreground hover:bg-muted',
           className,
         )}

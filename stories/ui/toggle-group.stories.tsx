@@ -12,6 +12,7 @@ import {
   Settings,
 } from 'lucide-react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 const meta: Meta<typeof ToggleGroup> = {
   title: 'Inputs/ToggleGroup',
@@ -68,6 +69,17 @@ export const Default: Story = {
   ),
 }
 
+/** `disallowDeselect`: pressing the selected item does nothing, so one always stays selected. */
+export const AlwaysOneSelected: Story = {
+  render: () => (
+    <ToggleGroup type="single" defaultValue="week" disallowDeselect aria-label="Range">
+      <ToggleGroupItem value="day">Day</ToggleGroupItem>
+      <ToggleGroupItem value="week">Week</ToggleGroupItem>
+      <ToggleGroupItem value="month">Month</ToggleGroupItem>
+    </ToggleGroup>
+  ),
+}
+
 /** `type="multiple"` renders a `toolbar`; each item is a button with `aria-pressed`. */
 export const Multiple: Story = {
   render: () => (
@@ -82,5 +94,31 @@ export const Multiple: Story = {
         <Underline className="h-4 w-4" />
       </ToggleGroupItem>
     </ToggleGroup>
+  ),
+}
+
+const ALIGNMENTS = [
+  { value: 'left', label: 'Align left', Icon: AlignLeft },
+  { value: 'center', label: 'Align center', Icon: AlignCenter },
+  { value: 'right', label: 'Align right', Icon: AlignRight },
+] as const
+
+/** Each item is a tooltip's trigger. The selected one keeps its look. */
+export const WithTooltips: Story = {
+  render: () => (
+    <TooltipProvider>
+      <ToggleGroup type="single" defaultValue="left" aria-label="Alignment">
+        {ALIGNMENTS.map(({ value, label, Icon }) => (
+          <Tooltip key={value}>
+            <TooltipTrigger asChild>
+              <ToggleGroupItem value={value} aria-label={label}>
+                <Icon className="h-4 w-4" />
+              </ToggleGroupItem>
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        ))}
+      </ToggleGroup>
+    </TooltipProvider>
   ),
 }

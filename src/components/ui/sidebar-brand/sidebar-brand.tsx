@@ -2,7 +2,7 @@
 import * as React from 'react'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
-import { SidebarContext } from '@/components/ui/sidebar/sidebar-context'
+import { PENDING_LABEL, SidebarContext } from '@/components/ui/sidebar/sidebar-context'
 
 export interface SidebarBrandProps {
   readonly logo: React.ReactNode
@@ -22,7 +22,7 @@ export function SidebarBrand({
   className,
   handoffName,
 }: SidebarBrandProps): React.JSX.Element {
-  const { collapsed } = React.useContext(SidebarContext)
+  const { collapsed, pending } = React.useContext(SidebarContext)
   const Tag = href !== undefined ? 'a' : 'div'
 
   return (
@@ -43,6 +43,7 @@ export function SidebarBrand({
         className={cn(
           'text-foreground truncate text-sm font-bold transition-all motion-reduce:transition-none duration-base ease-out',
           collapsed ? 'w-0 overflow-hidden opacity-0' : 'flex-1 pr-4',
+          pending && PENDING_LABEL,
         )}
       >
         {title}

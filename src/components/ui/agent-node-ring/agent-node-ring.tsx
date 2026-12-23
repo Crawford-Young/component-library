@@ -64,7 +64,12 @@ const discVariants = cva('relative flex shrink-0 items-center justify-center rou
       idle: '',
       done: '',
     },
-    selected: { true: 'ring-2 ring-accent', false: '' },
+    // Forced colours drop the ring: a border in its place, on `::after` since the disc's own outline
+    // is the needs-you halo.
+    selected: {
+      true: "ring-2 ring-accent forced-colors:after:absolute forced-colors:after:-inset-0.5 forced-colors:after:rounded-full forced-colors:after:border-2 forced-colors:after:border-[color:Highlight] forced-colors:after:content-['']",
+      false: '',
+    },
   },
 })
 

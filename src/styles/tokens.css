@@ -11,7 +11,7 @@
   /* Borders */
   --border: 228 228 231;
   --border-subtle: 244 244 245;
-  --input: 228 228 231;
+  --input: 143 143 145; /* control edges: 3.01:1 or more on the page, a surface and a hovered table row; --border is for dividers */
 
   /* Text */
   --foreground: 9 9 11;
@@ -109,7 +109,7 @@
   /* Borders */
   --border: 39 39 42;
   --border-subtle: 24 24 27;
-  --input: 39 39 42;
+  --input: 105 105 113; /* control edges: 3.00:1 or more on the page, a surface and a hovered table row */
 
   /* Text */
   --foreground: 250 250 250;

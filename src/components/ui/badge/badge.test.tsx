@@ -12,6 +12,13 @@ describe('Badge', () => {
     expect(screen.getByText('New')).toBeInTheDocument()
   })
 
+  it('leaves the text colour to the consumer on hover', () => {
+    render(<Badge className="bg-surface text-foreground">New</Badge>)
+    const badge = screen.getByText('New')
+    expect(badge).toHaveClass('text-foreground')
+    expect(badge.className).not.toMatch(/hover:text-/)
+  })
+
   it.each([
     ['default', 'bg-primary'],
     ['secondary', 'bg-secondary'],

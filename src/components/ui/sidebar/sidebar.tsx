@@ -8,6 +8,11 @@ import { SidebarContext } from './sidebar-context'
 /** Below Tailwind's `md` breakpoint (768px). */
 const MOBILE_MEDIA_QUERY = '(max-width: 767px)'
 
+/** `w-14` on phones and `w-64` above, until the preference is read. Only the variable changes by
+    viewport: a `w-14` behind a media query would outrank a width set in `className`. */
+const PENDING_WIDTH =
+  'w-(--cy-sidebar-w) [--cy-sidebar-w:16rem] [@media(max-width:767px)]:[--cy-sidebar-w:3.5rem]'
+
 /** Phone width collapses by default; a stored 'true' collapses on a wide screen. Both only ever
     collapse, so a stored 'false' never expands over the phone default. */
 function getPreferCollapsed(): boolean {
@@ -61,13 +66,18 @@ export function Sidebar({
   const isClient = React.useSyncExternalStore(subscribeNever, getClientSnapshot, getServerSnapshot)
   const [latched, setLatched] = React.useState<boolean | null>(null)
   if (isClient && latched === null) setLatched(getPreferCollapsed())
+  // Only a press animates the width: applying the preference must not slide the page after paint.
+  const [toggled, setToggled] = React.useState(false)
   const controlled = collapsedProp !== undefined
   const collapsed = controlled ? collapsedProp : (latched ?? false)
+  // The server can't read the viewport, so until the preference is read CSS collapses phones.
+  const pending = !controlled && latched === null
 
   function handleToggle(): void {
     const next = !collapsed
     if (!controlled) {
       setLatched(next)
+      setToggled(true)
       try {
         localStorage.setItem('sidebar-collapsed', String(next))
       } catch {
@@ -78,12 +88,13 @@ export function Sidebar({
   }
 
   return (
-    <SidebarContext.Provider value={{ collapsed }}>
+    <SidebarContext.Provider value={{ collapsed, pending }}>
       <aside
         aria-label="Main sidebar"
         className={cn(
-          'flex h-full flex-col overflow-hidden border-r border-border bg-surface transition-all motion-reduce:transition-none duration-200',
-          collapsed ? 'w-14' : 'w-64',
+          'flex h-full flex-col overflow-hidden border-r border-border bg-surface',
+          (controlled || toggled) && 'transition-all motion-reduce:transition-none duration-200',
+          pending ? PENDING_WIDTH : collapsed ? 'w-14' : 'w-64',
           className,
         )}
       >

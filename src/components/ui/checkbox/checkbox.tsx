@@ -1,5 +1,6 @@
 import * as React from 'react'
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox'
+import { COARSE_HIT_AREA, COARSE_HIT_AREA_MARK } from '@/lib/coarse-hit-area'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
@@ -11,15 +12,16 @@ export const Checkbox = React.forwardRef<
     ref={ref}
     className={cn(
       'group peer size-4 shrink-0 rounded-sm border border-input',
-      `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
+      `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background`,
+      COARSE_HIT_AREA,
       'disabled:cursor-not-allowed disabled:opacity-50',
-      'data-[state=checked]:bg-accent data-[state=checked]:border-accent data-[state=checked]:text-accent-foreground',
-      'data-[state=indeterminate]:bg-accent data-[state=indeterminate]:border-accent data-[state=indeterminate]:text-accent-foreground',
+      'data-[state=checked]:bg-accent data-[state=checked]:border-accent-text data-[state=checked]:text-accent-foreground',
+      'data-[state=indeterminate]:bg-accent data-[state=indeterminate]:border-accent-text data-[state=indeterminate]:text-accent-foreground',
       className,
     )}
     {...props}
   >
-    <CheckboxPrimitive.Indicator className="flex items-center justify-center text-current">
+    <CheckboxPrimitive.Indicator className={cn(COARSE_HIT_AREA_MARK, 'text-current')}>
       {/* Checkmark — visible when checked */}
       <svg
         viewBox="0 0 12 12"

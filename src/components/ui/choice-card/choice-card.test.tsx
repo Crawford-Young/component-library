@@ -59,8 +59,8 @@ describe('ChoiceCard', () => {
     for (const el of screen.getAllByRole('radio')) {
       expect(el).toHaveClass(
         'border-2',
-        'border-border',
-        'data-[state=checked]:border-accent',
+        'border-input',
+        'data-[state=checked]:border-accent-text',
         'data-[state=checked]:bg-accent-subtle/40',
       )
     }

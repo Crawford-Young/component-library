@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { COARSE_TARGET } from '@/lib/coarse-target'
 import { type ColumnDef, DataTable } from './data-table'
 
 interface Person {
@@ -282,5 +283,22 @@ describe('DataTable', () => {
     expect(selects[0].id).not.toBe(selects[1].id)
     expect(labels[0]).toHaveAttribute('for', selects[0].id)
     expect(labels[1]).toHaveAttribute('for', selects[1].id)
+  })
+})
+
+describe('DataTable coarse-pointer targets', () => {
+  it('gives the sort button and the page size select 44px', () => {
+    render(
+      <DataTable
+        columns={[{ accessorKey: 'name', header: 'Name' }]}
+        data={[{ name: 'Alice' }]}
+        pagination={{ pageSizeOptions: [10, 25] }}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Name' })).toHaveClass(...COARSE_TARGET.split(' '))
+    // Height only: a `min-width` would let the flex row squeeze the select and clip its value.
+    const select = screen.getByRole('combobox', { name: 'Rows per page' })
+    expect(select).toHaveClass('[@media(pointer:coarse)]:min-h-11')
+    expect(select).not.toHaveClass('[@media(pointer:coarse)]:min-w-11')
   })
 })
