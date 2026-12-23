@@ -31,7 +31,7 @@ import {
 } from './popover-side'
 import { TimeInput } from '@/components/ui/time-input'
 import { SHORT_DAY_NAMES } from '@/lib/day-names'
-import { armClickGuard } from './click-guard'
+import { armClickGuard, CLICK_GUARD_EXPIRY_MS } from './click-guard'
 import { useReturnFocus } from './return-focus'
 
 export type CalendarEventColor =
@@ -209,7 +209,8 @@ export interface CalendarEventChipProps {
   readonly use24h?: boolean
   /**
    * Part of the view's multi-selection: draws a ring and appends ", selected" (sr-only) to the
-   * trigger's accessible name. No `aria-pressed`: the trigger's action is still "open".
+   * trigger's accessible name. No `aria-pressed`: the trigger's action is still "open" (a touch tap
+   * under `tapToSelect` aside).
    */
   readonly selected?: boolean
   /**
@@ -218,6 +219,13 @@ export interface CalendarEventChipProps {
    * Absent: those gestures behave exactly as before (Ctrl+click opens the popover).
    */
   readonly onSelectToggle?: (event: CalendarEvent) => void
+  /**
+   * A touch tap fires `onSelectToggle` too, instead of opening the popover / `onClick`; a tap while
+   * the popover is open closes it. The view sets this while a selection exists that a tap can
+   * change, so after one long press each tap adds or removes an event. A mouse or pen click and the
+   * keyboard are unchanged. No effect without `onSelectToggle`.
+   */
+  readonly tapToSelect?: boolean
   /**
    * Renders an `aria-hidden`, unfocusable strip down the chip's right edge, below the 24px quick-action
    * cluster (which would otherwise cover it) and above the 6px bottom resize handle; a 30-minute chip
@@ -578,6 +586,7 @@ export function CalendarEventChip({
   use24h = false,
   selected = false,
   onSelectToggle,
+  tapToSelect = false,
   onEdgeHover,
 }: CalendarEventChipProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
@@ -590,6 +599,9 @@ export function CalendarEventChip({
   const longPressRef = React.useRef<PendingLongPress | null>(null)
   // Set when a long-press toggled the selection: the browser's context menu must not open.
   const longPressFiredRef = React.useRef(false)
+  // Until when (ms) a click on the trigger is a finger's: a click event doesn't say so in every
+  // browser. A touch that ends with no click (a two-finger tap) must not claim a later one.
+  const tapUntilRef = React.useRef(0)
   // Swallows the click that ends a long press, wherever it lands (#280).
   const disarmClickGuardRef = React.useRef<(() => void) | null>(null)
 
@@ -608,6 +620,7 @@ export function CalendarEventChip({
 
   function startLongPress(e: React.PointerEvent): void {
     longPressFiredRef.current = false
+    tapUntilRef.current = e.pointerType === 'touch' ? Infinity : 0
     if (onSelectToggle === undefined || e.pointerType !== 'touch') return
     cancelLongPress()
     longPressRef.current = {
@@ -616,6 +629,7 @@ export function CalendarEventChip({
       timer: setTimeout(() => {
         longPressRef.current = null
         longPressFiredRef.current = true
+        tapUntilRef.current = 0
         disarmClickGuardRef.current?.()
         disarmClickGuardRef.current = armClickGuard(rootRef.current!.ownerDocument)
         onSelectToggle(event)
@@ -814,7 +828,10 @@ export function CalendarEventChip({
             onClick={(e) => {
               // preventDefault also stops the Radix trigger's own open toggle, which runs after
               // this handler and skips a default-prevented event.
-              if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
+              const isTapSelect = tapToSelect && !open && Date.now() < tapUntilRef.current
+              // One press, one click: assistive tech can click later with no pointerdown before it.
+              tapUntilRef.current = 0
+              if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey || isTapSelect)) {
                 e.preventDefault()
                 onSelectToggle(event)
                 return
@@ -822,8 +839,10 @@ export function CalendarEventChip({
               onClick?.(event)
             }}
             onKeyDown={(e) => {
-              // Any key ends the touch gesture, so a keyboard context menu is not suppressed.
+              // Any key ends the touch gesture, so a keyboard context menu is not suppressed and
+              // the click Enter or Space raises is not taken for a tap.
               longPressFiredRef.current = false
+              tapUntilRef.current = 0
               if (e.key !== 'Enter' && e.key !== ' ') return
               if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
                 // Default-prevented keydown never activates the button, so no click follows.
@@ -839,8 +858,17 @@ export function CalendarEventChip({
                 cancelLongPress()
               }
             }}
-            onPointerUp={cancelLongPress}
-            onPointerCancel={cancelLongPress}
+            onPointerUp={() => {
+              cancelLongPress()
+              tapUntilRef.current = Math.min(
+                tapUntilRef.current,
+                Date.now() + CLICK_GUARD_EXPIRY_MS,
+              )
+            }}
+            onPointerCancel={() => {
+              cancelLongPress()
+              tapUntilRef.current = 0
+            }}
             onContextMenu={(e) => {
               // A long press raises the browser's context menu, possibly before the select timer
               // (Android holds ~400ms); suppress it while pending or after it fired (#314).

@@ -313,8 +313,11 @@ for (const width of [390, 768]) {
       })
       expect(hitsBreakfast).toBe(true)
 
+      // A selection exists, so the tap adds Breakfast to it instead of opening its popover.
+      await expect(breakfast).not.toHaveAccessibleName(/selected$/)
       await breakfast.tap()
-      await expect(page.getByRole('dialog', { name: 'Breakfast' })).toBeVisible()
+      await expect(breakfast).toHaveAccessibleName(/selected$/)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
       // The tap changed nothing on Stretch: its role and name (title, time, selected) are as before.
       expect(await stretch.ariaSnapshot()).toBe(before)
     })

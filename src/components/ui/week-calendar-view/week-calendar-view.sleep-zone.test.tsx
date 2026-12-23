@@ -141,6 +141,23 @@ describe('WeekCalendarView sleep-zone markers (#371)', () => {
     expect(screen.getByRole('dialog', { name: 'Dawn swim' })).toBeInTheDocument()
   })
 
+  it('while a selection exists, a tap on a listed event adds it instead of opening it', async () => {
+    const onSelectedEventIdsChange = vi.fn()
+    renderFixed([SWIM, STRETCH, SYNC], {
+      defaultSelectedEventIds: ['sync'],
+      onSelectedEventIdsChange,
+    })
+    await userEvent.click(marker(BEFORE_MON))
+    const list = screen.getByRole('dialog', { name: 'Monday 4, before 9am' })
+    const swim = within(list).getByRole('button', { name: /dawn swim/i })
+    fireEvent.pointerDown(swim, { pointerType: 'touch' })
+    fireEvent.pointerUp(swim, { pointerType: 'touch' })
+    fireEvent.click(swim)
+    expect(onSelectedEventIdsChange).toHaveBeenCalledExactlyOnceWith(['sync', 'swim'])
+    expect(swim).toHaveAccessibleName(/, selected$/)
+    expect(screen.queryByRole('dialog', { name: 'Dawn swim' })).not.toBeInTheDocument()
+  })
+
   it('deletes a hidden event through its popover and recounts the marker', async () => {
     const onEventDelete = vi.fn()
     renderFixed([SWIM, STRETCH], { onEventDelete })
