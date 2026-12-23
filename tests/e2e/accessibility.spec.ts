@@ -356,6 +356,8 @@ const stories = [
   { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
   { name: 'FilterChip Group', id: 'display-filterchip--group' },
   { name: 'ChartLegend', id: 'display-chartlegend--default' },
+  { name: 'ChartLegend LongLabel', id: 'display-chartlegend--long-label' },
+  { name: 'TrendChart LongLabel', id: 'display-trendchart--long-label' },
   { name: 'InlineStackedBar', id: 'display-inlinestackedbar--default' },
   { name: 'InlineStackedBar WithoutLabel', id: 'display-inlinestackedbar--without-label' },
   { name: 'InlineStackedBar Empty', id: 'display-inlinestackedbar--empty' },
@@ -521,6 +523,8 @@ const lightToneStories = [
   { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
   { name: 'FilterChip Group', id: 'display-filterchip--group' },
   { name: 'ChartLegend', id: 'display-chartlegend--default' },
+  { name: 'ChartLegend LongLabel', id: 'display-chartlegend--long-label' },
+  { name: 'TrendChart LongLabel', id: 'display-trendchart--long-label' },
   { name: 'Badge Squeezed', id: 'display-badge--squeezed' },
   // #191: LiveFeed and FeedEventRow, pinned in the light theme too.
   { name: 'LiveFeed', id: 'display-livefeed--default' },

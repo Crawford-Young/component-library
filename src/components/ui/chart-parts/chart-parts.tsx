@@ -57,19 +57,19 @@ export function ChartTooltipCard({
   readonly rows: ReadonlyArray<ChartTooltipRow>
 }): React.JSX.Element {
   return (
-    <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground">
+    <div className="max-w-64 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground">
       <p className="mb-1 font-medium">{heading}</p>
       <ul className="space-y-0.5">
         {rows.map((row) => (
           <li key={row.key} className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className={cn('inline-block h-2 w-2 rounded-sm', row.swatch)}
+                className={cn('inline-block h-2 w-2 shrink-0 rounded-sm', row.swatch)}
               />
-              {row.label}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{row.label}</span>
             </span>
-            <span className="tabular-nums">{row.text}</span>
+            <span className="shrink-0 tabular-nums">{row.text}</span>
           </li>
         ))}
       </ul>
@@ -112,12 +112,12 @@ export const ChartLegendList = React.forwardRef<HTMLUListElement, ChartLegendLis
       className={cn('flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground', className)}
     >
       {items.map((item) => (
-        <li key={item.key} className="flex items-center gap-1.5">
+        <li key={item.key} className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
-            className={cn('inline-block h-2.5 w-2.5 rounded-sm', item.swatch)}
+            className={cn('inline-block h-2.5 w-2.5 shrink-0 rounded-sm', item.swatch)}
           />
-          {item.label}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
         </li>
       ))}
     </ul>

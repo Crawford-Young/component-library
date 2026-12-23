@@ -77,3 +77,13 @@ export const NarrowRange: Story = {
 export const Empty: Story = {
   args: { data: data.slice(0, 3), emptyMessage: 'No closed issues in this range' },
 }
+
+/** A series label with no spaces breaks in the legend and in the hover card. */
+export const LongLabel: Story = {
+  args: {
+    series: [
+      { key: 'perIssue', label: 'claude-session-'.repeat(16) },
+      { key: 'perPr', label: '$ per merged PR' },
+    ],
+  },
+}
