@@ -1873,6 +1873,69 @@ export const LargeHourHeight: Story = {
   },
 }
 
+/** Five durations (minutes), one per weekday from Monday, each as a plain and as a full chip. */
+const CHIP_HEIGHT_MINUTES = [15, 30, 45, 60, 90] as const
+const CHIP_HEIGHT_EVENTS: readonly CalendarEvent[] = [
+  ...CHIP_HEIGHT_MINUTES.flatMap((minutes, i): CalendarEvent[] => {
+    const at = (hour: number, plus = 0): string =>
+      new Date(2026, 4, 4 + i, hour, plus).toISOString()
+    return [
+      {
+        id: `ch-plain-${minutes}`,
+        title: 'Nap',
+        start: at(8),
+        end: at(8, minutes),
+        location: 'Back yard',
+        description: 'Bring the blanket from the hall and close the blinds before you lie down.',
+        color: 'teal',
+      },
+      {
+        id: `ch-full-${minutes}`,
+        title: 'Review the quarterly roadmap with the team',
+        start: at(10),
+        end: at(10, minutes),
+        location: 'Room 4',
+        color: 'violet',
+        locked: true,
+        streak: 4,
+      },
+    ]
+  }),
+  {
+    id: 'ch-under',
+    title: 'Garden',
+    start: '2026-05-09T08:00:00',
+    end: '2026-05-09T09:30:00',
+    location: 'Back yard',
+    color: 'green',
+  },
+  {
+    id: 'ch-over',
+    title: 'Standup',
+    start: '2026-05-09T08:30:00',
+    end: '2026-05-09T09:00:00',
+    color: 'cyan',
+  },
+]
+
+export const ChipHeights: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Events of 15, 30, 45, 60 and 90 minutes (Monday to Friday) at a compact `hourHeight` of 28. Each chip lays out by the height it is drawn at: a chip with no room for the title and the time on lines of their own puts them on one line, as a chip under 30 minutes does, and a location or description shows only where its whole line fits. A chip lower than one line of text (15 minutes under an `hourHeight` of 50) draws its title smaller instead of cutting it. Change `hourHeight` to see the lines come and go.',
+      },
+    },
+  },
+  args: {
+    defaultWeekStart: WEEK,
+    hourStart: 8,
+    hourCount: 4,
+    hourHeight: 28,
+    events: CHIP_HEIGHT_EVENTS,
+  },
+}
+
 export const MultiDayContinuation: Story = {
   parameters: {
     docs: {

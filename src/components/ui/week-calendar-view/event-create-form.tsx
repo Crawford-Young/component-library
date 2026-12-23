@@ -376,7 +376,7 @@ export function EventCreateForm({
               onClick={() => setDraft((d) => ({ ...d, color: c }))}
               className={cn(
                 eventColorVariants({ color: c }),
-                'h-5 w-5 cursor-pointer overflow-visible rounded-full p-0',
+                'h-5 w-5 cursor-pointer overflow-visible rounded-full p-0 ring-offset-surface',
                 `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`,
                 draft.color === c && 'ring-2 ring-ring ring-offset-1',
               )}

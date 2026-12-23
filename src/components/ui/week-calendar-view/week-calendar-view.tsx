@@ -36,6 +36,7 @@ import {
   ChipContinuesAllDayContext,
   type ChipContinuation,
 } from '@/components/ui/calendar-event-chip/continues-all-day'
+import { ChipDrawnHeightContext } from '@/components/ui/calendar-event-chip/drawn-height'
 import { ChipDrawnMinutesContext } from '@/components/ui/calendar-event-chip/drawn-minutes'
 import {
   EMOJI_TITLE_CLAIM_EM,
@@ -659,12 +660,13 @@ function AllDayRow({
               if (onPieceClick !== undefined) {
                 // A native button: Enter / Space activate it, and its name is the visible title. Inset
                 // calendar focus bands, as on timed chips: the cell clips and the next chip abuts.
+                // A 44px target on touch, by height only: a phone's day column is narrower than 44px.
                 return (
                   <button
                     key={pieceKey(evt)}
                     type="button"
                     className={cn(
-                      'mb-0.5 block w-full cursor-pointer truncate text-left',
+                      'mb-0.5 block w-full cursor-pointer truncate text-left [@media(pointer:coarse)]:min-h-11',
                       FOCUS_BANDS,
                       eventColorVariants({ color: evt.color }),
                     )}
@@ -2522,6 +2524,15 @@ export function WeekCalendarView({
                     ) : (
                       chip
                     )
+                  // A chip lays out by the height it is drawn at, so no line of it is cut.
+                  const sized = (
+                    <ChipDrawnHeightContext.Provider
+                      key={key}
+                      value={((drawn.end - drawn.start) * hourHeight) / MINUTES_PER_HOUR}
+                    >
+                      {clipped}
+                    </ChipDrawnHeightContext.Provider>
+                  )
                   // A whole-day piece (a middle day, a first day from 00:00, a 0-24 event) says
                   // it continues all day (#381, #425).
                   return coversWholeDay(evt) ? (
@@ -2529,10 +2540,10 @@ export function WeekCalendarView({
                       key={key}
                       value={continuationOf(evt, pieceSources)}
                     >
-                      {clipped}
+                      {sized}
                     </ChipContinuesAllDayContext.Provider>
                   ) : (
-                    clipped
+                    sized
                   )
                 })}
               </div>
