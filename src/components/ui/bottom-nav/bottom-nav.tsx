@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Slot, Slottable } from '@radix-ui/react-slot'
+import { FORCED_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 /*
@@ -75,7 +76,7 @@ export const BottomNavItem = React.forwardRef<HTMLElement, BottomNavItemProps>(
           aria-hidden="true"
           className={cn(
             'flex h-8 w-14 shrink-0 items-center justify-center rounded-full motion-safe:transition-colors [&_svg]:size-5',
-            isActive ? 'bg-accent text-accent-foreground' : 'group-hover:bg-muted',
+            isActive ? `bg-accent text-accent-foreground ${FORCED_FILL}` : 'group-hover:bg-muted',
           )}
         >
           {icon}

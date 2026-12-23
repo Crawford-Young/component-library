@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as SliderPrimitive from '@radix-ui/react-slider'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_TRACK, FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 const sliderVariants = cva(
@@ -56,9 +57,10 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
         <SliderPrimitive.Track
           className={cn(
             'relative h-full w-full grow overflow-hidden rounded-full bg-surface-raised',
+            FORCED_TRACK,
           )}
         >
-          <SliderPrimitive.Range className="absolute h-full bg-accent" />
+          <SliderPrimitive.Range className={cn('absolute h-full bg-accent', FORCED_TRACK_FILL)} />
         </SliderPrimitive.Track>
         {value.map((_, i) => (
           <SliderPrimitive.Thumb

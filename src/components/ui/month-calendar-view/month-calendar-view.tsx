@@ -121,6 +121,11 @@ function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
  * drop box-shadows and repaint the bands' transparent outline instead (#293), inside the pill.
  */
 const PILL_FOCUS_CLS = FOCUS_BANDS
+// Forced colours drop the selected ring. As on a selected chip (`SELECTED_FORCED_COLORS`), the
+// outline stays the selection, 1px outside the pill, and focus thickens the inside edge instead: a
+// 2px border, taking its width from the padding.
+const SELECTED_PILL_FORCED =
+  'forced-colors:outline-2 forced-colors:outline-offset-1 forced-colors:outline-[color:Highlight] forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[color:Highlight] forced-colors:focus-visible:border-2 forced-colors:focus-visible:border-[color:CanvasText] forced-colors:focus-visible:px-0.5'
 
 interface EventPillProps {
   readonly event: CalendarEvent
@@ -166,7 +171,7 @@ function EventPill({
         eventColorVariants({ color: event.color }),
         'flex min-h-6 w-full min-w-0 items-center text-left',
         PILL_FOCUS_CLS,
-        selected && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+        selected && ['ring-2 ring-ring ring-offset-1 ring-offset-background', SELECTED_PILL_FORCED],
       )}
       style={customColorStyle(event.colorHex)}
       onKeyDown={() => {

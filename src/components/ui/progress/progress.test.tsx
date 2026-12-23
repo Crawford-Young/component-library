@@ -51,7 +51,8 @@ describe('Progress', () => {
     const { container } = render(<Progress value={60} tone={tone} />)
     const indicator = container.querySelector('[data-radix-progress-indicator]') as HTMLElement
     expect(indicator).toHaveClass(expectedClass)
-    expect(indicator.className.match(/\bbg-/g)).toHaveLength(1)
+    // One fill in normal rendering; the other `bg-` is the forced-colours variant.
+    expect(indicator.className.match(/(?<!\S)bg-/g)).toHaveLength(1)
     expect(screen.getByRole('progressbar')).not.toHaveAttribute('tone')
   })
 

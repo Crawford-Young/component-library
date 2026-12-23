@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL } from '@/lib/forced-colors'
 
 const Pagination = ({ className, ...props }: React.ComponentProps<'nav'>) => (
   <nav
@@ -38,7 +39,7 @@ const PaginationLink = ({ className, isActive, children, ...props }: PaginationL
       'border border-transparent',
       `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
       isActive
-        ? 'border-border bg-surface text-foreground pointer-events-none'
+        ? `border-border bg-surface text-foreground pointer-events-none ${FORCED_FILL}`
         : 'text-muted-foreground hover:bg-surface-raised hover:text-foreground',
       className,
     )}

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL, FORCED_FILL_INNER_FOCUS } from '@/lib/forced-colors'
 
 export type TimeInputSize = 'sm' | 'md' | 'compact'
 
@@ -72,6 +73,10 @@ const spinnerBaseCls =
 const btnCls =
   'min-w-6 px-1.5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50'
 const numBaseCls = `bg-transparent text-center text-foreground ${ANY_FOCUS_OUTLINE} disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`
+
+// The AM/PM box clips the browser's own focus outline, so forced colours draw one inside the pill.
+const FORCED_PILL_FOCUS =
+  'forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-2'
 
 // #249 compact: narrower steppers and number fields, tighter AM/PM pills. Width stays at the 24px
 // floor (a 44px-wide target would not fit a phone column); height grows to 44px on coarse pointers.
@@ -382,9 +387,10 @@ export function TimeInput({
             onClick={() => onChange(to24h(hour, minute, 'AM'))}
             className={cn(
               sz.pill,
+              FORCED_PILL_FOCUS,
               'transition-colors disabled:pointer-events-none disabled:opacity-50',
               ampm === 'AM'
-                ? 'bg-primary text-primary-foreground'
+                ? `bg-primary text-primary-foreground ${FORCED_FILL} ${FORCED_FILL_INNER_FOCUS}`
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -398,9 +404,10 @@ export function TimeInput({
             onClick={() => onChange(to24h(hour, minute, 'PM'))}
             className={cn(
               sz.pill,
+              FORCED_PILL_FOCUS,
               'transition-colors disabled:pointer-events-none disabled:opacity-50',
               ampm === 'PM'
-                ? 'bg-primary text-primary-foreground'
+                ? `bg-primary text-primary-foreground ${FORCED_FILL} ${FORCED_FILL_INNER_FOCUS}`
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >

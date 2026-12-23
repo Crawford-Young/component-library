@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as ProgressPrimitive from '@radix-ui/react-progress'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { FORCED_TRACK, FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 const progressVariants = cva('relative w-full overflow-hidden rounded-full bg-muted', {
@@ -44,7 +45,7 @@ export const Progress = React.forwardRef<
 >(({ className, value, max, size, tone, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
-    className={cn(progressVariants({ size }), className)}
+    className={cn(progressVariants({ size }), FORCED_TRACK, className)}
     value={value}
     max={max}
     {...props}
@@ -53,6 +54,7 @@ export const Progress = React.forwardRef<
       data-radix-progress-indicator=""
       className={cn(
         indicatorVariants({ tone }),
+        FORCED_TRACK_FILL,
         value === undefined || value === null
           ? 'animate-progress-indeterminate motion-reduce:animate-none'
           : 'transition-all motion-reduce:transition-none duration-500 ease-out',

@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as TogglePrimitive from '@radix-ui/react-toggle'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL_ON } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 const toggleVariants = cva(
@@ -14,8 +15,7 @@ const toggleVariants = cva(
     // A tint, not the solid accent, so an on toggle does not compete with a primary button. Both
     // variants always have the 1px border, so turning on moves nothing.
     'data-[state=on]:border-accent data-[state=on]:bg-accent-subtle data-[state=on]:text-accent-text',
-    // Forced colours drop the fill and give every border one colour.
-    'forced-colors:data-[state=on]:border-[color:Highlight]',
+    FORCED_FILL_ON,
   ],
   {
     variants: {
