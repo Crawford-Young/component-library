@@ -105,10 +105,12 @@ function startTabAt(target: HTMLElement): void {
   target.focus({ preventScroll: true })
   if (target.matches(':focus')) return
   // Not focusable. The browser remembers the last focused element after it loses focus.
+  const previous = target.getAttribute('tabindex')
   target.setAttribute('tabindex', '-1')
   target.focus({ preventScroll: true })
   target.blur()
-  target.removeAttribute('tabindex')
+  if (previous === null) target.removeAttribute('tabindex')
+  else target.setAttribute('tabindex', previous)
 }
 
 export interface MobileNavProps {
@@ -304,6 +306,8 @@ export const MobileNavContent = React.forwardRef<HTMLDivElement, MobileNavConten
             'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0',
             'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
             '[animation-duration:150ms]',
+            // A second click during the fade would run a handler twice.
+            'data-[state=closed]:pointer-events-none',
             className,
           )}
           {...props}
@@ -362,7 +366,7 @@ export const MobileNavItem = React.forwardRef<HTMLElement, MobileNavItemProps>(
         ref={ref as React.Ref<HTMLAnchorElement>}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'flex min-h-12 items-center gap-3 rounded-lg px-4 py-2 text-lg motion-safe:transition-colors',
+          'flex min-h-12 w-full items-center gap-3 rounded-lg px-4 py-2 text-lg wrap-anywhere motion-safe:transition-colors',
           // The scroll margin keeps a ring whole when focus scrolls the item to the list's edge.
           `scroll-my-1 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
           isActive

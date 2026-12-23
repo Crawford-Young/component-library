@@ -252,6 +252,16 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       await expect(field).toBeFocused()
     })
 
+    test('a double click on a button runs its handler once', async ({ page }) => {
+      await openMenu(page, STAYING)
+      const item = menu(page).getByRole('button', { name: 'Sign out' })
+      // The whole row, not only its label.
+      expect((await item.boundingBox())!.width).toBeGreaterThan(PHONE.width - 2 * MIN_TARGET)
+      await item.dblclick()
+      await expectGone(page)
+      await expect(page.getByText('Signed out')).toBeVisible()
+    })
+
     test('a click that opens the link elsewhere leaves the menu open', async ({ page }) => {
       await openMenu(page, BRAND)
       const elsewhere: readonly ClickOptions[] = [

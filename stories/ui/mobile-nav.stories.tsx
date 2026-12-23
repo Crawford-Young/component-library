@@ -191,12 +191,12 @@ function StayingItemsDemo({
             </MobileNavItem>
             <MobileNavItem href="mailto:hello@example.com">Email us</MobileNavItem>
             <MobileNavItem asChild>
-              <button type="button" className="w-full" onClick={() => setIsSearching(true)}>
+              <button type="button" onClick={() => setIsSearching(true)}>
                 Search
               </button>
             </MobileNavItem>
             <MobileNavItem asChild>
-              <button type="button" className="w-full" onClick={() => setIsSignedIn(!isSignedIn)}>
+              <button type="button" onClick={() => setIsSignedIn(!isSignedIn)}>
                 {isSignedIn ? 'Sign out' : 'Sign in'}
               </button>
             </MobileNavItem>

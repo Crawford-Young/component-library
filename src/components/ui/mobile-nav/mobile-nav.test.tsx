@@ -934,6 +934,19 @@ describe('focus after a chosen item', () => {
     expect(target).toHaveAttribute('tabindex', '-1')
   })
 
+  it("keeps the target's own tabindex when it takes no focus", async () => {
+    render(
+      <Page link={{ href: '#writing' }} isRouted>
+        <section id="writing" tabIndex={-1} />
+      </Page>,
+    )
+    const target = document.getElementById('writing')!
+    // Such as a hidden target.
+    vi.spyOn(target, 'matches').mockReturnValue(false)
+    await choose()
+    expect(target).toHaveAttribute('tabindex', '-1')
+  })
+
   it.each([
     ['another page', '/writing#writing'],
     ['a missing target, such as the page of a hash router', '#/missing'],
