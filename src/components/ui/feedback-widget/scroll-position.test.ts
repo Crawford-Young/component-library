@@ -206,12 +206,56 @@ describe('createScrollRecorder', () => {
     expect(decodeURIComponent(recorder.apply(around('<div></div>')))).not.toContain('snap-type')
   })
 
+  it.each([
+    ['a style element', '<style>.x > :first-child { filter: blur(9px) }</style>'],
+    ['an svg with one', '<svg><style>.x > :first-child { filter: blur(9px) }</style></svg>'],
+  ])('adds and replaces no element on a page with %s in its body', async (_, rules) => {
+    const child = '<b style="display: inline"></b><p data-child style="display: block"></p>'
+    const box = setUp(`<div><div data-scroll>${child}</div>${rules}</div>`, [0, 50])
+    const { after } = await render(box)
+    expect(styleOf(after, 'data-scroll')).toContain(SNAP)
+    expect(styleOf(after, 'data-child')).toContain('scroll-snap-align:start')
+    expect(after).not.toContain('float:left')
+
+    for (const plain of ['<div data-scroll>text</div>', '<textarea data-scroll></textarea>']) {
+      const drawn = await render(setUp(`<div>${plain}${rules}</div>`, [0, 50]))
+      expect(drawn.after).toBe(drawn.before)
+    }
+  })
+
+  it('finds the style after an attribute whose text looks like one', async () => {
+    const root = setUp('<div data-scroll title="use style=&quot; style=">text</div>', [0, 50])
+    root.setAttribute('title', 'use style="x" style=')
+
+    const { after } = await render(root)
+
+    expect(after).toContain('title="use style=&quot;x&quot; style="')
+    expect(styleOf(after.replace(/ title="[^"]*"/, ''), 'data-scroll')).toContain(SNAP)
+  })
+
+  it('still finds each element when the page changes after the clone', async () => {
+    const root = setUp('<div><i></i><p data-scroll>text</p></div>', [0, 50])
+    const recorder = createScrollRecorder(root)
+    const svg = await toSvg(root, {
+      skipFonts: true,
+      filter: (node) => {
+        recorder.keep(node)
+        return true
+      },
+    })
+    root.querySelector('i')!.remove()
+
+    const after = decodeURIComponent(recorder.apply(svg))
+
+    expect(styleOf(after, 'data-scroll')).toContain(SNAP)
+  })
+
   it('follows shadow trees and slotted children', async () => {
     const root = setUp('<x-host><p data-scroll></p><b slot="none"></b></x-host>', [0, 50])
     const shadow = root.attachShadow({ mode: 'open' })
     shadow.innerHTML = '<h1></h1><slot></slot>'
     const slotted = root.querySelector('p')!
-    vi.spyOn(shadow.querySelector('slot')!, 'assignedNodes').mockReturnValue([slotted])
+    vi.spyOn(shadow.querySelector('slot')!, 'assignedElements').mockReturnValue([slotted])
 
     const { after } = await render(root)
 

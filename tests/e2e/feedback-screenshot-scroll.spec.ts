@@ -115,6 +115,22 @@ const CASES: Readonly<Record<string, Case>> = {
       `${STICKY}${bands(20)}</div>`,
     scroll: [[0, 290]],
   },
+  // html-to-image copies a `<style>` in the body, so its rules count the siblings of the clone.
+  'a box whose own rules cover its first child': {
+    html:
+      `<style>.own > * { background: #f39c12 !important }` +
+      `.own > :first-child { background: #000 !important }</style>` +
+      `<div data-scroll class="own" style="height:300px;overflow:auto">${bands(20)}</div>`,
+    scroll: [[0, 15]],
+  },
+  'a box whose own rules cover a child after hidden and empty ones': {
+    html:
+      `<style>.own > * { background: #f39c12 !important }` +
+      `.own > :nth-child(3) { background: #000 !important }</style>` +
+      `<div data-scroll class="own" style="height:300px;overflow:auto">` +
+      `<div style="display:none"></div><div></div>${bands(20)}</div>`,
+    scroll: [[0, 15]],
+  },
   'a page body that scrolls itself': {
     css:
       'html { height: 100%; overflow: hidden }' +

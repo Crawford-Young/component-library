@@ -464,6 +464,16 @@ describe('captureFeedbackScreenshot — hidden elements', () => {
     await expect(kept('<div data-target style="display: none"><p>x</p></div>')).resolves.toBe(false)
   })
 
+  // Without it, `:first-child` would match, and so mask or uncover, another element.
+  it.each([
+    [':first-child', '.a > :first-child { filter: blur(9px) }', true],
+    ['an adjacent sibling', '.b + p { filter: blur(9px) }', true],
+    ['a class only', '.b { filter: blur(9px) }', false],
+  ])('with rules in the body for %s, keeps a hidden element: %s', async (_, rule, expected) => {
+    const html = `<style>${rule}</style><p data-target style="display: none"></p>`
+    await expect(kept(html)).resolves.toBe(expected)
+  })
+
   it.each([
     ['a shown element', '<div data-target></div>'],
     ['an invisible one', '<div data-target style="visibility: hidden"></div>'],

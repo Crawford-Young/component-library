@@ -1930,7 +1930,7 @@ export const Subtitles: Story = {
       subtitle: `${i + 3} exercises, ${minutes} min, warm-up and stretch included`,
       start: new Date(2026, 4, 4 + i, 8).toISOString(),
       end: new Date(2026, 4, 4 + i, 8, minutes).toISOString(),
-      location: minutes === 120 ? `https://example.com/${'long-link-'.repeat(12)}` : 'Gym',
+      location: minutes === 120 ? `https://example.com/${'longlink'.repeat(15)}` : 'Gym',
       streak: minutes === 120 ? 12 : undefined,
       color: 'teal',
     })),

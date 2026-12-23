@@ -258,12 +258,24 @@ const KEPT_WHEN_HIDDEN = new Set([
 /**
  * A `display: none` element paints nothing. An `<svg>` stays, since its sprites and gradients paint
  * wherever a visible element refers to them, and so does a wrapper of anything that still counts.
- * Known limit: a body `<style>` that counts siblings (`:nth-child`) counts without the skipped ones.
  */
 function isUnpainted(node: Node): boolean {
   if (!(node instanceof Element) || getComputedStyle(node).display !== 'none') return false
   return (
     !KEPT_WHEN_HIDDEN.has(node.localName) && node.querySelector('svg, style, datalist') === null
+  )
+}
+
+// Selectors that match by an element's siblings or content.
+const COUNTING_SELECTOR = /:(?:first|last|only|nth|has|empty)|[+~]/
+
+/**
+ * Whether a `<style>` the clone keeps matches elements by their siblings. Leaving a hidden element
+ * out would shift such a rule to another element, and could uncover what it masks.
+ */
+function countsSiblings(root: HTMLElement): boolean {
+  return Array.from(root.querySelectorAll('style')).some((style) =>
+    COUNTING_SELECTOR.test(style.textContent as string),
   )
 }
 
@@ -310,6 +322,7 @@ async function renderPng(
   const node = root ?? document.body
   const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
   const scroll = createScrollRecorder(node)
+  const keepHidden = countsSiblings(node)
   refill(stillPictureProperties())
   try {
     const svg = await toSvg(node, {
@@ -319,7 +332,7 @@ async function renderPng(
       onImageErrorHandler: () => undefined,
       includeStyleProperties: styleProperties,
       filter: (child: Node) => {
-        const keep = !isWidgetNode(child) && !isUnpainted(child)
+        const keep = !isWidgetNode(child) && (keepHidden || !isUnpainted(child))
         if (keep) scroll.keep(child)
         return keep
       },

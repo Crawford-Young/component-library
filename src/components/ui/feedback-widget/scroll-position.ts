@@ -68,10 +68,18 @@ function parseTags(svg: string): Tag {
   return top
 }
 
-/** The nodes html-to-image clones as the children of `element`'s clone. */
-function clonedChildNodes(element: Element): readonly Node[] {
-  if (element.localName === 'slot') return (element as HTMLSlotElement).assignedNodes()
-  return Array.from((element.shadowRoot ?? element).childNodes)
+/** The elements html-to-image clones as the children of `element`'s clone. */
+function clonedChildren(element: Element): readonly Element[] {
+  if (element.localName === 'slot') return (element as HTMLSlotElement).assignedElements()
+  return Array.from((element.shadowRoot ?? element).children)
+}
+
+/** Whether a clone of `element` brings rules of the page's own: an `<svg>` is copied whole. */
+function hasRules(element: Element): boolean {
+  return (
+    element.localName === 'style' ||
+    (element.localName === 'svg' && element.querySelector('style') !== null)
+  )
 }
 
 /** `child`'s box in the coordinates `scroller` scrolls in, whatever a transform scales both by. */
@@ -116,7 +124,7 @@ function scrollerStyle(element: HTMLElement, style: CSSStyleDeclaration): string
 /** Whether `element` has a box that scrolls with its container and that a snap area can be on. */
 function canSnap(element: Element): boolean {
   const { display, position } = getComputedStyle(element)
-  return !/^(contents|inline)$/.test(display) && !/^(absolute|fixed|sticky)$/.test(position)
+  return !/^(none|contents|inline)$/.test(display) && !/^(absolute|fixed|sticky)$/.test(position)
 }
 
 function hasLeadingPseudo(element: Element): boolean {
@@ -132,13 +140,16 @@ export interface ScrollRecorder {
 
 /** Records the scroll positions under `root` while html-to-image clones it. Only reads the page. */
 export function createScrollRecorder(root: Element): ScrollRecorder {
-  const kept = new Set<Node>()
+  // With the children each had when it was cloned: the page can change before `apply`.
+  const kept = new Map<Element, readonly Element[]>()
   const scrolled = new Map<Node, Position>()
+  let pageHasRules = false
 
   function keep(node: Node): void {
     if (node.nodeType !== Node.ELEMENT_NODE) return
     const element = node as Element
-    kept.add(element)
+    kept.set(element, clonedChildren(element))
+    pageHasRules ||= hasRules(element)
     if (isScrolled(element)) {
       scrolled.set(element, { left: element.scrollLeft, top: element.scrollTop })
     }
@@ -151,10 +162,15 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
     const edits: Edit[] = []
 
     function addStyle(tag: Tag, css: string): void {
-      const from = svg.indexOf(STYLE_ATTRIBUTE, tag.start)
       // Every clone has one in a browser; never edit a later element's instead.
-      if (from === -1 || from > tag.end) return
-      const at = svg.indexOf(QUOTE, from + STYLE_ATTRIBUTE.length)
+      const text = svg.slice(tag.start, tag.end)
+      let from = text.indexOf(STYLE_ATTRIBUTE)
+      // After an odd number of quotes it is part of another attribute's value.
+      while (from !== -1 && text.slice(0, from).split(QUOTE).length % 2 === 0) {
+        from = text.indexOf(STYLE_ATTRIBUTE, from + 1)
+      }
+      if (from === -1) return
+      const at = svg.indexOf(QUOTE, tag.start + from + STYLE_ATTRIBUTE.length)
       edits.push({ at, remove: 0, insert: encodeURIComponent(`;${css}`) })
     }
 
@@ -162,11 +178,13 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
       const position = scrolled.get(element)
       const style = getComputedStyle(element)
       // Known limits, drawn from the top as before: single-line inputs, lists of options, vertical
-      // writing modes, and flex or grid boxes with no child in flow.
+      // writing modes, flex or grid boxes with no child in flow, and, on a page with a `<style>` in
+      // its body, textareas and any box with no child in flow.
       if (
         position === undefined ||
         tag.close === tag.start ||
         element.localName === 'select' ||
+        (pageHasRules && element.localName === 'textarea') ||
         /^(vertical|sideways)/.test(style.writingMode)
       ) {
         return
@@ -176,14 +194,16 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
         right: position.left + element.clientWidth,
         bottom: position.top + element.clientHeight,
       }
-      const isItemBox = /flex|grid|box/.test(style.display)
-      // An added child would be an item with a gap of its own, or come after a `::before` of any
-      // height, so a child there is the snap area.
+      // An added child would be an item with a gap of its own. Under rules of the page's own it
+      // would change which elements `:first-child` and the like match, and so could uncover what
+      // such a rule masks.
+      const mustNotAdd = pageHasRules || /flex|grid|box/.test(style.display)
+      // It would also come after a `::before` of any height.
       const child =
-        isItemBox || hasLeadingPseudo(element)
+        mustNotAdd || hasLeadingPseudo(element)
           ? children.find(([candidate]) => canSnap(candidate))
           : undefined
-      if (child === undefined && isItemBox) return
+      if (child === undefined && mustNotAdd) return
       if (child !== undefined) {
         addStyle(child[1], snapArea(view, boxWithin(element, child[0])))
       } else {
@@ -221,8 +241,8 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
         addStyle(tag, 'scroll-snap-align:none')
       }
       // The library adds its own elements (pseudo-element styles, `<use>` targets) after these.
-      const children = clonedChildNodes(element)
-        .filter((child): child is Element => kept.has(child))
+      const children = (kept.get(element) as readonly Element[])
+        .filter((child) => kept.has(child))
         .slice(0, tag.children.length)
         .map((child, index): ClonedElement => [child, tag.children[index]])
       for (const [child, childTag] of children) visit(child, childTag)

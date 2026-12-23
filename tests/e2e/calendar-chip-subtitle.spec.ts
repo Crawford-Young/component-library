@@ -57,7 +57,8 @@ test('a streaked chip too narrow for both keeps its start time, not a blank line
   const time = chip.getByText('8:00', { exact: true })
   await expect(time).toBeAttached()
   const drop = await time.evaluate((el) => {
-    const line = el.parentElement!.getBoundingClientRect()
+    // The line that clips: a time wrapped under it is there but not drawn.
+    const line = el.closest('.overflow-hidden')!.getBoundingClientRect()
     return Math.abs(el.getBoundingClientRect().top - line.top)
   })
   expect(drop).toBeLessThan(ONE_LINE_MAX_PX / 2)
