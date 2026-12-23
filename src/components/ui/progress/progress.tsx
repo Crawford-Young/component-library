@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as ProgressPrimitive from '@radix-ui/react-progress'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { FORCED_TRACK, FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 const progressVariants = cva('relative w-full overflow-hidden rounded-full bg-muted', {
@@ -14,6 +15,17 @@ const progressVariants = cva('relative w-full overflow-hidden rounded-full bg-mu
   defaultVariants: { size: 'default' },
 })
 
+// The -text tokens, not the plain fills: light --accent and --warning miss 3:1 on the muted track.
+const indicatorVariants = cva('h-full w-full rounded-full', {
+  variants: {
+    tone: {
+      default: 'bg-accent-text',
+      warning: 'bg-warning-text',
+    },
+  },
+  defaultVariants: { tone: 'default' },
+})
+
 const DEFAULT_MAX = 100
 const PERCENT = 100
 
@@ -24,15 +36,16 @@ function remainingPercent(value: number, max: number | undefined): number {
 }
 
 export type ProgressProps = React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root> &
-  VariantProps<typeof progressVariants>
+  VariantProps<typeof progressVariants> &
+  VariantProps<typeof indicatorVariants>
 
 export const Progress = React.forwardRef<
   React.ElementRef<typeof ProgressPrimitive.Root>,
   ProgressProps
->(({ className, value, max, size, ...props }, ref) => (
+>(({ className, value, max, size, tone, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
-    className={cn(progressVariants({ size }), className)}
+    className={cn(progressVariants({ size }), FORCED_TRACK, className)}
     value={value}
     max={max}
     {...props}
@@ -40,7 +53,8 @@ export const Progress = React.forwardRef<
     <ProgressPrimitive.Indicator
       data-radix-progress-indicator=""
       className={cn(
-        'h-full w-full rounded-full bg-accent',
+        indicatorVariants({ tone }),
+        FORCED_TRACK_FILL,
         value === undefined || value === null
           ? 'animate-progress-indeterminate motion-reduce:animate-none'
           : 'transition-all motion-reduce:transition-none duration-500 ease-out',

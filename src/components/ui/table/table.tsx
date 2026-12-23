@@ -50,6 +50,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
         'border-b border-border transition-colors duration-150',
         'hover:bg-surface-raised/50',
         'data-[state=selected]:bg-surface-raised',
+        'forced-colors:data-[state=selected]:outline-2 forced-colors:data-[state=selected]:-outline-offset-2 forced-colors:data-[state=selected]:outline-[color:Highlight]',
         className,
       )}
       {...props}

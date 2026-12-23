@@ -68,6 +68,8 @@ const PINNED = [
   '[@media(hover:hover)]:[tr:hover>&]:bg-[color-mix(in_srgb,rgb(var(--surface-raised)),rgb(var(--panel-surface,var(--background))))]',
   '[tr[data-state=selected]>&]:bg-surface-raised',
   '[tr[data-state=selected]>&]:shadow-[inset_-1px_0_0_rgb(var(--muted-foreground)/0.5)]',
+  // In forced colours the cell covers the row's selected line, so it draws its own.
+  'forced-colors:[tr[data-state=selected]>&]:outline-2 forced-colors:[tr[data-state=selected]>&]:-outline-offset-2 forced-colors:[tr[data-state=selected]>&]:outline-[color:Highlight]',
 ]
 
 const ALIGN_RIGHT = 'text-right tabular-nums'
@@ -233,7 +235,7 @@ export function DataTable<TData>({
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
                         className={cn(
-                          `flex select-none items-center gap-1 rounded ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
+                          `flex select-none items-center gap-1 rounded ${COARSE_TARGET} ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
                           // Reversed, so the label is flush with the numbers under it.
                           alignRight && 'ml-auto flex-row-reverse',
                         )}
@@ -341,7 +343,7 @@ export function DataTable<TData>({
                   table.setPageSize(Number(e.target.value))
                   table.setPageIndex(0)
                 }}
-                className={`rounded border border-input bg-background px-2 py-1 text-sm text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+                className={`rounded border border-input bg-background px-2 py-1 [@media(pointer:coarse)]:min-h-11 text-sm text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
               >
                 {pageSizeOptions.map((s) => (
                   <option key={s} value={s}>

@@ -3,6 +3,7 @@ import { cva } from 'class-variance-authority'
 import { ChipContinuesAllDayContext, type ChipContinuation } from './continues-all-day'
 import { FORCED_COLORS_EDGE } from './forced-colors-edge'
 import { SELECTED_FORCED_COLORS, SELECTED_RING } from './selected-ring'
+import { ChipDrawnHeightContext, chipFit, MAX_DESCRIPTION_LINES } from './drawn-height'
 import { ChipDrawnMinutesContext } from './drawn-minutes'
 import {
   AlignRight,
@@ -326,10 +327,17 @@ function formatContinuationRange(whole: ChipContinuation, use24h: boolean): stri
   return `${end(new Date(whole.start))} – ${end(new Date(whole.end))}`
 }
 
-function InlineStreak({ streak }: { readonly streak: number }): React.JSX.Element {
+function InlineStreak({
+  streak,
+  scaled,
+}: {
+  readonly streak: number
+  /** Beside text scaled to a low chip: the flame takes the text's size. */
+  readonly scaled: boolean
+}): React.JSX.Element {
   return (
     <span className="ml-1 inline-flex items-center gap-0.5 align-bottom">
-      <Flame className="h-2.5 w-2.5" aria-hidden />
+      <Flame className={scaled ? 'h-[1em] w-[1em]' : 'h-2.5 w-2.5'} aria-hidden />
       <span aria-hidden>{streak}</span>
       <span className="sr-only">{`${streak}-day streak`}</span>
     </span>
@@ -357,6 +365,14 @@ const SHORT_EVENT_MS = 30 * MS_PER_MINUTE
  * Browsers without `round()` keep one line.
  */
 const SHORT_LINES_CLS = 'supports-[height:round(down,1px,1px)]:h-[max(1lh,round(down,100%,1lh))]'
+
+/**
+ * The same for a longer event on one line because its chip is drawn low. Line two is the 9px time,
+ * 1.25px lower than the title's line, so a 24px chip (30 minutes at an `hourHeight` of 48) shows
+ * both lines whole.
+ */
+const LOW_CHIP_LINES_CLS =
+  'supports-[height:round(down,1px,1px)]:h-[max(1lh,round(down,calc(100%+1.25px),1lh))]'
 
 // Every cluster button is a 24x24 box around its 12px icon, so each meets the WCAG 2.5.8 / axe
 // target-size minimum on its own (#222). The spacing exception can't apply here: the cluster sits
@@ -674,13 +690,13 @@ export function CalendarEventChip({
     drawnMinutes !== null && Number.isFinite(drawnMinutes)
       ? drawnMinutes * MS_PER_MINUTE
       : new Date(event.end).getTime() - new Date(event.start).getTime()
-  const isShort = shownMs < SHORT_EVENT_MS
+  // By the height it is drawn at too: at a small `hourHeight` a longer event has no room for the
+  // title and the time on lines of their own, which cut both through the middle.
+  const grid = chipFit(React.useContext(ChipDrawnHeightContext))
+  const isShortEvent = shownMs < SHORT_EVENT_MS
+  const isShort = isShortEvent || grid?.stacked === false
   const showTimeRange = expanded
   const showStartTime = !expanded && inGrid
-  const showLocation =
-    !isShort && event.location !== undefined && (expanded || (inGrid && heightPct > 10))
-  const showDescription = !isShort && expanded && event.description !== undefined
-
   // A multi-day event's middle day (#381) runs midnight to midnight: it says it continues all
   // day, in the name and the popover, instead of a range that reads as zero length.
   const continuation = React.useContext(ChipContinuesAllDayContext)
@@ -692,6 +708,16 @@ export function CalendarEventChip({
   const displayHour = startDate.getHours() % 12 || 12
   const displayMin = startDate.getMinutes().toString().padStart(2, '0')
   const displayStartTime = use24h ? fmt24h(startDate) : `${displayHour}:${displayMin}`
+  // Under the title and time, only lines that fit whole: the location, then the description.
+  const detailLines = grid?.detailLines(continuesAllDay ? 0 : 1) ?? Infinity
+  const showLocation =
+    !isShort &&
+    event.location !== undefined &&
+    (expanded || (inGrid && heightPct > 10)) &&
+    detailLines >= 1
+  const descriptionLines = Math.min(MAX_DESCRIPTION_LINES, detailLines - Number(showLocation))
+  const showDescription =
+    !isShort && expanded && event.description !== undefined && descriptionLines >= 1
   const showCheckbox = event.completable === true && onToggleComplete !== undefined
   const showLock = onToggleLock !== undefined
   const isLocked = event.locked === true
@@ -704,16 +730,17 @@ export function CalendarEventChip({
   const custom = customColorStyle(event.colorHex)
   const showEditActivity =
     event.activityId !== undefined && event.activityId !== null && onEditActivity !== undefined
-  // A one-line chip never has room for the cluster beside its title and time (#268): its
-  // actions go through the popover.
-  const room = isShort
-    ? undefined
-    : CLUSTER_ROOM[
-        Number(onEdit !== undefined) +
-          Number(onDelete !== undefined) +
-          Number(showCheckbox) +
-          Number(showLock)
-      ]
+  // An event under 30 minutes never has room for the cluster beside its title and time (#268),
+  // nor does a chip lower than the buttons: its actions go through the popover.
+  const room =
+    isShortEvent || grid?.clusterFits === false
+      ? undefined
+      : CLUSTER_ROOM[
+          Number(onEdit !== undefined) +
+            Number(onDelete !== undefined) +
+            Number(showCheckbox) +
+            Number(showLock)
+        ]
   // The title's claim (#297), read past the leading spaces a rendered line drops.
   const fit: TitleFit = TITLE_FIT[EMOJI_FIRST.test(event.title.trimStart()) ? 'emoji' : 'letter']
   // Room on the right of the title so it never runs under what sits in the chip's top-right
@@ -730,6 +757,7 @@ export function CalendarEventChip({
     isLocked && fit.reserveDrop,
   )
   const textless = fit.textless
+  const scaledText = grid?.scaledText ?? undefined
   const titleContent = isUntitled ? <span className="sr-only">Event</span> : event.title
   // A continuation shows no time on the chip: its strip keeps only what fits of the title.
   const timeText = continuesAllDay
@@ -747,7 +775,7 @@ export function CalendarEventChip({
   const timeContent = (
     <>
       {startTimeOnly && showStreak ? <span aria-hidden="true">{timeText}</span> : timeText}
-      {showStreak && <InlineStreak streak={event.streak!} />}
+      {showStreak && <InlineStreak streak={event.streak!} scaled={scaledText !== undefined} />}
     </>
   )
 
@@ -778,6 +806,9 @@ export function CalendarEventChip({
               FOCUS_BANDS,
               HAS_HANDOFF,
               fit.reach,
+              // The line height `chipFit` counts with. A line never shrinks: one that did, to make
+              // room for the next, was cut.
+              grid !== null && 'leading-normal [&>*]:shrink-0',
               grabCursor && onMoveStart !== undefined && !dragBlocked && 'cursor-grab',
             )}
             onClick={(e) => {
@@ -842,13 +873,16 @@ export function CalendarEventChip({
               // time is whole or not at all (#287): it sits in a one-line box after a
               // zero-width break opportunity, so a time wider than the row wraps onto the box's
               // clipped second line instead of being cut sideways.
+              // A grid chip lower than one line (15 minutes under an `hourHeight` of 50) scales
+              // its text to its height, whole and small instead of cut.
               <div
                 className={cn(
                   'flex h-[1lh] flex-wrap content-start items-baseline gap-x-1 overflow-hidden leading-tight',
-                  SHORT_LINES_CLS,
+                  isShortEvent ? SHORT_LINES_CLS : LOW_CHIP_LINES_CLS,
                   titleReserve,
                   textless,
                 )}
+                style={scaledText}
               >
                 <span
                   className={cn(
@@ -859,7 +893,12 @@ export function CalendarEventChip({
                   {titleContent}
                 </span>
                 {timeText !== null && (
-                  <span className="h-[1lh] min-w-0 overflow-hidden text-[9px]">
+                  <span
+                    className={cn(
+                      'h-[1lh] min-w-0 overflow-hidden',
+                      scaledText === undefined && 'text-[9px]',
+                    )}
+                  >
                     <span aria-hidden="true">{'\u200b'}</span>
                     <span className="inline-block whitespace-nowrap" aria-hidden={hideWrapper}>
                       {timeContent}
@@ -899,7 +938,15 @@ export function CalendarEventChip({
               <div className={cn('truncate text-[9px]', textless)}>{event.location}</div>
             )}
             {showDescription && (
-              <div className={cn('line-clamp-2 text-[9px]', textless)}>{event.description}</div>
+              <div
+                className={cn(
+                  descriptionLines === MAX_DESCRIPTION_LINES ? 'line-clamp-2' : 'line-clamp-1',
+                  'text-[9px]',
+                  textless,
+                )}
+              >
+                {event.description}
+              </div>
             )}
             {(continuesAllDay || !showTimeRange) && (
               <span className="sr-only">{`, ${timeRange}`}</span>
@@ -1087,7 +1134,10 @@ export function CalendarEventChip({
                   </div>
                 )}
               </div>
-              {renderPopover?.(event)}
+              {/* A chip in the popover is not drawn at this one's height. */}
+              <ChipDrawnHeightContext.Provider value={null}>
+                {renderPopover?.(event)}
+              </ChipDrawnHeightContext.Provider>
               {(onEdit !== undefined ||
                 onDelete !== undefined ||
                 onToggleComplete !== undefined ||
@@ -1171,7 +1221,7 @@ export function CalendarEventChip({
         // box (a 14px chip), and `fit.lockHide` where it gives way to the title (#297,
         // `TITLE_FIT`): from a box over the claim less 4.02px up to the claim plus the lock's
         // 1rem. It also steps aside while a fine pointer reveals the cluster over the corner. A
-        // one-line chip has no cluster, so outside those bands it always shows there.
+        // chip drawn under 24px has no cluster, so outside those bands it always shows there.
         // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
         // width, and the popover still carries the lock button.
         <span
@@ -1180,12 +1230,13 @@ export function CalendarEventChip({
             'pointer-events-none absolute right-0 top-0 flex h-4 w-4 items-center justify-center',
             LOCK_TOO_NARROW_CLS,
             fit.lockHide,
+            scaledText !== undefined && 'max-h-full',
             showLock
               ? room !== undefined && cn(room.lockHide, '[@media(pointer:coarse)]:flex')
               : room?.lockStepAside,
           )}
         >
-          <Lock className="h-3 w-3" aria-hidden />
+          <Lock className={cn('h-3 w-3', scaledText !== undefined && 'max-h-full')} aria-hidden />
         </span>
       )}
       {room !== undefined && (
@@ -1196,7 +1247,7 @@ export function CalendarEventChip({
         // sit edge to edge, so none overlaps (and partly obscures) a neighbour.
         // Fine pointer, `sm` up, on a chip with room for it beside the title (#268): every button
         // is hidden at rest and reveals on chip hover / focus-within or its own focus, except a
-        // locked event's lock, which shows at rest. Never on a one-line chip.
+        // locked event's lock, which shows at rest. Never on a chip drawn under 24px.
         // Hidden below `sm` (#233): a phone day column is narrower than the cluster, which then
         // covered the trigger's top 24px, so most taps toggled complete/lock instead of opening
         // the event. There a tap anywhere opens the popover, which carries complete and lock. On

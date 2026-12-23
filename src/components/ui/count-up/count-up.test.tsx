@@ -212,3 +212,48 @@ describe('CountUp', () => {
     expect(screen.getByText('1,234')).toBeInTheDocument()
   })
 })
+
+describe('CountUp with a later `to`', () => {
+  const enter = () =>
+    act(() => {
+      intersectionCallback!(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      )
+    })
+
+  it('shows it before the element has entered view', () => {
+    mockMatchMedia(false)
+    const { rerender } = render(<CountUp to={50} />)
+    rerender(<CountUp to={90} />)
+    expect(screen.getByText('90')).toBeInTheDocument()
+  })
+
+  it('shows it after the count has finished', () => {
+    mockMatchMedia(false)
+    let frame: FrameRequestCallback | null = null
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((cb: FrameRequestCallback) => {
+        frame = cb
+        return 1
+      }),
+    )
+    const { rerender } = render(<CountUp to={50} duration={1000} />)
+    enter()
+    act(() => frame!(performance.now() + 2000))
+    rerender(<CountUp to={90} duration={1000} />)
+    expect(screen.getByText('90')).toBeInTheDocument()
+  })
+
+  it('shows it and cancels the frame when it changes mid-count', () => {
+    mockMatchMedia(false)
+    vi.stubGlobal('requestAnimationFrame', vi.fn().mockReturnValue(7))
+    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame')
+    const { rerender } = render(<CountUp to={50} />)
+    enter()
+    rerender(<CountUp to={90} />)
+    expect(cancelSpy).toHaveBeenCalledWith(7)
+    expect(screen.getByText('90')).toBeInTheDocument()
+  })
+})

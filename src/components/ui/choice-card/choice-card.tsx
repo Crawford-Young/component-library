@@ -34,11 +34,11 @@ export const ChoiceCard = React.forwardRef<
   <RadioGroupPrimitive.Item
     ref={ref}
     className={cn(
-      'group/choice flex w-full items-start gap-3 rounded-xl border-2 border-border p-4 text-left',
+      'group/choice flex w-full items-start gap-3 rounded-xl border-2 border-input p-4 text-left',
       'text-sm text-foreground ring-offset-background transition-colors',
       // Only a card that can still be picked: on a selected one the fill would replace the tint.
       '[@media(hover:hover)]:data-[state=unchecked]:enabled:hover:bg-surface-raised/50',
-      'data-[state=checked]:border-accent data-[state=checked]:bg-accent-subtle/40',
+      'data-[state=checked]:border-accent-text data-[state=checked]:bg-accent-subtle/40',
       // Forced colours drop the fill and give every border one colour.
       'forced-colors:data-[state=checked]:border-[color:Highlight]',
       `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,

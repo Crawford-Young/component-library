@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_SWATCH, FORCED_SWATCH_REST, FORCED_SWATCH_SELECTED } from '@/lib/forced-colors'
 import { MINUTES_PER_DAY, MINUTES_PER_HOUR } from '@/lib/minutes'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -376,9 +377,12 @@ export function EventCreateForm({
               onClick={() => setDraft((d) => ({ ...d, color: c }))}
               className={cn(
                 eventColorVariants({ color: c }),
-                'h-5 w-5 cursor-pointer overflow-visible rounded-full p-0',
+                'h-5 w-5 cursor-pointer overflow-visible rounded-full p-0 ring-offset-surface',
                 `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`,
-                draft.color === c && 'ring-2 ring-ring ring-offset-1',
+                FORCED_SWATCH,
+                draft.color === c
+                  ? `ring-2 ring-ring ring-offset-1 ${FORCED_SWATCH_SELECTED}`
+                  : FORCED_SWATCH_REST,
               )}
             />
           ))}

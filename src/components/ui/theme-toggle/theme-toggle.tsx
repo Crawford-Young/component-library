@@ -19,6 +19,11 @@ export interface ThemeToggleProps extends Omit<
   readonly onThemeChange: (theme: ThemeToggleTheme) => void
   /** Tooltip content. Defaults to "Switch to dark theme" / "Switch to light theme". */
   readonly tooltip?: React.ReactNode
+  /**
+   * The side the tooltip opens on when there is room, `top` by default. In a sidebar footer pass
+   * `right`, so it doesn't cover the button above.
+   */
+  readonly tooltipSide?: React.ComponentPropsWithoutRef<typeof TooltipContent>['side']
 }
 
 const DEFAULT_LABEL = 'Toggle theme'
@@ -45,7 +50,15 @@ function useHydrated(): boolean {
  */
 export const ThemeToggle = React.forwardRef<HTMLButtonElement, ThemeToggleProps>(
   (
-    { theme, onThemeChange, tooltip, onClick, 'aria-label': ariaLabel = DEFAULT_LABEL, ...props },
+    {
+      theme,
+      onThemeChange,
+      tooltip,
+      tooltipSide,
+      onClick,
+      'aria-label': ariaLabel = DEFAULT_LABEL,
+      ...props
+    },
     ref,
   ) => {
     const hydrated = useHydrated()
@@ -76,7 +89,7 @@ export const ThemeToggle = React.forwardRef<HTMLButtonElement, ThemeToggleProps>
               </span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>
+          <TooltipContent side={tooltipSide}>
             {tooltip ?? (shown === undefined ? ariaLabel : `Switch to ${next} theme`)}
           </TooltipContent>
         </Tooltip>

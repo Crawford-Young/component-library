@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { COARSE_TARGET } from '@/lib/coarse-target'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 export interface PaginationControlProps {
@@ -81,7 +82,7 @@ export function PaginationControl({
               COARSE_TARGET,
               `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
               p === page
-                ? 'bg-accent text-accent-foreground'
+                ? `bg-accent text-accent-foreground ${FORCED_FILL}`
                 : 'text-foreground hover:bg-item-hover',
             )}
           >

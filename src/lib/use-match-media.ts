@@ -1,6 +1,10 @@
 import * as React from 'react'
 
-/** SSR-safe media-query subscription — false on the server, live on the client. */
+/**
+ * Whether a CSS media query matches, live. `false` on the server and for the hydrating render, so
+ * markup never mismatches; the real value follows straight after. For anything CSS can do, use a
+ * CSS media query instead.
+ */
 export function useMatchMedia(query: string): boolean {
   const subscribe = React.useCallback(
     (onChange: () => void) => {

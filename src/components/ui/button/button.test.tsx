@@ -9,6 +9,13 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Click me' })).toBeInTheDocument()
   })
 
+  it('leaves the text colour to the consumer on hover', () => {
+    render(<Button className="bg-surface text-foreground">Go</Button>)
+    const button = screen.getByRole('button')
+    expect(button).toHaveClass('text-foreground')
+    expect(button.className).not.toMatch(/hover:text-/)
+  })
+
   it('calls onClick when clicked', async () => {
     const user = userEvent.setup()
     const onClick = vi.fn()

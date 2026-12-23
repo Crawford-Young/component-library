@@ -19,7 +19,11 @@ const cardVariants = cva(
   `flex flex-col gap-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-item-hover ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
   {
     variants: {
-      selected: { true: 'ring-2 ring-accent', false: '' },
+      // Forced colours drop the ring: a 3px border there, taking its extra 2px from the padding.
+      selected: {
+        true: 'ring-2 ring-accent forced-colors:border-[3px] forced-colors:border-[color:Highlight] forced-colors:px-2 forced-colors:py-1.5',
+        false: '',
+      },
       dimmed: {
         true: 'border-border-subtle [&_[role=meter]>span]:opacity-60',
         false: '',

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FOCUS_OUTLINE } from '@/lib/focus'
+import { FORCED_FILL } from '@/lib/forced-colors'
 
 const Pagination = ({ className, ...props }: React.ComponentProps<'nav'>) => (
   <nav
@@ -15,7 +16,11 @@ Pagination.displayName = 'Pagination'
 
 const PaginationContent = React.forwardRef<HTMLUListElement, React.ComponentPropsWithoutRef<'ul'>>(
   ({ className, ...props }, ref) => (
-    <ul ref={ref} className={cn('flex flex-row items-center gap-1', className)} {...props} />
+    <ul
+      ref={ref}
+      className={cn('flex flex-row flex-wrap items-center justify-center gap-1', className)}
+      {...props}
+    />
   ),
 )
 PaginationContent.displayName = 'PaginationContent'
@@ -36,9 +41,9 @@ const PaginationLink = ({ className, isActive, children, ...props }: PaginationL
       'inline-flex h-9 min-w-9 items-center justify-center rounded px-3',
       'text-sm font-medium transition-colors duration-150',
       'border border-transparent',
-      `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`,
+      `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background`,
       isActive
-        ? 'border-border bg-surface text-foreground pointer-events-none'
+        ? `border-border bg-surface text-foreground pointer-events-none ${FORCED_FILL}`
         : 'text-muted-foreground hover:bg-surface-raised hover:text-foreground',
       className,
     )}
