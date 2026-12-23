@@ -147,7 +147,7 @@ export function MobileNav({
     openRef.current = open
   }, [onOpenChange, open])
   const setOpen = React.useCallback((next: boolean, choice?: Choice): void => {
-    // The second click of a double click, on a menu still showing its exit animation.
+    // A choice made while the menu is already closing changes nothing.
     if (next === openRef.current) return
     choiceRef.current = choice ?? null
     setUncontrolledOpen(next)
@@ -307,8 +307,9 @@ export const MobileNavContent = React.forwardRef<HTMLDivElement, MobileNavConten
             'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0',
             'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
             '[animation-duration:150ms]',
-            // A second click during the fade would run a handler twice.
-            'data-[state=closed]:pointer-events-none',
+            // A second click during the fade would run a handler twice. Important: Radix 1.1.15 keeps an
+            // inline `pointer-events: auto` while closing.
+            'data-[state=closed]:pointer-events-none!',
             className,
           )}
           {...props}
@@ -367,7 +368,7 @@ export const MobileNavItem = React.forwardRef<HTMLElement, MobileNavItemProps>(
         ref={ref as React.Ref<HTMLAnchorElement>}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'flex min-h-12 w-full items-center gap-3 rounded-lg px-4 py-2 text-lg wrap-anywhere motion-safe:transition-colors',
+          'flex min-h-12 w-full items-center gap-3 rounded-lg px-4 py-2 text-lg [overflow-wrap:anywhere] motion-safe:transition-colors',
           // The scroll margin keeps a ring whole when focus scrolls the item to the list's edge.
           `scroll-my-1 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
           isActive
