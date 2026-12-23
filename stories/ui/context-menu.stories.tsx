@@ -65,3 +65,29 @@ export const Default: Story = {
     </ContextMenu>
   ),
 }
+
+const LONG_LIST_LENGTH = 100
+
+/** Taller than the window: the menu and its submenu stop at the window's edge and scroll. */
+export const LongList: Story = {
+  render: () => (
+    <ContextMenu>
+      <ContextMenuTrigger className="flex h-32 w-64 items-center justify-center rounded border border-dashed border-border text-sm">
+        Right-click for a long menu
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>More</ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            {Array.from({ length: LONG_LIST_LENGTH }, (_, index) => (
+              <ContextMenuItem key={index}>Sub {index + 1}</ContextMenuItem>
+            ))}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        {Array.from({ length: LONG_LIST_LENGTH }, (_, index) => (
+          <ContextMenuItem key={index}>Item {index + 1}</ContextMenuItem>
+        ))}
+      </ContextMenuContent>
+    </ContextMenu>
+  ),
+}

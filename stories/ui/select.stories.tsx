@@ -75,3 +75,23 @@ export const WithDisabledItem: Story = {
     </Select>
   ),
 }
+
+const LONG_LIST_LENGTH = 100
+
+/** Taller than the window: the list stops at the window's edge and scrolls. */
+export const LongList: Story = {
+  render: () => (
+    <Select>
+      <SelectTrigger className="w-56" aria-label="Zone">
+        <SelectValue placeholder="Select a zone" />
+      </SelectTrigger>
+      <SelectContent>
+        {Array.from({ length: LONG_LIST_LENGTH }, (_, index) => (
+          <SelectItem key={index} value={`zone-${index + 1}`}>
+            Zone {index + 1}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  ),
+}
