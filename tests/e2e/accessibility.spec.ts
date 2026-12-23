@@ -303,6 +303,7 @@ const stories = [
   { name: 'ChatFab LiftedBelowMd', id: 'overlays-chatfab--lifted-below-md' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
+  { name: 'DatePicker Range', id: 'inputs-datepicker--range' },
   { name: 'ColorSwatchPicker', id: 'primitives-colorswatchpicker--default' },
   { name: 'ColorSwatchPicker Small', id: 'primitives-colorswatchpicker--small' },
   { name: 'FormDialog', id: 'dialogs-formdialog--default' },

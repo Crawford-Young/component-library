@@ -22,13 +22,15 @@ interface Theme {
   readonly name: string
   readonly background: string
   readonly brand: boolean
+  /** What `--background` comes to, so a case never passes in a theme that did not load. */
+  readonly page: Rgb
 }
 
 const THEMES: readonly Theme[] = [
-  { name: 'light', background: 'ffffff', brand: false },
-  { name: 'dark', background: '09090b', brand: false },
-  { name: 'carsickyak light', background: 'ffffff', brand: true },
-  { name: 'carsickyak dark', background: '09090b', brand: true },
+  { name: 'light', background: 'ffffff', brand: false, page: [255, 255, 255] },
+  { name: 'dark', background: '09090b', brand: false, page: [9, 9, 11] },
+  { name: 'carsickyak light', background: 'ffffff', brand: true, page: [243, 240, 233] },
+  { name: 'carsickyak dark', background: '09090b', brand: true, page: [39, 40, 44] },
 ]
 
 type Surface = '--background' | '--surface'
@@ -37,7 +39,7 @@ type Surface = '--background' | '--surface'
 async function openThemed(
   page: Page,
   id: string,
-  { background, brand }: Theme,
+  { background, brand, page: ground }: Theme,
   surface: Surface = '--background',
 ): Promise<void> {
   await openStory(page, id, { background })
@@ -45,6 +47,8 @@ async function openThemed(
     await page.addStyleTag({ path: CARSICKYAK_CSS })
     await page.evaluate(() => document.documentElement.classList.add('theme-carsickyak'))
   }
+  await paintRoot(page, '--background')
+  expect((await paintOf(page.locator('#storybook-root'))).fill).toEqual(ground)
   await paintRoot(page, surface)
 }
 
@@ -57,6 +61,8 @@ async function paintRoot(page: Page, surface: Surface): Promise<void> {
 const byRole = (role: 'checkbox' | 'switch' | 'textbox' | 'combobox') => (page: Page) =>
   page.getByRole(role).first()
 const radio = (checked: boolean) => (page: Page) => page.getByRole('radio', { checked }).first()
+
+const dateTrigger = (page: Page) => page.locator('#storybook-root button').first()
 
 interface Control {
   readonly name: string
@@ -74,6 +80,10 @@ const EDGES: readonly Control[] = [
   { name: 'Input', id: 'inputs-input--default', find: byRole('textbox') },
   { name: 'Textarea', id: 'inputs-textarea--default', find: byRole('textbox') },
   { name: 'Select', id: 'inputs-select--default', find: byRole('combobox') },
+  { name: 'DatePicker', id: 'inputs-datepicker--default', find: dateTrigger },
+  { name: 'DateRangePicker', id: 'inputs-datepicker--range', find: dateTrigger },
+  { name: 'ChoiceCard', id: 'inputs-choicecard--default', find: radio(false) },
+  { name: 'ChoiceCard, chosen', id: 'inputs-choicecard--default', find: radio(true) },
 ]
 
 for (const theme of THEMES) {
@@ -130,6 +140,17 @@ for (const theme of THEMES) {
           if (!name.endsWith('outline')) expect(fill, name).not.toEqual(resting)
         }
       }
+    })
+
+    test('ActionConfirmCard: hovered Send is 4.5:1 and the hover still shows', async ({ page }) => {
+      await openThemed(page, 'ui-actionconfirmcard--pending', theme)
+      await page.getByRole('button', { name: 'Deny' }).click()
+      const send = page.getByRole('button', { name: 'Send' })
+      const resting = (await paintOf(send)).fill
+      await send.hover()
+      const { text, fill } = await paintOf(send)
+      expect(contrast(text, fill)).toBeGreaterThanOrEqual(AA_TEXT)
+      expect(fill).not.toEqual(resting)
     })
 
     test('Transcript: every note tone is 4.5:1 on the page and on a card', async ({ page }) => {
@@ -327,6 +348,42 @@ test('RadioGroup: stacked rows each keep their own band, 44px wide', async ({
       await page.touchscreen.tap(at.x + at.w / 2, at.y + at.h / 2 + dy)
       await expect(item).toBeChecked()
     }
+  })
+})
+
+test('DataTable: a checkbox scrolled under the pinned column takes none of its taps', async ({
+  browser,
+  baseURL,
+}) => {
+  await withFinger(browser, baseURL, async (page) => {
+    await openStory(page, 'data-datatable--pinned-in-card')
+    const hits = await page
+      .locator('#storybook-root tbody tr')
+      .first()
+      .evaluate((row) => {
+        const [pinned, next] = row.querySelectorAll('td')
+        const box = row.querySelector<HTMLElement>('[role="checkbox"]')!
+        // No story has a checkbox outside the pinned column, so this one moves over.
+        next!.prepend(box)
+        const at = (el: Element): DOMRect => el.getBoundingClientRect()
+        const frame = row.closest('table')!.parentElement!
+        const middle = at(box).left + at(box).width / 2
+        frame.scrollLeft = middle - at(pinned!).right + 8
+        const centre = at(box).left + at(box).width / 2
+        const y = at(box).top + at(box).height / 2
+        const right = at(pinned!).right
+        return {
+          underBy: right - centre,
+          reachesOut: box.contains(document.elementFromPoint(right + 2, y)),
+          taken: [1, 4, 8, 12, 20].filter((dx) =>
+            box.contains(document.elementFromPoint(right - dx, y)),
+          ),
+        }
+      })
+    // The checkbox really is under the column, with its hit area live beside it.
+    expect(hits.underBy).toBeCloseTo(8, 0)
+    expect(hits.reachesOut).toBe(true)
+    expect(hits.taken).toEqual([])
   })
 })
 
