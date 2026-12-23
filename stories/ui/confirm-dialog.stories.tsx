@@ -139,7 +139,7 @@ function QueueDemo(): React.JSX.Element {
 }
 
 /**
- * One dialog that asks about several items in turn. A double click or a held Enter answers only the
- * question it started on.
+ * One dialog that asks about several items in turn. A double click on the confirm button, or a held
+ * Enter, answers only the question it started on.
  */
 export const Queue: Story = { render: () => <QueueDemo /> }
