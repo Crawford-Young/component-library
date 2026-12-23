@@ -6,7 +6,8 @@ import { openStory } from './story'
  * which pushes the grid down under the still-held finger. The click that ends the press then
  * hit-tests onto whatever is under the finger now (in DenseWeek, the Work event that Mon 10:00
  * Water sits on) and opened its popover. The press only selects: no popover may open, and the
- * next ordinary tap must still open one. Touches go through CDP, so the browser itself emits the
+ * next tap must not be swallowed: it adds to the selection, or opens a popover once nothing is
+ * selected. Touches go through CDP, so the browser itself emits the
  * pointer events and the click (whether a real device emits that click is not tested here).
  */
 
@@ -50,6 +51,11 @@ async function longPress(page: Page, cdp: CDPSession, target: Locator): Promise<
   await touchEnd(cdp)
 }
 
+async function tap(cdp: CDPSession, target: Locator): Promise<void> {
+  await touchStart(cdp, await centreOf(target))
+  await touchEnd(cdp)
+}
+
 function water(page: Page): Locator {
   // Monday's column comes first in the DOM.
   return page.getByRole('button', { name: /^Water\s*,\s*10:00/ }).first()
@@ -75,18 +81,29 @@ test.describe('long press select on a 1024px touch screen #280', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  test('the next tap after a long press still opens a popover', async ({ page }) => {
+  test('taps after a long press add and remove events, then open them again', async ({ page }) => {
     await showStory(page)
     const cdp = await page.context().newCDPSession(page)
     const target = water(page)
 
     await longPress(page, cdp, target)
-    await expect(page.getByRole('toolbar', { name: 'Selected events' })).toContainText('1 selected')
+    const toolbar = page.getByRole('toolbar', { name: 'Selected events' })
+    await expect(toolbar).toContainText('1 selected')
 
-    // Straight after the release, an ordinary tap on another chip opens its popover.
+    // Straight after the release, a tap on another chip adds it, with no long press of its own.
     const stretch = page.getByRole('button', { name: /^Stretch\s*,\s*6:30/ })
-    await touchStart(cdp, await centreOf(stretch))
-    await touchEnd(cdp)
+    await tap(cdp, stretch)
+    await expect(toolbar).toContainText('2 selected')
+    await expect(stretch).toHaveAccessibleName(/selected$/)
+
+    // A tap on a selected chip takes it out; the last one out ends the selection.
+    await tap(cdp, stretch)
+    await expect(toolbar).toContainText('1 selected')
+    await tap(cdp, target)
+    await expect(toolbar).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    await tap(cdp, stretch)
     await expect(page.getByRole('dialog', { name: 'Stretch' })).toBeVisible()
   })
 

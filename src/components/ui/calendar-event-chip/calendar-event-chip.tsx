@@ -219,6 +219,12 @@ export interface CalendarEventChipProps {
    */
   readonly onSelectToggle?: (event: CalendarEvent) => void
   /**
+   * A touch tap fires `onSelectToggle` too, instead of opening the popover / `onClick`. The view sets
+   * it while a selection exists, so after one long press each tap adds or removes an event. A mouse
+   * or pen click and the keyboard are unchanged. No effect without `onSelectToggle`.
+   */
+  readonly tapToSelect?: boolean
+  /**
    * Renders an `aria-hidden`, unfocusable strip down the chip's right edge, below the 24px quick-action
    * cluster (which would otherwise cover it) and above the 6px bottom resize handle; a 30-minute chip
    * keeps an 8px strip above the handle (drawn over the cluster's right 8px, which reaches it), and a
@@ -578,6 +584,7 @@ export function CalendarEventChip({
   use24h = false,
   selected = false,
   onSelectToggle,
+  tapToSelect = false,
   onEdgeHover,
 }: CalendarEventChipProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
@@ -590,6 +597,8 @@ export function CalendarEventChip({
   const longPressRef = React.useRef<PendingLongPress | null>(null)
   // Set when a long-press toggled the selection: the browser's context menu must not open.
   const longPressFiredRef = React.useRef(false)
+  // Whether the last press on the trigger was a finger: a click event doesn't say so in every browser.
+  const touchPressRef = React.useRef(false)
   // Swallows the click that ends a long press, wherever it lands (#280).
   const disarmClickGuardRef = React.useRef<(() => void) | null>(null)
 
@@ -608,6 +617,7 @@ export function CalendarEventChip({
 
   function startLongPress(e: React.PointerEvent): void {
     longPressFiredRef.current = false
+    touchPressRef.current = e.pointerType === 'touch'
     if (onSelectToggle === undefined || e.pointerType !== 'touch') return
     cancelLongPress()
     longPressRef.current = {
@@ -814,7 +824,8 @@ export function CalendarEventChip({
             onClick={(e) => {
               // preventDefault also stops the Radix trigger's own open toggle, which runs after
               // this handler and skips a default-prevented event.
-              if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
+              const isTapSelect = tapToSelect && touchPressRef.current
+              if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey || isTapSelect)) {
                 e.preventDefault()
                 onSelectToggle(event)
                 return
@@ -822,8 +833,10 @@ export function CalendarEventChip({
               onClick?.(event)
             }}
             onKeyDown={(e) => {
-              // Any key ends the touch gesture, so a keyboard context menu is not suppressed.
+              // Any key ends the touch gesture, so a keyboard context menu is not suppressed and
+              // the click Enter or Space raises is not taken for a tap.
               longPressFiredRef.current = false
+              touchPressRef.current = false
               if (e.key !== 'Enter' && e.key !== ' ') return
               if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey)) {
                 // Default-prevented keydown never activates the button, so no click follows.

@@ -1853,6 +1853,79 @@ describe('multi-select (company-ops#33)', () => {
     expect(onSelectToggle).toHaveBeenCalledOnce()
   })
 
+  describe('tapToSelect', () => {
+    function renderChip(props: { readonly tapToSelect?: boolean; readonly wired?: boolean }) {
+      const onSelectToggle = vi.fn()
+      const onClick = vi.fn()
+      render(
+        <CalendarEventChip
+          event={event}
+          style={style}
+          onClick={onClick}
+          onSelectToggle={props.wired === false ? undefined : onSelectToggle}
+          tapToSelect={props.tapToSelect}
+        />,
+      )
+      return { onSelectToggle, onClick, trigger: screen.getByRole('button', { name: /standup/i }) }
+    }
+
+    function press(trigger: HTMLElement, pointerType: string): void {
+      fireEvent.pointerDown(trigger, { pointerType, clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(trigger, { pointerType })
+    }
+
+    it('a tap toggles selection instead of opening the popover or firing onClick', () => {
+      const { onSelectToggle, onClick, trigger } = renderChip({ tapToSelect: true })
+      press(trigger, 'touch')
+      fireEvent.click(trigger)
+      expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
+      expect(onClick).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it.each(['mouse', 'pen'])('a %s click after a tap still opens the popover', (pointerType) => {
+      const { onSelectToggle, onClick, trigger } = renderChip({ tapToSelect: true })
+      press(trigger, 'touch')
+      press(trigger, pointerType)
+      fireEvent.click(trigger)
+      expect(onSelectToggle).not.toHaveBeenCalled()
+      expect(onClick).toHaveBeenCalledOnce()
+      expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+    })
+
+    it('Enter after a tap still opens the popover', async () => {
+      const { onSelectToggle, onClick, trigger } = renderChip({ tapToSelect: true })
+      press(trigger, 'touch')
+      trigger.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(onSelectToggle).not.toHaveBeenCalled()
+      expect(onClick).toHaveBeenCalledOnce()
+      expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+    })
+
+    it.each([
+      ['without the prop', {}],
+      ['without onSelectToggle', { tapToSelect: true, wired: false }],
+    ])('a tap opens the popover %s', (_, props) => {
+      const { onSelectToggle, onClick, trigger } = renderChip(props)
+      press(trigger, 'touch')
+      fireEvent.click(trigger)
+      expect(onSelectToggle).not.toHaveBeenCalled()
+      expect(onClick).toHaveBeenCalledOnce()
+      expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+    })
+
+    it('a long press toggles once: the click that ends it is not a second tap', () => {
+      vi.useFakeTimers(TIMERS)
+      const { onSelectToggle, trigger } = renderChip({ tapToSelect: true })
+      fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+      act(() => vi.advanceTimersByTime(500))
+      fireEvent.pointerUp(trigger, { pointerType: 'touch' })
+      fireEvent.click(trigger)
+      expect(onSelectToggle).toHaveBeenCalledOnce()
+    })
+  })
+
   // #280: the press selected, so the view mounted its selection toolbar and shifted the grid; the
   // release's click then hit-tested onto the event that had moved under the finger.
   it('the click ending a long-press opens nothing, even when it lands on another element', () => {

@@ -22,6 +22,7 @@ export type ListedChipProps = Pick<
   | 'use24h'
   | 'selected'
   | 'onSelectToggle'
+  | 'tapToSelect'
   | 'onClick'
   | 'onEdit'
   | 'onDelete'

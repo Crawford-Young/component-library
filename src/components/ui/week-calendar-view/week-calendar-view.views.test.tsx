@@ -817,6 +817,34 @@ describe('multi-select', () => {
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   })
 
+  it('while a selection exists, a tap adds or removes an event; otherwise it opens it', () => {
+    const tap = (target: HTMLElement): void => {
+      fireEvent.pointerDown(target, { pointerType: 'touch' })
+      fireEvent.pointerUp(target, { pointerType: 'touch' })
+      fireEvent.click(target)
+    }
+    const onChange = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        defaultSelectedEventIds={['a']}
+        onSelectedEventIdsChange={onChange}
+      />,
+    )
+    tap(chip('Bravo'))
+    expect(onChange).toHaveBeenLastCalledWith(['a', 'b'])
+    tap(chip('Alpha'))
+    expect(onChange).toHaveBeenLastCalledWith(['b'])
+    tap(chip('Bravo'))
+    expect(onChange).toHaveBeenLastCalledWith([])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    tap(chip('Bravo'))
+    expect(onChange).toHaveBeenCalledTimes(3)
+    expect(screen.getByRole('dialog', { name: 'Bravo' })).toBeInTheDocument()
+  })
+
   it('controlled ids drive the chips; toggles only report', () => {
     const onChange = vi.fn()
     render(
