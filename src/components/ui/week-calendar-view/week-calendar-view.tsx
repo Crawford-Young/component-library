@@ -187,8 +187,9 @@ export interface WeekCalendarViewProps {
    * Controlled selected event ids. Multi-select is opt-in: it turns on when any of
    * `selectedEventIds`, `defaultSelectedEventIds`, `onSelectedEventIdsChange` or
    * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space
-   * and a 500ms touch long-press; a recurrence or overnight-overflow instance selects its base
-   * event id. Escape and a press on an empty grid cell clear the selection.
+   * and a 500ms touch long-press, and on every touch tap on a timed event while a selection exists
+   * (not with fixed ids and no `onSelectedEventIdsChange`: a tap then opens the event as before); a recurrence or
+   * overnight-overflow instance selects its base event id. Escape and a press on an empty grid cell clear the selection.
    *
    * Dragging a selected event while two or more are selected moves every selected event by the
    * same local-day and wall-clock-minute delta, one `onEventMove` each. Locked ones stay put unless
@@ -1613,6 +1614,9 @@ export function WeekCalendarView({
     defaultSelectedEventIds !== undefined ||
     onSelectedEventIdsChange !== undefined ||
     selectionToolbar !== undefined
+  // Fixed ids with no listener are a highlight: a tap that toggled would do nothing at all.
+  const canChangeSelection =
+    selectedEventIds === undefined || onSelectedEventIdsChange !== undefined
   const selection = useEventSelection({
     selectedIds: selectedEventIds,
     defaultSelectedIds: defaultSelectedEventIds,
@@ -1672,6 +1676,8 @@ export function WeekCalendarView({
       use24h,
       selected: selection.isSelected(originalId),
       onSelectToggle: selectionEnabled ? () => toggleSelection(originalId) : undefined,
+      // By event, not by id: a deleted event's id can outlive it in `selectedIds`.
+      tapToSelect: selectedEvents.length > 0 && canChangeSelection,
       onClick:
         onEventClick === undefined
           ? undefined
