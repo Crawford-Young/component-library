@@ -3,7 +3,7 @@ import { openStory } from './story'
 
 /*
  * The create form's swatch rings sit off the swatch by a 1px gap. With no offset colour the gap
- * took Tailwind's default, white, in dark theme too; it takes the page background's token.
+ * took Tailwind's default, white, in dark theme too; it takes the popover's own colour.
  */
 
 const STORY = 'data-weekcalendarview--create-event-popover'
@@ -12,16 +12,16 @@ for (const [theme, hex] of [
   ['dark', '09090b'],
   ['light', 'ffffff'],
 ] as const) {
-  test(`a swatch's ring gap is the background colour, selected and focused (${theme})`, async ({
+  test(`a swatch's ring gap is the popover colour, selected and focused (${theme})`, async ({
     page,
   }) => {
     await openStory(page, STORY, { background: hex })
     const swatch = page.getByRole('button', { name: 'Color: teal' })
     await swatch.click()
     await expect(swatch).toHaveAttribute('aria-pressed', 'true')
-    const [gap, background] = await swatch.evaluate((el) => {
+    const [gap, surface] = await swatch.evaluate((el) => {
       const probe = document.createElement('div')
-      probe.style.backgroundColor = 'rgb(var(--background))'
+      probe.style.backgroundColor = 'rgb(var(--surface))'
       el.parentElement!.append(probe)
       const colour = getComputedStyle(probe).backgroundColor
       probe.remove()
@@ -29,6 +29,6 @@ for (const [theme, hex] of [
       const gapShadow = /(rgba?\([^)]*\)) 0px 0px 0px 1px/.exec(getComputedStyle(el).boxShadow)
       return [gapShadow?.[1], colour]
     })
-    expect(gap).toBe(background)
+    expect(gap).toBe(surface)
   })
 }

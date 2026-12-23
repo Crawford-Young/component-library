@@ -305,7 +305,6 @@ const stories = [
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
   { name: 'DatePicker Range', id: 'inputs-datepicker--range' },
-
   { name: 'Table selected row', id: 'data-table--selected-row' },
   { name: 'ColorSwatchPicker', id: 'primitives-colorswatchpicker--default' },
   { name: 'ColorSwatchPicker Small', id: 'primitives-colorswatchpicker--small' },

@@ -50,7 +50,7 @@ describe('EventCreateForm', () => {
     expect(screen.getByRole('group', { name: 'Color' })).toBeInTheDocument()
   })
 
-  it('draws the swatch ring gap in the page background, not the default white', () => {
+  it('draws the swatch ring gap in the popover colour, not the default white', () => {
     render(<EventCreateForm {...baseProps} />)
     for (const swatch of screen.getAllByRole('button', { name: /^Color: / })) {
       expect(swatch).toHaveClass('ring-offset-surface')
