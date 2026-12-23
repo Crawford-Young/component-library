@@ -596,10 +596,11 @@ describe('control contrast pins', () => {
       ).toBeGreaterThanOrEqual(3)
     })
 
-    it(`${mode}: hovered primary text clears 4.5:1 on --accent-hover`, () => {
-      expect(
-        contrast(palette.get('--accent-hover-foreground')!, palette.get('--accent-hover')!),
-      ).toBeGreaterThanOrEqual(4.5)
+    // A hovered Button, Badge or Send keeps its resting text colour, so a consumer's own survives.
+    it(`${mode}: --accent-foreground is the hover text too, 4.5:1 on --accent-hover`, () => {
+      const text = palette.get('--accent-foreground')!
+      expect(palette.get('--accent-hover-foreground')).toEqual(text)
+      expect(contrast(text, palette.get('--accent-hover')!)).toBeGreaterThanOrEqual(4.5)
     })
   }
 })

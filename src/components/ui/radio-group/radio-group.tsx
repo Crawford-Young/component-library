@@ -1,7 +1,7 @@
 import * as React from 'react'
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'
 import { cn } from '@/lib/utils'
-import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
+import { COARSE_HIT_AREA, COARSE_HIT_AREA_MARK } from '@/lib/coarse-hit-area'
 import { ANY_FOCUS_OUTLINE } from '@/lib/focus'
 
 export const RadioGroup = React.forwardRef<
@@ -28,7 +28,7 @@ export const RadioGroupItem = React.forwardRef<
     )}
     {...props}
   >
-    <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
+    <RadioGroupPrimitive.Indicator className={COARSE_HIT_AREA_MARK}>
       <svg
         className="size-2 fill-accent-text animate-radio-dot motion-reduce:animate-none"
         viewBox="0 0 8 8"

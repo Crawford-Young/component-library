@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox'
-import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
+import { COARSE_HIT_AREA, COARSE_HIT_AREA_MARK } from '@/lib/coarse-hit-area'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
@@ -21,7 +21,7 @@ export const Checkbox = React.forwardRef<
     )}
     {...props}
   >
-    <CheckboxPrimitive.Indicator className="flex items-center justify-center text-current">
+    <CheckboxPrimitive.Indicator className={cn(COARSE_HIT_AREA_MARK, 'text-current')}>
       {/* Checkmark — visible when checked */}
       <svg
         viewBox="0 0 12 12"

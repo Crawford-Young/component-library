@@ -1,17 +1,25 @@
 /*
  * For a control drawn at 16px beside its label (Checkbox, RadioGroupItem): under a finger it answers
- * to a 44px square around it, while the box and the layout stay as drawn.
+ * to 30 by 34px, 7px past the box at each side, 4px above and 14px below. The box, its mark and the
+ * layout stay as drawn.
  *
- * Rows of these sit closer than 44px (24px in a RadioGroup), so whole squares would overlap and the
- * later row would take presses made on the row above. Two areas instead: `before` is the square, and
- * `after`, raised over any neighbour's square, is the 24px band each control always answers for.
+ * The area is an in-flow `::before` whose negative margins cancel its size. Nothing is positioned,
+ * so a sticky bar or a pinned column covers the control without a z-index of its own. In-flow areas
+ * stack in document order, a later row's over an earlier one's, which sets the reach:
+ * - above: 4px, so rows 24px apart (a RadioGroup) each keep their own 24px. Closer rows lose the
+ *   difference from below their box, and under about 20px apart from the box.
+ * - below: 14px. A next row, link or field that starts sooner is drawn over it and keeps its taps;
+ *   the bare padding of a clickable block there does not.
+ * - sides: 7px, inside a `gap-2` even where the control sits on a fraction of a pixel.
+ * A scroll container needs that much padding round the control, or it scrolls.
  *
- * `:where()` gives `relative` no weight, so a consumer's `absolute` still wins; it is coarse-only
- * because a positioned control in a scrolled table draws over a pinned column. A scroll container
- * needs 14px of padding round the control to fit the square, or it scrolls.
+ * A button centres its content, so `::before` starts at the middle only while nothing else in there
+ * has height: the mark's wrapper takes COARSE_HIT_AREA_MARK. The end margin and the shared grid cell
+ * keep the mark centred when a consumer makes the button `flex` or `grid`.
  */
-export const COARSE_HIT_AREA = [
-  '[@media(pointer:coarse)]:[:where(&)]:relative',
-  "[@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:left-1/2 [@media(pointer:coarse)]:before:top-1/2 [@media(pointer:coarse)]:before:size-11 [@media(pointer:coarse)]:before:-translate-x-1/2 [@media(pointer:coarse)]:before:-translate-y-1/2 [@media(pointer:coarse)]:before:content-['']",
-  "[@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:left-1/2 [@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:z-[1] [@media(pointer:coarse)]:after:h-6 [@media(pointer:coarse)]:after:w-11 [@media(pointer:coarse)]:after:-translate-x-1/2 [@media(pointer:coarse)]:after:-translate-y-1/2 [@media(pointer:coarse)]:after:content-['']",
-].join(' ')
+export const COARSE_HIT_AREA =
+  "[@media(pointer:coarse)]:before:-mb-[22px] [@media(pointer:coarse)]:before:-ms-2 [@media(pointer:coarse)]:before:-mt-3 [@media(pointer:coarse)]:before:me-[calc(-100%-0.5rem)] [@media(pointer:coarse)]:before:block [@media(pointer:coarse)]:before:h-[34px] [@media(pointer:coarse)]:before:w-[calc(100%+1rem)] [@media(pointer:coarse)]:before:content-[''] [@media(pointer:coarse)]:before:[grid-area:1/1]"
+
+/** For the wrapper of the mark inside such a control: no height, the mark still drawn centred. */
+export const COARSE_HIT_AREA_MARK =
+  'flex h-0 [grid-area:1/1] items-center justify-center self-center'
