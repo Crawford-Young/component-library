@@ -59,6 +59,10 @@ async function capture(page: Page, story: string, allProperties: boolean): Promi
 
 for (const story of STORIES) {
   test(`the trimmed screenshot of ${story} equals the full one`, async ({ page }) => {
+    // Four full-page captures, slow on a busy machine.
+    test.slow()
+    // The calendar's time line moves each minute, which can fall between the two pictures.
+    await page.clock.setFixedTime(new Date())
     const full = await capture(page, story, true)
     const trimmed = await capture(page, story, false)
 

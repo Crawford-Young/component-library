@@ -57,7 +57,7 @@ export function ChartTooltipCard({
   readonly rows: ReadonlyArray<ChartTooltipRow>
 }): React.JSX.Element {
   return (
-    <div className="max-w-64 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground">
+    <div className="max-w-[min(16rem,65vw)] rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground">
       <p className="mb-1 font-medium [overflow-wrap:anywhere]">{heading}</p>
       <ul className="space-y-0.5">
         {rows.map((row) => (
@@ -69,7 +69,8 @@ export function ChartTooltipCard({
               />
               <span className="min-w-0 [overflow-wrap:anywhere]">{row.label}</span>
             </span>
-            <span className="shrink-0 tabular-nums">{row.text}</span>
+            {/* Shrinks first, down to its longest word, so a wordy value never squeezes the label. */}
+            <span className="shrink-[9999] text-right tabular-nums">{row.text}</span>
           </li>
         ))}
       </ul>

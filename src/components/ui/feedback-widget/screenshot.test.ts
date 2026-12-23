@@ -240,6 +240,11 @@ describe('captureFeedbackScreenshot — style properties', () => {
       'perspective',
       'scrollbar-width',
       'scroll-marker-group',
+      // A snap container starts at its first snap position, so these move what is painted.
+      'scroll-initial-target',
+      'scroll-margin-top',
+      'scroll-padding-left',
+      'scroll-snap-type',
       'view-transition-name',
       'will-change',
       'z-index',
@@ -252,9 +257,6 @@ describe('captureFeedbackScreenshot — style properties', () => {
   it.each([
     'animation-name',
     'transition-duration',
-    'scroll-margin-top',
-    'scroll-padding-left',
-    'scroll-snap-type',
     'scroll-behavior',
     'scroll-timeline-name',
     'view-timeline-axis',
@@ -316,6 +318,34 @@ describe('captureFeedbackScreenshot — style properties', () => {
     ]
 
     await expect(listed([...used, '--in-title', '--tw-shadow'])).resolves.toEqual(used)
+  })
+
+  it('reads the inline style of the page body and of a framed one', async () => {
+    document.body.setAttribute('style', '--series: rgb(var(--on-body))')
+    document.body.innerHTML = '<iframe srcdoc=""></iframe>'
+    const framed = document.implementation.createHTMLDocument()
+    Object.defineProperty(document.querySelector('iframe'), 'contentDocument', { value: framed })
+    framed.body.setAttribute('style', '--series: rgb(var(--on-frame))')
+
+    await expect(listed(['--on-body', '--on-frame', '--unused'])).resolves.toEqual([
+      '--on-body',
+      '--on-frame',
+    ])
+    document.body.removeAttribute('style')
+  })
+
+  it.each([
+    ['an upper-case VAR()', '<svg><rect fill="VAR(--used)" /></svg>', '--used'],
+    ['an escaped name', '<svg><rect fill="var(--c\\.5)" /></svg>', '--c.5'],
+    [
+      'a style query',
+      '<style>@container style(--mode: dark) { a { color: red } }</style>',
+      '--mode',
+    ],
+  ])('keeps a custom property named by %s', async (_, html, name) => {
+    document.body.innerHTML = html
+
+    await expect(listed([name, '--unused'])).resolves.toEqual([name])
   })
 
   // The head's `animation: none` reaches the clone only as a copied value.
