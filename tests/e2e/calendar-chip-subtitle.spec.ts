@@ -47,3 +47,28 @@ test('the popover shows a subtitle the chip has no room for', async ({ page }) =
     '3 exercises, 30 min',
   )
 })
+
+test('a streaked chip too narrow for both keeps its start time, not a blank line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await openStory(page, STORY)
+  const chip = page.getByRole('button', { name: /^Workout 120 / })
+  const time = chip.getByText('8:00', { exact: true })
+  await expect(time).toBeAttached()
+  const drop = await time.evaluate((el) => {
+    const line = el.parentElement!.getBoundingClientRect()
+    return Math.abs(el.getBoundingClientRect().top - line.top)
+  })
+  expect(drop).toBeLessThan(ONE_LINE_MAX_PX / 2)
+  await expect(chip).toHaveAccessibleName(/12-day streak/)
+})
+
+test('a long unbroken link wraps in the popover', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await openStory(page, STORY)
+  await page.getByRole('button', { name: /^Workout 120 / }).click()
+  const popover = page.getByRole('dialog', { name: 'Workout 120' })
+  await expect(popover).toContainText('https://example.com/')
+  expect(await popover.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+})

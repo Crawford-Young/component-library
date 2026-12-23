@@ -60,10 +60,11 @@ export interface CalendarEvent {
   readonly title: string
   /**
    * One line of plain text under the title and time, e.g. a workout's "5 exercises, 45 min".
-   * Drawn where the chip has room for the line and cut with an ellipsis where it is too wide; it
-   * comes before `location` and `description`. The chip's popover always shows it. While drawn it
-   * is part of the chip's accessible name, as every visible line is. Display-only: no library UI
-   * edits it, and the event callbacks return it unchanged.
+   * Drawn on a timed chip of 30 minutes or more with room for the line, cut with an ellipsis where
+   * it is too wide; it comes before `location` and `description`. The chip's default popover always
+   * shows it; month pills, the "+N more" list and the all-day row draw only the title. While drawn
+   * it is part of the chip's accessible name, as every visible line is. Display-only: no library
+   * UI edits it, and the event callbacks return it unchanged.
    */
   readonly subtitle?: string
   /**
@@ -353,7 +354,7 @@ function InlineStreak({
   readonly scaled: boolean
 }): React.JSX.Element {
   return (
-    <span className="ml-1 inline-flex items-center gap-0.5 align-bottom">
+    <span className="ml-1 inline-flex shrink-0 items-center gap-0.5 align-bottom">
       <Flame className={scaled ? 'h-[1em] w-[1em]' : 'h-2.5 w-2.5'} aria-hidden />
       <span aria-hidden>{streak}</span>
       <span className="sr-only">{`${streak}-day streak`}</span>
@@ -804,13 +805,11 @@ export function CalendarEventChip({
   // The sr-only range below already names the start time: the visible start alone is hidden from
   // the name so it is not read twice (#604).
   const startTimeOnly = !continuesAllDay && !showTimeRange && showStartTime
-  // The streak stays in the name, so with one the hidden text gets its own span.
-  const hideWrapper = startTimeOnly && !showStreak ? true : undefined
-  const timeContent = (
-    <>
-      {startTimeOnly && showStreak ? <span aria-hidden="true">{timeText}</span> : timeText}
-      {showStreak && <InlineStreak streak={event.streak!} scaled={scaledText !== undefined} />}
-    </>
+  const hideTime = startTimeOnly ? true : undefined
+  // Under the title it sits beside the time's unbroken span, so a chip too narrow for both keeps
+  // the time. On a one-line chip the two wrap away together.
+  const streakContent = showStreak && (
+    <InlineStreak streak={event.streak!} scaled={scaledText !== undefined} />
   )
 
   return (
@@ -948,8 +947,12 @@ export function CalendarEventChip({
                     )}
                   >
                     <span aria-hidden="true">{'\u200b'}</span>
-                    <span className="inline-block whitespace-nowrap" aria-hidden={hideWrapper}>
-                      {timeContent}
+                    <span
+                      className="inline-block whitespace-nowrap"
+                      aria-hidden={showStreak ? undefined : hideTime}
+                    >
+                      {showStreak ? <span aria-hidden={hideTime}>{timeText}</span> : timeText}
+                      {streakContent}
                     </span>
                   </span>
                 )}
@@ -975,9 +978,10 @@ export function CalendarEventChip({
                       textless,
                     )}
                   >
-                    <span className="shrink-0 whitespace-nowrap" aria-hidden={hideWrapper}>
-                      {timeContent}
+                    <span className="shrink-0 whitespace-nowrap" aria-hidden={hideTime}>
+                      {timeText}
                     </span>
+                    {streakContent}
                   </div>
                 )}
               </>
@@ -1150,9 +1154,9 @@ export function CalendarEventChip({
           ) : (
             <>
               <div className="border-b border-border px-3 pb-2 pt-3">
-                <p className="text-sm font-semibold text-foreground">{event.title}</p>
+                <p className="break-words text-sm font-semibold text-foreground">{event.title}</p>
                 {subtitle !== null && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
+                  <p className="mt-0.5 break-words text-xs text-muted-foreground">{subtitle}</p>
                 )}
               </div>
               <div className="space-y-2 px-3 py-2">
@@ -1178,13 +1182,13 @@ export function CalendarEventChip({
                 {event.location !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
                     <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                    <p className="text-xs">{event.location}</p>
+                    <p className="min-w-0 break-words text-xs">{event.location}</p>
                   </div>
                 )}
                 {event.description !== undefined && (
                   <div className="flex items-start gap-2 text-muted-foreground">
                     <AlignRight className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                    <p className="text-xs">{event.description}</p>
+                    <p className="min-w-0 break-words text-xs">{event.description}</p>
                   </div>
                 )}
               </div>

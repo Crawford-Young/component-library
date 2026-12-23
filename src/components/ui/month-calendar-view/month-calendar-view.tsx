@@ -65,7 +65,7 @@ export interface MonthCalendarViewProps {
   readonly defaultSelectedEventIds?: readonly string[]
   /** Fires with the next id list whenever the selection changes. */
   readonly onSelectedEventIdsChange?: (ids: readonly string[]) => void
-  /** Rendered above the grid in a `role="toolbar"` while ids are selected. */
+  /** Rendered above the grid in a `role="toolbar"` while a current event is selected. */
   readonly selectionToolbar?: (ctx: EventSelectionContext) => React.ReactNode
   /** Fires once per selected event moved by `moveByDays`, with the shifted event. */
   readonly onEventMove?: (event: CalendarEvent) => void
