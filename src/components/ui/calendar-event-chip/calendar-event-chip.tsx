@@ -209,7 +209,8 @@ export interface CalendarEventChipProps {
   readonly use24h?: boolean
   /**
    * Part of the view's multi-selection: draws a ring and appends ", selected" (sr-only) to the
-   * trigger's accessible name. No `aria-pressed`: the trigger's action is still "open".
+   * trigger's accessible name. No `aria-pressed`: the trigger's action is still "open" (a touch tap
+   * under `tapToSelect` aside).
    */
   readonly selected?: boolean
   /**
@@ -825,6 +826,8 @@ export function CalendarEventChip({
               // preventDefault also stops the Radix trigger's own open toggle, which runs after
               // this handler and skips a default-prevented event.
               const isTapSelect = tapToSelect && touchPressRef.current
+              // One press, one click: assistive tech can click later with no pointerdown before it.
+              touchPressRef.current = false
               if (onSelectToggle !== undefined && (e.ctrlKey || e.metaKey || isTapSelect)) {
                 e.preventDefault()
                 onSelectToggle(event)
@@ -853,7 +856,10 @@ export function CalendarEventChip({
               }
             }}
             onPointerUp={cancelLongPress}
-            onPointerCancel={cancelLongPress}
+            onPointerCancel={() => {
+              cancelLongPress()
+              touchPressRef.current = false
+            }}
             onContextMenu={(e) => {
               // A long press raises the browser's context menu, possibly before the select timer
               // (Android holds ~400ms); suppress it while pending or after it fired (#314).

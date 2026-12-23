@@ -1893,6 +1893,20 @@ describe('multi-select (company-ops#33)', () => {
       expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
     })
 
+    it.each([
+      ['a tap', (trigger: HTMLElement) => fireEvent.click(trigger)],
+      ['a cancelled touch', (trigger: HTMLElement) => fireEvent.pointerCancel(trigger)],
+    ])('a click with no press of its own after %s opens the popover', (_, finish) => {
+      const { onSelectToggle, onClick, trigger } = renderChip({ tapToSelect: true })
+      fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+      finish(trigger)
+      onSelectToggle.mockClear()
+      fireEvent.click(trigger)
+      expect(onSelectToggle).not.toHaveBeenCalled()
+      expect(onClick).toHaveBeenCalledOnce()
+      expect(screen.getByRole('dialog', { name: 'Team standup' })).toBeInTheDocument()
+    })
+
     it('Enter after a tap still opens the popover', async () => {
       const { onSelectToggle, onClick, trigger } = renderChip({ tapToSelect: true })
       press(trigger, 'touch')

@@ -817,12 +817,26 @@ describe('multi-select', () => {
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   })
 
+  function tap(target: HTMLElement): void {
+    fireEvent.pointerDown(target, { pointerType: 'touch' })
+    fireEvent.pointerUp(target, { pointerType: 'touch' })
+    fireEvent.click(target)
+  }
+
+  it('a tap still opens an event when fixed selected ids only highlight', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={EVENTS}
+        dayCount={4}
+        selectedEventIds={['a']}
+      />,
+    )
+    tap(chip('Bravo'))
+    expect(screen.getByRole('dialog', { name: 'Bravo' })).toBeInTheDocument()
+  })
+
   it('while a selection exists, a tap adds or removes an event; otherwise it opens it', () => {
-    const tap = (target: HTMLElement): void => {
-      fireEvent.pointerDown(target, { pointerType: 'touch' })
-      fireEvent.pointerUp(target, { pointerType: 'touch' })
-      fireEvent.click(target)
-    }
     const onChange = vi.fn()
     render(
       <WeekCalendarView
