@@ -72,13 +72,13 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Navigation
 
-| Component        | Notes                                                                                                                                                                  |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Breadcrumb`     | `Breadcrumb`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbSeparator`                                                                                                |
-| `MobileNav`      | Site header menu for phones: `MobileNav`, `MobileNavTrigger`, `MobileNavContent`, `MobileNavItem` (`isActive`, `asChild`); see [Phone header menu](#phone-header-menu) |
-| `NavigationMenu` | Full Radix NavigationMenu with link/dropdown items                                                                                                                     |
-| `Pagination`     | Semantic nav with `PaginationLink`, `PaginationPrevious`, `PaginationNext`                                                                                             |
-| `Tabs`           | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`                                                                                                                       |
+| Component        | Notes                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Breadcrumb`     | `Breadcrumb`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbSeparator`                                                                                                                                                        |
+| `MobileNav`      | Site header menu for phones: `MobileNav`, `MobileNavTrigger`, `MobileNavContent` (`title`, `actions`), `MobileNavItem` (`isActive`, `asChild`), `MobileNavClose` for a brand link; see [Phone header menu](#phone-header-menu) |
+| `NavigationMenu` | Full Radix NavigationMenu with link/dropdown items                                                                                                                                                                             |
+| `Pagination`     | Semantic nav with `PaginationLink`, `PaginationPrevious`, `PaginationNext`                                                                                                                                                     |
+| `Tabs`           | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`                                                                                                                                                                               |
 
 ### Disclosure
 
@@ -381,10 +381,23 @@ The `useReducedMotionSafe` hook and pure motion variant builders are also export
 `MobileNav` is the menu button of a site header and the full-screen list of links behind it. Both show below `md` (768px) only, so hide the header's own links there with `hidden md:flex`.
 
 ```tsx
-import { MobileNav, MobileNavContent, MobileNavItem, MobileNavTrigger } from '@crawfordyoung/ui'
+import {
+  MobileNav,
+  MobileNavClose,
+  MobileNavContent,
+  MobileNavItem,
+  MobileNavTrigger,
+} from '@crawfordyoung/ui'
 ;<MobileNav>
   <MobileNavTrigger />
-  <MobileNavContent title="Acme">
+  <MobileNavContent
+    title={
+      <MobileNavClose asChild>
+        <Link href="/">Acme</Link>
+      </MobileNavClose>
+    }
+    actions={<ThemeToggle theme={resolvedTheme} onThemeChange={setTheme} />}
+  >
     {links.map((link) => (
       <MobileNavItem key={link.href} asChild isActive={pathname === link.href}>
         <Link href={link.href}>{link.label}</Link>
@@ -395,9 +408,12 @@ import { MobileNav, MobileNavContent, MobileNavItem, MobileNavTrigger } from '@c
 ```
 
 - Without `asChild` an item is an `<a href>`. The item with `isActive` gets `aria-current="page"`.
-- The menu closes on a chosen link, Escape, the close button, Back or Forward, and when the viewport reaches `md`. Focus returns to the menu button without scrolling the page, so an in-page link keeps its place.
-- The menu covers the header and has its own close button. `title` (default "Menu") is its top row and its name; pass the brand there to keep it in view.
-- `open` / `onOpenChange` control it; `aria-label` on the trigger and `closeLabel` on the content rename the two buttons.
+- The menu closes on a chosen link, Escape, the close button, Back or Forward, and when the viewport reaches `md`. A framework `Link` prevents the browser's navigation, and the menu closes all the same. Ctrl, Cmd, Shift, Alt or middle click opens or saves the link elsewhere, so the menu stays open.
+- Focus returns to the menu button after Escape, the close button and Back or Forward. After a chosen link it does not: Tab goes on from the target of an in-page `#hash` link, and focus that your app moved, e.g. to the new page's heading in an effect, stays there. Otherwise a client-side route change starts Tab at the top of the page. `onCloseAutoFocus` on the content runs first, and `preventDefault()` in it leaves all of this to you.
+- The menu covers the header and has its own close button. `title` (default "Menu") is its top row and its name; pass the brand there to keep it in view. A plain link in `title` does not close the menu when a router handles it, so wrap it in `MobileNavClose`: at least 44px, otherwise unstyled, a `<button>` without `asChild`.
+- `actions` holds controls beside the close button, such as a theme toggle, outside the title and the `<nav>`.
+- `navLabel` names the menu's `<nav>` (default "Main navigation", as in `BottomNav`); `aria-label` on the trigger and `closeLabel` on the content rename the two buttons.
+- `open` / `onOpenChange` control it. Opened by a button of your own, without a `MobileNavTrigger`, the menu has nothing to return focus to: do it in `onCloseAutoFocus`, or the keyboard user is left at the top of the page.
 - The safe-area insets need `viewport-fit=cover`, as for the bottom navigation below.
 - In tests, the default window of jsdom and happy-dom is 1024px wide. Where `matchMedia` exists there, an opened menu closes at once; set the width below 768px first.
 

@@ -5,6 +5,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MobileNav,
+  MobileNavClose,
   MobileNavContent,
   MobileNavItem,
   MobileNavTrigger,
@@ -69,6 +70,23 @@ const queryMenu = (): HTMLElement | null => screen.queryByRole('dialog')
 /** The trigger is hidden from assistive tech while the menu covers it. */
 const getTrigger = (): HTMLElement =>
   screen.getByRole('button', { name: 'Open menu', hidden: true })
+
+/** Radix hands focus back in a timer after the menu has unmounted. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+
+/** happy-dom has no CSS animations: gives the menu and its overlay one that never ends. */
+function animateMenu(): void {
+  const real = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+    return new Proxy(real(element, pseudo), {
+      // Live, like the real object: Radix compares the name before and after closing.
+      get: (styles, key) =>
+        key === 'animationName' && element.hasAttribute('data-state')
+          ? `menu-${element.getAttribute('data-state')!}`
+          : Reflect.get(styles, key),
+    })
+  })
+}
 
 let viewport: Viewport
 
@@ -185,26 +203,86 @@ describe('MobileNav', () => {
     expect(onOpenChange.mock.calls).toEqual([[false]])
   })
 
-  it('closes on Back or Forward, which change the page without a click in the menu', () => {
+  it('closes on Back or Forward, which change the page without a click in the menu', async () => {
     render(<TestNav defaultOpen />)
     act(() => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     expect(queryMenu()).not.toBeInTheDocument()
+    await waitFor(() => expect(getTrigger()).toHaveFocus())
   })
 
-  it('listens to the viewport and the history only while it is open', () => {
+  it('listens to the history only while it is open, and to nothing once unmounted', () => {
     const onOpenChange = vi.fn()
     const { unmount } = render(<TestNav onOpenChange={onOpenChange} />)
-    expect(viewport.listenerCount()).toBe(0)
     act(() => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     expect(onOpenChange).not.toHaveBeenCalled()
     fireEvent.click(getTrigger())
-    expect(viewport.listenerCount()).toBe(1)
     unmount()
     expect(viewport.listenerCount()).toBe(0)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    expect(onOpenChange.mock.calls).toEqual([[true]])
+  })
+
+  it('keeps a closing menu on a phone until its exit animation ends', async () => {
+    animateMenu()
+    render(<TestNav defaultOpen />)
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }))
+    await act(settle)
+    expect(queryMenu()).toHaveAttribute('data-state', 'closed')
+  })
+
+  it('unmounts when the viewport passes the breakpoint before the exit animation starts', async () => {
+    // `md:hidden` stops the animation there, so the end Radix waits for never comes.
+    animateMenu()
+    render(<TestNav defaultOpen />)
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }))
+    act(() => viewport.setDesktop(true))
+    await act(settle)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body).not.toHaveAttribute('data-scroll-locked')
+    act(() => viewport.setDesktop(false))
+    expect(queryMenu()).not.toBeInTheDocument()
+  })
+
+  it('asks a parent that keeps it open only once per crossing, and does not lock the page', () => {
+    const onOpenChange = vi.fn()
+    function StuckOpen(): React.JSX.Element {
+      const [count, setCount] = React.useState(0)
+      return (
+        <TestNav
+          open
+          // A new function each render, which itself renders the parent again.
+          onOpenChange={(open) => {
+            onOpenChange(open)
+            if (count < 5) setCount(count + 1)
+          }}
+        />
+      )
+    }
+    render(<StuckOpen />)
+    act(() => viewport.setDesktop(true))
+    expect(onOpenChange.mock.calls).toEqual([[false]])
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body).not.toHaveAttribute('data-scroll-locked')
+    act(() => viewport.setDesktop(false))
+    expect(queryMenu()).toBeInTheDocument()
+    act(() => viewport.setDesktop(true))
+    expect(onOpenChange.mock.calls).toEqual([[false], [false]])
+  })
+
+  it('calls the latest onOpenChange', () => {
+    const first = vi.fn()
+    const latest = vi.fn()
+    const { rerender } = render(<TestNav defaultOpen onOpenChange={first} />)
+    rerender(<TestNav defaultOpen onOpenChange={latest} />)
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(first).not.toHaveBeenCalled()
+    expect(latest.mock.calls).toEqual([[false]])
   })
 
   it('works where window.matchMedia does not exist (jsdom)', async () => {
@@ -228,9 +306,54 @@ describe('MobileNav', () => {
 describe('MobileNavContent', () => {
   it('puts the links in a navigation landmark', () => {
     render(<TestNav defaultOpen />)
-    const nav = screen.getByRole('navigation')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(nav).toContainElement(screen.getByRole('link', { name: 'Home' }))
     expect(nav).not.toContainElement(screen.getByRole('button', { name: 'Close menu' }))
+  })
+
+  it('names the landmark with navLabel; an aria-label, which the title would override, is a type error', () => {
+    render(<TestNav defaultOpen content={{ navLabel: 'Hauptmenü' }} />)
+    expect(screen.getByRole('navigation', { name: 'Hauptmenü' })).toBeInTheDocument()
+    // @ts-expect-error the title names the dialog, and navLabel the landmark
+    expect(<MobileNavContent aria-label="Site menu" />).toBeDefined()
+  })
+
+  it('puts actions beside the close button, outside the heading and the landmark', () => {
+    render(<TestNav defaultOpen content={{ actions: <button type="button">Theme</button> }} />)
+    const action = screen.getByRole('button', { name: 'Theme' })
+    const close = screen.getByRole('button', { name: 'Close menu' })
+    expect(action.nextElementSibling).toBe(close)
+    expect(screen.getByRole('heading', { name: 'Menu' })).not.toContainElement(action)
+    expect(screen.getByRole('navigation')).not.toContainElement(action)
+    // Not on the action, which Enter pressed twice on the trigger would then run.
+    expect(close).toHaveFocus()
+  })
+
+  it('lets onOpenAutoFocus choose the first focus', () => {
+    render(
+      <MobileNav defaultOpen>
+        <MobileNavContent
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            screen.getByRole('link', { name: 'A' }).focus()
+          }}
+        >
+          <MobileNavItem href="#a">A</MobileNavItem>
+        </MobileNavContent>
+      </MobileNav>,
+    )
+    expect(screen.getByRole('link', { name: 'A' })).toHaveFocus()
+  })
+
+  it('leaves room in the title for the focus ring of a link, which truncate would cut', () => {
+    render(<TestNav defaultOpen />)
+    expect(screen.getByRole('heading', { name: 'Menu' })).toHaveClass(
+      'truncate',
+      '-mx-2',
+      '-my-1',
+      'px-2',
+      'py-1',
+    )
   })
 
   it('covers the viewport, clear of the safe areas, with a list that scrolls', () => {
@@ -275,11 +398,11 @@ describe('MobileNavContent', () => {
     expect(menu).toHaveAttribute('id', 'site-menu')
   })
 
-  it('returns focus without scrolling, so an in-page link keeps its place', async () => {
+  it('returns focus without scrolling the page back to the header', async () => {
     const user = userEvent.setup()
     render(<TestNav defaultOpen />)
     const focus = vi.spyOn(getTrigger(), 'focus')
-    await user.click(screen.getByRole('link', { name: 'Projects' }))
+    await user.keyboard('{Escape}')
     await waitFor(() => expect(getTrigger()).toHaveFocus())
     expect(focus.mock.calls).toEqual([[{ preventScroll: true }]])
   })
@@ -291,6 +414,17 @@ describe('MobileNavContent', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalledOnce())
     expect(getTrigger()).not.toHaveFocus()
+  })
+
+  it('runs onCloseAutoFocus after a chosen link too', async () => {
+    const onCloseAutoFocus = vi.fn((event: Event) => {
+      event.preventDefault()
+      getTrigger().focus()
+    })
+    render(<TestNav defaultOpen content={{ onCloseAutoFocus }} />)
+    fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
+    await waitFor(() => expect(getTrigger()).toHaveFocus())
+    expect(onCloseAutoFocus).toHaveBeenCalledOnce()
   })
 
   it('opens without a console warning', () => {
@@ -341,7 +475,26 @@ describe('MobileNavItem', () => {
     await user.click(screen.getByRole('link', { name: 'A' }))
     expect(calls).toEqual(['click', 'open false'])
     expect(queryMenu()).not.toBeInTheDocument()
-    await waitFor(() => expect(getTrigger()).toHaveFocus())
+    await act(settle)
+    expect(getTrigger()).not.toHaveFocus()
+  })
+
+  it.each(['ctrlKey', 'metaKey', 'shiftKey', 'altKey'])(
+    'stays open on a click with %s, which opens or saves the link elsewhere',
+    (modifier) => {
+      const onOpenChange = vi.fn()
+      render(<TestNav defaultOpen onOpenChange={onOpenChange} />)
+      fireEvent.click(screen.getByRole('link', { name: 'Projects' }), { [modifier]: true })
+      expect(queryMenu()).toBeInTheDocument()
+      expect(onOpenChange).not.toHaveBeenCalled()
+    },
+  )
+
+  it('stays open on a middle click', () => {
+    render(<TestNav defaultOpen />)
+    const link = screen.getByRole('link', { name: 'Projects' })
+    link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
+    expect(queryMenu()).toBeInTheDocument()
   })
 
   it("renders the consumer's link with asChild and closes even when its handler routes itself", async () => {
@@ -374,5 +527,245 @@ describe('MobileNavItem', () => {
     await user.click(link)
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/about')
     expect(queryMenu()).not.toBeInTheDocument()
+  })
+
+  it('closes from a button rendered with asChild, such as Sign out, as a chosen item', async () => {
+    const user = userEvent.setup()
+    const signOut = vi.fn()
+    render(
+      <MobileNav defaultOpen>
+        <MobileNavTrigger />
+        <MobileNavContent>
+          <MobileNavItem asChild>
+            <button type="button" onClick={signOut}>
+              Sign out
+            </button>
+          </MobileNavItem>
+        </MobileNavContent>
+      </MobileNav>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(queryMenu()).not.toBeInTheDocument()
+    await settle()
+    expect(getTrigger()).not.toHaveFocus()
+  })
+})
+
+describe('MobileNavClose', () => {
+  it('is a button that closes the menu and returns focus, for anything but a link', async () => {
+    const user = userEvent.setup()
+    const ref = React.createRef<HTMLElement>()
+    const onClick = vi.fn()
+    render(
+      <MobileNav defaultOpen>
+        <MobileNavTrigger />
+        <MobileNavContent
+          actions={
+            <MobileNavClose ref={ref} className="custom" onClick={onClick}>
+              Cancel
+            </MobileNavClose>
+          }
+        />
+      </MobileNav>,
+    )
+    const button = screen.getByRole('button', { name: 'Cancel' })
+    expect(ref.current).toBe(button)
+    expect(button).toHaveAttribute('type', 'button')
+    expect(button).toHaveClass('custom', 'min-h-11', 'min-w-11')
+    await user.click(button)
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(queryMenu()).not.toBeInTheDocument()
+    await waitFor(() => expect(getTrigger()).toHaveFocus())
+  })
+
+  it('closes from a brand link whose handler prevents the default, like next/link', async () => {
+    const user = userEvent.setup()
+    const navigate = vi.fn()
+    render(
+      <MobileNav defaultOpen>
+        <MobileNavTrigger />
+        <MobileNavContent
+          title={
+            <MobileNavClose asChild>
+              <a
+                href="/"
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigate('/')
+                }}
+              >
+                Acme
+              </a>
+            </MobileNavClose>
+          }
+        />
+      </MobileNav>,
+    )
+    expect(screen.getByRole('dialog', { name: 'Acme' })).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Acme' })
+    expect(link).not.toHaveAttribute('type')
+    fireEvent.click(link, { ctrlKey: true })
+    expect(queryMenu()).toBeInTheDocument()
+    navigate.mockClear()
+    await user.click(link)
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/')
+    expect(queryMenu()).not.toBeInTheDocument()
+    await act(settle)
+    expect(getTrigger()).not.toHaveFocus()
+  })
+
+  it('closes from a button even with a modifier key held', () => {
+    render(
+      <MobileNav defaultOpen>
+        <MobileNavContent actions={<MobileNavClose>Cancel</MobileNavClose>} />
+      </MobileNav>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }), { shiftKey: true })
+    expect(queryMenu()).not.toBeInTheDocument()
+  })
+})
+
+/*
+ * After a link that the app routes itself (its handler prevents the default), Tab must go on from
+ * the content. The browser's Tab start is the last focused element; tests/e2e/mobile-nav.spec.ts
+ * presses the key.
+ */
+describe('focus after a chosen link', () => {
+  const PAGE = `${window.location.href.split('#')[0]!}#writing`
+
+  function Page({
+    href,
+    children,
+    onChoose,
+  }: {
+    readonly href?: string
+    readonly children?: React.ReactNode
+    readonly onChoose?: () => void
+  }): React.JSX.Element {
+    return (
+      <>
+        <MobileNav defaultOpen>
+          <MobileNavTrigger />
+          <MobileNavContent>
+            <MobileNavItem
+              href={href}
+              onClick={(event) => {
+                event.preventDefault()
+                onChoose?.()
+              }}
+            >
+              Go
+            </MobileNavItem>
+          </MobileNavContent>
+        </MobileNav>
+        {children}
+      </>
+    )
+  }
+
+  /** The elements that took focus since the call, in order. */
+  function recordFocus(): Element[] {
+    const focused: Element[] = []
+    const focus = HTMLElement.prototype.focus
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, o) {
+      // Happy DOM focuses any element; a browser only one with a tab index.
+      if (this.tabIndex < 0 && !this.hasAttribute('tabindex')) return
+      focus.call(this, o)
+      if (document.activeElement === this) focused.push(this)
+    })
+    return focused
+  }
+
+  const choose = async (): Promise<void> => {
+    fireEvent.click(screen.getByText('Go'))
+    await act(settle)
+  }
+
+  it('keeps the focus the app moved', async () => {
+    const heading = React.createRef<HTMLHeadingElement>()
+    render(
+      <Page href="/writing" onChoose={() => queueMicrotask(() => heading.current?.focus())}>
+        <h1 ref={heading} tabIndex={-1}>
+          Writing
+        </h1>
+      </Page>,
+    )
+    await choose()
+    expect(screen.getByRole('heading', { name: 'Writing' })).toHaveFocus()
+  })
+
+  it('gives back the focus the app moved while the menu still held it', async () => {
+    const heading = React.createRef<HTMLHeadingElement>()
+    render(
+      <Page href="/writing" onChoose={() => heading.current?.focus()}>
+        <h1 ref={heading} tabIndex={-1}>
+          Writing
+        </h1>
+      </Page>,
+    )
+    await choose()
+    expect(screen.getByRole('heading', { name: 'Writing' })).toHaveFocus()
+  })
+
+  it('ignores a focus the open menu refused before the link was chosen', async () => {
+    render(
+      <Page href="/writing">
+        <input aria-label="Search" />
+      </Page>,
+    )
+    screen.getByLabelText('Search').focus()
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    await choose()
+    expect(screen.getByLabelText('Search')).not.toHaveFocus()
+  })
+
+  it.each([PAGE, '#writing'])(
+    'starts Tab at the target of %s and leaves no trace',
+    async (href) => {
+      render(
+        <Page href={href}>
+          <section id="writing" data-testid="target" />
+        </Page>,
+      )
+      const focused = recordFocus()
+      await choose()
+      const target = screen.getByTestId('target')
+      expect(focused.at(-1)).toBe(target)
+      expect(target).not.toHaveAttribute('tabindex')
+      expect(document.body).toHaveFocus()
+    },
+  )
+
+  it('focuses a target that takes focus', async () => {
+    render(
+      <Page href="#writing">
+        <h2 id="writing" tabIndex={-1}>
+          Writing
+        </h2>
+      </Page>,
+    )
+    await choose()
+    const target = screen.getByRole('heading', { name: 'Writing' })
+    expect(target).toHaveFocus()
+    expect(target).toHaveAttribute('tabindex', '-1')
+  })
+
+  it.each([
+    ['another page', '/writing#writing'],
+    ['a missing target', '#missing'],
+    ['no href, as on a button', undefined],
+  ])('starts Tab at the top of the page for %s', async (_, href) => {
+    render(
+      <Page href={href}>
+        <section id="writing" />
+      </Page>,
+    )
+    // Happy DOM calls the body focused whenever nothing is. A browser does not.
+    vi.spyOn(document.body, 'matches').mockReturnValue(false)
+    const focused = recordFocus()
+    await choose()
+    expect(focused.at(-1)).toBe(document.body)
+    expect(document.body).not.toHaveAttribute('tabindex')
   })
 })

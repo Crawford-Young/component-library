@@ -1,5 +1,12 @@
-export { MobileNav, MobileNavContent, MobileNavItem, MobileNavTrigger } from './mobile-nav'
+export {
+  MobileNav,
+  MobileNavClose,
+  MobileNavContent,
+  MobileNavItem,
+  MobileNavTrigger,
+} from './mobile-nav'
 export type {
+  MobileNavCloseProps,
   MobileNavContentProps,
   MobileNavItemProps,
   MobileNavProps,

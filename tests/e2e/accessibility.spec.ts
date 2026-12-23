@@ -768,19 +768,36 @@ const mobileNavStories = [
   { name: 'MobileNav', id: 'navigation-mobilenav--default', scope: '#storybook-root' },
   { name: 'MobileNav Open', id: 'navigation-mobilenav--open', scope: '[role="dialog"]' },
   { name: 'MobileNav LongList', id: 'navigation-mobilenav--long-list', scope: '[role="dialog"]' },
+  {
+    name: 'MobileNav BrandAndActions',
+    id: 'navigation-mobilenav--brand-and-actions',
+    scope: '#storybook-root',
+  },
+  {
+    name: 'MobileNav BrandAndActionsOpen',
+    id: 'navigation-mobilenav--brand-and-actions-open',
+    scope: '[role="dialog"]',
+  },
+]
+const mobileNavThemes = [
+  { theme: 'dark', hex: '09090b', isDark: true, carsickyak: false },
+  { theme: 'light', hex: 'ffffff', isDark: false, carsickyak: false },
+  { theme: 'carsickyak dark', hex: '09090b', isDark: true, carsickyak: true },
+  { theme: 'carsickyak light', hex: 'ffffff', isDark: false, carsickyak: true },
 ]
 test.describe('390px mobile nav', () => {
   test.use({ viewport: { width: 390, height: 844 } })
   for (const { name, id, scope } of mobileNavStories) {
-    for (const { theme, hex, isDark } of [
-      { theme: 'dark', hex: '09090b', isDark: true },
-      { theme: 'light', hex: 'ffffff', isDark: false },
-    ]) {
+    for (const { theme, hex, isDark, carsickyak } of mobileNavThemes) {
       test(`${name} at 390px (${theme}) has no axe violations`, async ({ page }) => {
         await openStory(page, id, { background: hex })
         await expect
           .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
           .toBe(isDark)
+        if (carsickyak) {
+          await page.addStyleTag({ path: 'src/styles/themes/carsickyak.css' })
+          await page.evaluate(() => document.documentElement.classList.add('theme-carsickyak'))
+        }
         // The button or the menu must be in the scan, or the guard is vacuous.
         await expect(
           page.locator(scope).getByRole('button', { name: /^(Open|Close) menu$/ }),
