@@ -1,5 +1,22 @@
 # @cy/ui
 
+## 0.61.0
+
+### Minor Changes
+
+- abc2e82: `CalendarEvent` takes an optional `subtitle`: one truncated line on the event's chip, under its time, wherever a whole line fits. The event popover always shows it, and it is part of the chip's accessible name only when the chip draws it.
+
+### Patch Changes
+
+- abc2e82: `Badge` labels no longer change colour on hover. Only a badge that is itself a link or button (`asChild` around an `<a>` or `<button>`, or `badgeVariants()` on one) still does. If you set your own hover fill on such a badge, write it as `[:is(a,button)&]:hover:bg-…` so it replaces the built-in one.
+- abc2e82: The feedback screenshot now shows inner containers where they are scrolled to. It used to show them
+  from the top, so on an app that scrolls its main area rather than the window, the picture missed
+  what was being reported.
+- abc2e82: A calendar chip with a streak keeps its start time where the column is too narrow for both, such as a week view on a phone. It used to show an empty line. Long unbroken text, such as a link, now wraps in the event popover instead of scrolling it sideways.
+- abc2e82: `DayTimeline`'s screen-reader table is clipped by a wrapper, as in the other charts, so it cannot widen a narrow page.
+- abc2e82: `MonthCalendarView`: once every selected event has been deleted or replaced, a click opens an event again, a click on an empty day calls `onDayClick`, and the selection toolbar goes away. Before, the empty selection still counted.
+- abc2e82: `CalendarEventChip`'s event popover is a tab stop while its content is taller than its room, so a long read-only description can be scrolled with the keyboard, and it shows a focus ring. README: how a CSS-first Tailwind app gets the `animate-in` classes.
+
 ## 0.60.0
 
 ### Minor Changes
