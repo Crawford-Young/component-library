@@ -258,6 +258,7 @@ const KEPT_WHEN_HIDDEN = new Set([
 /**
  * A `display: none` element paints nothing. An `<svg>` stays, since its sprites and gradients paint
  * wherever a visible element refers to them, and so does a wrapper of anything that still counts.
+ * Known limit: a body `<style>` that counts siblings (`:nth-child`) counts without the skipped ones.
  */
 function isUnpainted(node: Node): boolean {
   if (!(node instanceof Element) || getComputedStyle(node).display !== 'none') return false

@@ -5,9 +5,6 @@
  * at its snap position even in an SVG image. A real scroll, unlike moving the children, keeps
  * sticky, absolute, flex and grid content right. The edits go straight into the percent-encoded
  * text: decoding and parsing it cost almost half a capture on a dense page.
- *
- * It also holds the places of the elements left out of the clone, where rules of the page's own
- * could count them.
  */
 
 interface Position {
@@ -43,11 +40,6 @@ const STYLE_ATTRIBUTE = '%20style%3D%22'
 // The fonts html-to-image embeds. The clone of a page's own `<style>` has a `style` attribute.
 const EMBEDDED_FONTS = '%3Cstyle%3E'
 const XHTML = 'http://www.w3.org/1999/xhtml'
-
-// What a rule may select a hidden element by. Never what makes it load or do something, or its text.
-const SELECTED_BY = /^(?:class|id|type|open|checked|hidden|role|(?:data|aria)-[a-z\d-]+)$/
-// Not allowed in XML, or a surrogate, which `encodeURIComponent` rejects when it is alone.
-const UNSAFE_CHARACTER = /[^\x20-\uD7FF\uE000-\uFFFD]/g
 
 // Comments, CDATA and processing instructions, then tags: a serializer escapes every other `<`
 // and `>`, in attributes too.
@@ -90,27 +82,6 @@ function hasRules(element: Element): boolean {
     element.localName === 'style' ||
     (element.localName === 'svg' && element.querySelector('style') !== null)
   )
-}
-
-/**
- * Stands in for an element that was not cloned, so that the page's own rules still count it as a
- * sibling and do not move to, or off, another element. It shows nothing and loads nothing.
- */
-function placeholder(element: Element): string {
-  const name = /^[a-z][a-z\d-]*$/.test(element.localName) ? element.localName : 'span'
-  const attributes = Array.from(element.attributes)
-    .filter((attribute) => SELECTED_BY.test(attribute.name))
-    .map(({ name: key, value }) => {
-      const text = value
-        .replace(UNSAFE_CHARACTER, ' ')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/"/g, '&quot;')
-      return ` ${key}="${text}"`
-    })
-  // So that `:empty` matches it only if it matched the element.
-  const text = element.children.length > 0 || element.textContent ? '-' : ''
-  return `<${name}${attributes.join('')} style="display:none!important">${text}</${name}>`
 }
 
 /** `child`'s box in the coordinates `scroller` scrolls in, whatever a transform scales both by. */
@@ -165,7 +136,7 @@ function hasLeadingPseudo(element: Element): boolean {
 export interface ScrollRecorder {
   /** Notes an element html-to-image keeps, and its scroll position; call it from `filter`. */
   readonly keep: (node: Node) => void
-  /** The SVG data URL html-to-image made, with every noted position and left-out place applied. */
+  /** The SVG data URL html-to-image made, with every noted position applied. */
   readonly apply: (svg: string) => string
 }
 
@@ -189,7 +160,7 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
 
   function apply(svg: string): string {
     // Nothing to do on most pages, so nothing is parsed either.
-    if (scrolled.size === 0 && !pageHasRules) return svg
+    if (scrolled.size === 0) return svg
     const edits: Edit[] = []
 
     function addStyle(tag: Tag, css: string): void {
@@ -259,20 +230,6 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
       }
     }
 
-    /** Puts a placeholder where each of `all` that was left out would be among the `tags`. */
-    function holdPlaces(all: readonly Element[], tag: Tag, tags: readonly Tag[]): void {
-      // No clone among its children, so no sibling to keep in place.
-      if (tag.close === tag.start) return
-      let index = 0
-      for (const child of all) {
-        if (kept.has(child)) index += 1
-        else {
-          const at = index < tags.length ? tags[index].start : tag.close
-          edits.push({ at, remove: 0, insert: encodeURIComponent(placeholder(child)) })
-        }
-      }
-    }
-
     function visit(element: Element, tag: Tag): void {
       // Replaced by an image (canvas, video) or by a body (iframe), or cloned as is (svg).
       if (
@@ -289,9 +246,7 @@ export function createScrollRecorder(root: Element): ScrollRecorder {
       // (pseudo-element styles, `<use>` targets) after them.
       const fonts = tag.children.length > 0 && svg.startsWith(EMBEDDED_FONTS, tag.children[0].start)
       const tags = fonts ? tag.children.slice(1) : tag.children
-      const all = kept.get(element) as readonly Element[]
-      if (pageHasRules) holdPlaces(all, tag, tags)
-      const children = all
+      const children = (kept.get(element) as readonly Element[])
         .filter((child) => kept.has(child))
         .slice(0, tags.length)
         .map((child, index): ClonedElement => [child, tags[index]])

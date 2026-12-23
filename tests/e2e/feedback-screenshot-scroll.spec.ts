@@ -127,12 +127,12 @@ const CASES: Readonly<Record<string, Case>> = {
       `<div data-scroll class="own" style="height:300px;overflow:auto">${bands(20)}</div>`,
     scroll: [[0, 15]],
   },
-  'a box whose own rules cover a child after hidden and empty ones': {
+  'a box whose own rules cover a child after an empty one': {
     html:
       `<style>.own > * { background: #f39c12 !important }` +
-      `.own > :nth-child(3) { background: #000 !important }</style>` +
+      `.own > :nth-child(2) { background: #000 !important }</style>` +
       `<div data-scroll class="own" style="height:300px;overflow:auto">` +
-      `<div style="display:none"></div><div></div>${bands(20)}</div>`,
+      `<div></div>${bands(20)}</div>`,
     scroll: [[0, 15]],
   },
   // html-to-image embeds the font in front of the page's own elements.
@@ -146,7 +146,7 @@ const CASES: Readonly<Record<string, Case>> = {
   // Each would make the capture fail, hang or take seconds if it were copied.
   'a box after many kinds of hidden element, under a sibling rule': {
     html:
-      `<style>.own + .own { background: #f39c12 }.own:first-of-type { background: #000 }</style>` +
+      `<style>.own + .own { background: #f39c12 }</style>` +
       `<video style="display:none"></video>` +
       `<div style="display:none" x-on:click="a" @click.outside="b"><o:p>a</o:p></div>` +
       `<img style="display:none" src="${HANGING_URL}">` +
