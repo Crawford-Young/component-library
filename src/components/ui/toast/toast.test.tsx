@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import { act, render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { toast, Toaster } from './toast'
@@ -36,6 +37,20 @@ describe('Toaster', () => {
     act(() => {
       toast.dismiss(id)
     })
+  })
+
+  it('colours the card from the tokens and lets a consumer style win', async () => {
+    render(<Toaster style={{ '--normal-bg': 'red' } as React.CSSProperties} />)
+    act(() => {
+      toast('Colour check')
+    })
+    const list = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-sonner-toaster]')
+      expect(el).toBeTruthy()
+      return el as HTMLElement
+    })
+    expect(list.style.getPropertyValue('--normal-text')).toBe('rgb(var(--foreground))')
+    expect(list.style.getPropertyValue('--normal-bg')).toBe('red')
   })
 })
 

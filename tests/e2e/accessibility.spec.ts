@@ -55,6 +55,8 @@ const stories = [
   { name: 'Command', id: 'menus-command--default' },
   { name: 'Combobox', id: 'menus-combobox--default' },
   { name: 'Toaster', id: 'overlays-toast--default' },
+  { name: 'Toaster actions', id: 'overlays-toast--with-actions' },
+  { name: 'Toaster rich colours', id: 'overlays-toast--rich-colors' },
   { name: 'DatePicker', id: 'inputs-datepicker--default' },
   { name: 'MiniMonth', id: 'inputs-minimonth--default' },
   { name: 'MiniMonth Interactive', id: 'inputs-minimonth--interactive' },

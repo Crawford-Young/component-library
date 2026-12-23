@@ -24,3 +24,37 @@ type Story = StoryObj<typeof Toaster>
 export const Default: Story = {
   render: () => <Button onClick={() => toast('Event has been created.')}>Show toast</Button>,
 }
+
+export const WithActions: Story = {
+  render: () => (
+    <Button
+      onClick={() =>
+        toast('Event deleted.', {
+          description: 'Morning run, Tuesday 7:00 AM.',
+          action: { label: 'Undo', onClick: () => undefined },
+          cancel: { label: 'Dismiss', onClick: () => undefined },
+          closeButton: true,
+          duration: Infinity,
+        })
+      }
+    >
+      Show toast
+    </Button>
+  ),
+}
+
+export const RichColors: Story = {
+  render: () => (
+    <Button
+      onClick={() =>
+        toast.success('Event saved.', {
+          description: 'Morning run, Tuesday 7:00 AM.',
+          richColors: true,
+          duration: Infinity,
+        })
+      }
+    >
+      Show toast
+    </Button>
+  ),
+}
