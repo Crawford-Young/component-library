@@ -189,6 +189,7 @@ const stories = [
   { name: 'ProgressLine', id: 'feedback-progressline--active' },
   { name: 'StreakBadge', id: 'display-streakbadge--short' },
   { name: 'TaskTimeFields', id: 'inputs-tasktimefields--default' },
+  { name: 'TaskTimeFields EndError', id: 'inputs-tasktimefields--end-time-error' },
   { name: 'ActivityCard', id: 'display-activitycard--task-pending' },
   { name: 'BorderTrace', id: 'feedback-bordertrace--default' },
   { name: 'BorderTraceOnButton', id: 'feedback-bordertrace--on-button' },
@@ -456,6 +457,8 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // stories whose light colours differ from dark by construction (calendar, DataTable pinned /
 // empty states, ...); each entry's own comment says why it is here.
 const lightToneStories = [
+  // The end-time error message and invalid input, light theme.
+  { name: 'TaskTimeFields EndError', id: 'inputs-tasktimefields--end-time-error' },
   // #649: new primitives and variants, in both themes.
   { name: 'ThemeToggle', id: 'inputs-themetoggle--default' },
   { name: 'ThemeToggle States', id: 'inputs-themetoggle--states' },

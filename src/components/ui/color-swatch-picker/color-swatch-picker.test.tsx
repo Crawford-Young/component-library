@@ -99,3 +99,8 @@ describe('ColorSwatchPicker without a value (#277)', () => {
     expect(onChange).toHaveBeenCalledWith('teal')
   })
 })
+
+it('puts id on the group element', () => {
+  render(<ColorSwatchPicker id="tint" onChange={vi.fn()} />)
+  expect(screen.getByRole('group', { name: 'Color' })).toHaveAttribute('id', 'tint')
+})

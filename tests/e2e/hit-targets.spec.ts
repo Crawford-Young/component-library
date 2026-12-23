@@ -218,8 +218,8 @@ test('DataTable expander: the icon stays put and rows keep their height', async 
   await expect(expander).toBeVisible()
   const cell = await box(page.locator('#storybook-root tbody td').first())
   const icon = await box(expander.locator('svg'))
-  // The cell's 1rem padding, then the icon: where it was before the button grew around it.
-  expect(icon.x - cell.x).toBe(16)
+  // The cell's 0.75rem side padding, then the icon: where it was before the button grew around it.
+  expect(icon.x - cell.x).toBe(12)
   expect(icon.width).toBe(16)
   const rows = await page
     .locator('#storybook-root tbody tr')

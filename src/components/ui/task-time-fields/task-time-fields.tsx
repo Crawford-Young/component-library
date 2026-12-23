@@ -15,12 +15,20 @@ export interface TaskTimeFieldsProps {
   readonly showDate?: boolean
   /** Display times as 24-hour (HH:MM) instead of 12-hour with an AM/PM toggle. */
   readonly use24h?: boolean
-  /** Names the field group (`role="group"`) from a visible label element. */
+  /**
+   * Names the fields from a visible label element. Only then is the wrapper a `role="group"`:
+   * an unnamed group tells a screen reader nothing.
+   */
   readonly 'aria-labelledby'?: string
-  /** Forwarded to both time inputs. */
+  /** Forwarded to both time inputs, or to the one `invalidField` picks. */
   readonly 'aria-invalid'?: React.AriaAttributes['aria-invalid']
-  /** Set on the field group and both time inputs, e.g. the id of an error message. */
+  /**
+   * Forwarded like `aria-invalid`, e.g. the id of an error message. Never set on the wrapper,
+   * which would read the message a second time.
+   */
   readonly 'aria-describedby'?: string
+  /** Which time the error is about. Omitted, both inputs get `aria-invalid` / `aria-describedby`. */
+  readonly invalidField?: 'start' | 'end'
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -37,17 +45,21 @@ export function TaskTimeFields({
   'aria-labelledby': ariaLabelledBy,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
+  invalidField,
 }: TaskTimeFieldsProps): React.JSX.Element {
   const startTimeId = React.useId()
   const endTimeId = React.useId()
   const dateId = React.useId()
+  const errorProps = (field: 'start' | 'end') =>
+    invalidField === undefined || invalidField === field
+      ? { 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }
+      : {}
 
   return (
     <div
       className="flex flex-col gap-4"
-      role={ariaLabelledBy === undefined && ariaDescribedBy === undefined ? undefined : 'group'}
-      aria-labelledby={ariaLabelledBy}
-      aria-describedby={ariaDescribedBy}
+      role={ariaLabelledBy ? 'group' : undefined}
+      aria-labelledby={ariaLabelledBy || undefined}
     >
       {showDate && (
         <div className="flex flex-col gap-1.5">
@@ -71,8 +83,7 @@ export function TaskTimeFields({
             onChange={onStartTimeChange}
             use24h={use24h}
             size="md"
-            aria-invalid={ariaInvalid}
-            aria-describedby={ariaDescribedBy}
+            {...errorProps('start')}
           />
         </div>
 
@@ -85,8 +96,7 @@ export function TaskTimeFields({
             onChange={onEndTimeChange}
             use24h={use24h}
             size="md"
-            aria-invalid={ariaInvalid}
-            aria-describedby={ariaDescribedBy}
+            {...errorProps('end')}
           />
         </div>
       </div>
