@@ -27,6 +27,23 @@ test('a focused Button keeps an outline', async ({ page }) => {
   expect(await outlineStyle(button)).toBe('solid')
 })
 
+// The filled variants are drawn by their background alone, which forced colours replace.
+for (const [story, name] of [
+  ['default', 'Button'],
+  ['destructive', 'Delete'],
+  ['secondary', 'Secondary'],
+] as const) {
+  test(`a ${story} Button has a visible edge`, async ({ page }) => {
+    await showStory(page, `inputs-button--${story}`)
+    const edge = await page.getByRole('button', { name }).evaluate((node) => {
+      const { borderTopStyle, borderTopWidth, borderTopColor } = getComputedStyle(node)
+      const canvas = getComputedStyle(document.body).backgroundColor
+      return { borderTopStyle, borderTopWidth, contrasts: borderTopColor !== canvas }
+    })
+    expect(edge).toEqual({ borderTopStyle: 'solid', borderTopWidth: '1px', contrasts: true })
+  })
+}
+
 test('a focused chip outlines its root, inside its edge and clear of the title', async ({
   page,
 }) => {

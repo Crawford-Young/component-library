@@ -20,6 +20,10 @@ interface Overlay {
 const clickFirstButton = (page: Page): Promise<void> =>
   page.locator('#storybook-root button').first().click()
 const pressEscape = (page: Page): Promise<void> => page.keyboard.press('Escape')
+const openAtPhoneWidth = async (page: Page): Promise<void> => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Open menu' }).click()
+}
 const moveAway = (page: Page): Promise<void> => page.mouse.move(0, 0)
 
 const overlays: readonly Overlay[] = [
@@ -49,6 +53,14 @@ const overlays: readonly Overlay[] = [
     id: 'overlays-sheet--default',
     content: '[role="dialog"]',
     open: clickFirstButton,
+    close: pressEscape,
+  },
+  // The menu exists below md only.
+  {
+    name: 'MobileNav',
+    id: 'navigation-mobilenav--default',
+    content: '[role="dialog"]',
+    open: openAtPhoneWidth,
     close: pressEscape,
   },
   {

@@ -171,6 +171,14 @@ const FILLED: readonly (Pair & {
     viewport: { width: 390, height: 844 },
   },
   {
+    name: 'MobileNavItem',
+    story: 'navigation-mobilenav--open',
+    on: (p) => p.getByRole('dialog').locator('a[aria-current=page]'),
+    off: (p) => p.getByRole('dialog').locator('a:not([aria-current])').first(),
+    // The menu shows below `md` only.
+    viewport: { width: 390, height: 844 },
+  },
+  {
     name: 'Calendar day',
     story: 'inputs-datepicker--calendar-selected',
     on: (p) => p.getByRole('button', { name: /June 17th/ }),

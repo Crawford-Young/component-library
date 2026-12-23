@@ -162,3 +162,38 @@ describe('Table', () => {
     expect(TableCaption.displayName).toBe('TableCaption')
   })
 })
+
+describe('Table density', () => {
+  function Cells({ cellClass, headClass }: { cellClass?: string; headClass?: string }) {
+    return (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className={headClass}>Invoice</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell className={cellClass}>INV-001</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    )
+  }
+
+  it('gives cells a 48px row and 12px side padding, heads 12px side padding', () => {
+    render(<Cells />)
+    expect(screen.getByRole('cell')).toHaveClass('h-12', 'px-3', 'py-1.5')
+    expect(screen.getByRole('columnheader')).toHaveClass('h-10', 'px-3')
+  })
+
+  it('lets a consumer className restore the roomier padding', () => {
+    render(<Cells cellClass="p-4" headClass="px-4" />)
+    const cell = screen.getByRole('cell')
+    expect(cell).toHaveClass('p-4')
+    expect(cell).not.toHaveClass('px-3', 'py-1.5')
+    const head = screen.getByRole('columnheader')
+    expect(head).toHaveClass('px-4')
+    expect(head).not.toHaveClass('px-3')
+  })
+})

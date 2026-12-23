@@ -8,9 +8,10 @@
  * stack in document order, a later row's over an earlier one's, which sets the reach:
  * - above: 4px, so rows 24px apart (a RadioGroup) each keep their own 24px. Closer rows lose the
  *   difference from below their box, and under about 20px apart from the box.
- * - below: 14px. A next row, inline link or flex or grid item that starts sooner is drawn over it and
- *   keeps its taps. A block-level sibling in a plain block parent (a field, a clickable block) does
- *   not: it loses the overlap, 6px of a field that starts 8px below.
+ * - below: 14px. An inline link, a button or a flex or grid item (a RadioGroup row) that starts
+ *   sooner is drawn over it and keeps its taps. A block-level sibling in a plain block parent (a
+ *   field, a clickable block, a label row) does not: it loses the overlap, 6px of a field that
+ *   starts 8px below.
  * - sides: 7px, inside a `gap-2` even where the control sits on a fraction of a pixel.
  * A scroll container needs that much padding round the control, or it scrolls.
  *

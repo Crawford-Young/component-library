@@ -189,6 +189,7 @@ const stories = [
   { name: 'ProgressLine', id: 'feedback-progressline--active' },
   { name: 'StreakBadge', id: 'display-streakbadge--short' },
   { name: 'TaskTimeFields', id: 'inputs-tasktimefields--default' },
+  { name: 'TaskTimeFields EndError', id: 'inputs-tasktimefields--end-time-error' },
   { name: 'ActivityCard', id: 'display-activitycard--task-pending' },
   { name: 'BorderTrace', id: 'feedback-bordertrace--default' },
   { name: 'BorderTraceOnButton', id: 'feedback-bordertrace--on-button' },
@@ -337,9 +338,19 @@ const stories = [
   { name: 'TrendChart', id: 'display-trendchart--default' },
   { name: 'TrendChart WithBackgroundBars', id: 'display-trendchart--with-background-bars' },
   { name: 'TrendChart Empty', id: 'display-trendchart--empty' },
+  { name: 'TrendChart WithReferences', id: 'display-trendchart--with-references' },
+  {
+    name: 'TrendChart WithReferencesAndBackground',
+    id: 'display-trendchart--with-references-and-background',
+  },
+  { name: 'TrendChart NarrowRange', id: 'display-trendchart--narrow-range' },
   { name: 'Sparkbars', id: 'display-sparkbars--default' },
   { name: 'Sparkbars AllZero', id: 'display-sparkbars--all-zero' },
   { name: 'Sparkbars InATableRow', id: 'display-sparkbars--in-a-table-row' },
+  { name: 'Sparkline', id: 'display-sparkline--default' },
+  { name: 'Sparkline Shapes', id: 'display-sparkline--shapes' },
+  { name: 'Sparkline InATableRow', id: 'display-sparkline--in-a-table-row' },
+  { name: 'Sparkline CurrentColor', id: 'display-sparkline--current-color' },
   { name: 'Badge Squeezed', id: 'display-badge--squeezed' },
   { name: 'FilterChip Default', id: 'display-filterchip--default' },
   { name: 'FilterChip Selected', id: 'display-filterchip--selected' },
@@ -446,6 +457,8 @@ test('Badge Success (light) has no axe violations', async ({ page }) => {
 // stories whose light colours differ from dark by construction (calendar, DataTable pinned /
 // empty states, ...); each entry's own comment says why it is here.
 const lightToneStories = [
+  // The end-time error message and invalid input, light theme.
+  { name: 'TaskTimeFields EndError', id: 'inputs-tasktimefields--end-time-error' },
   // #649: new primitives and variants, in both themes.
   { name: 'ThemeToggle', id: 'inputs-themetoggle--default' },
   { name: 'ThemeToggle States', id: 'inputs-themetoggle--states' },
@@ -485,6 +498,17 @@ const lightToneStories = [
   { name: 'StatTile', id: 'display-stattile--default' },
   { name: 'StatTile Worse', id: 'display-stattile--worse' },
   { name: 'StatTile InAGrid', id: 'display-stattile--in-a-grid' },
+  // Target lines, bands and sparklines, light theme.
+  { name: 'TrendChart WithReferences', id: 'display-trendchart--with-references' },
+  {
+    name: 'TrendChart WithReferencesAndBackground',
+    id: 'display-trendchart--with-references-and-background',
+  },
+  { name: 'Sparkline', id: 'display-sparkline--default' },
+  { name: 'Sparkline Shapes', id: 'display-sparkline--shapes' },
+  { name: 'Sparkline InATableRow', id: 'display-sparkline--in-a-table-row' },
+  { name: 'Sparkline CurrentColor', id: 'display-sparkline--current-color' },
+  { name: 'TrendChart NarrowRange', id: 'display-trendchart--narrow-range' },
   // #138: in-row pieces (muted meta text, xs buttons) pinned in the light theme too.
   { name: 'Card Compact', id: 'display-card--compact' },
   { name: 'Button CoarsePointer', id: 'inputs-button--coarse-pointer' },
@@ -786,6 +810,65 @@ test.describe('390px bottom nav', () => {
         await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
 
         const results = await new AxeBuilder({ page }).include('#storybook-root').analyze()
+
+        expect(results.violations).toEqual([])
+      })
+    }
+  }
+})
+
+// The phone menu only exists below md, so the loops above (1280px) never see it. Sweep the closed
+// header, and the open menu, which is portaled outside #storybook-root, at 390px in both themes.
+const mobileNavStories = [
+  { name: 'MobileNav', id: 'navigation-mobilenav--default', scope: '#storybook-root' },
+  { name: 'MobileNav Open', id: 'navigation-mobilenav--open', scope: '[role="dialog"]' },
+  { name: 'MobileNav LongList', id: 'navigation-mobilenav--long-list', scope: '[role="dialog"]' },
+  {
+    name: 'MobileNav BrandAndActions',
+    id: 'navigation-mobilenav--brand-and-actions',
+    scope: '#storybook-root',
+  },
+  {
+    name: 'MobileNav BrandAndActionsOpen',
+    id: 'navigation-mobilenav--brand-and-actions-open',
+    scope: '[role="dialog"]',
+  },
+  {
+    name: 'MobileNav StayingItems',
+    id: 'navigation-mobilenav--staying-items',
+    scope: '#storybook-root',
+  },
+  {
+    name: 'MobileNav StayingItemsOpen',
+    id: 'navigation-mobilenav--staying-items-open',
+    scope: '[role="dialog"]',
+  },
+]
+const mobileNavThemes = [
+  { theme: 'dark', hex: '09090b', isDark: true, carsickyak: false },
+  { theme: 'light', hex: 'ffffff', isDark: false, carsickyak: false },
+  { theme: 'carsickyak dark', hex: '09090b', isDark: true, carsickyak: true },
+  { theme: 'carsickyak light', hex: 'ffffff', isDark: false, carsickyak: true },
+]
+test.describe('390px mobile nav', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  for (const { name, id, scope } of mobileNavStories) {
+    for (const { theme, hex, isDark, carsickyak } of mobileNavThemes) {
+      test(`${name} at 390px (${theme}) has no axe violations`, async ({ page }) => {
+        await openStory(page, id, { background: hex })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+          .toBe(isDark)
+        if (carsickyak) {
+          await page.addStyleTag({ path: 'src/styles/themes/carsickyak.css' })
+          await page.evaluate(() => document.documentElement.classList.add('theme-carsickyak'))
+        }
+        // The button or the menu must be in the scan, or the guard is vacuous.
+        await expect(
+          page.locator(scope).getByRole('button', { name: /^(Open|Close) menu$/ }),
+        ).toBeVisible()
+
+        const results = await new AxeBuilder({ page }).include(scope).analyze()
 
         expect(results.violations).toEqual([])
       })

@@ -35,7 +35,7 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `Button`            | 6 variants × 6 sizes (incl. 28px `xs` for in-row actions, 96px `touch`; `default` / `sm` / `xs` / `icon` reach a 44px minimum on coarse pointers), `asChild` via Radix Slot                                                                                                       |
 | `Checkbox`          | Controlled and uncontrolled                                                                                                                                                                                                                                                       |
 | `ChoiceCard`        | One option of a set as a card, inside a `RadioGroup`: `title`, `description`, `icon` slots; selected = 2px accent border, light tint and a check, so it never competes with a primary `Button`; no layout shift                                                                   |
-| `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`                                                                                                                                                    |
+| `ColorSwatchPicker` | Color swatch grid for `CalendarEventColor` — aria-pressed group, `size` (`sm` / `md`), full palette exported as `EVENT_COLORS`; `id` lands on the group                                                                                                                           |
 | `CopyButton`        | A `Button` that copies `value`: shows "Copied" or "Copy failed" for two seconds and announces it, with a steady accessible name; `onCopyResult`, `copiedLabel` / `failedLabel`, `size="icon"` for an icon only                                                                    |
 | `DatePicker`        | Popover + react-day-picker v9 — `renderTrigger` custom trigger slot, `calendarClassNames`/`calendarComponents` pass-through                                                                                                                                                       |
 | `Input`             | Forwarded ref, fully accessible                                                                                                                                                                                                                                                   |
@@ -44,7 +44,7 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `Select`            | `Select`, `SelectContent`, `SelectItem`, `SelectTrigger`, `SelectValue`                                                                                                                                                                                                           |
 | `Slider`            | Single value, forwarded ref                                                                                                                                                                                                                                                       |
 | `Switch`            | Controlled and uncontrolled                                                                                                                                                                                                                                                       |
-| `TaskTimeFields`    | Date + start/end time; `use24h` toggles 12h/24h display                                                                                                                                                                                                                           |
+| `TaskTimeFields`    | Date + start/end time; `use24h` toggles 12h/24h display; `aria-labelledby` makes the wrapper a named group; `aria-invalid` / `aria-describedby` go to both time inputs, or to one with `invalidField` (`start` / `end`)                                                           |
 | `TimeInput`         | Scroll-spinner time field — `size` (`sm` / `md` / `compact`: ~40px narrower, for a phone column where `sm` overflows; buttons stay 24px wide, 44px tall on touch), `use24h` AM/PM toggle                                                                                          |
 | `Textarea`          | Forwarded ref, resizable                                                                                                                                                                                                                                                          |
 | `ThemeToggle`       | Light / dark icon button, controlled by `theme` / `onThemeChange` (next-themes: `<ThemeToggle theme={resolvedTheme} onThemeChange={setTheme} />`); server-renderable with no layout shift, 44px on coarse pointers, tooltip included, no provider needed (`tooltipSide` moves it) |
@@ -74,12 +74,13 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 
 ### Navigation
 
-| Component        | Notes                                                                      |
-| ---------------- | -------------------------------------------------------------------------- |
-| `Breadcrumb`     | `Breadcrumb`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbSeparator`    |
-| `NavigationMenu` | Full Radix NavigationMenu with link/dropdown items                         |
-| `Pagination`     | Semantic nav with `PaginationLink`, `PaginationPrevious`, `PaginationNext` |
-| `Tabs`           | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`                           |
+| Component        | Notes                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Breadcrumb`     | `Breadcrumb`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbSeparator`                                                                                                                                                        |
+| `MobileNav`      | Site header menu for phones: `MobileNav`, `MobileNavTrigger`, `MobileNavContent` (`title`, `actions`), `MobileNavItem` (`isActive`, `asChild`), `MobileNavClose` for a brand link; see [Phone header menu](#phone-header-menu) |
+| `NavigationMenu` | Full Radix NavigationMenu with link/dropdown items                                                                                                                                                                             |
+| `Pagination`     | Semantic nav with `PaginationLink`, `PaginationPrevious`, `PaginationNext`                                                                                                                                                     |
+| `Tabs`           | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`                                                                                                                                                                               |
 
 ### Disclosure
 
@@ -107,10 +108,11 @@ Production-quality React component library built on [Radix UI](https://radix-ui.
 | `FilterChip`       | Pill toggle button (`label`, `isSelected`, `onClick`) with `aria-pressed`; selected fills with accent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `InlineStackedBar` | 8px rounded bar split by share (`segments` of `{ key, label, value, color: 1..6 }`, `format`, `name`, `label` line); `role="img"` + hover title                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `Sparkbars`        | ~20px inline bar strip per row (`values`, `labels`, `format`, `name`); heights scale to the row max, zero is a muted stub; `role="img"` + hover title                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `Sparkline`        | Small inline SVG line for a cell or list row (`values`, required `label`, `color` 1..6 or `'current'` for the text colour; `className` sizes it), scaled to its own min and max; missing values are gaps, a lone value is a dot; `role="img"`; no recharts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `StackedBarChart`  | Recharts stacked bars by series (`data`, `xKey`, `xLabel`, `series`, `format`, `xFormat`, `emptyMessage`, `plotClassName`), colored by `--chart-1..6`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `StatTile`         | `dl` KPI tile — `label`, `value`, `delta` (`change` + `goodWhen` + `label` → good/bad/flat tone), `hint`, `unavailable`, `muted`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `Table`            | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `TrendChart`       | Recharts lines by series, categorical x (`data`, `xKey`, `series`, `format`, `xFormat`, optional muted `background` bars); missing values are gaps; `role="img"` + sr-only table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `Table`            | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`; a one-line row is 48px, cells and heads have 12px side padding (`className="p-4"` on cells and `"px-4"` on heads restores the roomier look; `h-10` or `h-auto` on cells makes rows shorter)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `TrendChart`       | Recharts lines by series, categorical x (`data`, `xKey`, `series`, `format`, `xFormat`, optional muted `background` bars, `references` target lines `{ label, value }` and bands `{ label, from, to }` that extend the axis, `yDomain="data"` to fit the axis to narrow-range values instead of always including zero); missing values are gaps; `role="img"` + sr-only table                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Calendar
 
@@ -409,6 +411,47 @@ pnpm add framer-motion
 ```
 
 The `useReducedMotionSafe` hook and pure motion variant builders are also exported from `@crawfordyoung/ui` for composing custom animations against the same token system.
+
+## Phone header menu
+
+`MobileNav` is the menu button of a site header and the full-screen list of links behind it. Both show below `md` (768px) only, so hide the header's own links there with `hidden md:flex`.
+
+```tsx
+import {
+  MobileNav,
+  MobileNavClose,
+  MobileNavContent,
+  MobileNavItem,
+  MobileNavTrigger,
+} from '@crawfordyoung/ui'
+;<MobileNav>
+  <MobileNavTrigger />
+  <MobileNavContent
+    title={
+      <MobileNavClose asChild>
+        <Link href="/">Acme</Link>
+      </MobileNavClose>
+    }
+    actions={<ThemeToggle theme={resolvedTheme} onThemeChange={setTheme} />}
+  >
+    {links.map((link) => (
+      <MobileNavItem key={link.href} asChild isActive={pathname === link.href}>
+        <Link href={link.href}>{link.label}</Link>
+      </MobileNavItem>
+    ))}
+  </MobileNavContent>
+</MobileNav>
+```
+
+- Without `asChild` an item is an `<a href>`. The item with `isActive` gets `aria-current="page"`.
+- The menu closes on a chosen item (a link, or a button through `asChild`), Escape, the close button, Back or Forward, and when the viewport reaches `md`. A framework `Link` prevents the browser's navigation, and the menu closes all the same. Ctrl, Cmd, Shift, Alt or middle click opens or saves the link elsewhere, so the menu stays open.
+- Focus that your app moved, e.g. to the new page's heading in an effect or into a dialog that an item opened, stays there. When that dialog closes, its own `onCloseAutoFocus` has to bring focus back: the item that opened it is gone. Otherwise focus returns to the menu button, also after an item that leaves the reader where they are: a button, a new tab, a download, `mailto:` or a `#hash` without a target. After an in-page `#hash` link Tab goes on from its target, and after a client-side route change from the top of the page. `onCloseAutoFocus` on the content runs first, and `preventDefault()` in it leaves all of this to you.
+- The menu covers the header and has its own close button. `title` (default "Menu") is its top row and its name; pass the brand there to keep it in view. A plain link in `title` does not close the menu when a router handles it, so wrap it in `MobileNavClose`: at least 44px, otherwise unstyled, a `<button>` without `asChild`. A name too long for the row ends in an ellipsis; beside an icon, put the name in a `<span className="truncate">`.
+- `actions` holds controls beside the close button, such as a theme toggle, outside the title and the `<nav>`.
+- `navLabel` names the menu's `<nav>` (default "Main navigation", as in `BottomNav`); `aria-label` on the trigger and `closeLabel` on the content rename the two buttons.
+- `open` / `onOpenChange` control it. Opened by a button of your own, without a `MobileNavTrigger`, the menu has nothing to return focus to: do it in `onCloseAutoFocus`, or the keyboard user is left at the top of the page.
+- The safe-area insets need `viewport-fit=cover`, as for the bottom navigation below.
+- In tests, the default window of jsdom and happy-dom is 1024px wide. Where `matchMedia` exists there, an opened menu closes at once; set the width below 768px first.
 
 ## Media queries
 

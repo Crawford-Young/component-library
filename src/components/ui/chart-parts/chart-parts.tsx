@@ -34,6 +34,12 @@ const isToken = (color: number): color is ChartToken =>
 export const tokenClass = (color: number): string =>
   isToken(color) ? swatchClass(color - 1) : 'bg-muted-foreground'
 
+export const NEUTRAL_COLOR = 'rgb(var(--muted-foreground))'
+
+/** Stroke color for a 1..6 token; anything else gets the neutral color, like `tokenClass`. */
+export const tokenColor = (color: number): string =>
+  isToken(color) ? seriesColor(color - 1) : NEUTRAL_COLOR
+
 export const identity = (x: string): string => x
 
 export interface ChartTooltipRow {
@@ -135,30 +141,36 @@ export const ChartLegend = React.forwardRef<HTMLUListElement, ChartLegendProps>(
 ChartLegend.displayName = 'ChartLegend'
 
 export function ChartSrTable({
+  caption,
   headers,
   rows,
 }: {
+  readonly caption?: string
   readonly headers: ReadonlyArray<string>
   readonly rows: ReadonlyArray<ReadonlyArray<string>>
 }): React.JSX.Element {
   return (
-    <table className="sr-only">
-      <thead>
-        <tr>
-          {headers.map((header, i) => (
-            <th key={i}>{header}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((cells, i) => (
-          <tr key={i}>
-            {cells.map((cell, j) => (
-              <td key={j}>{cell}</td>
+    // The wrapper clips: a table ignores a 1px width and would widen the page.
+    <div className="sr-only">
+      <table>
+        {caption !== undefined && <caption>{caption}</caption>}
+        <thead>
+          <tr>
+            {headers.map((header, i) => (
+              <th key={i}>{header}</th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((cells, i) => (
+            <tr key={i}>
+              {cells.map((cell, j) => (
+                <td key={j}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

@@ -1,7 +1,7 @@
 // #214: a consumer that never renders charts must not ship recharts or react-resizable-panels.
 //
 // Builds a tiny Next app the way consumers use this package — a 'use client' module that
-// re-exports the whole barrel, and a page that renders only Button, Card and Badge (plus a second page with only MiniMonth) — against
+// re-exports the whole barrel, and a page that renders only Button, Card and Badge (plus one page with only MiniMonth and one with only Sparkline) — against
 // the packed dist/, then fails if its client chunks carry chart or panel code or exceed the
 // gzip budget. A real Next build is the only faithful check: both libraries declare
 // `sideEffects: false`, so a plain esbuild bundle drops them even from the old single-file
@@ -79,6 +79,7 @@ const peerVersion = (name) => pkg.devDependencies?.[name] ?? pkg.peerDependencie
 const app = join(work, 'app')
 mkdirSync(join(app, 'app'), { recursive: true })
 mkdirSync(join(app, 'app/mini-month'), { recursive: true })
+mkdirSync(join(app, 'app/sparkline'), { recursive: true })
 mkdirSync(join(app, 'lib'))
 const files = {
   'package.json': JSON.stringify(
@@ -123,6 +124,10 @@ const files = {
     "'use client'\nimport { MiniMonth } from '../../lib/ui'\n" +
     'export default function Page() {\n' +
     '  return (<MiniMonth value={new Date(2026, 11, 6)} onValueChange={() => {}} />)\n}\n',
+  'app/sparkline/page.jsx':
+    "import { Sparkline } from '../../lib/ui'\n" +
+    'export default function Page() {\n' +
+    '  return (<Sparkline label="Views" values={[1, null, 3, 2]} />)\n}\n',
 }
 for (const [path, body] of Object.entries(files)) writeFileSync(join(app, path), body)
 

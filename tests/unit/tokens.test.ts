@@ -589,7 +589,7 @@ describe('control contrast pins', () => {
     }
 
     it.each(['--input', '--accent-text'] as const)(
-      `${mode}: %s, an unchecked or checked edge, clears 3:1 wherever a control sits`,
+      `${mode}: %s, an unchecked or checked edge, clears 3:1 on the page, a surface and a hovered row`,
       (token) => {
         for (const [name, fill] of Object.entries(under)) {
           expect(contrast(palette.get(token)!, fill), name).toBeGreaterThanOrEqual(3)
