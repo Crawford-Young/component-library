@@ -1,0 +1,71 @@
+/* src/styles/toast.css — app colours for Sonner's toasts */
+
+/*
+ * Unlayered on purpose. Sonner injects its own rules unlayered, so nothing in a layer can beat
+ * them, and it picks light or dark from its own `theme` prop (the system setting by default),
+ * not from the app's `.dark` class.
+ * These rules win on specificity alone, with no `!important`, so a consumer's inline styles
+ * (`style`, `actionButtonStyle`) and `!` utilities in `classNames` still win over them. Only the
+ * library's `Toaster` carries `.cy-toaster`; an app's own Sonner toaster is left as it is.
+ */
+.cy-toaster[data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: rgb(var(--surface));
+  --normal-text: rgb(var(--foreground));
+  --normal-border: rgb(var(--border));
+}
+
+/*
+ * An inverted toast, or a rich-colour one of a coloured type, has its own background, so its text
+ * keeps Sonner's colour.
+ */
+.cy-toaster[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']:not(
+    [data-invert='true'],
+    [data-rich-colors='true']:is(
+      [data-type='success'],
+      [data-type='info'],
+      [data-type='warning'],
+      [data-type='error']
+    )
+  )
+  [data-description] {
+  color: rgb(var(--muted-foreground));
+}
+
+.cy-toaster[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-action] {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-foreground));
+}
+
+.cy-toaster[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-cancel] {
+  background: rgb(var(--muted));
+  color: rgb(var(--muted-foreground));
+}
+
+.cy-toaster[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']:not(
+    [data-invert='true'],
+    [data-rich-colors='true']:is(
+      [data-type='success'],
+      [data-type='info'],
+      [data-type='warning'],
+      [data-type='error']
+    )
+  )
+  [data-close-button]:hover {
+  background: rgb(var(--muted));
+  border-color: rgb(var(--border));
+  color: rgb(var(--foreground));
+}
+
+.cy-toaster[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  :is([data-button], [data-close-button]):focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: 2px;
+  box-shadow: none;
+}

@@ -114,7 +114,8 @@ export function ContinuationSummary({
             )}
           >
             {/* No aria-label: the name starts with the shown words (WCAG 2.5.3); the day is sr-only. */}
-            <span className="truncate whitespace-nowrap">
+            {/* The writing mode again: some WebKit builds keep every button horizontal. */}
+            <span className="max-h-full truncate whitespace-nowrap [writing-mode:vertical-rl]">
               {`${events.length} events continue`}
               <span className="sr-only">
                 {` on ${dayName}`}
