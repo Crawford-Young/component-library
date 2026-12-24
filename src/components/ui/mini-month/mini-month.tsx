@@ -297,12 +297,14 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
                         onKeyDown={(e) => onKeyDown(e, day)}
                         className={cn(
                           `relative inline-flex ${sz.step} items-center justify-center rounded-md text-sm ${FOCUS_BANDS}`,
+                          // Firefox forces the transparent outline to CanvasText, which reads as the selected day's border.
+                          'forced-colors:focus-visible:outline-[color:Highlight]',
                           outside ? 'text-muted-foreground' : 'text-foreground',
                           inRange && 'bg-accent-subtle text-accent-subtle-foreground',
                           !inRange && 'hover:bg-muted',
                           key === todayKey && 'font-bold underline',
                           isSelected &&
-                            'bg-primary text-primary-foreground hover:bg-primary forced-colors:border-2 forced-colors:border-[color:CanvasText] forced-colors:focus-visible:outline-offset-0 forced-colors:focus-visible:outline-[color:Highlight]',
+                            'bg-primary text-primary-foreground hover:bg-primary forced-colors:border-2 forced-colors:border-[color:CanvasText] forced-colors:focus-visible:outline-offset-0',
                           // Forced colours repaint both fills as Canvas: selected is a solid border, range a dashed one.
                           inRange &&
                             !isSelected &&

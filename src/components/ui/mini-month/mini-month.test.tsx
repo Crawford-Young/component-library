@@ -115,11 +115,23 @@ describe('MiniMonth', () => {
     }
   })
 
-  it('gives the selected day a highlight-coloured focus outline in forced colours', () => {
-    render(<MiniMonth value={dec6} onValueChange={() => {}} />)
-    expect(screen.getByRole('button', { name: 'Sunday, December 6, 2026' })).toHaveClass(
-      'forced-colors:focus-visible:outline-[color:Highlight]',
+  it('gives every day a highlight-coloured focus outline in forced colours', () => {
+    render(
+      <MiniMonth
+        value={dec6}
+        onValueChange={() => {}}
+        highlightRange={{ start: dec6, end: new Date(2026, 11, 9) }}
+      />,
     )
+    // Selected, in range, and plain.
+    for (const name of [
+      'Sunday, December 6, 2026',
+      'Tuesday, December 8, 2026',
+      'Tuesday, December 15, 2026',
+    ])
+      expect(screen.getByRole('button', { name })).toHaveClass(
+        'forced-colors:focus-visible:outline-[color:Highlight]',
+      )
   })
 
   it('uses a roving tabindex and arrow keys, crossing month boundaries', async () => {
