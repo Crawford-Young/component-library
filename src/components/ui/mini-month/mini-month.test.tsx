@@ -115,6 +115,25 @@ describe('MiniMonth', () => {
     }
   })
 
+  it('gives every day a highlight-coloured focus outline in forced colours', () => {
+    render(
+      <MiniMonth
+        value={dec6}
+        onValueChange={() => {}}
+        highlightRange={{ start: dec6, end: new Date(2026, 11, 9) }}
+      />,
+    )
+    // Selected, in range, and plain.
+    for (const name of [
+      'Sunday, December 6, 2026',
+      'Tuesday, December 8, 2026',
+      'Tuesday, December 15, 2026',
+    ])
+      expect(screen.getByRole('button', { name })).toHaveClass(
+        'forced-colors:focus-visible:outline-[color:Highlight]',
+      )
+  })
+
   it('uses a roving tabindex and arrow keys, crossing month boundaries', async () => {
     const onValueChange = vi.fn()
     const user = userEvent.setup()

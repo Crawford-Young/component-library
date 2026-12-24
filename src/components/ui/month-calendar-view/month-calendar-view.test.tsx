@@ -82,6 +82,9 @@ describe('MonthCalendarView layout', () => {
     const today = screen.getByRole('button', { name: 'Sunday, December 6' })
     expect(today).toHaveAttribute('aria-current', 'date')
     expect(document.querySelectorAll('[aria-current="date"]')).toHaveLength(1)
+    // Without its own colour the forced-colours focus outline is CanvasText in Firefox, the same as
+    // the today marker it touches.
+    expect(today).toHaveClass('forced-colors:focus-visible:outline-[color:Highlight]')
   })
 
   it('merges className, forwards ref and overrides the aria-label', () => {

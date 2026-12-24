@@ -297,6 +297,8 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
                         onKeyDown={(e) => onKeyDown(e, day)}
                         className={cn(
                           `relative inline-flex ${sz.step} items-center justify-center rounded-md text-sm ${FOCUS_BANDS}`,
+                          // Firefox forces the transparent outline to CanvasText, which reads as the selected day's border.
+                          'forced-colors:focus-visible:outline-[color:Highlight]',
                           outside ? 'text-muted-foreground' : 'text-foreground',
                           inRange && 'bg-accent-subtle text-accent-subtle-foreground',
                           !inRange && 'hover:bg-muted',
