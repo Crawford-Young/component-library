@@ -9,10 +9,10 @@ const meta: Meta<typeof Toaster> = {
   tags: ['autodocs'],
   parameters: { layout: 'centered' },
   decorators: [
-    (Story) => (
+    (Story, { args }) => (
       <>
         <Story />
-        <Toaster />
+        <Toaster {...args} />
       </>
     ),
   ],
@@ -52,6 +52,43 @@ export const RichColors: Story = {
           richColors: true,
           duration: Infinity,
         })
+      }
+    >
+      Show toast
+    </Button>
+  ),
+}
+
+/** Styles passed through `toastOptions` win over the token colours; the rest keep them. */
+export const CustomOptions: Story = {
+  args: {
+    toastOptions: {
+      duration: Infinity,
+      actionButtonStyle: { background: 'rgb(var(--info))', color: 'rgb(var(--info-foreground))' },
+      classNames: { cancelButton: 'bg-accent-subtle! text-accent-subtle-foreground!' },
+    },
+  },
+  render: () => (
+    <Button
+      onClick={() =>
+        toast('Event deleted.', {
+          description: 'Morning run, Tuesday 7:00 AM.',
+          action: { label: 'Undo', onClick: () => undefined },
+          cancel: { label: 'Dismiss', onClick: () => undefined },
+        })
+      }
+    >
+      Show toast
+    </Button>
+  ),
+}
+
+/** `toast.custom` draws its own content on the same card colour. */
+export const CustomContent: Story = {
+  render: () => (
+    <Button
+      onClick={() =>
+        toast.custom(() => <p className="p-4 text-sm">Event saved.</p>, { duration: Infinity })
       }
     >
       Show toast

@@ -14,7 +14,7 @@ export interface NativeSelectProps extends React.SelectHTMLAttributes<HTMLSelect
  */
 export const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProps>(
   ({ className, wrapperClassName, ...props }, ref) => (
-    <span className={cn('relative inline-flex', wrapperClassName)}>
+    <span className={cn('relative inline-flex text-foreground', wrapperClassName)}>
       <select
         ref={ref}
         className={cn(
@@ -23,9 +23,10 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProp
         )}
         {...props}
       />
+      {/* No colour of its own: in forced colours an svg keeps any colour set on it, so it inherits. */}
       <ChevronDown
         aria-hidden
-        className="pointer-events-none absolute right-1 top-1/2 size-3 -translate-y-1/2 text-foreground"
+        className="pointer-events-none absolute right-1 top-1/2 size-3 -translate-y-1/2"
       />
     </span>
   ),

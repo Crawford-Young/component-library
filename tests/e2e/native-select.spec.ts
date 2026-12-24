@@ -31,3 +31,20 @@ for (const { story, name } of SELECTS) {
     expect(m).toEqual({ appearance: 'none', iconInside: true, iconClearOfText: true })
   })
 }
+
+test('the chevron takes the system text colour in forced colours', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' })
+  await openStory(page, 'data-weekcalendarview--default')
+  const select = page.getByRole('combobox', { name: 'Month' })
+  const m = await select.evaluate((el) => {
+    const probe = document.createElement('i')
+    probe.style.color = 'CanvasText'
+    document.body.append(probe)
+    const chevron = el.parentElement?.querySelector('svg')
+    return {
+      chevron: chevron ? getComputedStyle(chevron).color : null,
+      canvasText: getComputedStyle(probe).color,
+    }
+  })
+  expect(m.chevron).toBe(m.canvasText)
+})

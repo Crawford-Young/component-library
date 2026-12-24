@@ -68,6 +68,27 @@ for (const { theme, background } of THEMES) {
         expect(violations).toEqual([])
       })
 
+      test("a consumer's own styles win, and the rest stays on the tokens", async ({ page }) => {
+        await showToast(page, 'custom-options', background)
+        const t = await tokens(page, ['surface', 'muted-foreground', 'info', 'accent-subtle'])
+        const card = page.locator('[data-sonner-toast]')
+        await expect(card).toHaveCSS('background-color', t.surface)
+        await expect(card.locator('[data-description]')).toHaveCSS('color', t['muted-foreground'])
+        await expect(card.locator('[data-action]')).toHaveCSS('background-color', t.info)
+        await expect(card.locator('[data-cancel]')).toHaveCSS(
+          'background-color',
+          t['accent-subtle'],
+        )
+      })
+
+      test('custom content sits on the token card colour', async ({ page }) => {
+        await showToast(page, 'custom-content', background)
+        const t = await tokens(page, ['surface', 'foreground'])
+        const card = page.locator('[data-sonner-toast]')
+        await expect(card).toHaveCSS('background-color', t.surface)
+        await expect(card).toHaveCSS('color', t.foreground)
+      })
+
       test('rich colours keep their own tone', async ({ page }) => {
         await showToast(page, 'rich-colors', background)
         const t = await tokens(page, ['surface', 'muted-foreground'])
