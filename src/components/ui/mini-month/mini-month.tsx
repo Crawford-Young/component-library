@@ -302,7 +302,7 @@ export const MiniMonth = React.forwardRef<HTMLDivElement, MiniMonthProps>(
                           !inRange && 'hover:bg-muted',
                           key === todayKey && 'font-bold underline',
                           isSelected &&
-                            'bg-primary text-primary-foreground hover:bg-primary forced-colors:border-2 forced-colors:border-[color:CanvasText] forced-colors:focus-visible:outline-offset-0',
+                            'bg-primary text-primary-foreground hover:bg-primary forced-colors:border-2 forced-colors:border-[color:CanvasText] forced-colors:focus-visible:outline-offset-0 forced-colors:focus-visible:outline-[color:Highlight]',
                           // Forced colours repaint both fills as Canvas: selected is a solid border, range a dashed one.
                           inRange &&
                             !isSelected &&
