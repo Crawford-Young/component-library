@@ -1,5 +1,11 @@
 # @cy/ui
 
+## 0.61.2
+
+### Patch Changes
+
+- de57884: In Windows high contrast, keyboard focus on today in `MonthCalendarView` and on any day in `MiniMonth` uses the system highlight colour in Firefox too. It used to match the border that marks today or the selected day, so a focused day could look selected.
+
 ## 0.61.1
 
 ### Patch Changes
