@@ -98,6 +98,8 @@ describe('WeekCalendarView continuation summary (#430)', () => {
     renderWeek(FIVE)
     const summary = screen.getByRole('button', { name: SUMMARY })
     expect(summary.className.split(' ')).toContain('[writing-mode:vertical-rl]')
+    // Some WebKit builds keep every button horizontal, so the text carries it too.
+    expect(summary.querySelector('span')).toHaveClass('[writing-mode:vertical-rl]')
     // Tailwind 4's px-* / py-* are padding-inline / -block, which turn sideways in vertical-rl.
     const root = await compileTailwind(
       `@import 'tailwindcss/theme.css';

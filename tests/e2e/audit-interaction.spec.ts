@@ -250,8 +250,8 @@ interface Target {
    * select): then the control must be exactly as tall as it is with no minimum height.
    */
   readonly fineHeight?: number
-  /** Narrowest it may get on a phone, where that is more than the target size. */
-  readonly coarseWidth?: number
+  /** On a phone it must stay as wide as its content: narrower clips the chosen value. */
+  readonly keepsContentWidth?: boolean
 }
 
 const targets: readonly Target[] = [
@@ -265,8 +265,7 @@ const targets: readonly Target[] = [
     name: 'DataTable rows per page',
     id: 'data-datatable--with-page-size-selector',
     find: (page) => page.getByRole('combobox', { name: 'Rows per page' }),
-    // Its content width: narrower clips the chosen value.
-    coarseWidth: 56,
+    keepsContentWidth: true,
   },
   {
     name: 'ActionConfirmCard deny reason',
@@ -283,9 +282,22 @@ test.describe('targets', () => {
       await onPhone(browser, baseURL, async (page) => {
         await openStory(page, target.id)
         await target.open?.(page)
-        const box = await size(target.find(page))
+        const control = target.find(page)
+        const box = await size(control)
         expect(box.height).toBeGreaterThanOrEqual(COARSE_MIN)
-        expect(box.width).toBeGreaterThanOrEqual(target.coarseWidth ?? COARSE_MIN)
+        expect(box.width).toBeGreaterThanOrEqual(COARSE_MIN)
+        if (target.keepsContentWidth) {
+          const contentWidth = await control.evaluate((el) => {
+            const free = el.cloneNode(true) as HTMLElement
+            Object.assign(free.style, { position: 'absolute', maxWidth: 'none' })
+            free.style.width = 'max-content'
+            document.body.append(free)
+            const { width } = free.getBoundingClientRect()
+            free.remove()
+            return width
+          })
+          expect(box.width).toBeGreaterThanOrEqual(contentWidth - 0.5)
+        }
       })
     })
 

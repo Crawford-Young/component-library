@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils'
 
 type ToasterProps = React.ComponentProps<typeof SonnerToaster>
 
+// `cy-toaster` is what src/styles/toast.css hangs the token colours on. They live there, not in
+// classes here, because Sonner's own rules are unlayered and beat any plain utility.
 const Toaster = ({
   theme = 'system',
   position = 'bottom-right',
@@ -13,7 +15,7 @@ const Toaster = ({
   <SonnerToaster
     theme={theme}
     position={position}
-    className={cn('toaster group', className)}
+    className={cn('cy-toaster toaster group', className)}
     toastOptions={{
       classNames: {
         toast:

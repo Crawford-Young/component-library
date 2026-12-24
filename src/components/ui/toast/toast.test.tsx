@@ -32,7 +32,7 @@ describe('Toaster', () => {
       expect(el).toBeTruthy()
       return el as HTMLElement
     })
-    expect(list).toHaveClass('toaster', 'group', 'custom-toaster')
+    expect(list).toHaveClass('cy-toaster', 'toaster', 'group', 'custom-toaster')
     act(() => {
       toast.dismiss(id)
     })
