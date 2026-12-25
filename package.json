@@ -96,7 +96,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.0.0",
-    "html-to-image": "^1.11.13",
+    "html-to-image": "^2.2.2",
     "react-resizable-panels": "^4.14.3",
     "recharts": "^3.8.1",
     "tailwind-merge": "^3.7.3"
