@@ -104,8 +104,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.1
       html-to-image:
-        specifier: ^1.11.13
-        version: 1.11.13
+        specifier: ^2.2.2
+        version: 2.2.2
       react-resizable-panels:
         specifier: ^4.14.3
         version: 4.27.5(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3575,8 +3575,8 @@ packages:
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
 
-  html-to-image@1.11.13:
-    resolution: {integrity: sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg==}
+  html-to-image@2.2.2:
+    resolution: {integrity: sha512-dMqSCCZMzpNfiit4TKMZrAmLs3cnO8zVHLrmWNf7BiQetO7jucscU44ZYzhYyaGqL88x0NsjD207q0+QvexNXw==}
 
   human-id@4.2.2:
     resolution: {integrity: sha512-Z+8unD6em/MJwyrkWQ2M3wygRGI1+MztbutiNwk1DCuEPXOZRWGjtcMPZYP1exY9iNZMhd7ZOSMQSo9WYtiQRw==}
@@ -8352,7 +8352,7 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  html-to-image@1.11.13: {}
+  html-to-image@2.2.2: {}
 
   human-id@4.2.2: {}
 
