@@ -29,6 +29,7 @@ export type ListedChipProps = Pick<
   | 'onToggleComplete'
   | 'lockLabel'
   | 'unlockLabel'
+  | 'lockedLabel'
   | 'onToggleLock'
   | 'onEditActivity'
   | 'onDuplicate'

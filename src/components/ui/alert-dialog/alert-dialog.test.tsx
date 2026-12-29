@@ -132,3 +132,37 @@ describe('AlertDialog overlay colour (#649)', () => {
     expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
   })
 })
+
+describe('AlertDialogFooter phone spacing', () => {
+  it('spaces stacked buttons below sm and keeps the desktop row classes', () => {
+    render(<AlertDialogFooter>gap footer</AlertDialogFooter>)
+    expect(screen.getByText('gap footer')).toHaveClass(
+      'gap-y-2',
+      'flex-col-reverse',
+      'sm:flex-row',
+      'sm:justify-end',
+      'sm:space-x-2',
+    )
+  })
+
+  it('lets a consumer gap replace the default at every width', () => {
+    render(<AlertDialogFooter className="gap-4">own gap</AlertDialogFooter>)
+    expect(screen.getByText('own gap')).toHaveClass('gap-4')
+    expect(screen.getByText('own gap')).not.toHaveClass('gap-y-2')
+  })
+})
+
+describe('AlertDialogCancel margin', () => {
+  it('adds no top margin of its own, which would double the footer gap', () => {
+    render(
+      <AlertDialog open>
+        <AlertDialogContent>
+          <AlertDialogTitle>Title</AlertDialogTitle>
+          <AlertDialogDescription>Description</AlertDialogDescription>
+          <AlertDialogCancel>Keep</AlertDialogCancel>
+        </AlertDialogContent>
+      </AlertDialog>,
+    )
+    expect(screen.getByRole('button', { name: 'Keep' }).className).not.toMatch(/\bmt-/)
+  })
+})

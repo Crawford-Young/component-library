@@ -36,7 +36,8 @@ export function SidebarItem({
       {...(asChild ? {} : { href })}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex items-center rounded-md text-sm font-medium transition-colors motion-reduce:transition-none',
+        // No colour transition: fading text and fill together dips the contrast mid-way.
+        'flex items-center rounded-md text-sm font-medium',
         // 44px to a finger: taller for real, and wider past the 39px a collapsed sidebar leaves it.
         'relative [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:before:absolute',
         "[@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:inset-y-0 [@media(pointer:coarse)]:before:content-['']",
@@ -56,7 +57,8 @@ export function SidebarItem({
       </span>
       <span
         className={cn(
-          'truncate transition-all motion-reduce:transition-none duration-200',
+          // Not `transition-all`: it would fade the inherited text colour.
+          'truncate transition-[width,flex-grow,padding,opacity] motion-reduce:transition-none duration-200',
           collapsed ? 'w-0 overflow-hidden opacity-0' : 'flex-1 pr-3',
           pending && PENDING_LABEL,
         )}

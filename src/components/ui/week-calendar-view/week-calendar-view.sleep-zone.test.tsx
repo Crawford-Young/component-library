@@ -398,3 +398,13 @@ describe('WeekCalendarView sleep-band events without fixedWindow (#371)', () => 
     )
   })
 })
+
+describe('WeekCalendarView listed chips lockedLabel', () => {
+  it('names a listed locked chip with lockedLabel', async () => {
+    const user = userEvent.setup()
+    renderFixed([{ ...SUPPER, locked: true }], { lockedLabel: 'fixed' })
+    await user.click(marker(AFTER_MON))
+    const list = await screen.findByRole('dialog')
+    expect(within(list).getByRole('button', { name: /Supper club.*, fixed$/ })).toBeInTheDocument()
+  })
+})

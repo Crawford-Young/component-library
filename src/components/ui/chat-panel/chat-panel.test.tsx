@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
 import { ChatPanel } from './chat-panel'
+
+expect.extend(toHaveNoViolations)
 
 describe('ChatPanel', () => {
   it('renders children when open', () => {
@@ -213,5 +216,67 @@ describe('ChatPanel', () => {
     const icon = screen.getByRole('button', { name: 'Close panel' }).querySelector('svg')
     expect(icon).toHaveClass('lucide-x', 'h-4', 'w-4')
     expect(icon).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('ChatPanel element per role', () => {
+  it.each([
+    { role: 'dialog', tag: 'DIV' },
+    { role: 'alertdialog', tag: 'DIV' },
+    { role: undefined, tag: 'ASIDE' },
+  ])('renders a $tag for role $role and passes axe aria-allowed-role', async ({ role, tag }) => {
+    const { container } = render(
+      <ChatPanel open onOpenChange={vi.fn()} title="AI Assistant" role={role}>
+        <p>content</p>
+      </ChatPanel>,
+    )
+    const panel = container.querySelector('[aria-label="AI Assistant"]')!
+    expect(panel.tagName).toBe(tag)
+    expect(panel.getAttribute('role')).toBe(role ?? null)
+    expect(
+      await axe(container, { rules: { 'aria-allowed-role': { enabled: true } } }),
+    ).toHaveNoViolations()
+  })
+
+  it('keeps the classes, props and inert state on the div', () => {
+    const { container } = render(
+      <ChatPanel
+        open={false}
+        onOpenChange={vi.fn()}
+        title="AI Assistant"
+        role="dialog"
+        className="extra"
+        data-testid="panel"
+      >
+        <p>content</p>
+      </ChatPanel>,
+    )
+    const panel = container.querySelector<HTMLElement>('[data-testid="panel"]')!
+    expect(panel).toHaveClass('extra', 'bg-surface', 'translate-x-full')
+    expect(panel).toHaveAttribute('aria-hidden', 'true')
+    expect(panel.inert).toBe(true)
+  })
+
+  it('keeps inert in step when the role changes the element', () => {
+    const panel = (role?: string): React.JSX.Element => (
+      <ChatPanel open={false} onOpenChange={vi.fn()} title="AI Assistant" role={role}>
+        <p>content</p>
+      </ChatPanel>
+    )
+    const { container, rerender } = render(panel())
+    rerender(panel('dialog'))
+    expect(container.querySelector<HTMLElement>('div[role="dialog"]')!.inert).toBe(true)
+  })
+
+  it('closes a dialog-role panel on Escape', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(
+      <ChatPanel open onOpenChange={onOpenChange} title="AI Assistant" role="dialog">
+        <p>content</p>
+      </ChatPanel>,
+    )
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })

@@ -205,3 +205,22 @@ describe('Dialog overlay colour (#649)', () => {
     expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
   })
 })
+
+describe('DialogFooter phone spacing', () => {
+  it('spaces stacked buttons below sm and keeps the desktop row classes', () => {
+    render(<DialogFooter>gap footer</DialogFooter>)
+    expect(screen.getByText('gap footer')).toHaveClass(
+      'gap-y-2',
+      'flex-col-reverse',
+      'sm:flex-row',
+      'sm:justify-end',
+      'sm:space-x-2',
+    )
+  })
+
+  it('lets a consumer gap replace the default at every width', () => {
+    render(<DialogFooter className="gap-4">own gap</DialogFooter>)
+    expect(screen.getByText('own gap')).toHaveClass('gap-4')
+    expect(screen.getByText('own gap')).not.toHaveClass('gap-y-2')
+  })
+})

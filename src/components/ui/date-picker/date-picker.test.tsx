@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Calendar, DatePicker, DateRangePicker } from './date-picker'
 
 describe('Calendar', () => {
@@ -277,5 +277,93 @@ describe('Calendar AA colours (#649)', () => {
     const icons = container.querySelectorAll('svg')
     expect(icons).toHaveLength(2)
     icons.forEach((icon) => expect(icon).toHaveClass('text-accent-text'))
+  })
+})
+
+describe('calendar popup name', () => {
+  it.each([
+    ['DatePicker', <DatePicker key="d" placeholder="No end date" />, 'Choose a date'],
+    [
+      'DateRangePicker',
+      <DateRangePicker key="r" placeholder="Trip dates" />,
+      'Choose a date range',
+    ],
+  ])('%s names its dialog whatever the placeholder says', async (_, picker, name) => {
+    const user = userEvent.setup()
+    render(picker)
+    await user.click(screen.getByRole('button'))
+    expect(screen.getByRole('dialog', { name })).toBeInTheDocument()
+  })
+})
+
+describe('opening month', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const trigger = (): HTMLElement => screen.getByRole('button', { expanded: false })
+  const shown = (): string[] =>
+    screen.getAllByRole('grid').map((grid) => grid.getAttribute('aria-label')!)
+  const MARCH_2020 = new Date(2020, 2, 17)
+
+  it('opens on the selected value', async () => {
+    const user = userEvent.setup()
+    render(<DatePicker value={MARCH_2020} />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['March 2020'])
+  })
+
+  it("opens on today's month without a value or defaultMonth", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 6, 10))
+    const user = userEvent.setup()
+    render(<DatePicker />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['July 2026'])
+  })
+
+  it('lets defaultMonth win over value', async () => {
+    const user = userEvent.setup()
+    render(<DatePicker value={MARCH_2020} defaultMonth={new Date(2031, 0)} />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['January 2031'])
+  })
+
+  it('follows a changed value on the next opening', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<DatePicker value={MARCH_2020} />)
+    await user.click(trigger())
+    await user.keyboard('{Escape}')
+    rerender(<DatePicker value={new Date(2022, 10, 5)} />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['November 2022'])
+  })
+
+  it('clamps a month outside fromYear..toYear to the nearest end', async () => {
+    const user = userEvent.setup()
+    render(<DatePicker defaultMonth={new Date(1990, 5)} fromYear={2000} toYear={2040} />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['January 2000'])
+  })
+
+  it('opens a range on value.from', async () => {
+    const user = userEvent.setup()
+    render(<DateRangePicker value={{ from: MARCH_2020, to: new Date(2020, 4, 2) }} />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['March 2020', 'April 2020'])
+  })
+
+  it('lets a range defaultMonth win over value.from', async () => {
+    const user = userEvent.setup()
+    render(<DateRangePicker value={{ from: MARCH_2020 }} defaultMonth={new Date(2024, 7)} />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['August 2024', 'September 2024'])
+  })
+
+  it('keeps a range ending at endMonth inside the limit', async () => {
+    const user = userEvent.setup()
+    render(<DateRangePicker value={{ from: new Date(2030, 11, 4) }} toYear={2030} />)
+    await user.click(trigger())
+    expect(shown()).toEqual(['November 2030', 'December 2030'])
   })
 })

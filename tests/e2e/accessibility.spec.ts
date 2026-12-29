@@ -422,6 +422,11 @@ const stories = [
   { name: 'ConfirmDialog Pending', id: 'dialogs-confirmdialog--pending' },
   { name: 'ConfirmDialog StaysOpenOnFailure', id: 'dialogs-confirmdialog--stays-open-on-failure' },
   { name: 'ConfirmDialog Queue', id: 'dialogs-confirmdialog--queue' },
+  // An aside may not take a dialog role, so the panel renders a div with one.
+  { name: 'ChatPanel AsDialog', id: 'overlays-chatpanel--as-dialog' },
+  { name: 'DatePicker DefaultMonth', id: 'inputs-datepicker--default-month' },
+  { name: 'CalendarEventChip LockedLabel', id: 'data-calendareventchip--locked-label' },
+  { name: 'Sidebar WithActiveItem', id: 'layout-sidebar--with-active-item' },
 ]
 
 // Framer-motion reveals (ScrollReveal, StaggerReveal) fade opacity 0 -> 1 even under reduced
@@ -732,6 +737,11 @@ const lightToneStories = [
   { name: 'ConfirmDialog Pending', id: 'dialogs-confirmdialog--pending' },
   { name: 'ConfirmDialog StaysOpenOnFailure', id: 'dialogs-confirmdialog--stays-open-on-failure' },
   { name: 'ConfirmDialog Queue', id: 'dialogs-confirmdialog--queue' },
+  // An aside may not take a dialog role, so the panel renders a div with one.
+  { name: 'ChatPanel AsDialog', id: 'overlays-chatpanel--as-dialog' },
+  { name: 'DatePicker DefaultMonth', id: 'inputs-datepicker--default-month' },
+  { name: 'CalendarEventChip LockedLabel', id: 'data-calendareventchip--locked-label' },
+  { name: 'Sidebar WithActiveItem', id: 'layout-sidebar--with-active-item' },
 ]
 
 for (const { name, id } of lightToneStories) {
@@ -963,6 +973,40 @@ for (const { name, id } of openPopoverStories) {
       await waitForPopoverSettled(page, '[role="dialog"]')
 
       const results = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+
+      expect(results.violations).toEqual([])
+    })
+  }
+}
+
+// The footer stories open from a trigger, which the loops above never press: sweep each open panel
+// at phone width, where the footer stacks, in both themes.
+for (const { theme, hex, isDark } of popoverThemes) {
+  for (const { name, id, trigger, role } of [
+    {
+      name: 'Dialog',
+      id: 'overlays-dialog--default',
+      trigger: 'Open default dialog',
+      role: 'dialog',
+    },
+    {
+      name: 'AlertDialog',
+      id: 'overlays-alertdialog--default',
+      trigger: 'Delete account',
+      role: 'alertdialog',
+    },
+    { name: 'Sheet', id: 'overlays-sheet--default', trigger: 'Open right sheet', role: 'dialog' },
+  ]) {
+    test(`${name} open at 390px (${theme}) has no axe violations`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await openStory(page, id, { background: hex })
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+        .toBe(isDark)
+      await page.getByRole('button', { name: trigger }).click()
+      await expect(page.getByRole(role as 'dialog' | 'alertdialog')).toBeVisible()
+
+      const results = await new AxeBuilder({ page }).include(`[role="${role}"]`).analyze()
 
       expect(results.violations).toEqual([])
     })

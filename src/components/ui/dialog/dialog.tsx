@@ -83,7 +83,10 @@ DialogHeader.displayName = 'DialogHeader'
 const DialogFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
     <div
-      className={cn('flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2', className)}
+      className={cn(
+        'flex flex-col-reverse gap-y-2 sm:flex-row sm:justify-end sm:space-x-2',
+        className,
+      )}
       ref={ref}
       {...props}
     />

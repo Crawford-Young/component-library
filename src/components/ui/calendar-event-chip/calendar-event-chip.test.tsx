@@ -2774,3 +2774,21 @@ describe('CalendarEventChip focus return (#452)', () => {
     expect(first).not.toHaveFocus()
   })
 })
+
+describe('lockedLabel', () => {
+  const locked = { ...event, locked: true }
+
+  it('says "locked" in the trigger name by default', () => {
+    render(<CalendarEventChip event={locked} style={style} />)
+    expect(screen.getByRole('button', { name: /, locked$/ })).toBeInTheDocument()
+  })
+
+  it('replaces the word, on a locked event only', () => {
+    const { rerender } = render(
+      <CalendarEventChip event={locked} style={style} lockedLabel="fixed" />,
+    )
+    expect(screen.getByRole('button', { name: /, fixed$/ })).toBeInTheDocument()
+    rerender(<CalendarEventChip event={event} style={style} lockedLabel="fixed" />)
+    expect(screen.queryByRole('button', { name: /fixed|locked/ })).not.toBeInTheDocument()
+  })
+})

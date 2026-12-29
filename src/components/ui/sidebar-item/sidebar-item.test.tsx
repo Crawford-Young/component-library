@@ -92,3 +92,11 @@ describe('asChild', () => {
     expect(screen.getByTestId('reporter')).toBeInTheDocument()
   })
 })
+
+describe('SidebarItem colour change', () => {
+  it('runs no colour transition on the item or its label', () => {
+    renderWithContext(false)
+    expect(screen.getByRole('link').className).not.toMatch(/\btransition/)
+    expect(screen.getByText('Goals')).toHaveClass('transition-[width,flex-grow,padding,opacity]')
+  })
+})

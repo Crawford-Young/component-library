@@ -191,6 +191,11 @@ export interface DatePickerTriggerContext {
 interface DatePickerProps {
   id?: string
   value?: Date
+  /**
+   * The month the calendar opens on. Default: the month of `value`, else today's. Read as the
+   * calendar mounts, and kept within `fromYear`..`toYear`.
+   */
+  defaultMonth?: Date
   onValueChange?: (date: Date | undefined) => void
   placeholder?: string
   className?: string
@@ -206,6 +211,7 @@ interface DatePickerProps {
 const DatePicker = ({
   id,
   value,
+  defaultMonth,
   onValueChange,
   placeholder = 'Pick a date',
   className,
@@ -247,10 +253,11 @@ const DatePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="center">
+      <PopoverContent aria-label="Choose a date" className="w-auto p-0" align="center">
         <Calendar
           mode="single"
           selected={value}
+          defaultMonth={defaultMonth ?? value}
           onSelect={(day) => {
             onValueChange?.(day)
             setOpen(false)
@@ -278,6 +285,11 @@ export interface DateRangePickerTriggerContext {
 
 interface DateRangePickerProps {
   value?: DateRange
+  /**
+   * The month the calendar opens on. Default: the month of `value.from`, else today's. Read as the
+   * calendar mounts, and kept within `fromYear`..`toYear`.
+   */
+  defaultMonth?: Date
   onValueChange?: (range: DateRange | undefined) => void
   placeholder?: string
   className?: string
@@ -292,6 +304,7 @@ interface DateRangePickerProps {
 
 const DateRangePicker = ({
   value,
+  defaultMonth,
   onValueChange,
   placeholder = 'Pick a date range',
   className,
@@ -337,10 +350,11 @@ const DateRangePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="center">
+      <PopoverContent aria-label="Choose a date range" className="w-auto p-0" align="center">
         <Calendar
           mode="range"
           selected={value}
+          defaultMonth={defaultMonth ?? value?.from}
           onSelect={onValueChange}
           numberOfMonths={2}
           captionLayout={captionLayout}

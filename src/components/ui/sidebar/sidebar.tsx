@@ -111,7 +111,7 @@ export function Sidebar({
             type="button"
             onClick={handleToggle}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={`flex w-full items-center justify-center rounded-md p-2 text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
+            className={`flex w-full items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`}
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" aria-hidden="true" />

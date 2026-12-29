@@ -28,11 +28,14 @@ export function ChatPanel({
   className,
   ...props
 }: ChatPanelProps): React.JSX.Element {
-  const asideRef = React.useRef<HTMLElement>(null)
+  const panelRef = React.useRef<HTMLDivElement>(null)
+  // An `aside` may not take a dialog role (axe aria-allowed-role), so those render a `div`.
+  // Keep `role` fixed while mounted: switching the element remounts `children`.
+  const Panel = (props.role === 'dialog' || props.role === 'alertdialog' ? 'div' : 'aside') as 'div'
 
   React.useEffect(() => {
-    asideRef.current!.inert = !open
-  }, [open])
+    panelRef.current!.inert = !open
+  }, [open, Panel])
 
   React.useEffect(() => {
     if (!open) return
@@ -55,8 +58,8 @@ export function ChatPanel({
           onClick={() => onOpenChange(false)}
         />
       )}
-      <aside
-        ref={asideRef}
+      <Panel
+        ref={panelRef}
         aria-label={title}
         aria-hidden={!open}
         {...props}
@@ -82,7 +85,7 @@ export function ChatPanel({
           </div>
         </div>
         {open && <div className="flex-1 overflow-y-auto">{children}</div>}
-      </aside>
+      </Panel>
     </>
   )
 }
