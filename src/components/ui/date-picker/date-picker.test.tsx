@@ -282,9 +282,13 @@ describe('Calendar AA colours (#649)', () => {
 
 describe('calendar popup name', () => {
   it.each([
-    ['DatePicker', <DatePicker key="d" value={new Date(2020, 2, 17)} />, 'Pick a date'],
-    ['DateRangePicker', <DateRangePicker key="r" placeholder="Trip dates" />, 'Trip dates'],
-  ])('%s names its dialog by the placeholder', async (_, picker, name) => {
+    ['DatePicker', <DatePicker key="d" placeholder="No end date" />, 'Choose a date'],
+    [
+      'DateRangePicker',
+      <DateRangePicker key="r" placeholder="Trip dates" />,
+      'Choose a date range',
+    ],
+  ])('%s names its dialog whatever the placeholder says', async (_, picker, name) => {
     const user = userEvent.setup()
     render(picker)
     await user.click(screen.getByRole('button'))

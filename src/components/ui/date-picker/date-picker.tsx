@@ -253,7 +253,7 @@ const DatePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent aria-label={placeholder} className="w-auto p-0" align="center">
+      <PopoverContent aria-label="Choose a date" className="w-auto p-0" align="center">
         <Calendar
           mode="single"
           selected={value}
@@ -350,7 +350,7 @@ const DateRangePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent aria-label={placeholder} className="w-auto p-0" align="center">
+      <PopoverContent aria-label="Choose a date range" className="w-auto p-0" align="center">
         <Calendar
           mode="range"
           selected={value}
