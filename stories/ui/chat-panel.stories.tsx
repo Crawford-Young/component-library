@@ -43,3 +43,12 @@ export const WithActions: Story = {
     </ChatPanel>
   ),
 }
+
+/** With a dialog role the panel renders a `div`, since an `aside` may not take that role. */
+export const AsDialog: Story = {
+  render: () => (
+    <ChatPanel open onOpenChange={() => {}} title="Assistant" role="dialog">
+      <div className="p-4 text-sm text-muted-foreground">Panel body</div>
+    </ChatPanel>
+  ),
+}

@@ -452,3 +452,10 @@ describe('Sidebar', () => {
     expect(localStorage.getItem('sidebar-collapsed')).toBe('true')
   })
 })
+
+describe('Sidebar collapse button colour change', () => {
+  it('runs no colour transition', () => {
+    render(<Sidebar>items</Sidebar>)
+    expect(screen.getByRole('button', { name: /sidebar/i }).className).not.toMatch(/\btransition/)
+  })
+})

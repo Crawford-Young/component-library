@@ -21,6 +21,11 @@ export const WithDropdownNavigation: Story = {
   ),
 }
 
+/** No value yet: the calendar opens on `defaultMonth` instead of today's month. */
+export const DefaultMonth: Story = {
+  render: () => <DatePicker placeholder="Pick a date" defaultMonth={new Date(2027, 0)} />,
+}
+
 export const Range: Story = {
   render: () => <DateRangePicker placeholder="Pick a range" />,
 }

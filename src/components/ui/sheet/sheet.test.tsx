@@ -129,3 +129,16 @@ describe('Sheet overlay colour (#649)', () => {
     expect(document.querySelector('.fixed.inset-0')).toHaveClass('bg-overlay/60')
   })
 })
+
+describe('SheetFooter phone spacing', () => {
+  it('spaces stacked buttons below sm and keeps the desktop row classes', () => {
+    render(<SheetFooter>gap footer</SheetFooter>)
+    expect(screen.getByText('gap footer')).toHaveClass(
+      'max-sm:gap-2',
+      'flex-col-reverse',
+      'sm:flex-row',
+      'sm:justify-end',
+      'sm:space-x-2',
+    )
+  })
+})

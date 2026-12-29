@@ -185,6 +185,8 @@ export interface CalendarEventChipProps {
   readonly lockLabel?: string
   /** The lock button's accessible name while the event is locked. Default `"Unlock event"`. */
   readonly unlockLabel?: string
+  /** The word a locked event's trigger name ends with, after a comma. Default `"locked"`. */
+  readonly lockedLabel?: string
   /**
    * Fires the popover's "Edit activity" action. The action only renders when this is provided
    * AND `event.activityId` is non-null.
@@ -585,6 +587,7 @@ export function CalendarEventChip({
   onToggleLock,
   lockLabel = 'Lock event',
   unlockLabel = 'Unlock event',
+  lockedLabel = 'locked',
   onEditActivity,
   onDuplicate,
   onMoveStart,
@@ -1004,7 +1007,7 @@ export function CalendarEventChip({
             {(continuesAllDay || !showTimeRange) && (
               <span className="sr-only">{`, ${timeRange}`}</span>
             )}
-            {isLocked && <span className="sr-only">, locked</span>}
+            {isLocked && <span className="sr-only">{`, ${lockedLabel}`}</span>}
             {selected && <span className="sr-only">, selected</span>}
             {!dragBlocked && onResizeStart !== undefined && (
               <>

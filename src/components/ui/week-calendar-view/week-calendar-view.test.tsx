@@ -4851,3 +4851,16 @@ describe('WeekCalendarView duplicate-from-event', () => {
     expect((onEventDuplicate.mock.calls[0][0] as CalendarEvent).id).toBe('r1')
   })
 })
+
+describe('lockedLabel', () => {
+  it('threads to every grid chip', () => {
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WEEK_START}
+        events={[{ ...events[0]!, locked: true }]}
+        lockedLabel="fixed"
+      />,
+    )
+    expect(screen.getByRole('button', { name: /Team standup.*, fixed$/ })).toBeInTheDocument()
+  })
+})

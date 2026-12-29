@@ -255,12 +255,14 @@ interface LockableChipDemoProps {
   readonly event: CalendarEvent
   readonly lockLabel?: string
   readonly unlockLabel?: string
+  readonly lockedLabel?: string
 }
 
 function LockableChipDemo({
   event: base,
   lockLabel,
   unlockLabel,
+  lockedLabel,
 }: LockableChipDemoProps): React.JSX.Element {
   const [locked, setLocked] = React.useState(base.locked ?? false)
   return (
@@ -273,6 +275,7 @@ function LockableChipDemo({
         onToggleLock={() => setLocked((l) => !l)}
         lockLabel={lockLabel}
         unlockLabel={unlockLabel}
+        lockedLabel={lockedLabel}
       />
     </div>
   )
@@ -320,6 +323,29 @@ export const CustomLockLabels: Story = {
       start: '2026-05-04T09:00:00',
       end: '2026-05-04T10:00:00',
       color: 'teal',
+      locked: true,
+    },
+    style: chipStyle,
+  },
+}
+
+/** An app that calls locked events "fixed" renames the button and the word screen readers hear. */
+export const LockedLabel: Story = {
+  render: (args) => (
+    <LockableChipDemo
+      event={args.event}
+      lockLabel="Mark fixed"
+      unlockLabel="Unmark fixed"
+      lockedLabel="fixed"
+    />
+  ),
+  args: {
+    event: {
+      id: 'locked-label',
+      title: 'Fixed event',
+      start: '2026-05-04T09:00:00',
+      end: '2026-05-04T10:00:00',
+      color: 'red',
       locked: true,
     },
     style: chipStyle,
