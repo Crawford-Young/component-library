@@ -30,6 +30,7 @@ export function ChatPanel({
 }: ChatPanelProps): React.JSX.Element {
   const panelRef = React.useRef<HTMLDivElement>(null)
   // An `aside` may not take a dialog role (axe aria-allowed-role), so those render a `div`.
+  // Keep `role` fixed while mounted: switching the element remounts `children`.
   const Panel = (props.role === 'dialog' || props.role === 'alertdialog' ? 'div' : 'aside') as 'div'
 
   React.useEffect(() => {

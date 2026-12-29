@@ -192,8 +192,8 @@ interface DatePickerProps {
   id?: string
   value?: Date
   /**
-   * The month the calendar opens on. Default: the month of `value`, else today's. Read at each
-   * opening, and kept within `fromYear`..`toYear`.
+   * The month the calendar opens on. Default: the month of `value`, else today's. Read as the
+   * calendar mounts, and kept within `fromYear`..`toYear`.
    */
   defaultMonth?: Date
   onValueChange?: (date: Date | undefined) => void
@@ -253,7 +253,7 @@ const DatePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="center">
+      <PopoverContent aria-label={placeholder} className="w-auto p-0" align="center">
         <Calendar
           mode="single"
           selected={value}
@@ -286,8 +286,8 @@ export interface DateRangePickerTriggerContext {
 interface DateRangePickerProps {
   value?: DateRange
   /**
-   * The month the calendar opens on. Default: the month of `value.from`, else today's. Read at each
-   * opening, and kept within `fromYear`..`toYear`.
+   * The month the calendar opens on. Default: the month of `value.from`, else today's. Read as the
+   * calendar mounts, and kept within `fromYear`..`toYear`.
    */
   defaultMonth?: Date
   onValueChange?: (range: DateRange | undefined) => void
@@ -350,7 +350,7 @@ const DateRangePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="center">
+      <PopoverContent aria-label={placeholder} className="w-auto p-0" align="center">
         <Calendar
           mode="range"
           selected={value}

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Calendar, DatePicker, DateRangePicker } from './date-picker'
 
 describe('Calendar', () => {
@@ -280,7 +280,23 @@ describe('Calendar AA colours (#649)', () => {
   })
 })
 
+describe('calendar popup name', () => {
+  it.each([
+    ['DatePicker', <DatePicker key="d" value={new Date(2020, 2, 17)} />, 'Pick a date'],
+    ['DateRangePicker', <DateRangePicker key="r" placeholder="Trip dates" />, 'Trip dates'],
+  ])('%s names its dialog by the placeholder', async (_, picker, name) => {
+    const user = userEvent.setup()
+    render(picker)
+    await user.click(screen.getByRole('button'))
+    expect(screen.getByRole('dialog', { name })).toBeInTheDocument()
+  })
+})
+
 describe('opening month', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   const trigger = (): HTMLElement => screen.getByRole('button', { expanded: false })
   const shown = (): string[] =>
     screen.getAllByRole('grid').map((grid) => grid.getAttribute('aria-label')!)
@@ -300,7 +316,6 @@ describe('opening month', () => {
     render(<DatePicker />)
     await user.click(trigger())
     expect(shown()).toEqual(['July 2026'])
-    vi.useRealTimers()
   })
 
   it('lets defaultMonth win over value', async () => {

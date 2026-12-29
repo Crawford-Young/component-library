@@ -3,7 +3,8 @@
 ---
 
 - `ChatPanel` with `role="dialog"` or `role="alertdialog"` renders a `div`, since an `aside` may not take those roles.
-- `DialogFooter` and `SheetFooter` put 8px between stacked buttons on phones. `AlertDialogFooter` does the same, and `AlertDialogCancel` no longer carries its own top margin.
+- `DialogFooter` and `SheetFooter` put 8px between stacked buttons on phones. `AlertDialogFooter` does the same, and `AlertDialogCancel` no longer carries its own top margin, so one used outside `AlertDialogFooter` needs its own spacing on phones.
 - `DatePicker` and `DateRangePicker` open on the month of the selected date (a range's start), not today's month, and take a new `defaultMonth` prop that wins over it.
-- `CalendarEventChip` and `WeekCalendarView` take `lockedLabel` (default `locked`), the word a locked event's accessible name ends with.
+- `CalendarEventChip` and `WeekCalendarView` take `lockedLabel` (default `locked`), the word a locked event's accessible name carries.
 - `SidebarItem` and the sidebar's collapse button change colour at once, so text stays readable while the state changes.
+- The `DatePicker` and `DateRangePicker` calendar popup has an accessible name, its `placeholder`.

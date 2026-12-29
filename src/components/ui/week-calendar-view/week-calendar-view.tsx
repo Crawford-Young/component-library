@@ -284,7 +284,7 @@ export interface WeekCalendarViewProps {
    */
   readonly unlockLabel?: string
   /**
-   * Threads to each chip's `lockedLabel`: the word a locked event's accessible name ends with.
+   * Threads to each chip's `lockedLabel`: the word a locked event's accessible name carries.
    * Default `"locked"`.
    */
   readonly lockedLabel?: string

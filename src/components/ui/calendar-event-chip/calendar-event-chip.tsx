@@ -185,7 +185,7 @@ export interface CalendarEventChipProps {
   readonly lockLabel?: string
   /** The lock button's accessible name while the event is locked. Default `"Unlock event"`. */
   readonly unlockLabel?: string
-  /** The word a locked event's trigger name ends with, after a comma. Default `"locked"`. */
+  /** The word a locked event's trigger name carries, after a comma. Default `"locked"`. */
   readonly lockedLabel?: string
   /**
    * Fires the popover's "Edit activity" action. The action only renders when this is provided
@@ -442,7 +442,7 @@ const chipRootFocusCls = CHILD_FOCUS_BANDS
  * A locked chip's title keeps 1rem (`pr-4`) beside its resting lock only where the claim still
  * fits beside it; under that the lock gives way to the title: it hides (`lockHide`) and the
  * title takes the reserve back (`reserveDrop`), both important to outrank the lock's other
- * display variants and the reserves' `pr-4`. The lock stays in the popover and ", locked" in
+ * display variants and the reserves' `pr-4`. The lock stays in the popover and `lockedLabel` in
  * the name. No container means no match: a standalone chip renders as before.
  * The `textless` band is `max-width: claim - 4.02px` (inclusive; the 0.02 epsilon stands for "under"
  * the claim's reach edge) and the `lockHide` / `reserveDrop` band starts at its negation,
@@ -1283,7 +1283,7 @@ export function CalendarEventChip({
         // `TITLE_FIT`): from a box over the claim less 4.02px up to the claim plus the lock's
         // 1rem. It also steps aside while a fine pointer reveals the cluster over the corner. A
         // chip drawn under 24px has no cluster, so outside those bands it always shows there.
-        // Visual and tap-through (aria-hidden): the trigger's name carries ", locked" at every
+        // Visual and tap-through (aria-hidden): the trigger's name carries `lockedLabel` at every
         // width, and the popover still carries the lock button.
         <span
           aria-hidden

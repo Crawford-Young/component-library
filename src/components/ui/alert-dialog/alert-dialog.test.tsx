@@ -137,12 +137,18 @@ describe('AlertDialogFooter phone spacing', () => {
   it('spaces stacked buttons below sm and keeps the desktop row classes', () => {
     render(<AlertDialogFooter>gap footer</AlertDialogFooter>)
     expect(screen.getByText('gap footer')).toHaveClass(
-      'max-sm:gap-2',
+      'gap-y-2',
       'flex-col-reverse',
       'sm:flex-row',
       'sm:justify-end',
       'sm:space-x-2',
     )
+  })
+
+  it('lets a consumer gap replace the default at every width', () => {
+    render(<AlertDialogFooter className="gap-4">own gap</AlertDialogFooter>)
+    expect(screen.getByText('own gap')).toHaveClass('gap-4')
+    expect(screen.getByText('own gap')).not.toHaveClass('gap-y-2')
   })
 })
 
