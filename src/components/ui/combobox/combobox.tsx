@@ -31,26 +31,57 @@ interface ComboboxProps {
   className?: string
   disabled?: boolean
   renderOption?: (option: ComboboxOption, state: ComboboxOptionState) => React.ReactNode
+  /** Set on the trigger, so a `<label htmlFor>` can name it. */
+  id?: string
+  /** Names the trigger; the shown value is appended, so it is still announced. */
+  'aria-label'?: string
+  /** Names the trigger from other elements, followed by the shown value. Wins over `aria-label`. */
+  'aria-labelledby'?: string
+  'aria-describedby'?: string
+  'aria-invalid'?: React.AriaAttributes['aria-invalid']
 }
 
-const Combobox = ({
-  options,
-  value,
-  onValueChange,
-  placeholder = 'Select option…',
-  searchPlaceholder = 'Search…',
-  emptyText = 'No option found.',
-  className,
-  disabled,
-  renderOption,
-}: ComboboxProps) => {
+const Combobox = React.forwardRef<HTMLButtonElement, ComboboxProps>(function Combobox(
+  {
+    options,
+    value,
+    onValueChange,
+    placeholder = 'Select option…',
+    searchPlaceholder = 'Search…',
+    emptyText = 'No option found.',
+    className,
+    disabled,
+    renderOption,
+    id,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
+    'aria-describedby': ariaDescribedBy,
+    'aria-invalid': ariaInvalid,
+  },
+  ref,
+) {
   const [open, setOpen] = React.useState(false)
+  const generatedId = React.useId()
+  const valueId = `${generatedId}value`
+  const triggerId = id ?? generatedId
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  React.useImperativeHandle(ref, () => triggerRef.current!, [])
+  // A `<label>` replaces the button's content as its name, so the value moves to the description.
+  const [hasLabel, setHasLabel] = React.useState(false)
+  React.useEffect(() => {
+    setHasLabel(triggerRef.current!.labels.length > 0)
+  }, [id])
   const [internalValue, setInternalValue] = React.useState(value ?? '')
 
   const controlled = value !== undefined
   const currentValue = controlled ? value : internalValue
 
   const selectedLabel = options.find((opt) => opt.value === currentValue)?.label
+  const shown = selectedLabel ?? placeholder
+  const valueIsDescribed = hasLabel && ariaLabel === undefined && ariaLabelledBy === undefined
+  const describedBy = [ariaDescribedBy, valueIsDescribed ? valueId : undefined]
+    .filter(Boolean)
+    .join(' ')
 
   const handleSelect = (selectedValue: string) => {
     const next = selectedValue === currentValue ? '' : selectedValue
@@ -62,8 +93,22 @@ const Combobox = ({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
+        {/* ARIA 1.2 deprecates aria-invalid on a button, but a form marks this trigger. */}
+        {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
         <button
+          ref={triggerRef}
           type="button"
+          id={triggerId}
+          aria-label={
+            ariaLabel === undefined || ariaLabelledBy !== undefined
+              ? undefined
+              : `${ariaLabel}, ${shown}`
+          }
+          aria-labelledby={
+            ariaLabelledBy === undefined ? undefined : `${ariaLabelledBy} ${triggerId}`
+          }
+          aria-describedby={describedBy || undefined}
+          aria-invalid={ariaInvalid}
           aria-haspopup="listbox"
           aria-expanded={open}
           disabled={disabled}
@@ -77,12 +122,13 @@ const Combobox = ({
             className,
           )}
         >
-          {selectedLabel ?? placeholder}
+          <span id={valueId}>{shown}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-[200px] p-0" align="start">
-        <Command>
+        {/* cmdk highlights the first item unless told where to start. */}
+        <Command defaultValue={selectedLabel === undefined ? undefined : currentValue}>
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>
             <CommandEmpty>{emptyText}</CommandEmpty>
@@ -102,6 +148,8 @@ const Combobox = ({
                       {opt.label}
                     </>
                   )}
+                  {/* aria-selected is cmdk's highlight, so the choice is said in the name. */}
+                  {currentValue === opt.value && <span className="sr-only">, selected</span>}
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -110,7 +158,7 @@ const Combobox = ({
       </PopoverContent>
     </Popover>
   )
-}
+})
 Combobox.displayName = 'Combobox'
 
 export { Combobox }

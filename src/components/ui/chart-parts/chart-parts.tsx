@@ -118,7 +118,11 @@ export const ChartLegendList = React.forwardRef<HTMLUListElement, ChartLegendLis
         <li key={item.key} className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
-            className={cn('inline-block h-2.5 w-2.5 shrink-0 rounded-sm', item.swatch)}
+            className={cn(
+              'inline-block h-2.5 w-2.5 shrink-0 rounded-sm',
+              FORCED_SERIES,
+              item.swatch,
+            )}
           />
           <span className="min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
         </li>

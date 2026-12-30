@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { TimeInput } from './time-input'
@@ -669,5 +669,265 @@ describe('TimeInput compact size (#249)', () => {
       'aria-describedby',
       'err',
     )
+  })
+})
+
+describe('TimeInput spinbutton keys', () => {
+  const field = (name: 'hour' | 'minute'): HTMLInputElement =>
+    screen.getByRole('spinbutton', { name: `Start ${name}` })
+
+  function Held({
+    initial,
+    use24h,
+  }: {
+    readonly initial: string
+    readonly use24h?: boolean
+  }): React.JSX.Element {
+    const [value, setValue] = React.useState(initial)
+    return (
+      <>
+        <TimeInput value={value} onChange={setValue} label="Start" use24h={use24h} />
+        <output>{value}</output>
+      </>
+    )
+  }
+
+  it.each([
+    ['09:30', 'hour', 'ArrowUp', '10:30'],
+    ['09:30', 'hour', 'ArrowDown', '08:30'],
+    ['11:30', 'hour', 'ArrowUp', '12:30'],
+    ['00:30', 'hour', 'ArrowDown', '23:30'],
+    ['09:59', 'minute', 'ArrowUp', '09:00'],
+    ['21:00', 'minute', 'ArrowDown', '21:59'],
+    ['15:30', 'hour', 'Home', '13:30'],
+    ['15:30', 'hour', 'End', '12:30'],
+    ['09:30', 'minute', 'Home', '09:00'],
+    ['09:30', 'minute', 'End', '09:59'],
+  ] as const)('12h %s: %s %s gives %s', (initial, name, key, expected) => {
+    render(<Held initial={initial} />)
+    field(name).focus()
+    // fireEvent returns false when the default (page scroll, caret move) was prevented.
+    expect(fireEvent.keyDown(field(name), { key })).toBe(false)
+    expect(screen.getByRole('status')).toHaveTextContent(expected)
+  })
+
+  it.each([
+    ['23:30', 'ArrowUp', '00:30', '00'],
+    ['00:30', 'ArrowDown', '23:30', '23'],
+    ['15:30', 'Home', '00:30', '00'],
+    ['15:30', 'End', '23:30', '23'],
+  ] as const)('24h %s: hour %s gives %s', (initial, key, expected, shown) => {
+    render(<Held initial={initial} use24h />)
+    field('hour').focus()
+    fireEvent.keyDown(field('hour'), { key })
+    expect(screen.getByRole('status')).toHaveTextContent(expected)
+    expect(field('hour')).toHaveValue(shown)
+  })
+
+  it('shows each step in the focused field and keeps it on blur', () => {
+    render(<Held initial="09:58" />)
+    field('minute').focus()
+    fireEvent.keyDown(field('minute'), { key: 'ArrowUp' })
+    fireEvent.keyDown(field('minute'), { key: 'ArrowUp' })
+    expect(field('minute')).toHaveValue('00')
+    expect(field('minute')).toHaveAttribute('aria-valuenow', '0')
+    fireEvent.blur(field('minute'))
+    expect(screen.getByRole('status')).toHaveTextContent('09:00')
+  })
+
+  it('shows a wheel step in a focused field, so blur does not undo it', () => {
+    render(<Held initial="09:30" />)
+    field('hour').focus()
+    fireEvent.wheel(field('hour'), { deltaY: -1 })
+    expect(field('hour')).toHaveValue('10')
+    fireEvent.blur(field('hour'))
+    expect(screen.getByRole('status')).toHaveTextContent('10:30')
+  })
+
+  it('steps from a typed, not yet committed value', () => {
+    render(<Held initial="09:30" />)
+    field('hour').focus()
+    fireEvent.change(field('hour'), { target: { value: '15' } })
+    fireEvent.keyDown(field('hour'), { key: 'ArrowUp' })
+    expect(screen.getByRole('status')).toHaveTextContent('16:30')
+    fireEvent.change(field('minute'), { target: { value: '45' } })
+    fireEvent.keyDown(field('minute'), { key: 'ArrowDown' })
+    expect(screen.getByRole('status')).toHaveTextContent('16:44')
+  })
+
+  it('steps from the current value when the typed text is out of range', () => {
+    render(<Held initial="09:30" />)
+    field('hour').focus()
+    fireEvent.change(field('hour'), { target: { value: 'x' } })
+    fireEvent.keyDown(field('hour'), { key: 'ArrowUp' })
+    fireEvent.change(field('minute'), { target: { value: '99' } })
+    fireEvent.keyDown(field('minute'), { key: 'ArrowUp' })
+    expect(screen.getByRole('status')).toHaveTextContent('10:31')
+  })
+
+  it('leaves other keys and modified arrows to the browser', () => {
+    const { onChange } = setup('09:30')
+    expect(fireEvent.keyDown(field('hour'), { key: 'ArrowLeft' })).toBe(true)
+    expect(fireEvent.keyDown(field('hour'), { key: 'ArrowUp', ctrlKey: true })).toBe(true)
+    expect(fireEvent.keyDown(field('minute'), { key: 'ArrowUp', altKey: true })).toBe(true)
+    expect(fireEvent.keyDown(field('minute'), { key: 'Home', metaKey: true })).toBe(true)
+    expect(fireEvent.keyDown(field('minute'), { key: 'End', shiftKey: true })).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('TimeInput with a parent that refuses or clamps', () => {
+  type Accept = (next: string, current: string) => string
+  const NOON = '12:00'
+  const EARLIEST = '09:00'
+  const upToNoon: Accept = (next, current) => (next > NOON ? current : next)
+  const fromNine: Accept = (next) => (next < EARLIEST ? EARLIEST : next)
+  const ignore: Accept = (_next, current) => current
+
+  function Parent({
+    initial,
+    accept,
+    emitted,
+    use24h,
+  }: {
+    readonly initial: string
+    readonly accept: Accept
+    readonly emitted: (next: string) => void
+    readonly use24h?: boolean
+  }): React.JSX.Element {
+    const [value, setValue] = React.useState(initial)
+    return (
+      <>
+        <TimeInput
+          value={value}
+          use24h={use24h}
+          onChange={(next) => {
+            emitted(next)
+            setValue(accept(next, value))
+          }}
+        />
+        <output>{value}</output>
+      </>
+    )
+  }
+
+  function mount(
+    initial: string,
+    accept: Accept,
+    name: 'Hour' | 'Minute',
+    use24h = false,
+  ): { field: HTMLInputElement; emitted: ReturnType<typeof vi.fn> } {
+    const emitted = vi.fn()
+    render(<Parent initial={initial} accept={accept} emitted={emitted} use24h={use24h} />)
+    const field = screen.getByRole<HTMLInputElement>('spinbutton', { name })
+    act(() => field.focus())
+    return { field, emitted }
+  }
+
+  const value = (): string | null => screen.getByRole('status').textContent
+
+  type Send = (field: HTMLElement, up: boolean) => void
+  const INPUTS: ReadonlyArray<readonly [string, Send]> = [
+    ['wheel', (field, up) => void fireEvent.wheel(field, { deltaY: up ? -1 : 1 })],
+    ['arrow', (field, up) => void fireEvent.keyDown(field, { key: up ? 'ArrowUp' : 'ArrowDown' })],
+  ]
+
+  describe.each(INPUTS)('%s steps', (_input, send) => {
+    it.each([
+      ['refused hour, 12h', '11:30', upToNoon, 'Hour', false, true, '12:30', '11', '11:30'],
+      ['refused hour, 24h', '12:00', upToNoon, 'Hour', true, true, '13:00', '12', '12:00'],
+      ['refused minute, 12h', '12:00', upToNoon, 'Minute', false, true, '12:01', '00', '12:00'],
+      ['refused minute, 24h', '12:00', upToNoon, 'Minute', true, true, '12:01', '00', '12:00'],
+      ['clamped hour, 12h', '09:00', fromNine, 'Hour', false, false, '08:00', '9', '09:00'],
+      ['clamped hour, 24h', '09:00', fromNine, 'Hour', true, false, '08:00', '09', '09:00'],
+      [
+        'clamped minute, 12h',
+        '09:00',
+        () => '09:00',
+        'Minute',
+        false,
+        false,
+        '09:59',
+        '00',
+        '09:00',
+      ],
+      [
+        'clamped minute, 24h',
+        '09:00',
+        () => '09:00',
+        'Minute',
+        true,
+        false,
+        '09:59',
+        '00',
+        '09:00',
+      ],
+    ] as const)(
+      '%s: shows the value, and blur emits nothing',
+      (_case, initial, accept, name, use24h, up, asked, shown, kept) => {
+        const { field, emitted } = mount(initial, accept, name, use24h)
+        act(() => send(field, up))
+        expect(field).toHaveValue(shown)
+        expect(value()).toBe(kept)
+        act(() => field.blur())
+        expect(field).toHaveValue(shown)
+        expect(value()).toBe(kept)
+        expect(emitted.mock.calls).toEqual([[asked]])
+      },
+    )
+
+    it('keeps showing the value however often an ignored step repeats', () => {
+      const { field, emitted } = mount('11:30', ignore, 'Hour')
+      for (let i = 0; i < 3; i++) act(() => send(field, true))
+      expect(field).toHaveValue('11')
+      expect(emitted.mock.calls).toEqual([['12:30'], ['12:30'], ['12:30']])
+    })
+
+    it('shows an accepted step at once and blur does not undo it', () => {
+      const { field, emitted } = mount('11:30', (next) => next, 'Hour')
+      act(() => send(field, true))
+      expect(field).toHaveValue('12')
+      act(() => field.blur())
+      expect(value()).toBe('12:30')
+      expect(emitted.mock.calls).toEqual([['12:30']])
+    })
+
+    it('commits what was typed after a step', () => {
+      const { field, emitted } = mount('09:00', (next) => next, 'Minute')
+      act(() => send(field, true))
+      fireEvent.change(field, { target: { value: '45' } })
+      act(() => field.blur())
+      expect(value()).toBe('09:45')
+      expect(emitted.mock.calls).toEqual([['09:01'], ['09:45']])
+    })
+  })
+
+  it.each([
+    ['refused hour', '11:30', upToNoon, 'Hour', '13', '13:30', '11', '11:30'],
+    ['clamped hour', '09:00', fromNine, 'Hour', '8', '08:00', '9', '09:00'],
+    ['refused minute', '12:00', upToNoon, 'Minute', '30', '12:30', '00', '12:00'],
+  ] as const)(
+    'typed then %s: the field returns to the value on Enter and on blur',
+    (_case, initial, accept, name, typed, asked, shown, kept) => {
+      const { field, emitted } = mount(initial, accept, name)
+      fireEvent.change(field, { target: { value: typed } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      expect(field).toHaveValue(shown)
+      act(() => field.blur())
+      expect(field).toHaveValue(shown)
+      expect(value()).toBe(kept)
+      expect(emitted.mock.calls).toEqual([[asked]])
+    },
+  )
+
+  it('leaves a value the parent changed under an untouched focused field alone on blur', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<TimeInput value="09:00" onChange={onChange} />)
+    const field = screen.getByRole('spinbutton', { name: 'Hour' })
+    act(() => field.focus())
+    rerender(<TimeInput value="10:00" onChange={onChange} />)
+    act(() => field.blur())
+    expect(field).toHaveValue('10')
+    expect(onChange).not.toHaveBeenCalled()
   })
 })

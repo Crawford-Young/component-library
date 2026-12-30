@@ -66,6 +66,66 @@ function decrementHour12(hour: number, ampm: 'AM' | 'PM'): { hour: number; ampm:
   return { hour: hour - 1, ampm }
 }
 
+/** A spinbutton key or wheel step: one up or down, or straight to the field's minimum / maximum. */
+type Step = 1 | -1 | 'first' | 'last'
+
+const KEY_STEPS: Readonly<Partial<Record<string, Step>>> = {
+  ArrowUp: 1,
+  ArrowDown: -1,
+  Home: 'first',
+  End: 'last',
+}
+
+/** The step a key asks for; a modified key is the browser's. */
+function keyStep(e: React.KeyboardEvent): Step | undefined {
+  return e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ? undefined : KEY_STEPS[e.key]
+}
+
+function wrapStep(value: number, step: Step, count: number): number {
+  if (step === 'first') return 0
+  if (step === 'last') return count - 1
+  return (value + step + count) % count
+}
+
+function stepHour12(
+  hour: number,
+  ampm: 'AM' | 'PM',
+  step: Step,
+): { hour: number; ampm: 'AM' | 'PM' } {
+  if (step === 'first') return { hour: 1, ampm }
+  if (step === 'last') return { hour: 12, ampm }
+  return step === 1 ? incrementHour12(hour, ampm) : decrementHour12(hour, ampm)
+}
+
+/** The typed hour, or null if out of range. 12h: 0 is 12 AM, 13-23 is PM, else AM/PM stays. */
+function readHour(
+  text: string,
+  ampm: 'AM' | 'PM',
+  use24h: boolean,
+): { hour: number; ampm: 'AM' | 'PM' } | null {
+  const v = parseInt(text, 10)
+  if (isNaN(v) || v < 0 || v > 23) return null
+  if (use24h) return { hour: v, ampm }
+  if (v === 0) return { hour: 12, ampm: 'AM' }
+  return v <= 12 ? { hour: v, ampm } : { hour: v - 12, ampm: 'PM' }
+}
+
+/** The typed minute, or null if out of range. */
+function readMinute(text: string): number | null {
+  const v = parseInt(text, 10)
+  return isNaN(v) || v < 0 || v > 59 ? null : v
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0')
+
+const hourText = (hour: number, use24h: boolean): string => (use24h ? pad2(hour) : String(hour))
+
+/**
+ * What a field shows in place of the prop: the user's typing, or (`typed: false`) the text it held
+ * when focused. `null` shows the prop.
+ */
+type Draft = { readonly text: string; readonly typed: boolean } | null
+
 const spinnerBaseCls =
   'flex rounded border border-input bg-background ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2'
 // min-w-6: a stepper is at least 24px wide (WCAG 2.5.8 / axe target-size, #222); the glyph
@@ -148,23 +208,11 @@ export function TimeInput({
   const minute = use24h ? parsedMil.minute : parsed12.minute
   const ampm = parsed12.ampm
 
-  // Local display state — free-type until blur/Enter
-  const [hourStr, setHourStr] = useState<string>(() =>
-    use24h ? String(hour).padStart(2, '0') : String(hour),
-  )
-  const [minuteStr, setMinuteStr] = useState<string>(() => String(minute).padStart(2, '0'))
-  const hourFocused = useRef(false)
-  const minuteFocused = useRef(false)
-
-  // Sync display from props when not focused
-  useEffect(() => {
-    if (!hourFocused.current) {
-      setHourStr(use24h ? String(hour).padStart(2, '0') : String(hour))
-    }
-    if (!minuteFocused.current) {
-      setMinuteStr(String(minute).padStart(2, '0'))
-    }
-  }, [hour, minute, use24h])
+  // Free-type until blur/Enter. A step or commit drops the draft, so the parent decides what shows.
+  const [hourDraft, setHourDraft] = useState<Draft>(null)
+  const [minuteDraft, setMinuteDraft] = useState<Draft>(null)
+  const hourStr = hourDraft?.text ?? hourText(hour, use24h)
+  const minuteStr = minuteDraft?.text ?? pad2(minute)
 
   const stateRef = useRef({ hour, minute, ampm, use24h })
   useEffect(() => {
@@ -174,33 +222,62 @@ export function TimeInput({
   const hourLabel = label !== undefined ? `${label} hour` : 'Hour'
   const minuteLabel = label !== undefined ? `${label} minute` : 'Minute'
 
+  function emit(h: number, m: number, period: 'AM' | 'PM'): void {
+    onChangeRef.current(stateRef.current.use24h ? emitMilitary(h, m) : to24h(h, m, period))
+  }
+
+  // Only typed text is committed: a step or a focus leaves nothing for blur to send back.
+  function commitHour(): void {
+    setHourDraft(null)
+    if (!hourDraft?.typed) return
+    const s = stateRef.current
+    const typed = readHour(hourDraft.text, s.ampm, s.use24h)
+    if (typed !== null) emit(typed.hour, s.minute, typed.ampm)
+  }
+
+  function commitMinute(): void {
+    setMinuteDraft(null)
+    if (!minuteDraft?.typed) return
+    const s = stateRef.current
+    const typed = readMinute(minuteDraft.text)
+    if (typed !== null) emit(s.hour, typed, s.ampm)
+  }
+
+  // Keys and wheel step from what the field shows.
+  function stepHour(step: Step): void {
+    const s = stateRef.current
+    const from = readHour(hourStr, s.ampm, s.use24h) ?? s
+    const next = s.use24h
+      ? { hour: wrapStep(from.hour, step, 24), ampm: from.ampm }
+      : stepHour12(from.hour, from.ampm, step)
+    setHourDraft(null)
+    emit(next.hour, s.minute, next.ampm)
+  }
+
+  function stepMinute(step: Step): void {
+    const s = stateRef.current
+    const next = wrapStep(readMinute(minuteStr) ?? s.minute, step, 60)
+    setMinuteDraft(null)
+    emit(s.hour, next, s.ampm)
+  }
+
+  const stepRef = useRef<{ hour: typeof stepHour; minute: typeof stepMinute }>(null)
+  useEffect(() => {
+    stepRef.current = { hour: stepHour, minute: stepMinute }
+  })
+
   useEffect(() => {
     const hourEl = hourRef.current!
     const minEl = minuteRef.current!
 
     const handleHourWheel = (e: WheelEvent): void => {
       e.preventDefault()
-      const s = stateRef.current
-      if (s.use24h) {
-        onChangeRef.current(
-          emitMilitary(
-            e.deltaY < 0 ? (s.hour === 23 ? 0 : s.hour + 1) : s.hour === 0 ? 23 : s.hour - 1,
-            s.minute,
-          ),
-        )
-      } else {
-        const next =
-          e.deltaY < 0 ? incrementHour12(s.hour, s.ampm) : decrementHour12(s.hour, s.ampm)
-        onChangeRef.current(to24h(next.hour, s.minute, next.ampm))
-      }
+      stepRef.current!.hour(e.deltaY < 0 ? 1 : -1)
     }
 
     const handleMinWheel = (e: WheelEvent): void => {
       e.preventDefault()
-      const s = stateRef.current
-      const nextMin =
-        e.deltaY < 0 ? (s.minute === 59 ? 0 : s.minute + 1) : s.minute === 0 ? 59 : s.minute - 1
-      onChangeRef.current(s.use24h ? emitMilitary(s.hour, nextMin) : to24h(s.hour, nextMin, s.ampm))
+      stepRef.current!.minute(e.deltaY < 0 ? 1 : -1)
     }
 
     hourEl.addEventListener('wheel', handleHourWheel, { passive: false })
@@ -212,35 +289,16 @@ export function TimeInput({
     }
   }, [])
 
-  function commitHour(): void {
-    const v = parseInt(hourStr, 10)
-    const s = stateRef.current
-    if (isNaN(v) || v < 0 || v > 23) {
-      setHourStr(s.use24h ? String(s.hour).padStart(2, '0') : String(s.hour))
-      return
-    }
-    if (s.use24h) {
-      onChangeRef.current(emitMilitary(v, s.minute))
-    } else {
-      // 0 → 12 AM, 1-12 → keep current AM/PM, 13-23 → PM
-      if (v === 0) {
-        onChangeRef.current(to24h(12, s.minute, 'AM'))
-      } else if (v <= 12) {
-        onChangeRef.current(to24h(v, s.minute, s.ampm))
-      } else {
-        onChangeRef.current(to24h(v - 12, s.minute, 'PM'))
-      }
-    }
-  }
-
-  function commitMinute(): void {
-    const v = parseInt(minuteStr, 10)
-    const s = stateRef.current
-    if (isNaN(v) || v < 0 || v > 59) {
-      setMinuteStr(String(s.minute).padStart(2, '0'))
-      return
-    }
-    onChangeRef.current(s.use24h ? emitMilitary(s.hour, v) : to24h(s.hour, v, s.ampm))
+  function handleKey(
+    e: React.KeyboardEvent,
+    stepBy: (step: Step) => void,
+    commit: () => void,
+  ): void {
+    if (e.key === 'Enter') commit()
+    const step = keyStep(e)
+    if (step === undefined) return
+    e.preventDefault()
+    stepBy(step)
   }
 
   return (
@@ -281,17 +339,10 @@ export function TimeInput({
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           disabled={disabled}
-          onChange={(e) => setHourStr(e.target.value)}
-          onFocus={() => {
-            hourFocused.current = true
-          }}
-          onBlur={() => {
-            hourFocused.current = false
-            commitHour()
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commitHour()
-          }}
+          onChange={(e) => setHourDraft({ text: e.target.value, typed: true })}
+          onFocus={() => setHourDraft({ text: hourText(hour, use24h), typed: false })}
+          onBlur={commitHour}
+          onKeyDown={(e) => handleKey(e, stepHour, commitHour)}
           className={numCls}
         />
         <button
@@ -346,17 +397,10 @@ export function TimeInput({
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           disabled={disabled}
-          onChange={(e) => setMinuteStr(e.target.value)}
-          onFocus={() => {
-            minuteFocused.current = true
-          }}
-          onBlur={() => {
-            minuteFocused.current = false
-            commitMinute()
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commitMinute()
-          }}
+          onChange={(e) => setMinuteDraft({ text: e.target.value, typed: true })}
+          onFocus={() => setMinuteDraft({ text: pad2(minute), typed: false })}
+          onBlur={commitMinute}
+          onKeyDown={(e) => handleKey(e, stepMinute, commitMinute)}
           className={numCls}
         />
         <button
