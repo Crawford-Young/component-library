@@ -7,12 +7,13 @@ import { cn } from '@/lib/utils'
 
 const Tabs = TabsPrimitive.Root
 
-// Wraps, and grows, when the tabs do not fit on one row.
-const tabsListVariants = cva('inline-flex flex-wrap items-center', {
+// Wraps, and grows, when the tabs do not fit on one row; a list set to scroll stays on one.
+const tabsListVariants = cva('inline-flex flex-wrap items-center [&.overflow-x-auto]:flex-nowrap', {
   variants: {
     variant: {
       default: 'h-auto min-h-10 w-full border-b border-border gap-0',
-      pills: 'h-auto min-h-10 rounded-lg bg-muted p-1 gap-1',
+      // 2px above and below: the 36px triggers make a 40px list.
+      pills: 'h-auto min-h-10 rounded-lg bg-muted px-1 py-0.5 gap-1',
     },
   },
   defaultVariants: { variant: 'default' },

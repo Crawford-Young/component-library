@@ -122,7 +122,7 @@ export function BrandSplash({
             <span
               data-possessive="true"
               aria-hidden={!isSignal}
-              className="absolute left-full top-0 motion-reduce:opacity-100! motion-safe:transition-opacity motion-safe:duration-base motion-safe:ease-out"
+              className="absolute left-full top-0 whitespace-nowrap motion-reduce:opacity-100! motion-safe:transition-opacity motion-safe:duration-base motion-safe:ease-out"
               style={{ opacity: isSignal ? 1 : 0 }}
             >
               {"'s"}
