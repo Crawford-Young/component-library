@@ -13,7 +13,7 @@ type Story = StoryObj<typeof TabsList>
 
 export const Default: Story = {
   render: () => (
-    <Tabs defaultValue="overview" className="w-[400px] max-w-[calc(100vw-2rem)]">
+    <Tabs defaultValue="overview" className="w-[400px]">
       <TabsList>
         <TabsTrigger value="overview">Overview</TabsTrigger>
         <TabsTrigger value="analytics">Analytics</TabsTrigger>
@@ -34,7 +34,7 @@ export const Default: Story = {
 
 export const Pills: Story = {
   render: () => (
-    <Tabs defaultValue="day" className="w-[400px] max-w-[calc(100vw-2rem)]">
+    <Tabs defaultValue="day" className="w-[400px]">
       <TabsList variant="pills">
         <TabsTrigger value="day" variant="pills">
           Day

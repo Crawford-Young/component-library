@@ -228,3 +228,20 @@ for (const side of ['top', 'bottom'] as const) {
     expect(child.height).toBeCloseTo(DESKTOP.height / 3 - child.padding, 0)
   })
 }
+
+test('ActionConfirmCard: unanswered cards in a scroller do not make the page scroll', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openStory(page, 'ui-actionconfirmcard--pending')
+  const extra = await page.evaluate(() => {
+    const card = document.querySelector('[role=status]')!.closest('.rounded-lg')!.outerHTML
+    document.body.innerHTML = `<div style="display:flex;flex-direction:column;height:100dvh"><main style="flex:1;min-height:0;overflow-y:auto">${card.repeat(20)}</main></div>`
+    document.body.style.padding = '0'
+    document.body.style.margin = '0'
+    document.body.style.display = 'block'
+    const { scrollHeight, clientHeight } = document.documentElement
+    return scrollHeight - clientHeight
+  })
+  expect(extra).toBe(0)
+})

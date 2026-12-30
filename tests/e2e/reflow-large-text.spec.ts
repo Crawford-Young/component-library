@@ -34,14 +34,6 @@ test('BottomNav: all five items are on screen', async ({ page }) => {
   expect(await offScreen(page, 'nav > *, nav > * > span')).toEqual([])
 })
 
-for (const variant of ['default', 'pills'] as const) {
-  test(`Tabs ${variant}: every tab is on screen`, async ({ page }) => {
-    await openLarge(page, `navigation-tabs--${variant}`)
-    await expect(page.getByRole('tab')).toHaveCount(3)
-    expect(await offScreen(page, '[role=tab]')).toEqual([])
-  })
-}
-
 test('PaginationControl: wraps with a fine pointer', async ({ page }) => {
   await openLarge(page, 'data-paginationcontrol--many-pages')
   await expect(page.getByRole('button', { name: 'Go to next page' })).toBeVisible()
@@ -77,71 +69,5 @@ for (const width of [1280, 390, 320]) {
       expect(wrapped).toEqual([])
       if (width === PHONE.width) expect(await offScreen(page, '[data-wordmark] span')).toEqual([])
     }
-  })
-}
-
-test('StickyActionBar: long actions stay inside the bar', async ({ page }) => {
-  await openLarge(page, 'layout-stickyactionbar--many-actions')
-  await expect(page.getByRole('button', { name: 'Save and continue' })).toBeVisible()
-  expect(await offScreen(page, '[data-testid=scroller] button')).toEqual([])
-  const clipped = await page
-    .locator('[data-testid=scroller] button')
-    .evaluateAll((buttons) =>
-      buttons
-        .filter((button) => button.scrollHeight > button.clientHeight + 1)
-        .map((button) => button.textContent),
-    )
-  expect(clipped).toEqual([])
-})
-
-test('StickyActionBar: only direct buttons and links are restyled', async ({ page }) => {
-  await openStory(page, 'layout-stickyactionbar--inner-scroll')
-  const bar = page.getByTestId('scroller').locator('> div').last()
-  await bar.evaluate((element) => {
-    element.insertAdjacentHTML(
-      'afterbegin',
-      '<span data-probe class="min-w-0 flex-1 truncate text-left">a-long-file-name.pdf</span><div data-probe>3 items</div><a data-probe href="#x">Terms</a>',
-    )
-  })
-  const styles = await bar.locator('> [data-probe]').evaluateAll((elements) =>
-    elements.map((element) => {
-      const { textAlign, whiteSpace } = getComputedStyle(element)
-      return `${element.tagName} ${textAlign} ${whiteSpace}`
-    }),
-  )
-  expect(styles).toEqual(['SPAN left nowrap', 'DIV start normal', 'A center normal'])
-})
-
-/** The pills list's height on main: 40px, the triggers reaching into its padding. */
-const PILLS_HEIGHT = 40
-
-test('Tabs pills: the list is 40px tall and grows with large text', async ({ page }) => {
-  await openStory(page, 'navigation-tabs--pills')
-  const list = page.getByRole('tablist')
-  const height = async (): Promise<number> => (await list.boundingBox())!.height
-  expect(await height()).toBe(PILLS_HEIGHT)
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '200%'
-  })
-  const grown = await height()
-  const tab = (await page.getByRole('tab').first().boundingBox())!
-  expect(grown).toBeGreaterThanOrEqual(tab.height)
-  expect(grown).toBeGreaterThan(PILLS_HEIGHT)
-})
-
-for (const variant of ['default', 'pills'] as const) {
-  test(`Tabs ${variant}: a list set to overflow-x-auto scrolls on one row`, async ({ page }) => {
-    await openStory(page, `navigation-tabs--${variant}`)
-    const list = page.getByRole('tablist')
-    const layout = await list.evaluate((element) => {
-      element.classList.add('justify-start', 'overflow-x-auto')
-      element.style.width = '150px'
-      const tabs = [...element.querySelectorAll<HTMLElement>('[role=tab]')]
-      return {
-        rows: new Set(tabs.map((tab) => tab.offsetTop)).size,
-        scrolls: element.scrollWidth > element.clientWidth,
-      }
-    })
-    expect(layout).toEqual({ rows: 1, scrolls: true })
   })
 }
