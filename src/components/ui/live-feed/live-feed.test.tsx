@@ -274,10 +274,54 @@ describe('LiveFeed', () => {
     expect(backToLive()).not.toBeInTheDocument()
   })
 
-  it('counts a small scroll up within the threshold as still at the end', () => {
+  // Firefox animates a wheel scroll, so its first events are only a few px above the end.
+  it('stops following on the first upward step, even within the threshold', () => {
+    scrollable()
+    const onFollowChange = vi.fn()
+    const { rerender } = render(<Feed count={20} onFollowChange={onFollowChange} />)
+    userScrollTo(797)
+    expect(onFollowChange).toHaveBeenLastCalledWith(false)
+    // The rest of the same gesture, still within the threshold, does not resume.
+    userScrollTo(790)
+    expect(onFollowChange).toHaveBeenCalledOnce()
+    metrics.scrollHeight = 1040
+    rerender(<Feed count={21} onFollowChange={onFollowChange} />)
+    expect(metrics.scrollTop).toBe(790)
+  })
+
+  it('resumes on a downward scroll that arrives within the threshold, not on a sideways one', () => {
     scrollable()
     render(<Feed count={20} threshold={40} />)
+    userScrollTo(700)
     userScrollTo(770)
+    expect(backToLive()).not.toBeInTheDocument()
+    userScrollTo(765)
+    userScrollTo(765) // a horizontal scroll: no vertical movement
+    expect(backToLive()).toBeInTheDocument()
+  })
+
+  it('keeps following when shrinking content pulls the log up with it at the end', () => {
+    scrollable()
+    render(<Feed count={20} />)
+    metrics.scrollHeight = 960 // the browser clamps scrollTop to the new end
+    userScrollTo(760)
+    expect(backToLive()).not.toBeInTheDocument()
+  })
+
+  it('does not read its own jump to a shorter end as the viewer scrolling up', () => {
+    scrollable()
+    const { rerender } = render(<Feed count={20} />)
+    // A browser reports the jump later, by when the content may have grown again.
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value: () => {
+        metrics.scrollTop = 760
+      },
+    })
+    metrics.scrollHeight = 960 // old items trimmed
+    rerender(<Feed count={19} />)
+    metrics.scrollHeight = 1000 // e.g. an image loaded
+    fireEvent.scroll(screen.getByRole('log'))
     expect(backToLive()).not.toBeInTheDocument()
   })
 

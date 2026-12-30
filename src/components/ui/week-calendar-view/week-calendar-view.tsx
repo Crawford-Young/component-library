@@ -697,7 +697,8 @@ function AllDayRow({
                     key={pieceKey(evt)}
                     type="button"
                     className={cn(
-                      'mb-0.5 block w-full cursor-pointer truncate text-left [@media(pointer:coarse)]:min-h-11',
+                      // `relative` keeps the sr-only lock word inside the clip; loose, it scrolls the page.
+                      'relative mb-0.5 block w-full cursor-pointer truncate text-left [@media(pointer:coarse)]:min-h-11',
                       FOCUS_BANDS,
                       eventColorVariants({ color: evt.color }),
                     )}
@@ -711,7 +712,10 @@ function AllDayRow({
               return (
                 <div
                   key={pieceKey(evt)}
-                  className={cn('mb-0.5 truncate', eventColorVariants({ color: evt.color }))}
+                  className={cn(
+                    'relative mb-0.5 truncate',
+                    eventColorVariants({ color: evt.color }),
+                  )}
                   style={customColorStyle(evt.colorHex)}
                   aria-label={`${label}${lockedText}`}
                 >
