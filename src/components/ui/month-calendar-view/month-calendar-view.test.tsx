@@ -444,6 +444,16 @@ describe('MonthCalendarView selection', () => {
     expect(onSelectedEventIdsChange).not.toHaveBeenCalled()
   })
 
+  it.each(['Enter', ' '])('a held %j with a modifier toggles selection once', (key) => {
+    const onSelectedEventIdsChange = vi.fn()
+    setup({ onSelectedEventIdsChange })
+    const pill = screen.getByRole('button', { name: '9am Standup' })
+    fireEvent.keyDown(pill, { key, ctrlKey: true })
+    // Still prevented, so the auto-repeat raises no click either.
+    expect(fireEvent.keyDown(pill, { key, ctrlKey: true, repeat: true })).toBe(false)
+    expect(onSelectedEventIdsChange).toHaveBeenCalledTimes(1)
+  })
+
   describe('long press', () => {
     beforeEach(() => {
       vi.useFakeTimers({

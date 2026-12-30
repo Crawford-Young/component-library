@@ -179,7 +179,7 @@ function EventPill({
         if ((e.key === 'Enter' || e.key === ' ') && (e.ctrlKey || e.metaKey)) {
           // As on a week chip: preventing it also stops the click the key would raise.
           e.preventDefault()
-          onActivate(event, true)
+          if (!e.repeat) onActivate(event, true)
         }
       }}
       onContextMenu={(e) => {
