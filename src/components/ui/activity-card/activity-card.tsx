@@ -63,15 +63,19 @@ export function ActivityCard({
     <Card>
       <CardHeader
         className={cn(
-          'flex flex-row items-start justify-between gap-2 space-y-0 p-4',
+          'flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 p-4',
           headerFollowed && 'pb-3',
         )}
       >
-        <div className="flex items-center gap-2">
+        {/* Basis 0: the badges drop to their own row only once the longest title word and they
+            no longer fit side by side, not as soon as a long title would wrap. */}
+        <div className="flex max-w-full flex-1 items-center gap-2">
           <TypeIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="font-semibold leading-tight text-card-foreground">{title}</span>
+          <span className="min-w-0 break-words font-semibold leading-tight text-card-foreground">
+            {title}
+          </span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
           {streak !== undefined && <StreakBadge streak={streak} />}
           <Badge variant="secondary" className="text-xs">
             {status}
