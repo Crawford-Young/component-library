@@ -174,8 +174,13 @@ function EventPill({
         selected && ['ring-2 ring-ring ring-offset-1 ring-offset-background', SELECTED_PILL_FORCED],
       )}
       style={customColorStyle(event.colorHex)}
-      onKeyDown={() => {
+      onKeyDown={(e) => {
         longPressFired.current = false
+        if ((e.key === 'Enter' || e.key === ' ') && (e.ctrlKey || e.metaKey)) {
+          // As on a week chip: preventing it also stops the click the key would raise.
+          e.preventDefault()
+          if (!e.repeat) onActivate(event, true)
+        }
       }}
       onContextMenu={(e) => {
         // Also while the press is pending: Android can raise it before the timer (#314).
@@ -222,7 +227,7 @@ function EventPill({
  * Google-Calendar-style month grid. Controlled by `date`; the app renders the title, prev/next and
  * view switcher. Day membership is always derived from parsed `Date` local getters.
  *
- * Selection (Ctrl/Cmd+click, long-press on touch, plain click while a selection exists) feeds the
+ * Selection (Ctrl/Cmd+click, Ctrl/Cmd+Enter or Space, long-press on touch, plain click while a selection exists) feeds the
  * `selectionToolbar` slot; its actions update local optimistic state and fan out to
  * `onEventMove` / `onEventDelete` / `onEventEdit`. Locked events are skipped unless
  * `confirmLockedChange` approves the change.
@@ -437,7 +442,7 @@ export const MonthCalendarView = React.forwardRef<HTMLDivElement, MonthCalendarV
                       aria-label={label}
                       aria-current={key === todayKey ? 'date' : undefined}
                       className={cn(
-                        'flex size-6 shrink-0 items-center justify-center self-start rounded-full text-xs',
+                        'flex size-6 max-w-full shrink-0 items-center justify-center self-start rounded-full text-xs',
                         key === todayKey
                           ? `bg-primary font-semibold text-primary-foreground forced-colors:border-2 forced-colors:border-[color:CanvasText] forced-colors:focus-visible:outline-offset-0 forced-colors:focus-visible:outline-[color:Highlight] ${FOCUS_BANDS}`
                           : cn(
