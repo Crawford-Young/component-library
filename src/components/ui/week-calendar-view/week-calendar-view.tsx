@@ -1847,6 +1847,12 @@ export function WeekCalendarView({
     return pieceSource(evt).key
   }
 
+  // A second finger's long press must not select, and shift the grid, under a drag still held.
+  function handleSelectToggle(id: string): void {
+    if (dragMode.type !== 'idle' && activePointerRef.current !== null) return
+    toggleSelection(id)
+  }
+
   // The chip props a grid chip and a listed hidden chip (#371) share: selection, and the popover's
   // actions, on a recurrence instance's base event and never on an overnight continuation.
   function chipActions(evt: CalendarEvent): ListedChipProps {
@@ -1854,7 +1860,7 @@ export function WeekCalendarView({
     return {
       use24h,
       selected: selection.isSelected(originalId),
-      onSelectToggle: selectionEnabled ? () => toggleSelection(originalId) : undefined,
+      onSelectToggle: selectionEnabled ? () => handleSelectToggle(originalId) : undefined,
       // By event, not by id: a deleted event's id can outlive it in `selectedIds`.
       tapToSelect: selectedEvents.length > 0 && canChangeSelection,
       onClick:

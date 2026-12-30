@@ -2065,6 +2065,36 @@ describe('touch gestures', () => {
       expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
     })
 
+    it('does not select another event by long press while a move is held', () => {
+      useFakeClock()
+      const other = { ...EVENT, id: 'other', title: 'Other' }
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT, other]}
+          onEventMove={vi.fn()}
+          selectionToolbar={() => <span>picked</span>}
+        />,
+      )
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      const second = screen.getByRole('button', { name: /^Other/ })
+      const longPress = (): void => {
+        fireEvent.pointerDown(second, OTHER)
+        act(() => vi.advanceTimersByTime(600))
+        fireEvent.pointerUp(second, OTHER)
+      }
+      fireEvent.pointerDown(chip(), DOWN)
+      hold()
+      fireEvent.pointerMove(chip(), UP)
+      longPress()
+      expect(screen.queryByText('picked')).not.toBeInTheDocument()
+      expect(ghostCount()).toBe(1)
+
+      fireEvent.pointerUp(chip(), UP)
+      longPress()
+      expect(screen.getByText('picked')).toBeInTheDocument()
+    })
+
     it('leaves a pending hold pending', () => {
       useFakeClock()
       renderView()

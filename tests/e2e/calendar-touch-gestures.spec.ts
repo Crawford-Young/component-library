@@ -286,6 +286,35 @@ test.describe('week grid touch gestures', () => {
     await expect(toolbar).toContainText('2 selected')
   })
 
+  test("a second finger's long press on another event does not select mid-drag", async ({
+    page,
+  }) => {
+    const cdp = await open(page, SELECTION)
+    await wire(page, SELECTION, ['onEventMove', 'onEventResize'])
+    const first = page.getByRole('button', { name: /^Planning/ })
+    await midViewport(first)
+    const hour = (await cell(page, 0, 0).boundingBox())!.height
+    const from = await centreOf(first)
+    const other = await centreOf(
+      page.locator('[data-chip-layer] button[aria-haspopup]:not(:has-text("Planning"))').first(),
+    )
+    const moved = { x: from.x, y: from.y + hour, id: 1 }
+
+    await touch(cdp, 'touchStart', { ...from, id: 1 })
+    await page.waitForTimeout(DRAG_HOLD_MS)
+    await touch(cdp, 'touchMove', moved)
+    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
+    await touch(cdp, 'touchStart', moved, { ...other, id: 2 })
+    await page.waitForTimeout(LONG_PRESS_MS)
+    await touch(cdp, 'touchEnd', { ...other, id: 2 })
+    await page.waitForTimeout(SETTLE_MS)
+
+    await expect(page.getByRole('toolbar', { name: 'Selected events' })).toHaveCount(0)
+    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
+    await touch(cdp, 'touchEnd')
+    expect((await first.boundingBox())!.y).toBeGreaterThan(from.y)
+  })
+
   for (const [where, at] of [
     ['middle', 0.5],
     ['bottom strip', 0.85],
