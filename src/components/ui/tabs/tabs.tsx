@@ -7,11 +7,12 @@ import { cn } from '@/lib/utils'
 
 const Tabs = TabsPrimitive.Root
 
-const tabsListVariants = cva('inline-flex items-center', {
+// Wraps, and grows, when the tabs do not fit on one row.
+const tabsListVariants = cva('inline-flex flex-wrap items-center', {
   variants: {
     variant: {
-      default: 'h-10 w-full border-b border-border gap-0',
-      pills: 'h-10 rounded-lg bg-muted p-1 gap-1',
+      default: 'h-auto min-h-10 w-full border-b border-border gap-0',
+      pills: 'h-auto min-h-10 rounded-lg bg-muted p-1 gap-1',
     },
   },
   defaultVariants: { variant: 'default' },

@@ -106,14 +106,15 @@ export function BrandSplash({
       <div
         data-wordmark="true"
         style={handoffName !== undefined ? { viewTransitionName: handoffName } : undefined}
-        className="flex select-none items-center text-7xl font-bold tracking-[-0.04em] text-foreground motion-safe:animate-brand-enter"
+        className="flex max-w-full select-none flex-wrap items-center justify-center text-[length:min(4.5rem,18vw)] leading-none font-bold tracking-[-0.04em] [overflow-wrap:anywhere] text-foreground motion-safe:animate-brand-enter"
       >
         {/* motion-reduce: apart in CSS too, so server markup is right before hydration */}
         <span
           className={cn(
-            'relative inline-block motion-reduce:-translate-x-8',
+            // On a narrow phone the halves part by less, or the wordmark leaves the screen.
+            'relative inline-block motion-reduce:-translate-x-8 max-[400px]:motion-reduce:-translate-x-[8vw]',
             slide,
-            isSplit && '-translate-x-8',
+            isSplit && '-translate-x-8 max-[400px]:-translate-x-[8vw]',
           )}
         >
           <span>{left}</span>
@@ -130,12 +131,12 @@ export function BrandSplash({
         </span>
         <span
           className={cn(
-            'inline-block motion-reduce:translate-x-8',
+            'inline-block motion-reduce:translate-x-8 max-[400px]:motion-reduce:translate-x-[8vw]',
             slide,
-            isSplit && 'translate-x-8',
+            isSplit && 'translate-x-8 max-[400px]:translate-x-[8vw]',
             isSignal &&
               signal === 'glow' &&
-              'text-accent drop-shadow-[0_0_20px_rgb(var(--accent)/0.8)]',
+              'text-accent-text drop-shadow-[0_0_20px_rgb(var(--accent)/0.8)]',
             isSignal &&
               signal === 'dim' &&
               'opacity-40 motion-safe:transition-opacity motion-safe:duration-base motion-safe:ease-out',

@@ -10,7 +10,8 @@ export type StickyActionBarProps = React.HTMLAttributes<HTMLDivElement>
  * page. The page needs `viewport-fit=cover` for `env(safe-area-inset-bottom)` to be non-zero (Next:
  * `export const viewport = { viewportFit: 'cover' }`).
  *
- * Actions that do not fit on one row wrap onto the next, so the bar grows taller.
+ * Actions that do not fit on one row wrap onto the next, so the bar grows taller. An action wider
+ * than the bar wraps its label.
  *
  * Focus Not Obscured (WCAG 2.4.11): the bar covers the last rows of the scroller, so a focused
  * field can land behind it. Put `scroll-padding-bottom` on the scroll container (or on `html` when
@@ -35,6 +36,8 @@ export const StickyActionBar = React.forwardRef<HTMLDivElement, StickyActionBarP
       ref={ref}
       className={cn(
         'sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+        // An action wider than the bar (large text on a narrow phone) wraps its own label.
+        '[&>*]:max-w-full [&>*]:whitespace-normal [&>*]:text-center',
         className,
       )}
       {...props}
