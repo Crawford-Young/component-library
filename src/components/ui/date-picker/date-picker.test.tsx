@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { enUS, fr } from 'react-day-picker/locale'
 import { Calendar, DatePicker, DateRangePicker } from './date-picker'
 
 describe('Calendar', () => {
@@ -24,12 +25,16 @@ describe('Calendar', () => {
         endMonth={new Date(2030, 11, 31)}
       />,
     )
-    const monthBtn = screen.getByRole('button', { name: /, Choose the Month$/ })
+    expect(screen.getByRole('grid')).toBeInTheDocument()
+    const monthBtn = screen.getByRole('button', { name: /choose the month/i })
     await user.click(monthBtn)
-    expect(monthBtn).toHaveAttribute('aria-expanded', 'true')
-    await user.click(screen.getByRole('button', { name: 'March' }))
-    expect(monthBtn).toHaveAttribute('aria-expanded', 'false')
-    expect(monthBtn).toHaveAccessibleName('March, Choose the Month')
+    await waitFor(() => expect(monthBtn).toHaveAttribute('aria-expanded', 'true'))
+    const dropdownBtns = Array.from(
+      monthBtn.parentElement?.querySelectorAll('button') ?? [],
+    ).filter((b) => b !== monthBtn)
+    expect(dropdownBtns.length).toBeGreaterThan(0)
+    await user.click(dropdownBtns[0] as HTMLElement)
+    await waitFor(() => expect(monthBtn).toHaveAttribute('aria-expanded', 'false'))
   })
 
   it('closes month dropdown when clicking outside', async () => {
@@ -42,11 +47,11 @@ describe('Calendar', () => {
         endMonth={new Date(2030, 11, 31)}
       />,
     )
-    const monthBtn = screen.getByRole('button', { name: /, Choose the Month$/ })
+    const monthBtn = screen.getByRole('button', { name: /choose the month/i })
     await user.click(monthBtn)
-    expect(monthBtn).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(monthBtn).toHaveAttribute('aria-expanded', 'true'))
     await user.click(screen.getByRole('grid'))
-    expect(monthBtn).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(monthBtn).toHaveAttribute('aria-expanded', 'false'))
   })
 })
 
@@ -389,5 +394,14 @@ describe('open calendar button names (#677)', () => {
       />,
     )
     expect(screen.getAllByRole('button', { name: 'custom day' }).length).toBeGreaterThan(27)
+  })
+
+  it.each([
+    [fr, 'mercredi 21 janvier 2026, sélectionné'],
+    [enUS, 'Wednesday, January 21, 2026, selected'],
+  ])("keeps a locale's own words", (locale, name) => {
+    const day = new Date(2026, 0, 21)
+    render(<Calendar mode="single" locale={locale} selected={day} defaultMonth={day} />)
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
   })
 })

@@ -119,24 +119,29 @@ const CalendarDropdown = ({
 }
 
 /**
- * react-day-picker's day name without the English ordinal: "January 21st" does not contain the "21"
- * the button shows as a word, which breaks speech input (WCAG 2.5.3).
+ * The day name (the locale's own when it brings one) without the English ordinal: "January 21st"
+ * does not contain the "21" the button shows as a word, which breaks speech input (WCAG 2.5.3).
  */
-const dayButtonName: typeof labelDayButton = (...args) =>
-  labelDayButton(...args).replace(/(\d)(?:st|nd|rd|th)\b/, '$1')
+const dayButtonName = (locale: CalendarProps['locale']): typeof labelDayButton => {
+  const own = locale?.labels?.labelDayButton
+  const name = typeof own === 'function' ? own : labelDayButton
+  return (...args) => name(...args).replace(/(\d)(?:st|nd|rd|th)\b/, '$1')
+}
 
 const Calendar = ({
   className,
   classNames,
   components,
   labels,
+  locale,
   showOutsideDays = true,
   ...props
 }: CalendarProps) => (
   <DayPicker
     showOutsideDays={showOutsideDays}
     navLayout="around"
-    labels={{ labelDayButton: dayButtonName, ...labels }}
+    locale={locale}
+    labels={{ labelDayButton: dayButtonName(locale), ...labels }}
     className={cn('p-3', className)}
     classNames={{
       months: 'flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0',
