@@ -190,6 +190,10 @@ Calendar.displayName = 'Calendar'
 
 // ─── DatePicker ───────────────────────────────────────────────────────────────
 
+/** Never larger than the room Radix measured beside the trigger; the rest scrolls. */
+const PICKER_CONTENT =
+  'w-auto max-h-[var(--radix-popover-content-available-height)] max-w-[var(--radix-popover-content-available-width)] overflow-auto p-0'
+
 export interface DatePickerTriggerContext {
   readonly id?: string
   readonly value?: Date
@@ -263,7 +267,7 @@ const DatePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent aria-label="Choose a date" className="w-auto p-0" align="center">
+      <PopoverContent aria-label="Choose a date" className={PICKER_CONTENT} align="center">
         <Calendar
           mode="single"
           selected={value}
@@ -360,7 +364,7 @@ const DateRangePicker = ({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent aria-label="Choose a date range" className="w-auto p-0" align="center">
+      <PopoverContent aria-label="Choose a date range" className={PICKER_CONTENT} align="center">
         <Calendar
           mode="range"
           selected={value}
