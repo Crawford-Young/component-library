@@ -33,6 +33,10 @@ import {
 } from '@/components/ui/calendar-event-chip'
 import { EMOJI_FIRST } from '@/components/ui/calendar-event-chip/calendar-event-chip'
 import {
+  armClickGuard,
+  CLICK_GUARD_EXPIRY_MS,
+} from '@/components/ui/calendar-event-chip/click-guard'
+import {
   ChipContinuesAllDayContext,
   type ChipContinuation,
 } from '@/components/ui/calendar-event-chip/continues-all-day'
@@ -171,16 +175,20 @@ export interface WeekCalendarViewProps {
    * 48px from its start, with |dx| > 1.5 × |dy|, steps `dayCount` days (left = next, right =
    * previous) and fires `onDateChange` with `'next'` / `'prev'`.
    *
-   * While active, cells and the header row are `touch-action: pan-y`, so a phone still scrolls
-   * the hour grid vertically, and a touch drag-create needs a 250ms hold first: moving more than
-   * 10px before the hold, or lifting early, cancels the pending create. Once the hold arms the
-   * create, a non-passive `touchmove` listener calls `preventDefault` so the drag keeps creating
-   * instead of scrolling, and that gesture is never judged as a swipe. Mouse and pen presses
-   * still create immediately.
+   * While active, cells, the header row and the chip layer are `touch-action: pan-y`, so a phone
+   * still scrolls the hour grid vertically, and a swipe may start on an event.
+   *
+   * Unless this is `false`, a touch drag-create needs a 250ms hold first (every `dayCount`), and
+   * so does a touch drag-move of an event: moving more than 10px before the hold, or lifting
+   * early, cancels it, so the gesture scrolls or swipes. Once the hold arms, a non-passive
+   * `touchmove` listener calls `preventDefault` so the drag keeps drawing or moving, and that
+   * gesture is never judged as a swipe. A tap creates on the 7-day week only. Mouse and pen
+   * presses still create and move immediately; touch resize needs no hold.
    *
    * `false` turns swipe off; with `onEventCreate` set the cells then become
    * `touch-action: none`, so a touch drag creates immediately (at the cost of grid scrolling
-   * starting on a cell). The default 7-day week sets no `touch-action` at all.
+   * starting on a cell). Moving an event still takes the hold. The default 7-day week sets no
+   * `touch-action` on its cells.
    */
   readonly swipeNavigation?: boolean
   /**
@@ -189,7 +197,8 @@ export interface WeekCalendarViewProps {
    * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space
    * and a 500ms touch long-press, and on every touch tap on a timed event while a selection exists
    * (not with fixed ids and no `onSelectedEventIdsChange`: a tap then opens the event as before); a recurrence or
-   * overnight-overflow instance selects its base event id. Escape and a press on an empty grid cell clear the selection.
+   * overnight-overflow instance selects its base event id. Escape, a tap or click on an empty grid cell, and a drag-create clear the selection
+   * (when the gesture ends; a touch scroll or swipe keeps it).
    *
    * Dragging a selected event while two or more are selected moves every selected event by the
    * same local-day and wall-clock-minute delta, one `onEventMove` each. Locked ones stay put unless
@@ -1053,6 +1062,8 @@ const SWIPE_AXIS_RATIO = 1.5
 const TOUCH_HOLD_MS = 250
 /** Finger travel (px) before the hold that cancels a pending touch create. */
 const TOUCH_HOLD_SLOP_PX = 10
+/** A held chip moves only past the chip's 8px long-press slop, so wobble never drags it. */
+const TOUCH_MOVE_MIN_PX = 9
 
 function isProductionEnv(): boolean {
   return (
@@ -1200,11 +1211,13 @@ interface PendingCreate {
 /**
  * A move-drag that has been armed on pointerdown but not yet engaged. `engage`
  * transitions the drag state machine into `moving`; it is only invoked once the
- * pointer travels past `DRAG_SLOP_PX` from the recorded origin.
+ * pointer travels `minPx` from the recorded origin.
  */
 interface PendingDrag {
   readonly originX: number
   readonly originY: number
+  /** Travel (px) that turns the press into a drag. */
+  readonly minPx: number
   readonly engage: () => void
 }
 
@@ -1215,9 +1228,17 @@ interface TouchOrigin {
   readonly y: number
 }
 
-/** A touch create waiting out `TOUCH_HOLD_MS`. */
-interface PendingTouchCreate extends TouchOrigin {
+/** A touch create or move waiting out `TOUCH_HOLD_MS`. */
+interface PendingTouchHold extends TouchOrigin {
   readonly timer: ReturnType<typeof setTimeout>
+  /** A lift before the hold elapses, without having moved. */
+  readonly tap?: () => void
+}
+
+/** A press on an empty cell: it clears the selection when it ends, unless it was a scroll. */
+interface CellPress extends TouchOrigin {
+  readonly touch: boolean
+  moved: boolean
 }
 
 function formatDateISO(d: Date): string {
@@ -1446,27 +1467,44 @@ export function WeekCalendarView({
       ? 'none'
       : undefined
   const swipeOriginRef = React.useRef<TouchOrigin | null>(null)
-  const touchCreateRef = React.useRef<PendingTouchCreate | null>(null)
-  const touchCreateArmedRef = React.useRef(false)
+  const touchHoldRef = React.useRef<PendingTouchHold | null>(null)
+  const touchArmedRef = React.useRef(false)
+  const cellPressRef = React.useRef<CellPress | null>(null)
+  const pressPointerRef = React.useRef({ pointerId: 0, type: '' })
   // The pointer that began the current gesture (a primary press, or the first while none is held).
   const activePointerRef = React.useRef<number | null>(null)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
 
-  function cancelTouchCreate(): void {
-    if (touchCreateRef.current !== null) clearTimeout(touchCreateRef.current.timer)
-    touchCreateRef.current = null
+  function cancelTouchHold(): void {
+    if (touchHoldRef.current !== null) clearTimeout(touchHoldRef.current.timer)
+    touchHoldRef.current = null
+  }
+
+  // Touch waits out a hold before drawing or moving, so a scroll or swipe never does either.
+  function startTouchHold(press: TouchOrigin, arm: () => void, tap?: () => void): void {
+    cancelTouchHold()
+    touchHoldRef.current = {
+      ...press,
+      tap,
+      timer: setTimeout(() => {
+        touchHoldRef.current = null
+        touchArmedRef.current = true
+        swipeOriginRef.current = null
+        arm()
+      }, TOUCH_HOLD_MS),
+    }
   }
 
   React.useEffect(() => {
     const grid = gridRef.current!
-    // Non-passive so preventDefault can stop the page scrolling under an armed touch create.
+    // Non-passive so preventDefault can stop the page scrolling under an armed touch drag.
     function onTouchMove(e: TouchEvent): void {
-      if (touchCreateArmedRef.current) e.preventDefault()
+      if (touchArmedRef.current) e.preventDefault()
     }
     grid.addEventListener('touchmove', onTouchMove, { passive: false })
     return () => {
       grid.removeEventListener('touchmove', onTouchMove)
-      if (touchCreateRef.current !== null) clearTimeout(touchCreateRef.current.timer)
+      if (touchHoldRef.current !== null) clearTimeout(touchHoldRef.current.timer)
     }
   }, [])
 
@@ -1479,6 +1517,10 @@ export function WeekCalendarView({
       const active = activePointerRef.current
       if (active !== null && active !== e.pointerId) return
       pendingDragRef.current = null
+      cellPressRef.current = null
+      if (touchHoldRef.current !== null) clearTimeout(touchHoldRef.current.timer)
+      touchHoldRef.current = null
+      touchArmedRef.current = false
       // A pointerup dispatched on `window` itself has no Node target: leave the drag alone.
       if (e.target instanceof Node && !gridRef.current!.contains(e.target)) dragActions.reset()
     }
@@ -1514,33 +1556,36 @@ export function WeekCalendarView({
     if (active !== null && active !== e.pointerId) return
     activePointerRef.current = null
     swipeOriginRef.current = null
-    cancelTouchCreate()
-    touchCreateArmedRef.current = false
+    cancelTouchHold()
+    touchArmedRef.current = false
+    cellPressRef.current = null
     pendingDragRef.current = null
     dragActions.reset()
   }
 
   function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
-    clearSelection()
+    const press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+    cellPressRef.current = { ...press, touch: e.pointerType === 'touch', moved: false }
     startSwipe(e)
     if (onEventCreate === undefined) return
     const slot =
       (effectiveHourStart + hourIdx) * SLOTS_PER_HOUR +
       Math.floor((e.nativeEvent.offsetY / hourHeight) * SLOTS_PER_HOUR)
-    if (swipeActive && e.pointerType === 'touch') {
-      // Touch below 7 days: wait out the hold so a scroll or swipe never draws an event.
-      cancelTouchCreate()
-      touchCreateRef.current = {
-        pointerId: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        timer: setTimeout(() => {
-          touchCreateRef.current = null
-          touchCreateArmedRef.current = true
-          swipeOriginRef.current = null
-          dragActions.startCreate(dayIdx, slot)
-        }, TOUCH_HOLD_MS),
-      }
+    if (swipeNavigation && e.pointerType === 'touch') {
+      // A tap creates only on the full week; below 7 days it takes the hold, as before.
+      const tap = (): void =>
+        openPendingCreate({
+          startDayIdx: dayIdx,
+          currentDayIdx: dayIdx,
+          date: formatDateISO(days[dayIdx]),
+          startSlot: slot,
+          endSlot: slot + 1,
+        })
+      startTouchHold(
+        press,
+        () => dragActions.startCreate(dayIdx, slot),
+        swipeActive ? undefined : tap,
+      )
       return
     }
     dragActions.startCreate(dayIdx, slot)
@@ -2046,19 +2091,27 @@ export function WeekCalendarView({
         }
       }
     }
-    const touchPending = touchCreateRef.current
+    const cellPress = cellPressRef.current
+    if (
+      cellPress !== null &&
+      cellPress.pointerId === e.pointerId &&
+      Math.hypot(e.clientX - cellPress.x, e.clientY - cellPress.y) > TOUCH_HOLD_SLOP_PX
+    ) {
+      cellPress.moved = true
+    }
+    const touchPending = touchHoldRef.current
     if (
       touchPending !== null &&
       touchPending.pointerId === e.pointerId &&
       Math.hypot(e.clientX - touchPending.x, e.clientY - touchPending.y) > TOUCH_HOLD_SLOP_PX
     ) {
-      cancelTouchCreate()
+      cancelTouchHold()
     }
     const pending = pendingDragRef.current
     if (pending !== null) {
       const dx = e.clientX - pending.originX
       const dy = e.clientY - pending.originY
-      if (Math.hypot(dx, dy) < DRAG_SLOP_PX) return
+      if (Math.hypot(dx, dy) < pending.minPx) return
       pendingDragRef.current = null
       pending.engage()
     } else if (dragMode.type === 'idle') {
@@ -2071,8 +2124,24 @@ export function WeekCalendarView({
 
   function handleGridPointerUp(e: React.PointerEvent): void {
     setShrunk(null)
-    cancelTouchCreate()
-    touchCreateArmedRef.current = false
+    const hold = touchHoldRef.current
+    cancelTouchHold()
+    touchArmedRef.current = false
+    // Only now: clearing at the press would pull the toolbar, and the grid, from under the drag.
+    const cellPress = cellPressRef.current
+    cellPressRef.current = null
+    if (
+      cellPress !== null &&
+      cellPress.pointerId === e.pointerId &&
+      (dragMode.type === 'creating' || !cellPress.touch || !cellPress.moved)
+    ) {
+      // The grid moves up as the toolbar goes: a tap's click must not land on whatever follows.
+      if (selectionToolbar !== undefined && selectedIds.length > 0) {
+        setTimeout(armClickGuard(e.currentTarget.ownerDocument), CLICK_GUARD_EXPIRY_MS)
+      }
+      clearSelection()
+    }
+    if (hold !== null && hold.pointerId === e.pointerId) hold.tap?.()
     if (pendingDragRef.current !== null) {
       // Released without crossing the slop threshold → treat as a click, not a
       // move; the native click then opens the chip's popover.
@@ -2297,6 +2366,7 @@ export function WeekCalendarView({
         style={{ gridTemplateColumns }}
         onPointerDownCapture={(e) => {
           pressYRef.current = e.clientY
+          pressPointerRef.current = { pointerId: e.pointerId, type: e.pointerType }
         }}
         onPointerMove={handleGridPointerMove}
         onPointerUp={handleGridPointerUp}
@@ -2372,7 +2442,15 @@ export function WeekCalendarView({
                   among themselves but never paint over the ghosts, sleep band or time line
                   after this layer. It takes no pointer events, so a press between chips still
                   reaches the hour cells under it; each chip opts back in. */}
-              <div data-chip-layer="" className="pointer-events-none absolute inset-0 isolate">
+              <div
+                data-chip-layer=""
+                className="pointer-events-none absolute inset-0 isolate"
+                style={{ touchAction: swipeActive ? 'pan-y' : undefined }}
+                // A swipe may start on an event. The DOM check skips a chip's portalled popover.
+                onPointerDown={(e) => {
+                  if (e.currentTarget.contains(e.target as Node)) startSwipe(e)
+                }}
+              >
                 {summarySpan && (
                   <ContinuationSummary
                     day={day}
@@ -2494,9 +2572,12 @@ export function WeekCalendarView({
                                 // Arm the move but defer engagement until the pointer
                                 // crosses DRAG_SLOP_PX, so a stationary press stays a
                                 // click that opens the popover.
-                                pendingDragRef.current = {
+                                const { pointerId, type } = pressPointerRef.current
+                                const touch = type === 'touch'
+                                const drag: PendingDrag = {
                                   originX: clientX,
                                   originY: clientY,
+                                  minPx: touch ? TOUCH_MOVE_MIN_PX : DRAG_SLOP_PX,
                                   engage: () =>
                                     dragActions.startMove(
                                       baseEvent,
@@ -2506,6 +2587,13 @@ export function WeekCalendarView({
                                       isRecur,
                                     ),
                                 }
+                                if (!touch) {
+                                  pendingDragRef.current = drag
+                                  return
+                                }
+                                startTouchHold({ pointerId, x: clientX, y: clientY }, () => {
+                                  pendingDragRef.current = drag
+                                })
                               }
                             }
                       }

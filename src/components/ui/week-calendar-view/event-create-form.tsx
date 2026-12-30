@@ -80,6 +80,21 @@ function addDaysISO(dateStr: string, days: number): string {
 }
 
 /**
+ * A drawn range whose two wall-clock times are one instant or reversed (the start or end falls in
+ * the hour a spring-forward skips) would save as a zero-length event: end it the drawn duration
+ * after the start instead. The texts are offsetless, so reading them as UTC gives the drawn length.
+ */
+function keepDrawnDuration<T extends { start: string; end: string; allDay?: boolean }>(slot: T): T {
+  const drawn = Date.parse(`${slot.end}Z`) - Date.parse(`${slot.start}Z`)
+  const start = new Date(slot.start).getTime()
+  if (slot.allDay === true || drawn <= 0 || new Date(slot.end).getTime() > start) return slot
+  const end = new Date(start + drawn)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  const date = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`
+  return { ...slot, end: `${date}T${pad(end.getHours())}:${pad(end.getMinutes())}:00` }
+}
+
+/**
  * A Shift+drag create's one copy per covered day (#372), from the form's own payload for the first
  * day. The form writes `start` / `end` as offsetless local wall-clock text (`YYYY-MM-DDTHH:MM:SS`),
  * so each copy steps that text's date with `addDaysISO` and keeps its time. Stepping a parsed
@@ -95,17 +110,17 @@ export function fanOutCreate(
   payload: EventCreateSubmitPayload,
   dayCount: number,
 ): EventCreateSubmitPayload[] {
-  if (dayCount === 1) return [payload]
+  if (dayCount === 1) return [keepDrawnDuration(payload)]
   const [startDate, startTime] = payload.start.split('T')
   const [endDate, endTime] = payload.end.split('T')
   const endOffset = payload.allDay || endDate !== startDate ? 1 : 0
   return Array.from({ length: dayCount }, (_, i) => {
     const day = addDaysISO(startDate, i)
-    return {
+    return keepDrawnDuration({
       ...payload,
       start: `${day}T${startTime}`,
       end: `${addDaysISO(day, endOffset)}T${endTime}`,
-    }
+    })
   })
 }
 
@@ -269,7 +284,7 @@ export function EventCreateForm({
 
   function handleActivitySelect(value: string): void {
     if (value === NEW_ACTIVITY_VALUE) {
-      onCreateActivityRequest?.(computeSlotIso())
+      onCreateActivityRequest?.(keepDrawnDuration(computeSlotIso()))
       return
     }
     setActivitySelection(value)

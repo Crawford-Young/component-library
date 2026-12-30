@@ -2101,6 +2101,17 @@ describe('multi-select (company-ops#33)', () => {
     expect(fireEvent.click(trigger)).toBe(true)
   })
 
+  it('8px of finger wobble still long-presses', () => {
+    vi.useFakeTimers(TIMERS)
+    const onSelectToggle = vi.fn()
+    render(<CalendarEventChip event={event} style={style} onSelectToggle={onSelectToggle} />)
+    const trigger = screen.getByRole('button', { name: /team standup/i })
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(trigger, { pointerType: 'touch', clientX: 10, clientY: 18 })
+    act(() => vi.advanceTimersByTime(500))
+    expect(onSelectToggle).toHaveBeenCalledTimes(1)
+  })
+
   it('a touch that moves past the slop, lifts or is cancelled before 500ms does not toggle', () => {
     vi.useFakeTimers(TIMERS)
     const onSelectToggle = vi.fn()

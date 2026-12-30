@@ -1025,7 +1025,7 @@ export const Selection: Story = {
     docs: {
       description: {
         story:
-          'Multi-select is opt-in via `selectionToolbar`. Ctrl/Cmd+click chips (or long-press on touch, then tap other timed events) to select; the toolbar offers moves, delete and clear through the selection ctx. Escape or a press on an empty cell clears.',
+          'Multi-select is opt-in via `selectionToolbar`. Ctrl/Cmd+click chips (or long-press on touch, then tap other timed events) to select; the toolbar offers moves, delete and clear through the selection ctx. Escape, or a tap or click on an empty cell, clears.',
       },
     },
   },
@@ -1091,7 +1091,7 @@ export const TouchSwipe: Story = {
     docs: {
       description: {
         story:
-          'Phone-style 4-day view with the built-in nav hidden and `date` driven by the app. Swipe left / right on a day header or empty cell (touch) to step four days; the range above follows.',
+          'Phone-style 4-day view with the built-in nav hidden and `date` driven by the app. Swipe left / right on a day header, empty cell or event (touch) to step four days; the range above follows.',
       },
     },
   },

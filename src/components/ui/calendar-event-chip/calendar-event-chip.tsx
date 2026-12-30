@@ -227,7 +227,7 @@ export interface CalendarEventChipProps {
   readonly selected?: boolean
   /**
    * Opts the chip into multi-select. Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space, and a 500ms touch
-   * long-press (finger kept within 3px) fire this instead of opening the popover / `onClick`.
+   * long-press (finger kept within 8px) fire this instead of opening the popover / `onClick`.
    * Absent: those gestures behave exactly as before (Ctrl+click opens the popover).
    */
   readonly onSelectToggle?: (event: CalendarEvent) => void
@@ -256,8 +256,8 @@ const LONG_PRESS_MS = 500
 const CONTINUES_ALL_DAY = 'continues all day'
 /** The same, as its own line in the popover, over the whole event's range (#427). */
 const CONTINUES_ALL_DAY_LINE = 'Continues all day'
-/** Finger travel (px) that cancels a pending long-press; the view's drag slop. */
-const LONG_PRESS_SLOP_PX = 3
+/** Finger travel (px) that cancels a pending long-press; a resting finger wobbles this much. */
+const LONG_PRESS_SLOP_PX = 8
 
 interface PendingLongPress {
   readonly timer: ReturnType<typeof setTimeout>
@@ -1014,12 +1014,12 @@ export function CalendarEventChip({
                 <div
                   data-resize="start"
                   aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"
+                  className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize touch-none"
                 />
                 <div
                   data-resize="end"
                   aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
+                  className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize touch-none"
                 />
               </>
             )}
