@@ -284,7 +284,8 @@ export interface WeekCalendarViewProps {
    */
   readonly unlockLabel?: string
   /**
-   * Threads to each chip's `lockedLabel`: the word a locked event's accessible name carries.
+   * Threads to each chip's `lockedLabel`: the word a locked event's accessible name carries, all-day
+   * events included.
    * Default `"locked"`.
    */
   readonly lockedLabel?: string
@@ -643,6 +644,8 @@ interface AllDayRowProps {
   readonly pieceKey: (piece: CalendarEvent) => string
   /** Activates a piece the way a timed chip's `onClick` does; absent = inert, unfocusable chips. */
   readonly onPieceClick?: (piece: CalendarEvent) => void
+  /** The word a locked event's accessible name carries, as on a timed chip. */
+  readonly lockedLabel?: string
 }
 
 function AllDayRow({
@@ -651,6 +654,7 @@ function AllDayRow({
   gridTemplateColumns,
   pieceKey,
   onPieceClick,
+  lockedLabel = 'locked',
 }: AllDayRowProps): React.ReactElement {
   return (
     <div className="grid border-b" style={{ gridTemplateColumns }}>
@@ -663,6 +667,13 @@ function AllDayRow({
           <div key={i} className="border-r px-0.5 py-0.5 last:border-r-0">
             {dayEvents.map((evt) => {
               const label = evt.title || '(No title)'
+              const lockedText = evt.locked === true ? `, ${lockedLabel}` : ''
+              const content = (
+                <>
+                  {label}
+                  {lockedText !== '' && <span className="sr-only">{lockedText}</span>}
+                </>
+              )
               if (onPieceClick !== undefined) {
                 // A native button: Enter / Space activate it, and its name is the visible title. Inset
                 // calendar focus bands, as on timed chips: the cell clips and the next chip abuts.
@@ -679,7 +690,7 @@ function AllDayRow({
                     style={customColorStyle(evt.colorHex)}
                     onClick={() => onPieceClick(evt)}
                   >
-                    {label}
+                    {content}
                   </button>
                 )
               }
@@ -688,9 +699,9 @@ function AllDayRow({
                   key={pieceKey(evt)}
                   className={cn('mb-0.5 truncate', eventColorVariants({ color: evt.color }))}
                   style={customColorStyle(evt.colorHex)}
-                  aria-label={label}
+                  aria-label={`${label}${lockedText}`}
                 >
-                  {label}
+                  {content}
                 </div>
               )
             })}
@@ -2261,6 +2272,7 @@ export function WeekCalendarView({
           onPieceClick={
             onEventClick === undefined ? undefined : (piece) => chipActions(piece).onClick!(piece)
           }
+          lockedLabel={lockedLabel}
         />
       )}
 

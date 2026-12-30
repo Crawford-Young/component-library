@@ -66,8 +66,7 @@ const openMonthMenu = async (page: Page): Promise<void> => {
   await page.locator('#storybook-root button').first().click()
   await monthMenu(page).click()
 }
-const monthMenu = (page: Page): Locator =>
-  page.getByRole('button', { name: 'Choose the Month', exact: true })
+const monthMenu = (page: Page): Locator => page.getByRole('button', { name: /Choose the Month/ })
 
 const targets: readonly Target[] = [
   {

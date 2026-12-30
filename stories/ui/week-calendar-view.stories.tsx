@@ -152,6 +152,7 @@ export const AllDay: Story = {
         end: '2026-05-07T00:00:00',
         allDay: true,
         color: 'red',
+        locked: true,
       },
       { id: '1', title: 'Team standup', start: '2026-05-04T09:00:00', end: '2026-05-04T09:30:00' },
     ],

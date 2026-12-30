@@ -367,3 +367,39 @@ describe('opening month', () => {
     expect(shown()).toEqual(['November 2030', 'December 2030'])
   })
 })
+
+describe('open calendar button names (#677)', () => {
+  it('puts the visible day number, as drawn, in each day name', () => {
+    render(
+      <Calendar mode="single" selected={new Date(2025, 0, 21)} defaultMonth={new Date(2025, 0)} />,
+    )
+    expect(
+      screen.getByRole('button', { name: 'Tuesday, January 21, 2025, selected' }),
+    ).toHaveTextContent('21')
+    expect(screen.getByRole('button', { name: 'Wednesday, January 1, 2025' })).toBeInTheDocument()
+  })
+
+  it('starts the month and year button names with what they show', () => {
+    render(
+      <Calendar
+        captionLayout="dropdown"
+        defaultMonth={new Date(2025, 0)}
+        startMonth={new Date(2020, 0)}
+        endMonth={new Date(2030, 11)}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'January, Choose the Month' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2025, Choose the Year' })).toBeInTheDocument()
+  })
+
+  it('lets a caller replace the labels', () => {
+    render(
+      <Calendar
+        mode="single"
+        defaultMonth={new Date(2025, 0)}
+        labels={{ labelDayButton: () => 'custom day' }}
+      />,
+    )
+    expect(screen.getAllByRole('button', { name: 'custom day' }).length).toBeGreaterThan(27)
+  })
+})
