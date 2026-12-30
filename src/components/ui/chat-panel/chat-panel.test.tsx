@@ -349,6 +349,36 @@ describe('ChatPanel focus', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toHaveFocus()
   })
 
+  it('skips controls that are not rendered or not visible', async () => {
+    const user = userEvent.setup()
+    render(
+      <ChatPanel open onOpenChange={vi.fn()} title="Panel">
+        <input aria-label="Attachment" type="file" style={{ display: 'none' }} />
+        <button>Send</button>
+        <div style={{ display: 'none' }}>
+          <button>In a hidden parent</button>
+        </div>
+        <button style={{ visibility: 'hidden' }}>Invisible</button>
+      </ChatPanel>,
+    )
+    await user.tab()
+    expect(close()).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveFocus()
+    await user.tab()
+    expect(close()).toHaveFocus()
+  })
+
+  it('counts every control where checkVisibility is missing', async () => {
+    const user = userEvent.setup()
+    render(<Demo />)
+    await user.click(opener())
+    const send = screen.getByRole('button', { name: 'Send' })
+    Object.defineProperty(send, 'checkVisibility', { value: undefined })
+    await user.tab({ shift: true })
+    expect(send).toHaveFocus()
+  })
+
   it('brings Tab back into a modal panel after focus fell to the body', async () => {
     const user = userEvent.setup()
     render(<Demo />)

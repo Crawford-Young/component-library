@@ -12,8 +12,16 @@ function tabbable(panel: HTMLElement): HTMLElement[] {
     (element) =>
       element.tabIndex >= 0 &&
       !element.matches(':disabled, [type="hidden"]') &&
-      element.closest('[inert], [hidden]') === null,
+      element.closest('[inert], [hidden]') === null &&
+      isRendered(element),
   )
+}
+
+/** False under `display: none` or `visibility: hidden`; a browser without the check counts all. */
+function isRendered(element: HTMLElement): boolean {
+  if (typeof element.checkVisibility !== 'function') return true
+  // `checkVisibilityCSS` is the older name of `visibilityProperty`.
+  return element.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true })
 }
 
 /** Wraps Tab inside `panel`; focus in a portal outside it is left to the portal. */

@@ -140,3 +140,91 @@ test('Popover: fits the screen and scrolls at 200% text', async ({ page }) => {
     .toBe(true)
   await expectReachable(popover.getByText('This is the popover body content.'))
 })
+
+/** Room for a trigger low on the screen: less below it than above. */
+const LOW = { width: 800, height: 640 }
+
+/** Pins the story's trigger `top` px down the screen. */
+const pin = (trigger: Locator, top: number): Promise<void> =>
+  trigger.evaluate((element, y) => {
+    Object.assign(element.style, { position: 'fixed', top: `${y}px`, left: '40px' })
+  }, top)
+
+test('Combobox: after its list shrinks and grows again it returns to the roomier side', async ({
+  page,
+}) => {
+  await page.setViewportSize(LOW)
+  await openStory(page, 'menus-combobox--default')
+  const trigger = page.locator('#storybook-root button')
+  await pin(trigger, 470)
+  await trigger.click()
+  const popover = page.getByRole('dialog')
+  await expect(popover).toHaveAttribute('data-side', 'top')
+  const search = popover.getByRole('combobox')
+  await search.fill('zzz')
+  await expect(popover).toHaveAttribute('data-side', 'bottom')
+  await search.fill('')
+  await expect(popover).toHaveAttribute('data-side', 'top')
+  await expectReachable(popover.getByRole('option', { name: 'Astro' }))
+  expect(await scrollerCount(popover)).toBe(0)
+})
+
+/** Taller than the room below the trigger, shorter than the room above it. */
+const GROWTH_PX = 200
+
+for (const { name, story, open, content } of [
+  {
+    name: 'DropdownMenu',
+    story: 'menus-dropdownmenu--with-radio-items',
+    open: '#storybook-root button',
+    content: '[role=menu]',
+  },
+  {
+    name: 'Select',
+    story: 'inputs-select--default',
+    open: '#storybook-root button',
+    content: '[role=listbox]',
+  },
+] as const) {
+  test(`${name}: content that grows while open moves to the roomier side`, async ({ page }) => {
+    await page.setViewportSize(LOW)
+    await openStory(page, story)
+    const trigger = page.locator(open)
+    await pin(trigger, 380)
+    await trigger.click()
+    const box = page.locator(content)
+    await expect(box).toHaveAttribute('data-side', 'bottom')
+    const before = (await box.boundingBox())!.y
+    await box.evaluate((element, height) => {
+      const parent = element.querySelector('[data-radix-select-viewport]') ?? element
+      parent.insertAdjacentHTML('beforeend', `<div style="height: ${height}px; flex: none"></div>`)
+    }, GROWTH_PX)
+    await expect.poll(async () => (await box.boundingBox())!.y).toBeLessThan(before)
+    await expect
+      .poll(async () => {
+        const { y, height } = (await box.boundingBox())!
+        return y >= 0 && y + height <= LOW.height && height > GROWTH_PX
+      })
+      .toBe(true)
+  })
+}
+
+for (const side of ['top', 'bottom'] as const) {
+  test(`Sheet ${side}: an h-full child fills the third of the screen`, async ({ page }) => {
+    await page.setViewportSize(DESKTOP)
+    await openStory(page, `overlays-sheet--${side}`)
+    await page.getByRole('button', { name: `Open ${side} sheet` }).click()
+    const sheet = page.getByRole('dialog')
+    const child = await sheet.evaluate((element) => {
+      for (const node of element.querySelectorAll<HTMLElement>(':scope > :not(button)'))
+        node.style.display = 'none'
+      element.insertAdjacentHTML('beforeend', '<div class="h-full"></div>')
+      const style = getComputedStyle(element)
+      return {
+        height: element.lastElementChild!.getBoundingClientRect().height,
+        padding: Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom) + 1,
+      }
+    })
+    expect(child.height).toBeCloseTo(DESKTOP.height / 3 - child.padding, 0)
+  })
+}

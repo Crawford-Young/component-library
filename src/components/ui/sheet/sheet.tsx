@@ -41,14 +41,16 @@ const sheetContentVariants = cva(
     variants: {
       side: {
         top: [
-          // A third of the screen, taller when the content needs it, then it scrolls.
-          'inset-x-0 top-0 min-h-1/3 max-h-dvh border-b',
+          // A third of the screen, taller when the content needs it, then it scrolls. `h-full`
+          // cannot resolve against a min height, so such a child grows into it instead.
+          'inset-x-0 top-0 min-h-1/3 max-h-dvh border-b [&>.h-full]:flex-1',
           'data-[state=open]:slide-in-from-top',
           'data-[state=closed]:slide-out-to-top',
         ],
         bottom: [
-          // A third of the screen, taller when the content needs it, then it scrolls.
-          'inset-x-0 bottom-0 min-h-1/3 max-h-dvh border-t',
+          // A third of the screen, taller when the content needs it, then it scrolls. `h-full`
+          // cannot resolve against a min height, so such a child grows into it instead.
+          'inset-x-0 bottom-0 min-h-1/3 max-h-dvh border-t [&>.h-full]:flex-1',
           'data-[state=open]:slide-in-from-bottom',
           'data-[state=closed]:slide-out-to-bottom',
         ],
