@@ -20,3 +20,5 @@
 - `CalendarEventChip`: Edit focuses the title field and Cancel focuses Edit.
 - `WeekCalendarView`: today is marked as the current date, also in forced colours.
 - `WeekCalendarView`: sleep shading is drawn under events, so their text stays readable.
+- `WeekCalendarView`: in the create popover the end now follows the start, so changing the start
+  keeps the event's length. Changing the end alone still sets the length.

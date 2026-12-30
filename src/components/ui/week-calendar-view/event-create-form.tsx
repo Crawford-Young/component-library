@@ -136,6 +136,26 @@ interface CreateDraft {
   allDay: boolean
 }
 
+function minutesOfDay(time: string): number {
+  const [h, m] = time.split(':').map(Number)
+  return h * MINUTES_PER_HOUR + m
+}
+
+/** Moves the start and carries the end along, so the length (up to a full day) stays the same. */
+function moveStart(d: CreateDraft, startTime: string): CreateDraft {
+  const wrapped = minutesOfDay(d.endTime) - minutesOfDay(d.startTime)
+  const isNextDay = d.endsAtBottom || wrapped < 0
+  const length = isNextDay ? wrapped + MINUTES_PER_DAY : wrapped
+  return {
+    ...d,
+    startTime,
+    endTime: addMinutesToTimeString(startTime, length),
+    endsAtBottom:
+      length === MINUTES_PER_DAY ||
+      (length > 0 && minutesOfDay(startTime) + length === MINUTES_PER_DAY),
+  }
+}
+
 /**
  * Shape emitted to `onSubmit`. An explicit interface (no longer `Omit<CalendarEvent, 'id'>`):
  * recurring creation moved app-side, so the create surface no longer emits any recurrence
@@ -427,7 +447,7 @@ export function EventCreateForm({
               id="create-event-start"
               label="Start"
               value={draft.startTime}
-              onChange={(v) => setDraft((d) => ({ ...d, startTime: v }))}
+              onChange={(v) => setDraft((d) => moveStart(d, v))}
               use24h={use24h}
             />
           </div>
