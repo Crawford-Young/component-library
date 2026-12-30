@@ -304,8 +304,8 @@ export const MobileNavContent = React.forwardRef<HTMLDivElement, MobileNavConten
             'fixed inset-0 z-50 flex flex-col bg-background text-foreground md:hidden',
             // 0 unless the page's viewport meta sets `viewport-fit=cover`.
             'pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]',
-            'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0',
-            'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
+            'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0',
+            'motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0',
             '[animation-duration:150ms]',
             // A second click during the fade would run a handler twice. Important: Radix 1.1.15 keeps an
             // inline `pointer-events: auto` while closing.

@@ -113,6 +113,14 @@ const stories = [
     id: 'data-weekcalendarview--all-day-clickable',
   },
   {
+    name: 'WeekCalendarView AllDayLongLocked',
+    id: 'data-weekcalendarview--all-day-long-locked',
+  },
+  {
+    name: 'WeekCalendarView AllDayLongLockedClickable',
+    id: 'data-weekcalendarview--all-day-long-locked-clickable',
+  },
+  {
     name: 'WeekCalendarView AllHoursToggle',
     id: 'data-weekcalendarview--all-hours-toggle',
   },
@@ -664,6 +672,14 @@ const lightToneStories = [
   {
     name: 'WeekCalendarView AllDayClickable',
     id: 'data-weekcalendarview--all-day-clickable',
+  },
+  {
+    name: 'WeekCalendarView AllDayLongLocked',
+    id: 'data-weekcalendarview--all-day-long-locked',
+  },
+  {
+    name: 'WeekCalendarView AllDayLongLockedClickable',
+    id: 'data-weekcalendarview--all-day-long-locked-clickable',
   },
   {
     name: 'WeekCalendarView AllHoursToggle',

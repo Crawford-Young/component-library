@@ -18,8 +18,8 @@ const SheetOverlay = React.forwardRef<
     ref={ref}
     className={cn(
       'fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs',
-      'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0',
-      'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
+      'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0',
+      'motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0',
       '[animation-duration:150ms]',
       'motion-reduce:transition-none',
       className,
@@ -42,23 +42,23 @@ const sheetContentVariants = cva(
       side: {
         top: [
           'inset-x-0 top-0 h-1/3 border-b',
-          'data-[state=open]:slide-in-from-top',
-          'data-[state=closed]:slide-out-to-top',
+          'motion-safe:data-[state=open]:slide-in-from-top',
+          'motion-safe:data-[state=closed]:slide-out-to-top',
         ],
         bottom: [
           'inset-x-0 bottom-0 h-1/3 border-t',
-          'data-[state=open]:slide-in-from-bottom',
-          'data-[state=closed]:slide-out-to-bottom',
+          'motion-safe:data-[state=open]:slide-in-from-bottom',
+          'motion-safe:data-[state=closed]:slide-out-to-bottom',
         ],
         left: [
           'left-0 top-0 h-full w-3/4 max-w-sm border-r',
-          'data-[state=open]:slide-in-from-left',
-          'data-[state=closed]:slide-out-to-left',
+          'motion-safe:data-[state=open]:slide-in-from-left',
+          'motion-safe:data-[state=closed]:slide-out-to-left',
         ],
         right: [
           'right-0 top-0 h-full w-3/4 max-w-sm border-l',
-          'data-[state=open]:slide-in-from-right',
-          'data-[state=closed]:slide-out-to-right',
+          'motion-safe:data-[state=open]:slide-in-from-right',
+          'motion-safe:data-[state=closed]:slide-out-to-right',
         ],
       },
     },
