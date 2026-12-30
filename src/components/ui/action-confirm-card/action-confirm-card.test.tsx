@@ -201,3 +201,65 @@ describe('ActionConfirmCard deny reason', () => {
     )
   })
 })
+
+describe('ActionConfirmCard result announcement', () => {
+  const props = { action: 'Do it', entityType: 'habit' as const }
+  const card = (onConfirm = vi.fn(), onDeny = vi.fn()): React.JSX.Element => (
+    <ActionConfirmCard {...props} onConfirm={onConfirm} onDeny={onDeny} />
+  )
+  const click = (name: string): void => {
+    const button = screen.getByRole('button', { name })
+    button.focus()
+    fireEvent.click(button)
+  }
+
+  it('fills a status region that was there before the answer, and focuses it', () => {
+    render(card())
+    const status = screen.getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    expect(status).toHaveClass('sr-only')
+    click('Confirm')
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent('Confirmed')
+    expect(status).toHaveFocus()
+  })
+
+  it('does the same after Send', () => {
+    render(card())
+    click('Deny')
+    click('Send')
+    expect(screen.getByRole('status')).toHaveTextContent('Declined')
+    expect(screen.getByRole('status')).toHaveFocus()
+  })
+
+  it('returns focus to Deny after Cancel', () => {
+    render(card())
+    click('Deny')
+    click('Cancel')
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveFocus()
+  })
+
+  it('does not take focus from outside the card', () => {
+    render(
+      <>
+        <button>Elsewhere</button>
+        {card()}
+      </>,
+    )
+    screen.getByRole('button', { name: 'Elsewhere' }).focus()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus()
+  })
+
+  it('does not take focus back from where onConfirm moved it', () => {
+    const elsewhere = (): void => screen.getByRole('button', { name: 'Elsewhere' }).focus()
+    render(
+      <>
+        <button>Elsewhere</button>
+        {card(vi.fn(elsewhere))}
+      </>,
+    )
+    click('Confirm')
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus()
+  })
+})

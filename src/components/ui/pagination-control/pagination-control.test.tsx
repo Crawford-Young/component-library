@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -137,5 +138,35 @@ describe('PaginationControl', () => {
     )
     expect(screen.getByLabelText('Go to page 1')).toHaveClass('tabular-nums')
     expect(screen.getByText('1–10 of 50')).toHaveClass('tabular-nums')
+  })
+})
+
+describe('PaginationControl at its ends', () => {
+  function Demo({ start }: { readonly start: number }): React.JSX.Element {
+    const [page, setPage] = React.useState(start)
+    return <PaginationControl page={page} totalPages={3} onPageChange={setPage} />
+  }
+
+  it.each([
+    { name: 'Go to next page', start: 2, end: 3 },
+    { name: 'Go to previous page', start: 2, end: 1 },
+  ])('keeps focus on "$name" when it has nowhere to go', async ({ name, start, end }) => {
+    const user = userEvent.setup()
+    render(<Demo start={start} />)
+    const button = screen.getByRole('button', { name })
+    button.focus()
+    await user.keyboard('{Enter}')
+    expect(button).toHaveFocus()
+    expect(button).toBeEnabled()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveClass('aria-disabled:opacity-50', 'aria-disabled:pointer-events-none')
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: `Go to page ${end}` })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await user.tab()
+    expect(button).toBeDisabled()
+    expect(button).not.toHaveAttribute('aria-disabled')
   })
 })
