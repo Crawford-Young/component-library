@@ -90,3 +90,36 @@ describe('ScrollBar', () => {
     expect(ref.current).toBeInstanceOf(HTMLDivElement)
   })
 })
+
+describe('ScrollArea viewport', () => {
+  const viewport = (el: HTMLElement) =>
+    el.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement
+
+  it('has a visible focus outline inside its edge', () => {
+    const { container } = render(<ScrollArea>x</ScrollArea>)
+    expect(viewport(container)).toHaveClass(
+      'focus-visible:outline-2',
+      'focus-visible:-outline-offset-2',
+      'focus-visible:outline-ring',
+    )
+  })
+
+  it.each([
+    ['aria-label', { 'aria-label': 'Releases' }],
+    ['aria-labelledby', { 'aria-labelledby': 'title' }],
+  ])('is a region named by %s', (_attr, props) => {
+    const { container } = render(
+      <>
+        <h2 id="title">Releases</h2>
+        <ScrollArea {...props}>x</ScrollArea>
+      </>,
+    )
+    const region = screen.getByRole('region', { name: 'Releases' })
+    expect(region).toBe(viewport(container))
+  })
+
+  it('takes no role without a name', () => {
+    const { container } = render(<ScrollArea>x</ScrollArea>)
+    expect(viewport(container)).not.toHaveAttribute('role')
+  })
+})

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as SliderPrimitive from '@radix-ui/react-slider'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { FORCED_TRACK, FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
@@ -51,7 +52,7 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
     return (
       <SliderPrimitive.Root
         ref={ref}
-        className={cn(sliderVariants({ size }), className)}
+        className={cn(sliderVariants({ size }), COARSE_HIT_AREA, className)}
         {...props}
       >
         <SliderPrimitive.Track

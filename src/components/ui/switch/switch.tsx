@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
@@ -50,7 +51,11 @@ export type SwitchProps = React.ComponentPropsWithoutRef<typeof SwitchPrimitive.
 
 export const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, SwitchProps>(
   ({ className, size, ...props }, ref) => (
-    <SwitchPrimitive.Root ref={ref} className={cn(switchVariants({ size }), className)} {...props}>
+    <SwitchPrimitive.Root
+      ref={ref}
+      className={cn(switchVariants({ size }), COARSE_HIT_AREA, className)}
+      {...props}
+    >
       <SwitchPrimitive.Thumb className={cn(thumbVariants({ size }))} />
     </SwitchPrimitive.Root>
   ),

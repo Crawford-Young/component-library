@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { Switch } from './switch'
+import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
 
 describe('Switch', () => {
   it('renders with switch role', () => {
@@ -71,5 +72,12 @@ describe('Switch thumb colour (#649)', () => {
   it('uses the switch-thumb token', () => {
     render(<Switch aria-label="Toggle" />)
     expect(screen.getByRole('switch').firstChild).toHaveClass('bg-switch-thumb')
+  })
+})
+
+describe('Switch touch target', () => {
+  it('has the coarse hit area', () => {
+    render(<Switch aria-label="s" />)
+    expect(screen.getByRole('switch')).toHaveClass(...COARSE_HIT_AREA.split(' '))
   })
 })

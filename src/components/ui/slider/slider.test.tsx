@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { Slider } from './slider'
+import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
 
 describe('Slider', () => {
   it('renders a slider element', () => {
@@ -122,5 +123,12 @@ describe('Slider', () => {
     const thumbs = screen.getAllByRole('slider')
     expect(thumbs[0]).toHaveAttribute('aria-label', 'Price range 1')
     expect(thumbs[1]).toHaveAttribute('aria-label', 'Price range 2')
+  })
+})
+
+describe('Slider touch target', () => {
+  it('has the coarse hit area', () => {
+    const { container } = render(<Slider />)
+    expect(container.firstChild).toHaveClass(...COARSE_HIT_AREA.split(' '))
   })
 })

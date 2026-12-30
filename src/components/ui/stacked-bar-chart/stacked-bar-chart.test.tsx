@@ -1,8 +1,18 @@
 import * as React from 'react'
 import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as barrel from './index'
 import { StackedBarChart, StackedBarTooltip } from './stacked-bar-chart'
+
+// jsdom lays ResponsiveContainer out at 0x0, so give the chart a fixed size to render the plot.
+vi.mock('recharts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('recharts')>()
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: React.ReactElement }) =>
+      React.cloneElement(children, { width: 600, height: 200 } as object),
+  }
+})
 
 const data = [
   { day: '2026-10-05', demo: 1.2, other: 0.4 },
@@ -15,10 +25,10 @@ const series = [
 const format = (v: number): string => `$${v.toFixed(2)}`
 
 describe('StackedBarChart', () => {
-  it('renders a labelled img summarizing the chart', () => {
+  it('renders a labelled group summarizing the chart', () => {
     render(<StackedBarChart data={data} xKey="day" series={series} format={format} />)
-    const img = screen.getByRole('img')
-    expect(img).toHaveAccessibleName('Stacked bar chart: Demo, Other by day, 2 values')
+    const chart = screen.getByRole('group')
+    expect(chart).toHaveAccessibleName('Stacked bar chart: Demo, Other by day, 2 values')
   })
 
   it('renders one legend entry per series with a token-colored swatch', () => {
@@ -65,7 +75,7 @@ describe('StackedBarChart', () => {
   it('shows the empty state for no data', () => {
     render(<StackedBarChart data={[]} xKey="day" series={series} format={format} />)
     expect(screen.getByText('No data')).toBeInTheDocument()
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 
   it('shows a custom empty message when every value is zero', () => {
@@ -80,7 +90,7 @@ describe('StackedBarChart', () => {
       />,
     )
     expect(screen.getByText('Nothing logged')).toBeInTheDocument()
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 
   it('shows the empty state when every value is missing', () => {
@@ -91,7 +101,7 @@ describe('StackedBarChart', () => {
 
   it('names the x dimension from xLabel in the aria-label and table header', () => {
     render(<StackedBarChart data={data} xKey="day" xLabel="Day" series={series} format={format} />)
-    expect(screen.getByRole('img')).toHaveAccessibleName(
+    expect(screen.getByRole('group')).toHaveAccessibleName(
       'Stacked bar chart: Demo, Other by Day, 2 values',
     )
     expect(
@@ -146,7 +156,7 @@ describe('StackedBarChart', () => {
     const { rerender } = render(
       <StackedBarChart data={data} xKey="day" series={series} format={format} />,
     )
-    expect(screen.getByRole('img')).toHaveClass('h-48')
+    expect(screen.getByRole('group')).toHaveClass('h-48')
     rerender(
       <StackedBarChart
         data={data}
@@ -156,8 +166,8 @@ describe('StackedBarChart', () => {
         plotClassName="h-80"
       />,
     )
-    expect(screen.getByRole('img')).toHaveClass('h-80')
-    expect(screen.getByRole('img')).not.toHaveClass('h-48')
+    expect(screen.getByRole('group')).toHaveClass('h-80')
+    expect(screen.getByRole('group')).not.toHaveClass('h-48')
   })
 
   it('keeps the tooltip out of the public barrel', () => {
@@ -242,5 +252,15 @@ describe('StackedBarTooltip', () => {
       <StackedBarTooltip {...props} active label="x" payload={[{ dataKey: 'ghost', value: 9 }]} />,
     )
     expect(screen.queryByText('$9.00')).not.toBeInTheDocument()
+  })
+})
+
+describe('StackedBarChart keyboard stop', () => {
+  it('names the focusable plot and nests it in no img', () => {
+    render(<StackedBarChart data={data} xKey="day" series={series} format={format} />)
+    expect(screen.getByRole('application')).toHaveAccessibleName(
+      'Stacked bar chart: Demo, Other by day, 2 values',
+    )
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 })
