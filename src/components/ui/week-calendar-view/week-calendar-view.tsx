@@ -281,6 +281,14 @@ export interface WeekCalendarViewProps {
    * unchanged.
    */
   readonly onEventEdit?: (event: CalendarEvent) => void
+  /**
+   * Fires with the event to delete; the chip is gone already. After a keyboard delete the view
+   * moves focus to a neighbouring chip, but it cannot see your own dialog close. If you ask first
+   * (here, from `renderEventPopover` or in `confirmLockedChange`), place focus yourself as the
+   * dialog closes, when it is left on the page body: a Radix dialog opened without its `Trigger`
+   * always leaves it there. For example, `onCloseAutoFocus={(e) => { e.preventDefault(); if
+   * (document.activeElement === document.body) calendarWrapper.focus() }}`.
+   */
   readonly onEventDelete?: (event: CalendarEvent) => void
   readonly onEventToggleComplete?: (event: CalendarEvent) => void
   readonly onEventToggleLock?: (event: CalendarEvent) => void
@@ -414,6 +422,10 @@ export interface WeekCalendarViewProps {
    * A length other than 7 is ignored (dev warning); absent ⇒ unchanged behavior.
    */
   readonly dayWindows?: readonly DayWindow[]
+  /**
+   * Extra content in a chip's popover. A dialog opened from here closes the popover, so as it
+   * closes its own focus return has no target: place focus yourself (see `onEventDelete`).
+   */
   readonly renderEventPopover?: (event: CalendarEvent) => React.ReactNode
   readonly className?: string
 }
