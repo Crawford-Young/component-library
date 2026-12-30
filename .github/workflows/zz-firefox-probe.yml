@@ -1,0 +1,30 @@
+name: Firefox probe
+on:
+  push:
+    branches: [claude/a11y-pass-063]
+    paths: ['.github/workflows/zz-firefox-probe.yml']
+concurrency:
+  group: firefox-probe
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  firefox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm playwright install firefox --with-deps
+      - run: pnpm playwright test -c pw.ff.config.ts --shard=${{ matrix.shard }}/4 --trace off
+        env:
+          CI: true
