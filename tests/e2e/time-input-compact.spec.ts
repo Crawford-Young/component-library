@@ -4,7 +4,7 @@ import { axeWithTargetSize, expectTargetSizeMeasured } from './target-size'
 
 /*
  * #249: at a 390px viewport (16px page gutters, a compact Card's 16px padding) the TimeInput must
- * fit the card body. `sm` / `md` overflow it; `compact` fits.
+ * fit the card body. `compact` fits on one row; `md` wraps.
  */
 const STORY = 'ui-timeinput--compact'
 const PHONE = { width: 390, height: 844 }
@@ -48,10 +48,13 @@ for (const { theme, background } of [
       expect(f.scrollWidth).toBeLessThanOrEqual(f.clientWidth)
     })
 
-    test('the default form overflows the same column', async ({ page }) => {
+    test('the form size wraps inside the same column', async ({ page }) => {
       await openStory(page, STORY, { background, query: '&args=size:md' })
       const f = await fit(page)
-      expect(f.contentRight).toBeGreaterThan(f.bodyRight)
+      expect(f.contentRight).toBeLessThanOrEqual(f.bodyRight)
+      const hour = (await page.getByRole('button', { name: 'Decrement hour' }).boundingBox())!
+      const pm = (await page.getByRole('button', { name: 'PM' }).boundingBox())!
+      expect(pm.y).toBeGreaterThanOrEqual(hour.y + hour.height)
     })
 
     test('compact buttons are at least 24px wide and tall', async ({ page }) => {
