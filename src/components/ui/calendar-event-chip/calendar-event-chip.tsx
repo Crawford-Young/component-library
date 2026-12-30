@@ -607,6 +607,8 @@ export function CalendarEventChip({
   const rootRef = React.useRef<HTMLDivElement>(null)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const returnFocus = useReturnFocus(triggerRef)
+  // Set by Cancel: the Edit button takes focus as it comes back.
+  const returnToEditRef = React.useRef(false)
   const [isEditing, setIsEditing] = React.useState(false)
   const { ref: popoverRef, tabIndex: popoverTabIndex } = useOverflowTabStop()
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
@@ -818,6 +820,8 @@ export function CalendarEventChip({
   return (
     <div
       ref={rootRef}
+      // WeekCalendarView orders a day's chips by it to place focus after a delete.
+      data-piece-start={event.start}
       className={cn(
         'group relative',
         // Forced colours repaint the fill as Canvas; the edge keeps a clipped chip findable (#426).
@@ -1065,6 +1069,9 @@ export function CalendarEventChip({
                   </label>
                   <input
                     id={`${event.id}-title`}
+                    // The button that opened the form is gone; the form's first field takes over.
+                    // eslint-disable-next-line jsx-a11y/no-autofocus
+                    autoFocus
                     required
                     className={inputCls}
                     value={draft.title}
@@ -1148,7 +1155,10 @@ export function CalendarEventChip({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setIsEditing(false)}
+                  onClick={() => {
+                    returnToEditRef.current = true
+                    setIsEditing(false)
+                  }}
                 >
                   Cancel
                 </Button>
@@ -1234,7 +1244,16 @@ export function CalendarEventChip({
                     </Button>
                   )}
                   {onEdit !== undefined && (
-                    <Button variant="outline" size="sm" onClick={handleEditClick}>
+                    <Button
+                      ref={(el) => {
+                        if (el === null || !returnToEditRef.current) return
+                        returnToEditRef.current = false
+                        el.focus()
+                      }}
+                      variant="outline"
+                      size="sm"
+                      onClick={handleEditClick}
+                    >
                       Edit
                     </Button>
                   )}

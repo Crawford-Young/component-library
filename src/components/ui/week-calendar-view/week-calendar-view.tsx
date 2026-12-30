@@ -4,7 +4,8 @@ import { coversLocalDay, localDayStart } from '@/lib/day-span'
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, MS_PER_DAY, MS_PER_MINUTE } from '@/lib/minutes'
 import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 import { cn } from '@/lib/utils'
-import { FOCUS_BANDS } from '@/lib/focus'
+import { FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
+import { onScreen, useReturnFocus } from '../calendar-event-chip/return-focus'
 import {
   layoutDayColumn,
   STRIP_FLOOR_PX,
@@ -316,6 +317,10 @@ export interface WeekCalendarViewProps {
    * (`YYYY-MM-DDTHH:MM:SS`, e.g. `2026-03-07T09:30:00`; an all-day event runs local midnight to
    * the exclusive next local midnight), not `toISOString()` instants. `new Date(text)` parses it
    * as the browser-local time it was typed in; a server must be told the viewer's zone first.
+   *
+   * Also adds a keyboard "New event" control to each day column, shown on focus: one tab stop,
+   * Left/Right change day, Enter/Space open the popover for one hour from now (today, rounded up)
+   * or 9:00, kept within the visible hours.
    */
   readonly onEventCreate?: (event: EventCreateSubmitPayload) => void
   /**
@@ -1027,6 +1032,14 @@ export function formatHour(hour: number, use24h: boolean): string {
 }
 
 const SLOTS_PER_HOUR = 4
+/** Where the keyboard create control starts an event on a day with no shown "now". */
+const KEYBOARD_CREATE_HOUR = 9
+/** The day part of that control's name: "Monday, May 4". */
+const CREATE_DAY_NAME: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+}
 const SLOT_MINS = 15
 const DAYS_PER_WEEK = 7
 const DAY_START_HOUR = 0
@@ -1596,7 +1609,47 @@ export function WeekCalendarView({
 
   function openPendingCreate(pending: Omit<PendingCreate, 'openId'>): void {
     openSeqRef.current += 1
+    createReturnRef.current = null
     setPendingCreate({ ...pending, openId: openSeqRef.current })
+  }
+
+  // The keyboard create control: one tab stop, on the day last focused, else today.
+  const [createDay, setCreateDay] = React.useState<number | null>(null)
+  const createButtonRefs = React.useRef<(HTMLButtonElement | null)[]>([])
+  // Set only while the popover was opened from that control: where its close returns focus.
+  const createReturnRef = React.useRef<HTMLButtonElement | null>(null)
+  const createReturnFocus = useReturnFocus(createReturnRef)
+  const createTabDay = Math.min(
+    createDay ??
+      Math.max(
+        0,
+        days.findIndex((d) => isSameDay(d, today)),
+      ),
+    days.length - 1,
+  )
+
+  function openKeyboardCreate(dayIdx: number, control: HTMLButtonElement): void {
+    const first = effectiveHourStart * SLOTS_PER_HOUR
+    const last = first + effectiveHourCount * SLOTS_PER_HOUR
+    const now = new Date()
+    const nowSlot = (now.getHours() + now.getMinutes() / MINUTES_PER_HOUR) * SLOTS_PER_HOUR
+    const nowShown = isSameDay(days[dayIdx]!, now) && nowSlot >= first && nowSlot < last
+    const wanted = nowShown ? Math.ceil(nowSlot) : KEYBOARD_CREATE_HOUR * SLOTS_PER_HOUR
+    const startSlot = Math.max(first, Math.min(wanted, last - SLOTS_PER_HOUR))
+    openPendingCreate({
+      startDayIdx: dayIdx,
+      currentDayIdx: dayIdx,
+      date: formatDateISO(days[dayIdx]!),
+      startSlot,
+      endSlot: startSlot + SLOTS_PER_HOUR,
+    })
+    createReturnRef.current = control
+  }
+
+  function handleCreateKeyDown(e: React.KeyboardEvent, dayIdx: number): void {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    createButtonRefs.current[dayIdx + (e.key === 'ArrowLeft' ? -1 : 1)]?.focus()
   }
 
   // Close the create popover; fire `onCreateRequestDismiss` only for a controlled
@@ -1654,6 +1707,46 @@ export function WeekCalendarView({
   }
 
   const deletedHistoryRef = React.useRef<CalendarEvent[]>([])
+  // Whether the last input on the view was a pointer: focus is then left alone after a delete,
+  // since moving it would reveal a neighbour chip's buttons under no hover.
+  const pointerInputRef = React.useRef(false)
+  // The start of a piece just deleted, until the commit that removes it.
+  const deletedStartRef = React.useRef<string | null>(null)
+
+  function noteDeleted(piece: CalendarEvent): void {
+    if (!pointerInputRef.current) deletedStartRef.current = piece.start
+  }
+
+  // A delete removes the control that had focus. Hand it to the chip after the deleted one on its
+  // day (else the one before), else the day header, else the grid.
+  useIsomorphicLayoutEffect(() => {
+    const start = deletedStartRef.current
+    if (start === null) return
+    deletedStartRef.current = null
+    const grid = gridRef.current!
+    if (grid.ownerDocument.activeElement !== grid.ownerDocument.body) return
+    const day = formatDateISO(new Date(start))
+    const dayIdx = days.findIndex((d) => formatDateISO(d) === day)
+    const startOf = (chip: HTMLElement): number =>
+      Date.parse(chip.parentElement!.dataset.pieceStart!)
+    const chips = Array.from(
+      dayColRefs.current[dayIdx]?.querySelectorAll<HTMLElement>(
+        '[data-piece-start] > button[aria-haspopup]',
+      ) ?? [],
+    ).sort((a, b) => startOf(a) - startOf(b))
+    let target: HTMLElement | undefined =
+      chips.find((chip) => startOf(chip) >= Date.parse(start)) ??
+      chips[chips.length - 1] ??
+      dayHeaderRefs.current[dayIdx] ??
+      undefined
+    if (target === undefined) {
+      target = grid
+      // Focusable only while it holds focus, so a click in the grid never focuses it.
+      grid.tabIndex = -1
+      grid.addEventListener('blur', () => grid.removeAttribute('tabindex'), { once: true })
+    }
+    target.focus({ preventScroll: onScreen(target) })
+  })
 
   function handleEventDelete(event: CalendarEvent): void {
     deletedHistoryRef.current = [...deletedHistoryRef.current, event]
@@ -1797,6 +1890,7 @@ export function WeekCalendarView({
           ? undefined
           : (deletedEvent) =>
               gateChip('delete', originalId, () => {
+                noteDeleted(deletedEvent)
                 if (!isRecur) {
                   handleEventDelete(deletedEvent)
                   return
@@ -1860,6 +1954,8 @@ export function WeekCalendarView({
     },
     deleteSelected: () => {
       gateLockedChange(confirmLockedChange, 'delete', selectedEvents, (allowed) => {
+        const earliest = [...allowed].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]
+        if (earliest !== undefined) noteDeleted(earliest)
         for (const e of allowed) handleEventDelete(e)
         clearSelection()
       })
@@ -2247,7 +2343,11 @@ export function WeekCalendarView({
       aria-label={regionLabel(dayCount)}
       onPointerUp={swipeActive ? handleSwipeEnd : undefined}
       onPointerCancel={handleTouchCancel}
+      onKeyDownCapture={() => {
+        pointerInputRef.current = false
+      }}
       onPointerDownCapture={(e) => {
+        pointerInputRef.current = true
         if (e.isPrimary || activePointerRef.current === null) activePointerRef.current = e.pointerId
       }}
       onPointerUpCapture={(e) => {
@@ -2296,6 +2396,7 @@ export function WeekCalendarView({
               }}
               type="button"
               aria-pressed={isExpanded}
+              aria-current={dayIsToday ? 'date' : undefined}
               className={cn(
                 'min-w-0 overflow-hidden [container-type:inline-size] border-r py-2 text-center text-xs font-medium last:border-r-0',
                 // #457: light --item-hover is 1.05:1 on the card, so light takes the --border
@@ -2322,6 +2423,9 @@ export function WeekCalendarView({
                   'text-muted-foreground',
                   // --muted-foreground is not AA on the light --border step.
                   dayIsToday && 'text-foreground dark:text-muted-foreground',
+                  // Forced colours drop the fill above; an underline leaves the focus outline be.
+                  dayIsToday &&
+                    'forced-colors:underline forced-colors:decoration-2 forced-colors:underline-offset-4',
                 )}
               >
                 {day.getDate()}
@@ -2419,6 +2523,26 @@ export function WeekCalendarView({
               }}
               className="relative border-r last:border-r-0"
             >
+              {onEventCreate !== undefined && (
+                <button
+                  ref={(el) => {
+                    createButtonRefs.current[dayIdx] = el
+                  }}
+                  type="button"
+                  aria-label={`New event on ${day.toLocaleDateString('en-US', CREATE_DAY_NAME)}`}
+                  tabIndex={dayIdx === createTabDay ? 0 : -1}
+                  // Unseen and click-through until keyboard focus; absolute, so nothing shifts.
+                  className={cn(
+                    'pointer-events-none absolute inset-x-0.5 top-0.5 z-20 truncate rounded border bg-background px-1 py-1 text-[11px] font-medium text-foreground opacity-0 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring',
+                    FOCUS_OUTLINE,
+                  )}
+                  onFocus={() => setCreateDay(dayIdx)}
+                  onKeyDown={(e) => handleCreateKeyDown(e, dayIdx)}
+                  onClick={(e) => openKeyboardCreate(dayIdx, e.currentTarget)}
+                >
+                  New event
+                </button>
+              )}
               {Array.from({ length: effectiveHourCount }, (_, i) => (
                 <div
                   key={i}
@@ -2435,12 +2559,31 @@ export function WeekCalendarView({
                   }
                 />
               ))}
+              {/* Before the time line and chips, so both paint over the shading. */}
+              {resolvedDayWindows !== undefined ? (
+                <SleepBand
+                  awakeWindow={resolvedDayWindows[day.getDay()]}
+                  hourStart={effectiveHourStart}
+                  hourCount={effectiveHourCount}
+                  hourHeight={hourHeight}
+                />
+              ) : (
+                sleepStart !== undefined &&
+                sleepEnd !== undefined && (
+                  <SleepBand
+                    sleepStart={sleepStart}
+                    sleepEnd={sleepEnd}
+                    hourStart={effectiveHourStart}
+                    hourCount={effectiveHourCount}
+                    hourHeight={hourHeight}
+                  />
+                )
+              )}
               {dayIsToday && (
                 <TimeIndicator hourStart={effectiveHourStart} hourCount={effectiveHourCount} />
               )}
               {/* Chips in their own stacking context (#268): their overlap z-indexes order them
-                  among themselves but never paint over the ghosts, sleep band or time line
-                  after this layer. It takes no pointer events, so a press between chips still
+                  among themselves but never paint over the ghosts or time line. It takes no pointer events, so a press between chips still
                   reaches the hour cells under it; each chip opts back in. */}
               <div
                 data-chip-layer=""
@@ -2718,25 +2861,6 @@ export function WeekCalendarView({
                     label="Recur"
                   />
                 )}
-              {resolvedDayWindows !== undefined ? (
-                <SleepBand
-                  awakeWindow={resolvedDayWindows[day.getDay()]}
-                  hourStart={effectiveHourStart}
-                  hourCount={effectiveHourCount}
-                  hourHeight={hourHeight}
-                />
-              ) : (
-                sleepStart !== undefined &&
-                sleepEnd !== undefined && (
-                  <SleepBand
-                    sleepStart={sleepStart}
-                    sleepEnd={sleepEnd}
-                    hourStart={effectiveHourStart}
-                    hourCount={effectiveHourCount}
-                    hourHeight={hourHeight}
-                  />
-                )
-              )}
               {pendingCreate?.startDayIdx === dayIdx && (
                 <Popover
                   open
@@ -2759,9 +2883,11 @@ export function WeekCalendarView({
                   </PopoverTrigger>
                   <PopoverContent
                     aria-label="New event"
-                    className="w-72 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
+                    className="w-72 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
                     side="bottom"
                     collisionPadding={8}
+                    onInteractOutside={createReturnFocus.onInteractOutside}
+                    onCloseAutoFocus={createReturnFocus.onCloseAutoFocus}
                   >
                     <EventCreateForm
                       key={pendingCreate.openId}
