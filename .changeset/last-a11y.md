@@ -2,9 +2,10 @@
 '@crawfordyoung/ui': patch
 ---
 
-Dialogs, sheets, popovers, menus, selects, hover cards, tooltips and `MobileNav` fade, zoom and
-slide again when they open and close. They had been running a 150ms animation that changed
-nothing. Reduced motion still turns it off. Tests that click straight after opening one may need
+Dialogs, sheets, popovers, menus, selects, hover cards and `MobileNav` animate again when they open
+and close, and tooltips when they open: they fade and zoom, those beside a trigger slide out from
+it, a `Sheet` slides in from its edge, and `NavigationMenu` content slides sideways between items.
+They had been running a 150ms animation that changed nothing. Reduced motion still turns it off. Tests that click straight after opening one may need
 to wait for the animation to end.
 
 `TrendChart`, `StackedBarChart` and `DayTimeline`: the hidden data table no longer lengthens the

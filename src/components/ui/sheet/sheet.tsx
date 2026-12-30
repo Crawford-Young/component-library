@@ -42,23 +42,23 @@ const sheetContentVariants = cva(
       side: {
         top: [
           'inset-x-0 top-0 h-1/3 border-b',
-          'motion-safe:data-[state=open]:slide-in-from-top',
-          'motion-safe:data-[state=closed]:slide-out-to-top',
+          'motion-safe:data-[state=open]:slide-in-from-top-full',
+          'motion-safe:data-[state=closed]:slide-out-to-top-full',
         ],
         bottom: [
           'inset-x-0 bottom-0 h-1/3 border-t',
-          'motion-safe:data-[state=open]:slide-in-from-bottom',
-          'motion-safe:data-[state=closed]:slide-out-to-bottom',
+          'motion-safe:data-[state=open]:slide-in-from-bottom-full',
+          'motion-safe:data-[state=closed]:slide-out-to-bottom-full',
         ],
         left: [
           'left-0 top-0 h-full w-3/4 max-w-sm border-r',
-          'motion-safe:data-[state=open]:slide-in-from-left',
-          'motion-safe:data-[state=closed]:slide-out-to-left',
+          'motion-safe:data-[state=open]:slide-in-from-left-full',
+          'motion-safe:data-[state=closed]:slide-out-to-left-full',
         ],
         right: [
           'right-0 top-0 h-full w-3/4 max-w-sm border-l',
-          'motion-safe:data-[state=open]:slide-in-from-right',
-          'motion-safe:data-[state=closed]:slide-out-to-right',
+          'motion-safe:data-[state=open]:slide-in-from-right-full',
+          'motion-safe:data-[state=closed]:slide-out-to-right-full',
         ],
       },
     },
