@@ -11,6 +11,16 @@ import { EventCreateForm } from '@/components/ui/week-calendar-view/event-create
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
+import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 const meta: Meta<typeof WeekCalendarView> = {
   title: 'Data/WeekCalendarView',
@@ -1047,7 +1057,7 @@ export const Selection: Story = {
     docs: {
       description: {
         story:
-          'Multi-select is opt-in via `selectionToolbar`. Ctrl/Cmd+click chips (or long-press on touch, then tap other timed events) to select; the toolbar offers moves, delete and clear through the selection ctx. Escape or a press on an empty cell clears.',
+          'Multi-select is opt-in via `selectionToolbar`. Ctrl/Cmd+click chips (or long-press on touch, then tap other timed events) to select; the toolbar offers moves, delete and clear through the selection ctx. Escape, or a tap or click on an empty cell, clears.',
       },
     },
   },
@@ -1113,7 +1123,7 @@ export const TouchSwipe: Story = {
     docs: {
       description: {
         story:
-          'Phone-style 4-day view with the built-in nav hidden and `date` driven by the app. Swipe left / right on a day header or empty cell (touch) to step four days; the range above follows.',
+          'Phone-style 4-day view with the built-in nav hidden and `date` driven by the app. Swipe left / right on a day header, empty cell or event (touch) to step four days; the range above follows.',
       },
     },
   },
@@ -2222,4 +2232,104 @@ export const MultiDayContinuationManyDays: Story = {
       },
     ],
   },
+}
+
+/** Three events on Monday, so a deleted chip has a neighbour to hand focus to. */
+const DELETE_FOCUS_EVENTS: readonly CalendarEvent[] = ['Standup', 'Review', 'Planning'].map(
+  (title, i) => ({
+    id: title,
+    title,
+    start: `2026-05-04T${String(9 + i * 2).padStart(2, '0')}:00:00`,
+    end: `2026-05-04T${String(10 + i * 2).padStart(2, '0')}:00:00`,
+  }),
+)
+
+type AppDeleteFlow = 'popover-button' | 'on-delete' | 'confirm-locked'
+
+/**
+ * An app that asks its own question before a delete. The calendar cannot see that dialog close, and
+ * a controlled dialog with no trigger leaves focus on the page body, so the app places it.
+ */
+function AppDeleteDemo({ flow }: { readonly flow: AppDeleteFlow }): React.ReactElement {
+  const locked = flow === 'confirm-locked'
+  const [events, setEvents] = React.useState(() =>
+    DELETE_FOCUS_EVENTS.map((event) => ({ ...event, locked })),
+  )
+  const [resyncToken, setResyncToken] = React.useState(0)
+  const [asking, setAsking] = React.useState<CalendarEvent | null>(null)
+  const answerRef = React.useRef<(ok: boolean) => void>(() => {})
+  const calendarRef = React.useRef<HTMLDivElement>(null)
+
+  // Only off the body: the calendar may have handed focus to a neighbouring chip already.
+  function placeFocus(event: Event): void {
+    event.preventDefault()
+    if (document.activeElement === document.body) calendarRef.current?.focus()
+  }
+
+  function answer(ok: boolean): void {
+    setAsking(null)
+    if (flow === 'confirm-locked') {
+      answerRef.current(ok)
+      return
+    }
+    // The library dropped the chip already on `on-delete`: cancel re-seeds it.
+    if (ok) setEvents((prev) => prev.filter((event) => event.id !== asking?.id))
+    else setEvents((prev) => [...prev])
+    setResyncToken((token) => token + 1)
+  }
+
+  return (
+    <>
+      <div ref={calendarRef} tabIndex={-1} aria-label="Calendar" role="group">
+        <WeekCalendarView
+          defaultWeekStart={WEEK}
+          events={events}
+          resyncToken={resyncToken}
+          onEventDelete={
+            flow === 'popover-button'
+              ? undefined
+              : flow === 'on-delete'
+                ? setAsking
+                : (deleted) => setEvents((prev) => prev.filter((event) => event.id !== deleted.id))
+          }
+          renderEventPopover={
+            flow === 'popover-button'
+              ? (event) => <Button onClick={() => setAsking(event)}>Delete in app</Button>
+              : undefined
+          }
+          confirmLockedChange={
+            locked
+              ? ({ events: asked }) =>
+                  new Promise<boolean>((resolve) => {
+                    answerRef.current = resolve
+                    setAsking(asked[0]!)
+                  })
+              : undefined
+          }
+        />
+      </div>
+      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && answer(false)}>
+        <AlertDialogContent onCloseAutoFocus={placeFocus}>
+          <AlertDialogTitle>Delete {asking?.title}?</AlertDialogTitle>
+          <AlertDialogDescription>The app asks first.</AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep</AlertDialogCancel>
+            <AlertDialogAction onClick={() => answer(true)}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+export const AppDeleteButtonDialog: Story = {
+  render: () => <AppDeleteDemo flow="popover-button" />,
+}
+
+export const AppDialogOnDelete: Story = {
+  render: () => <AppDeleteDemo flow="on-delete" />,
+}
+
+export const AsyncConfirmLockedDialog: Story = {
+  render: () => <AppDeleteDemo flow="confirm-locked" />,
 }

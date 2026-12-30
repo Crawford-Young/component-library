@@ -146,3 +146,32 @@ function RichOptionsDemo() {
 export const RichOptions: Story = {
   render: () => <RichOptionsDemo />,
 }
+
+const ZONES = Array.from({ length: 24 }, (_, i) => ({ value: `zone-${i}`, label: `Zone ${i}` }))
+
+function LabelledDemo() {
+  const [zone, setZone] = React.useState('zone-20')
+  const [backup, setBackup] = React.useState('')
+
+  return (
+    <div className="flex flex-col gap-1 text-sm text-foreground">
+      <label htmlFor="home-zone">Home zone</label>
+      <Combobox id="home-zone" options={ZONES} value={zone} onValueChange={setZone} />
+      <span id="backup-zone">Backup zone</span>
+      <Combobox
+        options={ZONES}
+        value={backup}
+        onValueChange={setBackup}
+        aria-labelledby="backup-zone"
+        aria-describedby="backup-zone-error"
+        aria-invalid={backup === ''}
+      />
+      <span id="backup-zone-error">Pick a backup zone.</span>
+    </div>
+  )
+}
+
+/** Named by a `<label>` or `aria-labelledby`; the chosen value is still announced. */
+export const Labelled: Story = {
+  render: () => <LabelledDemo />,
+}

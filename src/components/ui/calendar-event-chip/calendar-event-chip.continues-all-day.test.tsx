@@ -38,10 +38,10 @@ function renderPiece(
 }
 
 describe('CalendarEventChip continuing all day (#381)', () => {
-  it('names the chip "<title>, continues all day"', () => {
+  it('names the chip "<title>, continues all day, <day>"', () => {
     renderPiece()
     expect(screen.getByRole('button', { name: /conference/i })).toHaveAccessibleName(
-      /^Conference ?, continues all day$/,
+      /^Conference ?, continues all day ?, Tuesday, May 5$/,
     )
   })
 
@@ -54,21 +54,21 @@ describe('CalendarEventChip continuing all day (#381)', () => {
   it('in 24-hour mode too', () => {
     renderPiece({ use24h: true })
     const trigger = screen.getByRole('button', { name: /conference/i })
-    expect(trigger).toHaveAccessibleName(/^Conference ?, continues all day$/)
+    expect(trigger).toHaveAccessibleName(/^Conference ?, continues all day ?, Tuesday, May 5$/)
     expect(trigger).not.toHaveTextContent(/00:00/)
   })
 
   it('in an expanded column it still reads as continuing, not as a range', () => {
     renderPiece({ expanded: true })
     const trigger = screen.getByRole('button', { name: /conference/i })
-    expect(trigger).toHaveAccessibleName(/^Conference ?, continues all day$/)
+    expect(trigger).toHaveAccessibleName(/^Conference ?, continues all day ?, Tuesday, May 5$/)
     expect(trigger).not.toHaveTextContent(/12:00/)
   })
 
   it('keeps its locked and selected cues after the label', () => {
     renderPiece({ event: { ...piece, locked: true }, selected: true })
     expect(screen.getByRole('button', { name: /conference/i })).toHaveAccessibleName(
-      /^Conference ?, continues all day ?, locked ?, selected$/,
+      /^Conference ?, continues all day ?, Tuesday, May 5 ?, locked ?, selected$/,
     )
   })
 
@@ -81,7 +81,7 @@ describe('CalendarEventChip continuing all day (#381)', () => {
       </ChipContinuesAllDayContext.Provider>,
     )
     expect(screen.getByRole('button', { name: /conference/i })).toHaveAccessibleName(
-      /^Conference ?, continues all day$/,
+      /^Conference ?, continues all day ?, Tuesday, May 5$/,
     )
   })
 
@@ -125,7 +125,7 @@ describe('CalendarEventChip continuing all day (#381)', () => {
   it('keeps the range out of the chip and its name', () => {
     renderPiece()
     const trigger = screen.getByRole('button', { name: /conference/i })
-    expect(trigger).toHaveAccessibleName(/^Conference ?, continues all day$/)
+    expect(trigger).toHaveAccessibleName(/^Conference ?, continues all day ?, Tuesday, May 5$/)
     expect(trigger).not.toHaveTextContent(/Mon|Thu/)
   })
 

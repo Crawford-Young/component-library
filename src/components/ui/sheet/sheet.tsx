@@ -18,8 +18,8 @@ const SheetOverlay = React.forwardRef<
     ref={ref}
     className={cn(
       'fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs',
-      'motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0',
-      'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
+      'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0',
+      'motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0',
       '[animation-duration:150ms]',
       'motion-reduce:transition-none',
       className,
@@ -44,25 +44,25 @@ const sheetContentVariants = cva(
           // A third of the screen, taller when the content needs it, then it scrolls. `h-full`
           // cannot resolve against a min height, so such a child grows into it instead.
           'inset-x-0 top-0 min-h-1/3 max-h-dvh border-b [&>.h-full]:flex-1',
-          'data-[state=open]:slide-in-from-top',
-          'data-[state=closed]:slide-out-to-top',
+          'motion-safe:data-[state=open]:slide-in-from-top-full',
+          'motion-safe:data-[state=closed]:slide-out-to-top-full',
         ],
         bottom: [
           // A third of the screen, taller when the content needs it, then it scrolls. `h-full`
           // cannot resolve against a min height, so such a child grows into it instead.
           'inset-x-0 bottom-0 min-h-1/3 max-h-dvh border-t [&>.h-full]:flex-1',
-          'data-[state=open]:slide-in-from-bottom',
-          'data-[state=closed]:slide-out-to-bottom',
+          'motion-safe:data-[state=open]:slide-in-from-bottom-full',
+          'motion-safe:data-[state=closed]:slide-out-to-bottom-full',
         ],
         left: [
           'left-0 top-0 h-full w-3/4 max-w-sm border-r',
-          'data-[state=open]:slide-in-from-left',
-          'data-[state=closed]:slide-out-to-left',
+          'motion-safe:data-[state=open]:slide-in-from-left-full',
+          'motion-safe:data-[state=closed]:slide-out-to-left-full',
         ],
         right: [
           'right-0 top-0 h-full w-3/4 max-w-sm border-l',
-          'data-[state=open]:slide-in-from-right',
-          'data-[state=closed]:slide-out-to-right',
+          'motion-safe:data-[state=open]:slide-in-from-right-full',
+          'motion-safe:data-[state=closed]:slide-out-to-right-full',
         ],
       },
     },

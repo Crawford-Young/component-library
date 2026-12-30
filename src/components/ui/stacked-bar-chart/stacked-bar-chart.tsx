@@ -135,7 +135,7 @@ export const StackedBarChart = React.forwardRef<HTMLDivElement, StackedBarChartP
     }
     const seriesLabels = series.map((s) => s.label).join(', ')
     return (
-      <div ref={ref} className={cn('flex w-full flex-col gap-2', className)} {...props}>
+      <div ref={ref} className={cn('relative flex w-full flex-col gap-2', className)} {...props}>
         <div
           role="img"
           aria-label={`Stacked bar chart: ${seriesLabels} by ${xLabel}, ${rows.length} values`}

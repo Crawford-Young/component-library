@@ -81,7 +81,7 @@ export function SleepBand(props: SleepBandProps): React.JSX.Element {
         <div
           data-testid="sleep-region"
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 z-10 bg-muted/70 ${stripeClass}`}
+          className={`pointer-events-none absolute inset-x-0 bg-muted/70 ${stripeClass}`}
           style={{ ...topRegion, ...regionStyle }}
         />
       )}
@@ -89,7 +89,7 @@ export function SleepBand(props: SleepBandProps): React.JSX.Element {
         <div
           data-testid="sleep-region"
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 z-10 bg-muted/70 ${stripeClass}`}
+          className={`pointer-events-none absolute inset-x-0 bg-muted/70 ${stripeClass}`}
           style={{ ...bottomRegion, ...regionStyle }}
         />
       )}

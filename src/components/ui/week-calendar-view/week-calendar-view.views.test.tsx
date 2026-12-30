@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as React from 'react'
+import { createPortal } from 'react-dom'
 import type {
   CalendarEvent,
   EventSelectionContext,
@@ -583,7 +584,10 @@ describe('swipe navigation and touch-hold create', () => {
       expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
     })
 
-    it('a second press replaces a still-pending one', () => {
+    it.each([
+      ['a second finger cancels a still-pending press', false, 0],
+      ['a primary press replaces one whose release was missed', true, 1],
+    ])('%s', (_name, isPrimary, ghosts) => {
       useFakeClock()
       render(
         <WeekCalendarView
@@ -594,9 +598,15 @@ describe('swipe navigation and touch-hold create', () => {
         />,
       )
       fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
-      fireEvent.pointerDown(cells()[0], { ...TOUCH, pointerId: 9, clientX: 10, clientY: 10 })
+      fireEvent.pointerDown(cells()[0], {
+        ...TOUCH,
+        pointerId: 9,
+        isPrimary,
+        clientX: 10,
+        clientY: 10,
+      })
       act(() => vi.advanceTimersByTime(250))
-      expect(ghostCount()).toBe(1)
+      expect(ghostCount()).toBe(ghosts)
     })
 
     it('pointercancel drops a pending or armed create', () => {
@@ -803,7 +813,7 @@ describe('multi-select', () => {
     expect(onChange).toHaveBeenCalledWith([])
   })
 
-  it('a press on an empty grid cell clears the selection', () => {
+  it('a click on an empty grid cell clears the selection', () => {
     render(
       <WeekCalendarView
         defaultWeekStart={WED}
@@ -814,6 +824,7 @@ describe('multi-select', () => {
     )
     expect(screen.getByRole('toolbar')).toBeInTheDocument()
     fireEvent.pointerDown(document.querySelector('[data-drag-cell]')!, { pointerId: 1 })
+    fireEvent.pointerUp(document.querySelector('[data-drag-cell]')!, { pointerId: 1 })
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   })
 
@@ -1573,8 +1584,10 @@ describe('pointercancel clears every drag mode', () => {
   })
 
   it('a cancelled 7-day touch press on a cell leaves no ghost', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
     fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(250))
     expect(ghostCount()).toBe(1)
     fireEvent.pointerCancel(cells()[0], TOUCH)
     expect(ghostCount()).toBe(0)
@@ -1833,5 +1846,530 @@ describe('weekAlign', () => {
     fireEvent.pointerDown(cells[0], { ...touch, clientX: 300, clientY: 100 })
     fireEvent.pointerUp(cells[0], { ...touch, clientX: 200, clientY: 100 })
     expect(headerNames()[0]).toBe('Sat 9')
+  })
+})
+
+describe('touch gestures', () => {
+  const TOUCH = { pointerType: 'touch', pointerId: 7 } as const
+  const EVENT: CalendarEvent = {
+    id: 'e1',
+    title: 'Standup',
+    start: '2026-05-06T09:00:00',
+    end: '2026-05-06T10:00:00',
+  }
+  function cells(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-drag-cell]')]
+  }
+  function ghostCount(): number {
+    return document.querySelectorAll('[data-testid="ghost-event"]').length
+  }
+  function chip(): HTMLElement {
+    return screen.getByRole('button', { name: /^standup/i })
+  }
+  function useFakeClock(): void {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(new Date(2026, 4, 6, 12))
+  }
+  function touchmovePrevented(): boolean {
+    const ev = new Event('touchmove', { bubbles: true, cancelable: true })
+    cells()[0].dispatchEvent(ev)
+    return ev.defaultPrevented
+  }
+  function hold(ms = 250): void {
+    act(() => vi.advanceTimersByTime(ms))
+  }
+
+  describe('chip hold-to-drag', () => {
+    it('moving before the hold never moves the event', () => {
+      useFakeClock()
+      const onEventMove = vi.fn()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+      fireEvent.pointerDown(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 60 })
+      hold()
+      expect(ghostCount()).toBe(0)
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 60 })
+      expect(onEventMove).not.toHaveBeenCalled()
+    })
+
+    it('a held chip blocks scrolling, ignores wobble, then drags and moves', () => {
+      useFakeClock()
+      const onEventMove = vi.fn()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+      fireEvent.pointerDown(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(touchmovePrevented()).toBe(false)
+      hold()
+      expect(touchmovePrevented()).toBe(true)
+      // The ghost arrives with the hold; wobble under the move threshold commits nothing.
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 18 })
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 60 })
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 60 })
+      expect(onEventMove).toHaveBeenCalledTimes(1)
+      expect(touchmovePrevented()).toBe(false)
+    })
+
+    it('a release outside the grid disarms scroll blocking', () => {
+      useFakeClock()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
+      fireEvent.pointerDown(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      hold()
+      fireEvent.pointerUp(document.body, TOUCH)
+      expect(touchmovePrevented()).toBe(false)
+    })
+
+    it('a release outside the grid drops a still-pending hold', () => {
+      useFakeClock()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
+      fireEvent.pointerDown(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(document.body, TOUCH)
+      hold()
+      expect(touchmovePrevented()).toBe(false)
+    })
+
+    it('a mouse drag still engages at once', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
+      fireEvent.pointerDown(chip(), { pointerType: 'mouse', pointerId: 1, clientY: 10 })
+      fireEvent.pointerMove(chip(), { pointerType: 'mouse', pointerId: 1, clientY: 14 })
+      expect(ghostCount()).toBe(1)
+    })
+
+    function strip(): HTMLElement {
+      return document.querySelector<HTMLElement>('[data-resize="end"]')!
+    }
+
+    it('a touch resize waits out the hold and ignores wobble', () => {
+      useFakeClock()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventResize={onEventResize} />,
+      )
+      fireEvent.pointerDown(strip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(0)
+      expect(touchmovePrevented()).toBe(false)
+      hold()
+      expect(ghostCount()).toBe(1)
+      expect(touchmovePrevented()).toBe(true)
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 18 })
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 18 })
+      expect(ghostCount()).toBe(0)
+      expect(onEventResize).not.toHaveBeenCalled()
+    })
+
+    it('a held strip drags the edge', () => {
+      useFakeClock()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventResize={onEventResize} />,
+      )
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      fireEvent.pointerDown(strip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      hold()
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 700 })
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 700 })
+      expect(onEventResize).toHaveBeenCalledTimes(1)
+    })
+
+    it('a swipe from a strip never resizes', () => {
+      useFakeClock()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT]}
+          dayCount={4}
+          onEventResize={onEventResize}
+        />,
+      )
+      fireEvent.pointerDown(strip(), { ...TOUCH, clientX: 300, clientY: 10 })
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 100, clientY: 10 })
+      hold()
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 100, clientY: 10 })
+      expect(onEventResize).not.toHaveBeenCalled()
+      expect(headerNames()[0]).toBe('Sun 10')
+    })
+
+    it('a pen resize still starts at once and keeps the page still', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventResize={vi.fn()} />)
+      fireEvent.pointerDown(strip(), { pointerType: 'pen', pointerId: 3, clientY: 10 })
+      expect(ghostCount()).toBe(1)
+      expect(touchmovePrevented()).toBe(true)
+    })
+
+    it('a held chip shows the drag ghost, and a release without a drag changes nothing', () => {
+      useFakeClock()
+      const onEventMove = vi.fn()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+      fireEvent.pointerDown(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      hold()
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(0)
+      expect(onEventMove).not.toHaveBeenCalled()
+    })
+
+    it('a swipe that starts on an event swipes, and chips keep vertical panning', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} dayCount={4} />)
+      const layer = chip().closest<HTMLElement>('[data-chip-layer]')!
+      expect(layer.style.touchAction).toBe('pan-y')
+      fireEvent.pointerDown(chip(), { ...TOUCH, clientX: 300, clientY: 10 })
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 100, clientY: 10 })
+      expect(headerNames()[0]).toBe('Sun 10')
+    })
+
+    it('presses inside a chip popover never swipe', async () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} dayCount={4} />)
+      fireEvent.click(chip())
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.pointerDown(dialog, { ...TOUCH, clientX: 300, clientY: 10 })
+      fireEvent.pointerUp(dialog, { ...TOUCH, clientX: 100, clientY: 10 })
+      expect(headerNames()[0]).toBe('Wed 6')
+    })
+  })
+
+  describe('another finger cancels the gesture', () => {
+    const OTHER = { pointerType: 'touch', pointerId: 8, clientX: 90, clientY: 900 } as const
+    const DOWN = { ...TOUCH, clientX: 10, clientY: 10 } as const
+    const UP = { ...TOUCH, clientX: 10, clientY: 700 } as const
+
+    function renderView() {
+      const onEventMove = vi.fn()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT]}
+          onEventCreate={vi.fn()}
+          onEventMove={onEventMove}
+          onEventResize={onEventResize}
+        />,
+      )
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      return { onEventMove, onEventResize }
+    }
+
+    function tapElsewhere(): void {
+      fireEvent.pointerDown(cells()[30], OTHER)
+      fireEvent.pointerMove(cells()[30], OTHER)
+      fireEvent.pointerUp(cells()[30], OTHER)
+      fireEvent.pointerDown(chip(), OTHER)
+      fireEvent.pointerUp(chip(), OTHER)
+      const mouse = { ...OTHER, pointerType: 'mouse' }
+      fireEvent.pointerDown(document.querySelector('[data-resize="start"]')!, mouse)
+      fireEvent.pointerUp(chip(), OTHER)
+    }
+
+    it('cancels a held move until every finger is up', () => {
+      useFakeClock()
+      const { onEventMove } = renderView()
+      const drag = (): void => {
+        fireEvent.pointerDown(chip(), DOWN)
+        hold()
+        fireEvent.pointerMove(chip(), UP)
+      }
+      drag()
+      expect(ghostCount()).toBe(1)
+      tapElsewhere()
+      expect(ghostCount()).toBe(0)
+      expect(touchmovePrevented()).toBe(false)
+      fireEvent.pointerUp(chip(), UP)
+      expect(onEventMove).not.toHaveBeenCalled()
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+
+      drag()
+      fireEvent.pointerUp(chip(), UP)
+      expect(onEventMove).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a finger that landed on portalled content', () => {
+      useFakeClock()
+      const onEventMove = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT]}
+          onEventMove={onEventMove}
+          defaultSelectedEventIds={['e1']}
+          selectionToolbar={() =>
+            createPortal(<button type="button">Outside</button>, document.body)
+          }
+        />,
+      )
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      fireEvent.pointerDown(chip(), DOWN)
+      hold()
+      fireEvent.pointerMove(chip(), UP)
+      fireEvent.pointerDown(screen.getByText('Outside'), OTHER)
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerUp(screen.getByText('Outside'), OTHER)
+      fireEvent.pointerUp(chip(), UP)
+      expect(onEventMove).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not select another event by long press while a move is held', () => {
+      useFakeClock()
+      const other = { ...EVENT, id: 'other', title: 'Other' }
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT, other]}
+          onEventMove={vi.fn()}
+          selectionToolbar={() => <span>picked</span>}
+        />,
+      )
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      const second = screen.getByRole('button', { name: /^Other/ })
+      const longPress = (): void => {
+        fireEvent.pointerDown(second, OTHER)
+        act(() => vi.advanceTimersByTime(600))
+        fireEvent.pointerUp(second, OTHER)
+      }
+      fireEvent.pointerDown(chip(), DOWN)
+      hold()
+      fireEvent.pointerMove(chip(), UP)
+      longPress()
+      expect(screen.queryByText('picked')).not.toBeInTheDocument()
+      expect(ghostCount()).toBe(0)
+
+      fireEvent.pointerUp(chip(), UP)
+      longPress()
+      expect(screen.getByText('picked')).toBeInTheDocument()
+    })
+
+    it('cancels a pending hold', () => {
+      useFakeClock()
+      renderView()
+      fireEvent.pointerDown(chip(), DOWN)
+      tapElsewhere()
+      hold()
+      expect(ghostCount()).toBe(0)
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+
+    it('leaves a mouse resize running', () => {
+      useFakeClock()
+      const { onEventResize } = renderView()
+      fireEvent.pointerDown(document.querySelector('[data-resize="end"]')!, {
+        pointerType: 'mouse',
+        pointerId: 1,
+        clientY: 10,
+      })
+      tapElsewhere()
+      expect(onEventResize).not.toHaveBeenCalled()
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('cancels a create', () => {
+      useFakeClock()
+      renderView()
+      fireEvent.pointerDown(cells()[0], DOWN)
+      hold()
+      expect(ghostCount()).toBe(1)
+      tapElsewhere()
+      expect(ghostCount()).toBe(0)
+      fireEvent.pointerUp(cells()[0], DOWN)
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('a drag never outlives the days it started on', () => {
+    const MOUSE = { pointerType: 'mouse', pointerId: 1, isPrimary: true } as const
+    const TOUCHES = { ...TOUCH, isPrimary: true } as const
+
+    function setup() {
+      const handlers = { onEventMove: vi.fn(), onEventResize: vi.fn(), onEventCreate: vi.fn() }
+      const view = (props: { date?: Date; dayCount?: 3 | 4 }) => (
+        <WeekCalendarView
+          {...(props.date ? { date: props.date } : { defaultWeekStart: WED })}
+          dayCount={props.dayCount ?? 4}
+          events={[EVENT]}
+          {...handlers}
+        />
+      )
+      return { handlers, view }
+    }
+
+    const STARTS = {
+      move: () => chip(),
+      resize: () => document.querySelector('[data-resize="end"]')!,
+      create: () => cells()[0],
+    } as const
+
+    describe.each(Object.keys(STARTS) as (keyof typeof STARTS)[])('%s', (mode) => {
+      describe.each([
+        ['mouse', MOUSE],
+        ['touch', TOUCHES],
+      ] as const)('by %s', (_name, pointer) => {
+        const wednesday = new Date(2026, 4, 6)
+        const thursday = new Date(2026, 4, 7)
+
+        it.each([
+          [
+            'the next arrow',
+            {},
+            () => fireEvent.click(screen.getByRole('button', { name: /^Next/ })),
+          ],
+          ['a new date', { date: wednesday }, 'date'],
+          ['a new day count', {}, 'dayCount'],
+          ['pointercancel', {}, () => fireEvent.pointerCancel(window, pointer)],
+        ] as const)('is cancelled by %s', (_why, start, change) => {
+          useFakeClock()
+          const { handlers, view } = setup()
+          const { rerender } = render(view(start))
+          vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+          fireEvent.pointerDown(STARTS[mode](), { ...pointer, clientX: 10, clientY: 10 })
+          hold()
+          fireEvent.pointerMove(cells()[0], { ...pointer, clientX: 10, clientY: 300 })
+          expect(ghostCount()).toBe(1)
+          if (change === 'date') rerender(view({ date: thursday }))
+          else if (change === 'dayCount') rerender(view({ dayCount: 3 }))
+          else change()
+          expect(ghostCount()).toBe(0)
+          fireEvent.pointerUp(cells()[0], { ...pointer, clientX: 10, clientY: 300 })
+          expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+          for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled()
+        })
+      })
+    })
+  })
+
+  it('a finger starts nothing while a cancelled mouse press is still held', () => {
+    useFakeClock()
+    const onEventMove = vi.fn()
+    const view = (date: Date) => (
+      <WeekCalendarView date={date} dayCount={4} events={[EVENT]} onEventMove={onEventMove} />
+    )
+    const mouse = { pointerType: 'mouse', pointerId: 1, isPrimary: true, clientX: 10 } as const
+    const finger = { ...TOUCH, pointerId: 5, isPrimary: true, clientX: 10, clientY: 10 } as const
+    const { rerender } = render(view(new Date(2026, 4, 6)))
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+    fireEvent.pointerDown(chip(), { ...mouse, clientY: 10 })
+    fireEvent.pointerMove(cells()[0], { ...mouse, clientY: 300 })
+    rerender(view(new Date(2026, 4, 5)))
+    fireEvent.pointerDown(chip(), finger)
+    hold()
+    expect(ghostCount()).toBe(0)
+    fireEvent.pointerUp(chip(), finger)
+    fireEvent.pointerUp(cells()[0], { ...mouse, clientY: 300 })
+    fireEvent.pointerDown(chip(), finger)
+    hold()
+    expect(ghostCount()).toBe(1)
+    expect(onEventMove).not.toHaveBeenCalled()
+  })
+
+  describe('7-day hold-to-create', () => {
+    it('a drag only starts creating after the hold', () => {
+      useFakeClock()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(0)
+      hold()
+      expect(ghostCount()).toBe(1)
+      expect(touchmovePrevented()).toBe(true)
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('a quick tap still opens the create form', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
+    })
+
+    it('a press that moves away before the hold creates nothing', () => {
+      render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 10, clientY: 40 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 40 })
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('selection is cleared when the gesture ends', () => {
+    function renderSelected(dayCount: WeekCalendarDayCount = 7): void {
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT]}
+          dayCount={dayCount}
+          defaultSelectedEventIds={['e1']}
+          selectionToolbar={() => <span>picked</span>}
+          onEventCreate={vi.fn()}
+        />,
+      )
+    }
+    const toolbar = (): HTMLElement | null => screen.queryByRole('toolbar')
+
+    it('a mouse create keeps the toolbar until release', () => {
+      renderSelected()
+      const at = { pointerType: 'mouse', pointerId: 1, clientY: 0 }
+      fireEvent.pointerDown(cells()[0], at)
+      expect(toolbar()).toBeInTheDocument()
+      fireEvent.pointerUp(cells()[0], at)
+      expect(toolbar()).not.toBeInTheDocument()
+    })
+
+    it.each([4, 7] as const)('a cancelled touch keeps it (%i days)', (dayCount) => {
+      renderSelected(dayCount)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerCancel(cells()[0], TOUCH)
+      expect(toolbar()).toBeInTheDocument()
+    })
+
+    it('a swipe keeps it', () => {
+      renderSelected(4)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 300, clientY: 10 })
+      fireEvent.pointerMove(cells()[0], { ...TOUCH, clientX: 100, clientY: 10 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 100, clientY: 10 })
+      expect(toolbar()).toBeInTheDocument()
+    })
+
+    it('an unmoved tap clears it and swallows the click that follows', () => {
+      renderSelected(4)
+      fireEvent.pointerDown(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(cells()[0], { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(toolbar()).not.toBeInTheDocument()
+      // The grid moved up under the finger: the tap's click must not open the chip now there.
+      fireEvent.click(chip())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('a release outside the grid does not clear on a later chip press', () => {
+      renderSelected()
+      const at = { pointerType: 'mouse', pointerId: 1, clientY: 0 }
+      fireEvent.pointerDown(cells()[0], at)
+      fireEvent.pointerUp(document.body, at)
+      fireEvent.pointerUp(chip(), at)
+      expect(toolbar()).toBeInTheDocument()
+    })
+  })
+
+  describe('create across the spring-forward gap', () => {
+    it('keeps the dragged duration when both times land on one instant', async () => {
+      const onEventCreate = vi.fn()
+      // America/New_York: 2026-03-08 skips 2:00 to 3:00.
+      render(
+        <WeekCalendarView
+          defaultWeekStart="2026-03-08"
+          dayCount={1}
+          events={[]}
+          hourStart={0}
+          hourCount={6}
+          hourHeight={48}
+          onEventCreate={onEventCreate}
+        />,
+      )
+      const at = { pointerType: 'mouse', pointerId: 1 }
+      fireEvent.pointerDown(cells()[2], at)
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      fireEvent.pointerMove(cells()[2], { ...at, clientX: 10, clientY: 48 * 2 + 40 })
+      fireEvent.pointerUp(cells()[2], at)
+      await userEvent.type(screen.getByLabelText('Event title'), 'Gap')
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+      const { start, end } = onEventCreate.mock.calls[0][0] as CalendarEvent
+      expect(Date.parse(end) - Date.parse(start)).toBe(60 * 60 * 1000)
+    })
   })
 })

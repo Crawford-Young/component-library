@@ -227,7 +227,9 @@ export interface CalendarEventChipProps {
   readonly selected?: boolean
   /**
    * Opts the chip into multi-select. Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space, and a 500ms touch
-   * long-press (finger kept within 3px) fire this instead of opening the popover / `onClick`.
+   * long-press (finger kept within 8px) fire this instead of opening the popover / `onClick`. On a
+   * chip a finger can move or resize, the long press fires on release, so a drag after any hold
+   * length stays a drag.
    * Absent: those gestures behave exactly as before (Ctrl+click opens the popover).
    */
   readonly onSelectToggle?: (event: CalendarEvent) => void
@@ -252,17 +254,24 @@ export interface CalendarEventChipProps {
 
 /** A touch held this long (ms) without moving toggles the chip's selection. */
 const LONG_PRESS_MS = 500
+/** How the chip's name says its day, as the week view's create buttons do. */
+const SPOKEN_DAY: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' }
 /** A middle-day continuation's time text (#381), in the chip's name. */
 const CONTINUES_ALL_DAY = 'continues all day'
 /** The same, as its own line in the popover, over the whole event's range (#427). */
 const CONTINUES_ALL_DAY_LINE = 'Continues all day'
-/** Finger travel (px) that cancels a pending long-press; the view's drag slop. */
-const LONG_PRESS_SLOP_PX = 3
+/** Finger travel (px) that cancels a pending long-press; a resting finger wobbles this much. */
+const LONG_PRESS_SLOP_PX = 8
+
+/** A resize chip with less than this (px) between its strips moves instead under a finger. */
+const MIN_MOVE_BAND_PX = 24
 
 interface PendingLongPress {
   readonly timer: ReturnType<typeof setTimeout>
   readonly x: number
   readonly y: number
+  /** Held long enough on a chip that can be dragged: the release selects. */
+  held: boolean
 }
 
 interface DraftEvent {
@@ -607,6 +616,8 @@ export function CalendarEventChip({
   const rootRef = React.useRef<HTMLDivElement>(null)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const returnFocus = useReturnFocus(triggerRef)
+  // Set by Cancel: the Edit button takes focus as it comes back.
+  const returnToEditRef = React.useRef(false)
   const [isEditing, setIsEditing] = React.useState(false)
   const { ref: popoverRef, tabIndex: popoverTabIndex } = useOverflowTabStop()
   const [draft, setDraft] = React.useState<DraftEvent>(() => toDraft(event))
@@ -632,6 +643,17 @@ export function CalendarEventChip({
     [],
   )
 
+  // Swallows the click a long press ends in, then tells the view.
+  function selectByLongPress(): () => void {
+    longPressFiredRef.current = true
+    tapUntilRef.current = 0
+    disarmClickGuardRef.current?.()
+    const disarm = armClickGuard(rootRef.current!.ownerDocument)
+    disarmClickGuardRef.current = disarm
+    onSelectToggle!(event)
+    return disarm
+  }
+
   function startLongPress(e: React.PointerEvent): void {
     longPressFiredRef.current = false
     tapUntilRef.current = e.pointerType === 'touch' ? Infinity : 0
@@ -640,13 +662,15 @@ export function CalendarEventChip({
     longPressRef.current = {
       x: e.clientX,
       y: e.clientY,
+      held: false,
       timer: setTimeout(() => {
+        // Selecting mid-press would shift the grid under a finger that may still drag.
+        if (draggable) {
+          longPressRef.current!.held = true
+          return
+        }
         longPressRef.current = null
-        longPressFiredRef.current = true
-        tapUntilRef.current = 0
-        disarmClickGuardRef.current?.()
-        disarmClickGuardRef.current = armClickGuard(rootRef.current!.ownerDocument)
-        onSelectToggle(event)
+        selectByLongPress()
       }, LONG_PRESS_MS),
     }
   }
@@ -760,6 +784,8 @@ export function CalendarEventChip({
   const showLock = onToggleLock !== undefined
   const isLocked = event.locked === true
   const dragBlocked = isLocked && !allowLockedDrag
+  const canMove = onMoveStart !== undefined && grabCursor
+  const draggable = !dragBlocked && (canMove || onResizeStart !== undefined)
   const showStreak = event.streak !== undefined && event.streak > 0
   // A blank title would leave the trigger and the dialog unnamed — fall back to "Event".
   const isUntitled = event.title.trim() === ''
@@ -818,6 +844,8 @@ export function CalendarEventChip({
   return (
     <div
       ref={rootRef}
+      // WeekCalendarView orders a day's chips by it to place focus after a delete.
+      data-piece-start={event.start}
       className={cn(
         'group relative',
         // Forced colours repaint the fill as Canvas; the edge keeps a clipped chip findable (#426).
@@ -881,7 +909,12 @@ export function CalendarEventChip({
               }
             }}
             onPointerUp={() => {
+              const held = longPressRef.current?.held === true
               cancelLongPress()
+              if (held) {
+                // Armed during this pointerup, so the guard can't see it to expire itself.
+                setTimeout(selectByLongPress(), CLICK_GUARD_EXPIRY_MS)
+              }
               tapUntilRef.current = Math.min(
                 tapUntilRef.current,
                 Date.now() + CLICK_GUARD_EXPIRY_MS,
@@ -901,8 +934,17 @@ export function CalendarEventChip({
               if (dragBlocked) return
               const target = e.target as HTMLElement
               const resize = target.dataset.resize
-              if (resize === 'start' || resize === 'end') {
-                e.stopPropagation()
+              const isTouch = e.pointerType === 'touch'
+              // Strips would cover a short chip, leaving a finger nothing to move it by.
+              const tooShort =
+                isTouch &&
+                canMove &&
+                e.currentTarget.getBoundingClientRect().height -
+                  2 * target.getBoundingClientRect().height <
+                  MIN_MOVE_BAND_PX
+              if ((resize === 'start' || resize === 'end') && !tooShort) {
+                // A touch press still bubbles: it may turn out to be a day swipe.
+                if (!isTouch) e.stopPropagation()
                 onResizeStart?.(event, resize)
               } else {
                 onMoveStart?.(event, e.clientY, e.clientX, e.shiftKey)
@@ -1007,6 +1049,9 @@ export function CalendarEventChip({
             {(continuesAllDay || !showTimeRange) && (
               <span className="sr-only">{`, ${timeRange}`}</span>
             )}
+            {/* The column says the day only to the eye; the local day of this piece's start. */}
+            <span className="sr-only">{`, ${startDate.toLocaleDateString('en-US', SPOKEN_DAY)}`}</span>
+            {event.completed === true && <span className="sr-only">, completed</span>}
             {isLocked && <span className="sr-only">{`, ${lockedLabel}`}</span>}
             {selected && <span className="sr-only">, selected</span>}
             {!dragBlocked && onResizeStart !== undefined && (
@@ -1065,6 +1110,9 @@ export function CalendarEventChip({
                   </label>
                   <input
                     id={`${event.id}-title`}
+                    // The button that opened the form is gone; the form's first field takes over.
+                    // eslint-disable-next-line jsx-a11y/no-autofocus
+                    autoFocus
                     required
                     className={inputCls}
                     value={draft.title}
@@ -1148,7 +1196,10 @@ export function CalendarEventChip({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setIsEditing(false)}
+                  onClick={() => {
+                    returnToEditRef.current = true
+                    setIsEditing(false)
+                  }}
                 >
                   Cancel
                 </Button>
@@ -1234,7 +1285,16 @@ export function CalendarEventChip({
                     </Button>
                   )}
                   {onEdit !== undefined && (
-                    <Button variant="outline" size="sm" onClick={handleEditClick}>
+                    <Button
+                      ref={(el) => {
+                        if (el === null || !returnToEditRef.current) return
+                        returnToEditRef.current = false
+                        el.focus()
+                      }}
+                      variant="outline"
+                      size="sm"
+                      onClick={handleEditClick}
+                    >
                       Edit
                     </Button>
                   )}

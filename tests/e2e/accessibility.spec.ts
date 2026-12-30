@@ -114,6 +114,14 @@ const stories = [
     id: 'data-weekcalendarview--all-day-clickable',
   },
   {
+    name: 'WeekCalendarView AllDayLongLocked',
+    id: 'data-weekcalendarview--all-day-long-locked',
+  },
+  {
+    name: 'WeekCalendarView AllDayLongLockedClickable',
+    id: 'data-weekcalendarview--all-day-long-locked-clickable',
+  },
+  {
     name: 'WeekCalendarView AllHoursToggle',
     id: 'data-weekcalendarview--all-hours-toggle',
   },
@@ -317,6 +325,7 @@ const stories = [
   { name: 'ChatFab ClearOfStickyBar', id: 'overlays-chatfab--clear-of-sticky-bar' },
   { name: 'ChatFab LiftedBelowMd', id: 'overlays-chatfab--lifted-below-md' },
   { name: 'Combobox RichOptions', id: 'menus-combobox--rich-options' },
+  { name: 'Combobox Labelled', id: 'menus-combobox--labelled' },
   { name: 'DatePicker CustomTrigger', id: 'inputs-datepicker--custom-trigger' },
   { name: 'DatePicker Range', id: 'inputs-datepicker--range' },
   { name: 'Table selected row', id: 'data-table--selected-row' },
@@ -664,6 +673,14 @@ const lightToneStories = [
   {
     name: 'WeekCalendarView AllDayClickable',
     id: 'data-weekcalendarview--all-day-clickable',
+  },
+  {
+    name: 'WeekCalendarView AllDayLongLocked',
+    id: 'data-weekcalendarview--all-day-long-locked',
+  },
+  {
+    name: 'WeekCalendarView AllDayLongLockedClickable',
+    id: 'data-weekcalendarview--all-day-long-locked-clickable',
   },
   {
     name: 'WeekCalendarView AllHoursToggle',

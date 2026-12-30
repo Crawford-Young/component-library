@@ -112,7 +112,9 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
         hoverShrinkCreate
       />,
     )
-    expect(screen.getByRole('button', { name: /^Trip.*, continues all day$/ })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^Trip.*, continues all day ?, \w+day, \w+ \d+$/ }),
+    ).toBeInTheDocument()
     expect(strips()).toHaveLength(1)
   })
 
@@ -578,7 +580,7 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
         hoverShrinkCreate
       />,
     )
-    fireEvent.pointerDown(strips()[0], { clientX: 150, clientY: 60, shiftKey: true })
+    fireEvent.pointerDown(strips()[0], { pointerId: 1, clientX: 150, clientY: 60, shiftKey: true })
     fireEvent.pointerUp(grid(), { pointerId: 1 })
     expect(onEdit).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'a', recurrenceDays: ['Wed'] }),

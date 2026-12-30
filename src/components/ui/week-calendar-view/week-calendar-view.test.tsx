@@ -281,7 +281,7 @@ describe('today highlight', () => {
 describe('all-day row', () => {
   it('keeps all-day chips inert without onEventClick (#646)', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[allDayEvent]} />)
-    expect(screen.queryByRole('button', { name: 'Conference Day' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Conference Day ?,/ })).not.toBeInTheDocument()
   })
 
   it('makes an all-day chip a button that calls onEventClick with the click info (#646)', async () => {
@@ -293,7 +293,7 @@ describe('all-day row', () => {
         onEventClick={handler}
       />,
     )
-    const chip = screen.getByRole('button', { name: 'Conference Day' })
+    const chip = screen.getByRole('button', { name: /^Conference Day ?,/ })
     expect(chip).toHaveAttribute('type', 'button')
     expect(chip.className).toContain(FOCUS_BANDS)
     await userEvent.click(chip)
@@ -321,7 +321,7 @@ describe('all-day row', () => {
     render(
       <WeekCalendarView defaultWeekStart={WEEK_START} events={[series]} onEventClick={handler} />,
     )
-    const chips = screen.getAllByRole('button', { name: 'Gym day' })
+    const chips = screen.getAllByRole('button', { name: /^Gym day ?,/ })
     expect(chips).toHaveLength(2)
     await userEvent.click(chips[1]!)
     expect(handler).toHaveBeenCalledWith(
@@ -339,7 +339,7 @@ describe('all-day row', () => {
         onEventClick={handler}
       />,
     )
-    const chip = screen.getByRole('button', { name: '(No title)' })
+    const chip = screen.getByRole('button', { name: /^\(No title\) ?,/ })
     chip.focus()
     await userEvent.keyboard('{Enter}')
     await userEvent.keyboard(' ')
@@ -364,7 +364,7 @@ describe('all-day row', () => {
 
   it('renders all-day event chip in the all-day row', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[allDayEvent]} />)
-    expect(screen.getByLabelText('Conference Day')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Conference Day,/)).toBeInTheDocument()
   })
 
   it('renders (No title) fallback for all-day event with empty title', () => {
@@ -382,7 +382,7 @@ describe('all-day row', () => {
         ]}
       />,
     )
-    expect(screen.getByLabelText('(No title)')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^\(No title\),/)).toBeInTheDocument()
   })
 
   const allDayRowOf = (): HTMLElement => screen.getByText('All day').parentElement as HTMLElement
@@ -475,7 +475,7 @@ describe('all-day row', () => {
 
   it('does not render allDay events in the time grid', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK_START} events={[allDayEvent]} />)
-    const chip = screen.getByLabelText('Conference Day')
+    const chip = screen.getByLabelText(/^Conference Day,/)
     expect(chip.style.top).toBe('')
     expect(chip.style.height).toBe('')
   })
@@ -3704,7 +3704,7 @@ describe('recurrence day expansion', () => {
     fireEvent.pointerDown(resizeHandles[1], { pointerId: 1, clientY: 100 })
     fireEvent.pointerMove(resizeHandles[1], { pointerId: 1, clientY: 300 })
     const grid = container.querySelector('.grid.relative') as HTMLElement
-    fireEvent.pointerUp(grid)
+    fireEvent.pointerUp(grid, { pointerId: 1 })
     expect(onResize).toHaveBeenCalledOnce()
     const resized = onResize.mock.calls[0][0]
     expect(resized.id).toBe('r1')
@@ -3735,7 +3735,7 @@ describe('recurrence day expansion', () => {
     fireEvent.pointerDown(startHandles[1], { pointerId: 1, clientY: 300 })
     fireEvent.pointerMove(startHandles[1], { pointerId: 1, clientY: 100 })
     const grid = container.querySelector('.grid.relative') as HTMLElement
-    fireEvent.pointerUp(grid)
+    fireEvent.pointerUp(grid, { pointerId: 1 })
     expect(onResize).toHaveBeenCalledOnce()
     const resized = onResize.mock.calls[0][0]
     expect(resized.id).toBe('r1')
