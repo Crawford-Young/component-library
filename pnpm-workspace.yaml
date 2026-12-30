@@ -22,7 +22,8 @@ overrides:
   nanoid@3: 3.3.20
   source-map-js: 1.2.2
   js-yaml@3: 3.15.2
-  js-yaml@4: 4.3.2
+  # js-yaml 4.3.3: GHSA-2xrw-5p2q-h55j (commitlint > cosmiconfig, eslint; dev only).
+  js-yaml@4: 4.3.3
   # fast-uri 3.1.9: GHSA-w74x-v6f9-j3xg, GHSA-xhq7-xmqj-769h, GHSA-wjr9-j795-jxcr,
   # GHSA-333x-w4r6-6crp (commitlint > ajv, dev only). Drop once ajv resolves
   # >=3.1.9 on its own.
@@ -37,9 +38,9 @@ overrides:
   # default. Drop once @storybook/react-vite depends on >=0.9 (10.6.10 still
   # pins ^0.7.0) or on the Storybook 11 upgrade (11.0 drops the plugin).
   '@storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript': 0.9.1
-  # ws 8.23.1: GHSA-37g9-w4hg-h9qr (happy-dom, storybook > ws, dev only). Drop
-  # once both resolve >=8.23.0 on their own.
-  ws: 8.23.1
+  # ws 8.23.4: GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234 (happy-dom, storybook > ws,
+  # dev only). Drop once both resolve >=8.23.2 on their own.
+  ws: 8.23.4
   # axe-core 4.14.1: one axe build per page. Storybook's addon-a11y (range ^4.2.0) and
   # @axe-core/playwright (e2e runner) both inject axe into the story iframe, and two
   # builds fail with "Result for unknown rule" (originally pinned in a6219f4). Keep this
