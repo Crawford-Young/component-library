@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { DayPicker, type DateRange } from 'react-day-picker'
+import { DayPicker, labelDayButton, type DateRange } from 'react-day-picker'
 import { format } from 'date-fns'
 import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { ANY_FOCUS_OUTLINE, FOCUS_BANDS, FOCUS_OUTLINE } from '@/lib/focus'
@@ -68,7 +68,8 @@ const CalendarDropdown = ({
       <button
         type="button"
         disabled={disabled}
-        aria-label={ariaLabel}
+        // Starts with the visible value, so speech input can say what it sees (WCAG 2.5.3).
+        aria-label={[selected?.label, ariaLabel].filter(Boolean).join(', ')}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
@@ -117,16 +118,30 @@ const CalendarDropdown = ({
   )
 }
 
+/**
+ * The day name (the locale's own when it brings one) without the English ordinal: "January 21st"
+ * does not contain the "21" the button shows as a word, which breaks speech input (WCAG 2.5.3).
+ */
+const dayButtonName = (locale: CalendarProps['locale']): typeof labelDayButton => {
+  const own = locale?.labels?.labelDayButton
+  const name = typeof own === 'function' ? own : labelDayButton
+  return (...args) => name(...args).replace(/(\d)(?:st|nd|rd|th)\b/, '$1')
+}
+
 const Calendar = ({
   className,
   classNames,
   components,
+  labels,
+  locale,
   showOutsideDays = true,
   ...props
 }: CalendarProps) => (
   <DayPicker
     showOutsideDays={showOutsideDays}
     navLayout="around"
+    locale={locale}
+    labels={{ labelDayButton: dayButtonName(locale), ...labels }}
     className={cn('p-3', className)}
     classNames={{
       months: 'flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0',

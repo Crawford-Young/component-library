@@ -181,8 +181,8 @@ const FILLED: readonly (Pair & {
   {
     name: 'Calendar day',
     story: 'inputs-datepicker--calendar-selected',
-    on: (p) => p.getByRole('button', { name: /June 17th/ }),
-    off: (p) => p.getByRole('button', { name: /June 18th/ }),
+    on: (p) => p.getByRole('button', { name: /June 17,/ }),
+    off: (p) => p.getByRole('button', { name: /June 18,/ }),
   },
 ]
 
@@ -221,7 +221,7 @@ for (const { theme, background, colorScheme } of THEMES) {
 
     test('the calendar month list: the current month is filled', async ({ page }) => {
       await openStory(page, 'inputs-datepicker--calendar-selected', { background })
-      await page.getByRole('button', { name: 'Choose the Month' }).click()
+      await page.getByRole('button', { name: /Choose the Month/ }).click()
       const current = page.getByRole('button', { name: 'June', exact: true }).last()
       const other = page.getByRole('button', { name: 'July', exact: true })
       await expect(current).toHaveAttribute('aria-current', 'true')
@@ -240,20 +240,20 @@ for (const { theme, background, colorScheme } of THEMES) {
     }) => {
       await openStory(page, 'inputs-datepicker--calendar-selected-range', { background })
       const cell = (day: string): Locator =>
-        page.getByRole('button', { name: new RegExp(`June ${day}`) }).locator('xpath=..')
+        page.getByRole('button', { name: new RegExp(`June ${day},`) }).locator('xpath=..')
       const shadow = (day: string): Promise<string> =>
         cell(day).evaluate((el) => getComputedStyle(el).boxShadow)
-      const outside = await lookOf(cell('15th'))
-      for (const end of ['9th', '12th']) {
+      const outside = await lookOf(cell('15'))
+      for (const end of ['9', '12']) {
         const look = await lookOf(cell(end))
         expect(contrast(look.fill, outside.fill), end).toBeGreaterThanOrEqual(AA_NON_TEXT)
         expect(contrast(look.text, look.fill), end).toBeGreaterThanOrEqual(AA_TEXT)
       }
-      const middle = await lookOf(cell('10th'))
+      const middle = await lookOf(cell('10'))
       expect(middle.fill).toEqual(outside.fill)
       expect(contrast(middle.text, middle.fill)).toBeGreaterThanOrEqual(AA_TEXT)
-      expect(await shadow('10th')).toContain('inset')
-      expect(await shadow('15th')).toBe('none')
+      expect(await shadow('10')).toContain('inset')
+      expect(await shadow('15')).toBe('none')
     })
 
     test('Tabs underline: only the active tab has a bar', async ({ page }) => {

@@ -152,6 +152,7 @@ export const AllDay: Story = {
         end: '2026-05-07T00:00:00',
         allDay: true,
         color: 'red',
+        locked: true,
       },
       { id: '1', title: 'Team standup', start: '2026-05-04T09:00:00', end: '2026-05-04T09:30:00' },
     ],
@@ -179,6 +180,28 @@ export const AllDayClickable: Story = {
       </div>
     )
   },
+}
+
+/** A locked all-day event at the week's end whose title is far wider than its column (#677). */
+export const AllDayLongLocked: Story = {
+  args: {
+    defaultWeekStart: WEEK,
+    events: [
+      {
+        id: 'ad1',
+        title: 'Quarterly planning offsite with the whole company and every partner team',
+        start: '2026-05-09T00:00:00',
+        end: '2026-05-10T00:00:00',
+        allDay: true,
+        color: 'blue',
+        locked: true,
+      },
+    ],
+  },
+}
+
+export const AllDayLongLockedClickable: Story = {
+  args: { ...AllDayLongLocked.args, onEventClick: () => {} },
 }
 
 export const EditAndDelete: Story = {
