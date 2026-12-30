@@ -47,4 +47,9 @@ describe('ScoreHistory alternatives', () => {
     const cells = within(screen.getByRole('table')).getAllByRole('cell')
     expect(cells.map((c) => c.textContent)).toEqual(['Apr 28', '120', 'May 5', '340'])
   })
+
+  it('contains the visually hidden table, so it never adds page scroll', () => {
+    render(<ScoreHistory weeks={weeks} />)
+    expect(screen.getByTestId('score-history')).toHaveClass('relative')
+  })
 })

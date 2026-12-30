@@ -21,7 +21,7 @@ export function ScoreHistory({ weeks, className }: ScoreHistoryProps): React.JSX
       data-testid="score-history"
       role="group"
       aria-label={name}
-      className={cn('h-48 w-full', className)}
+      className={cn('relative h-48 w-full', className)}
     >
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
