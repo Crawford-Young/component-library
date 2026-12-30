@@ -1,5 +1,79 @@
 # @cy/ui
 
+## 0.63.0
+
+### Minor Changes
+
+- 14fd528: `CalendarNavBar`: the month and year selects wrap at large text sizes instead of covering each
+  other or Next. The selects are at least 24px tall, 44px on touch.
+
+  `DatePicker` and `DateRangePicker`: the calendar stays inside the screen and scrolls when cramped.
+
+  `DayTimeline`: bars, marks and the track stay visible in forced colours.
+
+  `MonthCalendarView`: Ctrl/Cmd+Enter or Space on an event toggles its selection. Day number
+  buttons no longer overflow narrow columns.
+
+  `TimeInput`: arrow keys and Home/End step the hour and minute fields. A stepped, refused or
+  clamped field shows `value`, and blur or Enter only calls `onChange` for typed text.
+
+  `Combobox`: accepts `id`, `aria-label`, `aria-labelledby`, `aria-describedby`, `aria-invalid`
+  and a ref to the trigger. A labelled trigger still announces the chosen value. The list opens on
+  the chosen option and marks it "selected". The chosen option's accessible name is now
+  "X, selected", so tests matching the exact option name may need a change.
+
+### Patch Changes
+
+- 1a8570c: - `WeekCalendarView`: on touch, hold an event then drag to move it, or hold an edge then drag to
+  resize it; a swipe that starts on an event or its edge scrolls. A short event moves from anywhere
+  on it, and the hold shows the drag ghost. A second finger landing on the calendar cancels the
+  drag and saves nothing; so does a change of the days shown mid-drag, for a mouse or pen too.
+  - `WeekCalendarView`: touch drag-create now works on the 7-day week, after a short hold.
+  - `WeekCalendarView`: a swipe may start on an event.
+  - `WeekCalendarView`: the selection clears when a tap or create ends, not at the press, so the grid
+    no longer jumps mid-drag, and a scroll or swipe keeps it.
+  - `WeekCalendarView`: a create across the spring-forward hour keeps its dragged length.
+  - `CalendarEventChip`: a long press tolerates 8px of finger wobble, and on an event that can be
+    moved or resized it selects on release, so a drag after any hold stays a drag.
+  - `WeekCalendarView`: the create popover stays on a narrow screen at large text sizes.
+  - `WeekCalendarView`: with `onEventCreate`, a keyboard user can create an event from a "New event"
+    control that shows on keyboard focus.
+  - `WeekCalendarView`: after a keyboard delete, focus goes to a neighbouring event, else the day
+    header.
+  - `CalendarEventChip`: Edit focuses the title field and Cancel focuses Edit.
+  - `WeekCalendarView`: today is marked as the current date, also in forced colours.
+  - `WeekCalendarView`: sleep shading is drawn under events, so their text stays readable.
+  - `WeekCalendarView`: in the create popover the end now follows the start, so changing the start
+    keeps the event's length. Changing the end alone still sets the length.
+- cbb3a6f: `LiveFeed` stops following on any scroll up, even a few pixels, so a slow or animated scroll is no
+  longer undone by the next item. It resumes when you scroll back down to the end.
+
+  `ActivityCard` moves its streak, status and visibility group onto its own row when the card is too
+  narrow for it, instead of overflowing.
+
+- 1e11ac9: Dialogs, popovers, menus, selects and hover cards fade and zoom again when they open and close, and
+  tooltips when they open. Those beside a trigger slide out from it, a `Sheet` slides in from its
+  edge, `MobileNav` fades, and a newly shown `NavigationMenu` panel slides in sideways. They had been
+  running a 150ms animation that changed nothing. Reduced motion still turns it off. Tests that click
+  straight after opening one may need to wait for the animation to end.
+
+  `TrendChart`, `StackedBarChart` and `DayTimeline`: the hidden data table no longer lengthens the
+  page with blank space when the chart is in a scrolling area.
+
+  `LiveFeed`: `threshold` now only sets how near the end a scroll down must get to resume following.
+  It no longer allows a small scroll up without stopping.
+
+- 98217e0: An all-day event in `WeekCalendarView` now says it is locked in its accessible name (`lockedLabel`), like a timed event does. The date pickers' day buttons are named without the ordinal ("June 17, 2026" rather than "June 17th, 2026") and the month and year dropdowns start with their visible text ("January, Choose the Month"), so the open picker passes the `label-content-name-mismatch` check. Tests that look these buttons up by name need the new names.
+- 1a8570c: - `TimeInput`: at large text on a narrow screen it wraps (AM/PM first, then the minutes) instead
+  of running off the screen.
+  - `WeekCalendarView` / `CalendarEventChip`: an event's accessible name now says its day, and
+    ", completed" for a completed one. Tests that match the whole name need updating.
+  - Upgrade note: if your app asks before a delete (from `onEventDelete`, `renderEventPopover` or
+    `confirmLockedChange`), move focus yourself as your dialog closes. The calendar cannot see it
+    close, and a dialog opened without its trigger leaves focus on the page body. In the dialog's
+    `onCloseAutoFocus`, call `preventDefault()` and, if `document.activeElement` is the body, focus
+    a stable element of yours, such as a wrapper around the calendar.
+
 ## 0.62.0
 
 ### Minor Changes
