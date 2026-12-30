@@ -1894,6 +1894,125 @@ describe('multi-select (company-ops#33)', () => {
     expect(onSelectToggle).toHaveBeenCalledOnce()
   })
 
+  describe('long press on a movable chip', () => {
+    const at = { pointerType: 'touch', pointerId: 7, clientX: 10, clientY: 10 } as const
+
+    function renderMovable() {
+      vi.useFakeTimers(TIMERS)
+      const onSelectToggle = vi.fn()
+      const onClick = vi.fn()
+      render(
+        <CalendarEventChip
+          event={event}
+          style={style}
+          onClick={onClick}
+          onSelectToggle={onSelectToggle}
+          onMoveStart={vi.fn()}
+        />,
+      )
+      return { onSelectToggle, onClick, trigger: screen.getByRole('button', { name: /standup/i }) }
+    }
+
+    it('selects on release, not while the finger is down, and opens nothing', () => {
+      const { onSelectToggle, onClick, trigger } = renderMovable()
+      fireEvent.pointerDown(trigger, at)
+      act(() => vi.advanceTimersByTime(900))
+      expect(onSelectToggle).not.toHaveBeenCalled()
+      expect(fireEvent.contextMenu(trigger)).toBe(false)
+      fireEvent.pointerUp(trigger, at)
+      expect(onSelectToggle).toHaveBeenCalledExactlyOnceWith(event)
+      fireEvent.click(trigger)
+      expect(onClick).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('stops swallowing clicks a while after the release', () => {
+      const { onClick, trigger } = renderMovable()
+      fireEvent.pointerDown(trigger, at)
+      act(() => vi.advanceTimersByTime(500))
+      fireEvent.pointerUp(trigger, at)
+      act(() => vi.advanceTimersByTime(500))
+      fireEvent.click(trigger)
+      expect(onClick).toHaveBeenCalledOnce()
+    })
+
+    it.each([
+      ['a release before 500ms', 499, (t: HTMLElement) => fireEvent.pointerUp(t, at)],
+      ['a cancel', 900, (t: HTMLElement) => fireEvent.pointerCancel(t, at)],
+      [
+        'a drag after the hold',
+        900,
+        (t: HTMLElement) => {
+          fireEvent.pointerMove(t, { ...at, clientY: 60 })
+          fireEvent.pointerUp(t, { ...at, clientY: 60 })
+        },
+      ],
+    ])('selects nothing after %s', (_, ms, finish) => {
+      const { onSelectToggle, trigger } = renderMovable()
+      fireEvent.pointerDown(trigger, at)
+      act(() => vi.advanceTimersByTime(ms))
+      finish(trigger)
+      expect(onSelectToggle).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('a touch on a resize strip', () => {
+    function press(chipHeight: number, pointerType: string, movable = true) {
+      const onMoveStart = vi.fn()
+      const onResizeStart = vi.fn()
+      const onParentDown = vi.fn()
+      render(
+        <div onPointerDown={onParentDown}>
+          <CalendarEventChip
+            event={event}
+            style={style}
+            onMoveStart={movable ? onMoveStart : undefined}
+            onResizeStart={onResizeStart}
+          />
+        </div>,
+      )
+      const trigger = screen.getByRole('button', { name: /standup/i })
+      const strip = trigger.querySelector<HTMLElement>('[data-resize="end"]')!
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+        height: chipHeight,
+      } as DOMRect)
+      vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue({ height: 6 } as DOMRect)
+      fireEvent.pointerDown(strip, { pointerType, pointerId: 7 })
+      return { onMoveStart, onResizeStart, onParentDown }
+    }
+
+    it('resizes a tall chip, and reaches the ancestors that watch for a swipe', () => {
+      const { onMoveStart, onResizeStart, onParentDown } = press(36, 'touch')
+      expect(onResizeStart).toHaveBeenCalledOnce()
+      expect(onMoveStart).not.toHaveBeenCalled()
+      expect(onParentDown).toHaveBeenCalledOnce()
+    })
+
+    it('moves a chip with under 24px between its strips', () => {
+      const { onMoveStart, onResizeStart } = press(35, 'touch')
+      expect(onMoveStart).toHaveBeenCalledOnce()
+      expect(onResizeStart).not.toHaveBeenCalled()
+    })
+
+    it('resizes a short chip that cannot move', () => {
+      expect(press(14, 'touch', false).onResizeStart).toHaveBeenCalledOnce()
+    })
+
+    it.each(['mouse', 'pen'])('a %s press resizes a short chip and stops there', (type) => {
+      const { onMoveStart, onResizeStart, onParentDown } = press(14, type)
+      expect(onResizeStart).toHaveBeenCalledOnce()
+      expect(onMoveStart).not.toHaveBeenCalled()
+      expect(onParentDown).not.toHaveBeenCalled()
+    })
+
+    it('leaves the touch gesture to the browser', () => {
+      render(<CalendarEventChip event={event} style={style} onResizeStart={vi.fn()} />)
+      for (const strip of document.querySelectorAll('[data-resize]')) {
+        expect(strip).not.toHaveClass('touch-none')
+      }
+    })
+  })
+
   describe('tapToSelect', () => {
     function renderChip(props: { readonly tapToSelect?: boolean; readonly wired?: boolean }) {
       const onSelectToggle = vi.fn()

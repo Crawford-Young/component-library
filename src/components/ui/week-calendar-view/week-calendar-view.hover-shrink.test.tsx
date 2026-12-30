@@ -578,7 +578,7 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
         hoverShrinkCreate
       />,
     )
-    fireEvent.pointerDown(strips()[0], { clientX: 150, clientY: 60, shiftKey: true })
+    fireEvent.pointerDown(strips()[0], { pointerId: 1, clientX: 150, clientY: 60, shiftKey: true })
     fireEvent.pointerUp(grid(), { pointerId: 1 })
     expect(onEdit).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'a', recurrenceDays: ['Wed'] }),

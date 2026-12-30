@@ -2,13 +2,16 @@
 '@crawfordyoung/ui': patch
 ---
 
-- `WeekCalendarView`: on touch, hold an event then drag to move it; drag an edge to resize it.
+- `WeekCalendarView`: on touch, hold an event then drag to move it, or hold an edge then drag to
+  resize it; a swipe that starts on an event or its edge scrolls. A short event moves from anywhere
+  on it, the hold shows the drag ghost, and a second finger is ignored.
 - `WeekCalendarView`: touch drag-create now works on the 7-day week, after a short hold.
 - `WeekCalendarView`: a swipe may start on an event.
 - `WeekCalendarView`: the selection clears when a tap or create ends, not at the press, so the grid
   no longer jumps mid-drag, and a scroll or swipe keeps it.
 - `WeekCalendarView`: a create across the spring-forward hour keeps its dragged length.
-- `CalendarEventChip`: a long press tolerates 8px of finger wobble.
+- `CalendarEventChip`: a long press tolerates 8px of finger wobble, and on an event that can be
+  moved or resized it selects on release, so a drag after any hold stays a drag.
 - `WeekCalendarView`: the create popover stays on a narrow screen at large text sizes.
 - `WeekCalendarView`: with `onEventCreate`, a keyboard user can create an event from a "New event"
   control that shows on keyboard focus.

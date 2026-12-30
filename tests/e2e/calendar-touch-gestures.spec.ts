@@ -9,6 +9,7 @@ import { openStory } from './story'
 const INTERACTIVE = 'data-weekcalendarview--interactive'
 const TOUCH_SWIPE = 'data-weekcalendarview--touch-swipe'
 const SELECTION = 'data-weekcalendarview--selection'
+const DENSE_DAY = 'data-weekcalendarview--dense-day'
 /** Past the 250ms touch hold, short of the 500ms long press. */
 const DRAG_HOLD_MS = 350
 const LONG_PRESS_MS = 800
@@ -60,6 +61,36 @@ async function gesture(
   await page.waitForTimeout(SETTLE_MS)
 }
 
+function touch(
+  cdp: CDPSession,
+  type: 'touchStart' | 'touchMove' | 'touchEnd',
+  ...touchPoints: (Point & { readonly id?: number })[]
+): Promise<unknown> {
+  return cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+}
+
+interface ArgsWindow {
+  log: string[]
+  readonly __STORYBOOK_ADDONS_CHANNEL__: { emit: (event: string, data: unknown) => void }
+}
+
+/** Wires handlers a story lacks (functions can't go through the URL); each call is logged. */
+async function wire(page: Page, storyId: string, names: readonly string[]): Promise<void> {
+  await page.evaluate(
+    ({ storyId, names }) => {
+      const w = window as unknown as ArgsWindow
+      w.log = []
+      const updatedArgs = Object.fromEntries(names.map((n) => [n, () => w.log.push(n)]))
+      w.__STORYBOOK_ADDONS_CHANNEL__.emit('updateStoryArgs', { storyId, updatedArgs })
+    },
+    { storyId, names },
+  )
+  await page.waitForTimeout(SETTLE_MS)
+}
+
+const log = (page: Page): Promise<string[]> =>
+  page.evaluate(() => (window as unknown as ArgsWindow).log)
+
 const scrollY = (page: Page): Promise<number> => page.evaluate(() => window.scrollY)
 
 /** Puts the target mid-viewport, so an upward finger has page to scroll. */
@@ -105,17 +136,203 @@ test.describe('week grid touch gestures', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  test('dragging the end strip resizes without a hold', async ({ page }) => {
+  test('hold then drag on the end strip resizes', async ({ page }) => {
     const cdp = await open(page, INTERACTIVE)
     const chip = movable(page)
     await midViewport(chip)
     const hour = (await cell(page, 1, 0).boundingBox())!.height
     const strip = chip.locator('xpath=..').locator('[data-resize="end"]')
 
-    await gesture(page, cdp, await centreOf(strip), { x: 0, y: hour })
+    await gesture(page, cdp, await centreOf(strip), { x: 0, y: hour }, DRAG_HOLD_MS)
 
-    await expect(chip).toHaveAccessibleName(/11:00/)
+    await expect(chip).toHaveAccessibleName(/9:00.11:00/)
   })
+
+  for (const edge of ['start', 'end']) {
+    test(`a swipe that starts on the ${edge} strip scrolls and resizes nothing`, async ({
+      page,
+    }) => {
+      const cdp = await open(page, INTERACTIVE)
+      const chip = movable(page)
+      await midViewport(chip)
+      const before = await scrollY(page)
+      const strip = chip.locator('xpath=..').locator(`[data-resize="${edge}"]`)
+
+      await gesture(page, cdp, await centreOf(strip), { x: 0, y: -100 })
+
+      expect(await scrollY(page)).toBeGreaterThan(before)
+      await expect(chip).toHaveAccessibleName(/9:00.10:00/)
+    })
+  }
+
+  test('a day swipe may start on a resize strip', async ({ page }) => {
+    await openStory(page, INTERACTIVE, { background: '09090b', query: '&args=dayCount:4' })
+    const cdp = await page.context().newCDPSession(page)
+    await wire(page, INTERACTIVE, ['onDateChange', 'onEventResize'])
+    const strip = page.locator('[data-chip-layer] [data-resize="end"]').first()
+
+    await gesture(page, cdp, await centreOf(strip), { x: -160, y: 0 })
+
+    expect(await log(page)).toEqual(['onDateChange'])
+  })
+
+  test('the hold shows the drag ghost, and a release without a drag changes nothing', async ({
+    page,
+  }) => {
+    const cdp = await open(page, INTERACTIVE)
+    const chip = movable(page)
+    await midViewport(chip)
+
+    await touch(cdp, 'touchStart', await centreOf(chip))
+    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
+    await touch(cdp, 'touchEnd')
+
+    await expect(page.getByTestId('ghost-event')).toHaveCount(0)
+    await expect(chip).toHaveAccessibleName(/9:00.10:00/)
+  })
+
+  test("a second finger's tap leaves a held drag running", async ({ page }) => {
+    const cdp = await open(page, INTERACTIVE)
+    const chip = movable(page)
+    await midViewport(chip)
+    const hour = (await cell(page, 1, 0).boundingBox())!.height
+    const from = await centreOf(chip)
+    const other = await centreOf(cell(page, 5, 9))
+    await midViewport(chip)
+    const first = { ...from, id: 1 }
+    const moved = { x: from.x, y: from.y + hour, id: 1 }
+
+    await touch(cdp, 'touchStart', first)
+    await page.waitForTimeout(DRAG_HOLD_MS)
+    await touch(cdp, 'touchMove', moved)
+    await touch(cdp, 'touchStart', moved, { ...other, id: 2 })
+    await touch(cdp, 'touchEnd', { ...other, id: 2 })
+    await page.waitForTimeout(SETTLE_MS)
+
+    await expect(chip).toHaveAccessibleName(/9:00.10:00/)
+    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    await touch(cdp, 'touchEnd')
+    await expect(chip).toHaveAccessibleName(/10:00.11:00/)
+  })
+
+  test('a long hold then drag moves an event on a chip that cannot be selected', async ({
+    page,
+  }) => {
+    const cdp = await open(page, INTERACTIVE)
+    const chip = movable(page)
+    await midViewport(chip)
+    const hour = (await cell(page, 1, 0).boundingBox())!.height
+
+    await gesture(page, cdp, await centreOf(chip), { x: 0, y: hour }, 1200)
+
+    await expect(chip).toHaveAccessibleName(/10:00.11:00/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  for (const holdMs of [600, 900]) {
+    test(`an event held ${holdMs}ms then dragged moves, and selects nothing`, async ({ page }) => {
+      const cdp = await open(page, SELECTION)
+      await wire(page, SELECTION, ['onEventMove', 'onEventResize'])
+      const chip = page.getByRole('button', { name: /^Planning/ })
+      await midViewport(chip)
+      const hour = (await cell(page, 0, 0).boundingBox())!.height
+      const top = async (): Promise<number> =>
+        (await chip.boundingBox())!.y - (await cell(page, 0, 0).boundingBox())!.y
+      const before = await top()
+
+      await gesture(page, cdp, await centreOf(chip), { x: 0, y: hour }, holdMs)
+
+      expect(await top()).toBeCloseTo(before + hour, 0)
+      await expect(page.getByRole('toolbar', { name: 'Selected events' })).toHaveCount(0)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  }
+
+  test('a long press on a movable event selects on release, and a long drag moves the selection', async ({
+    page,
+  }) => {
+    const cdp = await open(page, SELECTION)
+    await wire(page, SELECTION, ['onEventMove', 'onEventResize'])
+    const toolbar = page.getByRole('toolbar', { name: 'Selected events' })
+    const first = page.getByRole('button', { name: /^Planning/ })
+    const second = page.locator('[data-chip-layer] button[aria-haspopup]').nth(1)
+
+    await touch(cdp, 'touchStart', await centreOf(first))
+    await page.waitForTimeout(LONG_PRESS_MS)
+    await expect(toolbar).toHaveCount(0)
+    await touch(cdp, 'touchEnd')
+    await expect(toolbar).toContainText('1 selected')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    await midViewport(second)
+    await gesture(page, cdp, await centreOf(second), { x: 0, y: 0 })
+    await expect(toolbar).toContainText('2 selected')
+
+    await midViewport(first)
+    const hour = (await cell(page, 0, 0).boundingBox())!.height
+    const tops = async (): Promise<number[]> => {
+      const grid = (await cell(page, 0, 0).boundingBox())!.y
+      return [(await first.boundingBox())!.y - grid, (await second.boundingBox())!.y - grid]
+    }
+    const before = await tops()
+
+    await gesture(page, cdp, await centreOf(first), { x: 0, y: hour }, LONG_PRESS_MS)
+
+    const after = await tops()
+    expect(after[0]).toBeCloseTo(before[0]! + hour, 0)
+    expect(after[1]).toBeCloseTo(before[1]! + hour, 0)
+    await expect(toolbar).toContainText('2 selected')
+  })
+
+  for (const [where, at] of [
+    ['middle', 0.5],
+    ['bottom strip', 0.85],
+  ] as const) {
+    test(`a shortest-size event moves by a hold on its ${where}`, async ({ page }) => {
+      const cdp = await open(page, DENSE_DAY)
+      await wire(page, DENSE_DAY, ['onEventMove', 'onEventResize'])
+      const chip = page.getByRole('button', { name: /^Water/ }).first()
+      await midViewport(chip)
+      const box = (await chip.boundingBox())!
+      const hour = (await cell(page, 0, 0).boundingBox())!.height
+
+      await gesture(
+        page,
+        cdp,
+        { x: box.x + box.width / 2, y: box.y + box.height * at },
+        { x: 0, y: hour },
+        DRAG_HOLD_MS,
+      )
+
+      await expect(page.getByRole('button', { name: /^Water.*11:00/ })).toHaveCount(1)
+      expect(await log(page)).toEqual(['onEventMove'])
+    })
+  }
+
+  for (const [name, holdMs] of [
+    ['tap', 60],
+    ['long press', LONG_PRESS_MS],
+  ] as const) {
+    test(`a ${name} that wobbles 6px on a short event resizes nothing`, async ({ page }) => {
+      const cdp = await open(page, DENSE_DAY)
+      await wire(page, DENSE_DAY, ['onEventMove', 'onEventResize'])
+      const chip = page.getByRole('button', { name: /^Water/ }).first()
+      await midViewport(chip)
+      const box = (await chip.boundingBox())!
+
+      await gesture(
+        page,
+        cdp,
+        { x: box.x + box.width / 2, y: box.y + box.height - 3 },
+        { x: 0, y: 6 },
+        holdMs,
+      )
+
+      expect(await log(page)).toEqual([])
+    })
+  }
 
   test('the 7-day week creates by hold then drag, and scrolls without the hold', async ({
     page,

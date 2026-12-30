@@ -3704,7 +3704,7 @@ describe('recurrence day expansion', () => {
     fireEvent.pointerDown(resizeHandles[1], { pointerId: 1, clientY: 100 })
     fireEvent.pointerMove(resizeHandles[1], { pointerId: 1, clientY: 300 })
     const grid = container.querySelector('.grid.relative') as HTMLElement
-    fireEvent.pointerUp(grid)
+    fireEvent.pointerUp(grid, { pointerId: 1 })
     expect(onResize).toHaveBeenCalledOnce()
     const resized = onResize.mock.calls[0][0]
     expect(resized.id).toBe('r1')
@@ -3735,7 +3735,7 @@ describe('recurrence day expansion', () => {
     fireEvent.pointerDown(startHandles[1], { pointerId: 1, clientY: 300 })
     fireEvent.pointerMove(startHandles[1], { pointerId: 1, clientY: 100 })
     const grid = container.querySelector('.grid.relative') as HTMLElement
-    fireEvent.pointerUp(grid)
+    fireEvent.pointerUp(grid, { pointerId: 1 })
     expect(onResize).toHaveBeenCalledOnce()
     const resized = onResize.mock.calls[0][0]
     expect(resized.id).toBe('r1')

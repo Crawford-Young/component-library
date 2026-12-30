@@ -1890,8 +1890,9 @@ describe('touch gestures', () => {
       expect(touchmovePrevented()).toBe(false)
       hold()
       expect(touchmovePrevented()).toBe(true)
+      // The ghost arrives with the hold; wobble under the move threshold commits nothing.
+      expect(ghostCount()).toBe(1)
       fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 18 })
-      expect(ghostCount()).toBe(0)
       fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 60 })
       expect(ghostCount()).toBe(1)
       fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 60 })
@@ -1924,11 +1925,78 @@ describe('touch gestures', () => {
       expect(ghostCount()).toBe(1)
     })
 
-    it('resize strips take the touch gesture from the browser', () => {
+    function strip(): HTMLElement {
+      return document.querySelector<HTMLElement>('[data-resize="end"]')!
+    }
+
+    it('a touch resize waits out the hold and ignores wobble', () => {
+      useFakeClock()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventResize={onEventResize} />,
+      )
+      fireEvent.pointerDown(strip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(0)
+      expect(touchmovePrevented()).toBe(false)
+      hold()
+      expect(ghostCount()).toBe(1)
+      expect(touchmovePrevented()).toBe(true)
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 18 })
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 18 })
+      expect(ghostCount()).toBe(0)
+      expect(onEventResize).not.toHaveBeenCalled()
+    })
+
+    it('a held strip drags the edge', () => {
+      useFakeClock()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventResize={onEventResize} />,
+      )
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      fireEvent.pointerDown(strip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      hold()
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 10, clientY: 700 })
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 700 })
+      expect(onEventResize).toHaveBeenCalledTimes(1)
+    })
+
+    it('a swipe from a strip never resizes', () => {
+      useFakeClock()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT]}
+          dayCount={4}
+          onEventResize={onEventResize}
+        />,
+      )
+      fireEvent.pointerDown(strip(), { ...TOUCH, clientX: 300, clientY: 10 })
+      fireEvent.pointerMove(chip(), { ...TOUCH, clientX: 100, clientY: 10 })
+      hold()
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 100, clientY: 10 })
+      expect(onEventResize).not.toHaveBeenCalled()
+      expect(headerNames()[0]).toBe('Sun 10')
+    })
+
+    it('a pen resize still starts at once and keeps the page still', () => {
       render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventResize={vi.fn()} />)
-      for (const edge of ['start', 'end']) {
-        expect(document.querySelector(`[data-resize="${edge}"]`)).toHaveClass('touch-none')
-      }
+      fireEvent.pointerDown(strip(), { pointerType: 'pen', pointerId: 3, clientY: 10 })
+      expect(ghostCount()).toBe(1)
+      expect(touchmovePrevented()).toBe(true)
+    })
+
+    it('a held chip shows the drag ghost, and a release without a drag changes nothing', () => {
+      useFakeClock()
+      const onEventMove = vi.fn()
+      render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={onEventMove} />)
+      fireEvent.pointerDown(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      hold()
+      expect(ghostCount()).toBe(1)
+      fireEvent.pointerUp(chip(), { ...TOUCH, clientX: 10, clientY: 10 })
+      expect(ghostCount()).toBe(0)
+      expect(onEventMove).not.toHaveBeenCalled()
     })
 
     it('a swipe that starts on an event swipes, and chips keep vertical panning', () => {
@@ -1947,6 +2015,89 @@ describe('touch gestures', () => {
       fireEvent.pointerDown(dialog, { ...TOUCH, clientX: 300, clientY: 10 })
       fireEvent.pointerUp(dialog, { ...TOUCH, clientX: 100, clientY: 10 })
       expect(headerNames()[0]).toBe('Wed 6')
+    })
+  })
+
+  describe('another finger is not part of the gesture', () => {
+    const OTHER = { pointerType: 'touch', pointerId: 8, clientX: 90, clientY: 900 } as const
+    const DOWN = { ...TOUCH, clientX: 10, clientY: 10 } as const
+    const UP = { ...TOUCH, clientX: 10, clientY: 700 } as const
+
+    function renderView() {
+      const onEventMove = vi.fn()
+      const onEventResize = vi.fn()
+      render(
+        <WeekCalendarView
+          defaultWeekStart={WED}
+          events={[EVENT]}
+          onEventCreate={vi.fn()}
+          onEventMove={onEventMove}
+          onEventResize={onEventResize}
+        />,
+      )
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(0, 100))
+      return { onEventMove, onEventResize }
+    }
+
+    function tapElsewhere(): void {
+      fireEvent.pointerDown(cells()[30], OTHER)
+      fireEvent.pointerMove(cells()[30], OTHER)
+      fireEvent.pointerUp(cells()[30], OTHER)
+      fireEvent.pointerDown(chip(), OTHER)
+      fireEvent.pointerUp(chip(), OTHER)
+      const mouse = { ...OTHER, pointerType: 'mouse' }
+      fireEvent.pointerDown(document.querySelector('[data-resize="start"]')!, mouse)
+      fireEvent.pointerUp(chip(), OTHER)
+    }
+
+    it('leaves a held move running', () => {
+      useFakeClock()
+      const { onEventMove } = renderView()
+      fireEvent.pointerDown(chip(), DOWN)
+      hold()
+      fireEvent.pointerMove(chip(), UP)
+      tapElsewhere()
+      expect(onEventMove).not.toHaveBeenCalled()
+      expect(ghostCount()).toBe(1)
+      expect(touchmovePrevented()).toBe(true)
+      fireEvent.pointerUp(chip(), UP)
+      expect(onEventMove).toHaveBeenCalledTimes(1)
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+
+    it('leaves a pending hold pending', () => {
+      useFakeClock()
+      renderView()
+      fireEvent.pointerDown(chip(), DOWN)
+      tapElsewhere()
+      hold()
+      expect(ghostCount()).toBe(1)
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+    })
+
+    it('leaves a resize running', () => {
+      useFakeClock()
+      const { onEventResize } = renderView()
+      fireEvent.pointerDown(document.querySelector('[data-resize="end"]')!, {
+        pointerType: 'mouse',
+        pointerId: 1,
+        clientY: 10,
+      })
+      tapElsewhere()
+      expect(onEventResize).not.toHaveBeenCalled()
+      expect(ghostCount()).toBe(1)
+    })
+
+    it('leaves a create running', () => {
+      useFakeClock()
+      renderView()
+      fireEvent.pointerDown(cells()[0], DOWN)
+      hold()
+      tapElsewhere()
+      expect(ghostCount()).toBe(1)
+      expect(screen.queryByLabelText('Event title')).not.toBeInTheDocument()
+      fireEvent.pointerUp(cells()[0], DOWN)
+      expect(screen.getByLabelText('Event title')).toBeInTheDocument()
     })
   })
 

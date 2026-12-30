@@ -179,12 +179,13 @@ export interface WeekCalendarViewProps {
    * While active, cells, the header row and the chip layer are `touch-action: pan-y`, so a phone
    * still scrolls the hour grid vertically, and a swipe may start on an event.
    *
-   * Unless this is `false`, a touch drag-create needs a 250ms hold first (every `dayCount`), and
-   * so does a touch drag-move of an event: moving more than 10px before the hold, or lifting
+   * Unless this is `false`, a touch drag-create needs a 250ms hold first (every `dayCount`). A
+   * touch drag-move or resize of an event always needs it, and shows the drag ghost once held: moving more than 10px before the hold, or lifting
    * early, cancels it, so the gesture scrolls or swipes. Once the hold arms, a non-passive
    * `touchmove` listener calls `preventDefault` so the drag keeps drawing or moving, and that
    * gesture is never judged as a swipe. A tap creates on the 7-day week only. Mouse and pen
-   * presses still create and move immediately; touch resize needs no hold.
+   * presses still create, move and resize immediately. A chip with under 24px between its resize
+   * strips moves, not resizes, under a finger. While a gesture runs, other pointers are ignored.
    *
    * `false` turns swipe off; with `onEventCreate` set the cells then become
    * `touch-action: none`, so a touch drag creates immediately (at the cost of grid scrolling
@@ -196,7 +197,7 @@ export interface WeekCalendarViewProps {
    * Controlled selected event ids. Multi-select is opt-in: it turns on when any of
    * `selectedEventIds`, `defaultSelectedEventIds`, `onSelectedEventIdsChange` or
    * `selectionToolbar` is provided. Chips then toggle on Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space
-   * and a 500ms touch long-press, and on every touch tap on a timed event while a selection exists
+   * and a 500ms touch long-press (on release where the event can be moved or resized), and on every touch tap on a timed event while a selection exists
    * (not with fixed ids and no `onSelectedEventIdsChange`: a tap then opens the event as before); a recurrence or
    * overnight-overflow instance selects its base event id. Escape, a tap or click on an empty grid cell, and a drag-create clear the selection
    * (when the gesture ends; a touch scroll or swipe keeps it).
@@ -1487,9 +1488,11 @@ export function WeekCalendarView({
   const touchHoldRef = React.useRef<PendingTouchHold | null>(null)
   const touchArmedRef = React.useRef(false)
   const cellPressRef = React.useRef<CellPress | null>(null)
-  const pressPointerRef = React.useRef({ pointerId: 0, type: '' })
+  const pressPointerRef = React.useRef({ pointerId: 0, type: '', x: 0 })
   // The pointer that began the current gesture (a primary press, or the first while none is held).
   const activePointerRef = React.useRef<number | null>(null)
+  // The pointer that began the create, move or resize in progress.
+  const gesturePointerRef = React.useRef<number | null>(null)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
 
   function cancelTouchHold(): void {
@@ -1549,6 +1552,21 @@ export function WeekCalendarView({
     }
   }, [dragActions])
 
+  // Another finger neither steers, ends nor replaces the gesture in progress.
+  function isOtherPointer(pointerId: number): boolean {
+    const busy =
+      dragMode.type !== 'idle' || pendingDragRef.current !== null || touchHoldRef.current !== null
+    return busy && gesturePointerRef.current !== pointerId
+  }
+
+  // A finger waits out the hold, which shows the drag ghost; travel past the threshold then drags.
+  function holdThenDrag(press: TouchOrigin, drag: PendingDrag): void {
+    startTouchHold(press, () => {
+      pendingDragRef.current = drag
+      drag.engage()
+    })
+  }
+
   function startSwipe(e: React.PointerEvent): void {
     if (swipeActive && e.pointerType === 'touch') {
       swipeOriginRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
@@ -1581,6 +1599,8 @@ export function WeekCalendarView({
   }
 
   function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
+    if (isOtherPointer(e.pointerId)) return
+    gesturePointerRef.current = e.pointerId
     const press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
     cellPressRef.current = { ...press, touch: e.pointerType === 'touch', moved: false }
     startSwipe(e)
@@ -2191,6 +2211,7 @@ export function WeekCalendarView({
         }
       }
     }
+    if (isOtherPointer(e.pointerId)) return
     const cellPress = cellPressRef.current
     if (
       cellPress !== null &&
@@ -2223,6 +2244,7 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerUp(e: React.PointerEvent): void {
+    if (isOtherPointer(e.pointerId)) return
     setShrunk(null)
     const hold = touchHoldRef.current
     cancelTouchHold()
@@ -2244,8 +2266,10 @@ export function WeekCalendarView({
     if (hold !== null && hold.pointerId === e.pointerId) hold.tap?.()
     if (pendingDragRef.current !== null) {
       // Released without crossing the slop threshold → treat as a click, not a
-      // move; the native click then opens the chip's popover.
+      // move; the native click then opens the chip's popover. A touch hold has
+      // already engaged the drag to show its ghost: drop it.
       pendingDragRef.current = null
+      dragActions.reset()
       return
     }
     if (dragMode.type === 'creating') {
@@ -2474,7 +2498,7 @@ export function WeekCalendarView({
         style={{ gridTemplateColumns }}
         onPointerDownCapture={(e) => {
           pressYRef.current = e.clientY
-          pressPointerRef.current = { pointerId: e.pointerId, type: e.pointerType }
+          pressPointerRef.current = { pointerId: e.pointerId, type: e.pointerType, x: e.clientX }
         }}
         onPointerMove={handleGridPointerMove}
         onPointerUp={handleGridPointerUp}
@@ -2704,6 +2728,9 @@ export function WeekCalendarView({
                         isOverflow || (onEventMove === undefined && onEventEdit === undefined)
                           ? undefined
                           : (ev, clientY, clientX, shiftKey) => {
+                              const { pointerId, type } = pressPointerRef.current
+                              if (isOtherPointer(pointerId)) return
+                              gesturePointerRef.current = pointerId
                               setShrunk(null)
                               if (shiftKey && onEventEdit !== undefined) {
                                 const source = isRecur
@@ -2719,7 +2746,6 @@ export function WeekCalendarView({
                                 // Arm the move but defer engagement until the pointer
                                 // crosses DRAG_SLOP_PX, so a stationary press stays a
                                 // click that opens the popover.
-                                const { pointerId, type } = pressPointerRef.current
                                 const touch = type === 'touch'
                                 const drag: PendingDrag = {
                                   originX: clientX,
@@ -2738,9 +2764,7 @@ export function WeekCalendarView({
                                   pendingDragRef.current = drag
                                   return
                                 }
-                                startTouchHold({ pointerId, x: clientX, y: clientY }, () => {
-                                  pendingDragRef.current = drag
-                                })
+                                holdThenDrag({ pointerId, x: clientX, y: clientY }, drag)
                               }
                             }
                       }
@@ -2748,29 +2772,32 @@ export function WeekCalendarView({
                         isOverflow || onEventResize === undefined
                           ? undefined
                           : (ev, edge) => {
+                              const { pointerId, type, x } = pressPointerRef.current
+                              if (isOtherPointer(pointerId)) return
+                              gesturePointerRef.current = pointerId
                               setShrunk(null)
                               const baseEvent = isRecur
                                 ? localEvents.find((e) => e.id === originalId)!
                                 : ev
-                              const pressSlot = pointerToSlot(pressYRef.current)
+                              const y = pressYRef.current
+                              const pressSlot = pointerToSlot(y)
                               const seed = resizeSeed(ev, edge, pressSlot)
-                              if (edge === 'end') {
-                                dragActions.startResizeEnd(
-                                  baseEvent,
-                                  dayIdx,
-                                  seed,
-                                  isRecur,
-                                  pressSlot,
+                              const start =
+                                edge === 'end'
+                                  ? dragActions.startResizeEnd
+                                  : dragActions.startResizeStart
+                              const engage = (): void =>
+                                start(baseEvent, dayIdx, seed, isRecur, pressSlot)
+                              if (type === 'touch') {
+                                holdThenDrag(
+                                  { pointerId, x, y },
+                                  { originX: x, originY: y, minPx: TOUCH_MOVE_MIN_PX, engage },
                                 )
-                              } else {
-                                dragActions.startResizeStart(
-                                  baseEvent,
-                                  dayIdx,
-                                  seed,
-                                  isRecur,
-                                  pressSlot,
-                                )
+                                return
                               }
+                              // A pen resizes at once, and the page must not pan under it.
+                              if (type === 'pen') touchArmedRef.current = true
+                              engage()
                             }
                       }
                     />

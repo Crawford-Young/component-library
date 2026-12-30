@@ -227,7 +227,9 @@ export interface CalendarEventChipProps {
   readonly selected?: boolean
   /**
    * Opts the chip into multi-select. Ctrl/Cmd+click, Ctrl/Cmd+Enter or Ctrl/Cmd+Space, and a 500ms touch
-   * long-press (finger kept within 8px) fire this instead of opening the popover / `onClick`.
+   * long-press (finger kept within 8px) fire this instead of opening the popover / `onClick`. On a
+   * chip a finger can move or resize, the long press fires on release, so a drag after any hold
+   * length stays a drag.
    * Absent: those gestures behave exactly as before (Ctrl+click opens the popover).
    */
   readonly onSelectToggle?: (event: CalendarEvent) => void
@@ -259,10 +261,15 @@ const CONTINUES_ALL_DAY_LINE = 'Continues all day'
 /** Finger travel (px) that cancels a pending long-press; a resting finger wobbles this much. */
 const LONG_PRESS_SLOP_PX = 8
 
+/** A resize chip with less than this (px) between its strips moves instead under a finger. */
+const MIN_MOVE_BAND_PX = 24
+
 interface PendingLongPress {
   readonly timer: ReturnType<typeof setTimeout>
   readonly x: number
   readonly y: number
+  /** Held long enough on a chip that can be dragged: the release selects. */
+  held: boolean
 }
 
 interface DraftEvent {
@@ -634,6 +641,17 @@ export function CalendarEventChip({
     [],
   )
 
+  // Swallows the click a long press ends in, then tells the view.
+  function selectByLongPress(): () => void {
+    longPressFiredRef.current = true
+    tapUntilRef.current = 0
+    disarmClickGuardRef.current?.()
+    const disarm = armClickGuard(rootRef.current!.ownerDocument)
+    disarmClickGuardRef.current = disarm
+    onSelectToggle!(event)
+    return disarm
+  }
+
   function startLongPress(e: React.PointerEvent): void {
     longPressFiredRef.current = false
     tapUntilRef.current = e.pointerType === 'touch' ? Infinity : 0
@@ -642,13 +660,15 @@ export function CalendarEventChip({
     longPressRef.current = {
       x: e.clientX,
       y: e.clientY,
+      held: false,
       timer: setTimeout(() => {
+        // Selecting mid-press would shift the grid under a finger that may still drag.
+        if (draggable) {
+          longPressRef.current!.held = true
+          return
+        }
         longPressRef.current = null
-        longPressFiredRef.current = true
-        tapUntilRef.current = 0
-        disarmClickGuardRef.current?.()
-        disarmClickGuardRef.current = armClickGuard(rootRef.current!.ownerDocument)
-        onSelectToggle(event)
+        selectByLongPress()
       }, LONG_PRESS_MS),
     }
   }
@@ -762,6 +782,8 @@ export function CalendarEventChip({
   const showLock = onToggleLock !== undefined
   const isLocked = event.locked === true
   const dragBlocked = isLocked && !allowLockedDrag
+  const canMove = onMoveStart !== undefined && grabCursor
+  const draggable = !dragBlocked && (canMove || onResizeStart !== undefined)
   const showStreak = event.streak !== undefined && event.streak > 0
   // A blank title would leave the trigger and the dialog unnamed — fall back to "Event".
   const isUntitled = event.title.trim() === ''
@@ -885,7 +907,12 @@ export function CalendarEventChip({
               }
             }}
             onPointerUp={() => {
+              const held = longPressRef.current?.held === true
               cancelLongPress()
+              if (held) {
+                // Armed during this pointerup, so the guard can't see it to expire itself.
+                setTimeout(selectByLongPress(), CLICK_GUARD_EXPIRY_MS)
+              }
               tapUntilRef.current = Math.min(
                 tapUntilRef.current,
                 Date.now() + CLICK_GUARD_EXPIRY_MS,
@@ -905,8 +932,17 @@ export function CalendarEventChip({
               if (dragBlocked) return
               const target = e.target as HTMLElement
               const resize = target.dataset.resize
-              if (resize === 'start' || resize === 'end') {
-                e.stopPropagation()
+              const isTouch = e.pointerType === 'touch'
+              // Strips would cover a short chip, leaving a finger nothing to move it by.
+              const tooShort =
+                isTouch &&
+                canMove &&
+                e.currentTarget.getBoundingClientRect().height -
+                  2 * target.getBoundingClientRect().height <
+                  MIN_MOVE_BAND_PX
+              if ((resize === 'start' || resize === 'end') && !tooShort) {
+                // A touch press still bubbles: it may turn out to be a day swipe.
+                if (!isTouch) e.stopPropagation()
                 onResizeStart?.(event, resize)
               } else {
                 onMoveStart?.(event, e.clientY, e.clientX, e.shiftKey)
@@ -1018,12 +1054,12 @@ export function CalendarEventChip({
                 <div
                   data-resize="start"
                   aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize touch-none"
+                  className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"
                 />
                 <div
                   data-resize="end"
                   aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize touch-none"
+                  className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
                 />
               </>
             )}
