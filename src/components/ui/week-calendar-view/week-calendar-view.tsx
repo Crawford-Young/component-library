@@ -284,6 +284,14 @@ export interface WeekCalendarViewProps {
    * unchanged.
    */
   readonly onEventEdit?: (event: CalendarEvent) => void
+  /**
+   * Fires with the event to delete; the chip is gone already. After a keyboard delete the view
+   * moves focus to a neighbouring chip, but it cannot see your own dialog close. If you ask first
+   * (here, from `renderEventPopover` or in `confirmLockedChange`), place focus yourself as the
+   * dialog closes, when it is left on the page body: a Radix dialog opened without its `Trigger`
+   * always leaves it there. For example, `onCloseAutoFocus={(e) => { e.preventDefault(); if
+   * (document.activeElement === document.body) calendarWrapper.focus() }}`.
+   */
   readonly onEventDelete?: (event: CalendarEvent) => void
   readonly onEventToggleComplete?: (event: CalendarEvent) => void
   readonly onEventToggleLock?: (event: CalendarEvent) => void
@@ -417,6 +425,10 @@ export interface WeekCalendarViewProps {
    * A length other than 7 is ignored (dev warning); absent ⇒ unchanged behavior.
    */
   readonly dayWindows?: readonly DayWindow[]
+  /**
+   * Extra content in a chip's popover. A dialog opened from here closes the popover, so as it
+   * closes its own focus return has no target: place focus yourself (see `onEventDelete`).
+   */
   readonly renderEventPopover?: (event: CalendarEvent) => React.ReactNode
   readonly className?: string
 }
@@ -685,15 +697,22 @@ function AllDayRow({
           <div key={i} className="border-r px-0.5 py-0.5 last:border-r-0">
             {dayEvents.map((evt) => {
               const label = evt.title || '(No title)'
-              const lockedText = evt.locked === true ? `, ${lockedLabel}` : ''
+              // As on a timed chip; `day` is this cell's column, not the event's first day.
+              const spoken = [
+                day.toLocaleDateString('en-US', SPOKEN_DAY_NAME),
+                ...(evt.completed === true ? ['completed'] : []),
+                ...(evt.locked === true ? [lockedLabel] : []),
+              ]
+                .map((part) => `, ${part}`)
+                .join('')
               const content = (
                 <>
                   {label}
-                  {lockedText !== '' && <span className="sr-only">{lockedText}</span>}
+                  <span className="sr-only">{spoken}</span>
                 </>
               )
               if (onPieceClick !== undefined) {
-                // A native button: Enter / Space activate it, and its name is the visible title. Inset
+                // A native button: Enter / Space activate it, and its name starts with the visible title. Inset
                 // calendar focus bands, as on timed chips: the cell clips and the next chip abuts.
                 // A 44px target on touch, by height only: a phone's day column is narrower than 44px.
                 return (
@@ -701,7 +720,7 @@ function AllDayRow({
                     key={pieceKey(evt)}
                     type="button"
                     className={cn(
-                      // `relative` keeps the sr-only lock word inside the clip; loose, it scrolls the page.
+                      // `relative` keeps the sr-only words inside the clip; loose, it scrolls the page.
                       'relative mb-0.5 block w-full cursor-pointer truncate text-left [@media(pointer:coarse)]:min-h-11',
                       FOCUS_BANDS,
                       eventColorVariants({ color: evt.color }),
@@ -721,7 +740,7 @@ function AllDayRow({
                     eventColorVariants({ color: evt.color }),
                   )}
                   style={customColorStyle(evt.colorHex)}
-                  aria-label={`${label}${lockedText}`}
+                  aria-label={`${label}${spoken}`}
                 >
                   {content}
                 </div>
@@ -1042,8 +1061,8 @@ export function formatHour(hour: number, use24h: boolean): string {
 const SLOTS_PER_HOUR = 4
 /** Where the keyboard create control starts an event on a day with no shown "now". */
 const KEYBOARD_CREATE_HOUR = 9
-/** The day part of that control's name: "Monday, May 4". */
-const CREATE_DAY_NAME: Intl.DateTimeFormatOptions = {
+/** The day part of that control's name, and of an all-day chip's: "Monday, May 4". */
+const SPOKEN_DAY_NAME: Intl.DateTimeFormatOptions = {
   weekday: 'long',
   month: 'long',
   day: 'numeric',
@@ -2615,7 +2634,7 @@ export function WeekCalendarView({
                     createButtonRefs.current[dayIdx] = el
                   }}
                   type="button"
-                  aria-label={`New event on ${day.toLocaleDateString('en-US', CREATE_DAY_NAME)}`}
+                  aria-label={`New event on ${day.toLocaleDateString('en-US', SPOKEN_DAY_NAME)}`}
                   tabIndex={dayIdx === createTabDay ? 0 : -1}
                   // Unseen and click-through until keyboard focus; absolute, so nothing shifts.
                   className={cn(

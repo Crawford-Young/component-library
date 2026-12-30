@@ -32,8 +32,10 @@ for (const { theme, background } of THEMES) {
 
 test('a locked all-day event says so in its name; an unlocked one does not', async ({ page }) => {
   await openStory(page, 'data-weekcalendarview--all-day-clickable')
-  await expect(page.getByRole('button', { name: /^Holiday ?, locked$/ })).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Conference', exact: true })).toHaveCount(1)
+  await expect(
+    page.getByRole('button', { name: /^Holiday ?, \w+day, \w+ \d+ ?, locked$/ }),
+  ).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /^Conference ?, \w+day, \w+ \d+$/ })).toHaveCount(1)
 })
 
 for (const story of ['all-day-long-locked', 'all-day-long-locked-clickable']) {

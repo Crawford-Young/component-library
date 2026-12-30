@@ -83,7 +83,9 @@ for (const viewport of VIEWPORTS) {
         expect(narrow.time, 'time at 120px').toBe('gone')
         // The fixture is what the test claims: the title fits alone, but not beside its time.
         expect(narrow.timeRoomPx!).toBeLessThan(-RULE_MARGIN_PX)
-        await expect(alone).toHaveAccessibleName(new RegExp(`^${TITLE}\\s*,\\s*${RANGE}$`))
+        await expect(alone).toHaveAccessibleName(
+          new RegExp(`^${TITLE}\\s*,\\s*${RANGE}\\s*,\\s*\\w+day, \\w+ \\d+$`),
+        )
 
         const wide = await chipText(at(chips, BESIDE_PX))
         expect(wide.truncated, 'title cut at 240px').toBe(false)

@@ -99,7 +99,7 @@ for (const { theme, hex, isDark } of themes) {
     const chip = page.getByRole('button', { name: /^Sunrise run/ }).locator('xpath=..')
     await expect(chip).toHaveCSS('background-color', AMBER)
     await expect(chip).toHaveCSS('color', BLACK)
-    const allDay = page.getByLabel('Public holiday', { exact: true })
+    const allDay = page.getByLabel(/^Public holiday, /)
     await expect(allDay).toHaveCSS('background-color', GREY)
     await expect(allDay).toHaveCSS('color', WHITE)
   })
