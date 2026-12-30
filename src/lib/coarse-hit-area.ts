@@ -27,8 +27,8 @@ export const COARSE_HIT_AREA_MARK =
   'flex h-0 [grid-area:1/1] items-center justify-center self-center'
 
 /**
- * For a flex control with something in flow (a Switch's thumb, a Slider's track): the first item sets
- * the text baseline, so the area has to come after it. Its start margin must then also take back the
- * width of what it follows, which each control adds after COARSE_HIT_AREA.
+ * For a flex control with something in flow (a Switch's thumb): the first item sets the text baseline,
+ * so the area has to come after it. Its start margin must then also take back the width of what it
+ * follows, which the control adds after COARSE_HIT_AREA.
  */
 export const COARSE_HIT_AREA_AFTER = '[@media(pointer:coarse)]:before:order-1'

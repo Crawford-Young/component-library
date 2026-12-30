@@ -2,8 +2,8 @@ import { devices, expect, test, type Browser, type Locator, type Page } from '@p
 import { openStory } from './story'
 
 /*
- * Slider, Switch and the resize handle are drawn thinner than a finger. On a coarse pointer each
- * answers to a taller (or wider) area; on a fine one nothing changes.
+ * Switch and the resize handle are drawn thinner than a finger. On a coarse pointer each answers to
+ * a taller (or wider) area; on a fine one nothing changes.
  */
 
 /** How far (px) off the control's centre line a finger still lands on it. */
@@ -36,12 +36,6 @@ function hitsAcross(el: Locator, reach: number): Promise<boolean[]> {
 }
 
 const controls = [
-  {
-    name: 'Slider',
-    id: 'inputs-slider--default',
-    // The root: the label sits on the thumb.
-    find: (page: Page) => page.locator('#storybook-root span[data-orientation]').first(),
-  },
   {
     name: 'Switch',
     id: 'inputs-switch--checked',
@@ -143,22 +137,63 @@ for (const checked of [false, true]) {
   })
 }
 
-test('the Slider area does not make a scroll container scroll sideways', async ({
+/** Puts a button `gap` px from a copy of the control and counts the button's own px it loses. */
+function lostByNeighbour(
+  el: Locator,
+  side: 'above' | 'below' | 'before' | 'after',
+  gap: number,
+): Promise<number> {
+  return el.evaluate(
+    (node, { side, gap }) => {
+      const stacked = side === 'above' || side === 'below'
+      const host = document.body.appendChild(document.createElement('div'))
+      host.style.cssText = `position:fixed;inset:100px auto auto 100px;display:flex;align-items:center;gap:${gap}px;flex-direction:${stacked ? 'column' : 'row'}`
+      const button = document.createElement('button')
+      button.style.cssText = 'width:80px;height:40px;flex:none'
+      const copy = node.cloneNode(true)
+      host.append(...(side === 'above' || side === 'before' ? [button, copy] : [copy, button]))
+      const { left, top, width, height } = button.getBoundingClientRect()
+      let lost = 0
+      for (let at = 0.5; at < (stacked ? height : width); at++) {
+        const x = left + (stacked ? width / 2 : at)
+        const y = top + (stacked ? at : height / 2)
+        if (document.elementFromPoint(x, y) !== button) lost++
+      }
+      host.remove()
+      return lost
+    },
+    { side, gap },
+  )
+}
+
+test('a button near a Switch loses no more than the documented reach', async ({
   browser,
   baseURL,
 }) => {
   await withPointer(browser, baseURL, true, async (page) => {
-    await openStory(page, 'inputs-slider--default')
-    const overflow = await page
-      .locator('#storybook-root span[data-orientation]')
-      .first()
-      .evaluate((node) => {
-        const host = document.body.appendChild(document.createElement('div'))
-        host.style.cssText = 'width:300px;overflow:auto'
-        host.append(node.cloneNode(true))
-        return host.scrollWidth - host.clientWidth
-      })
-    expect(overflow).toBe(0)
+    await openStory(page, 'inputs-switch--checked')
+    const lost: Record<string, number> = {}
+    for (const side of ['above', 'below', 'before', 'after'] as const) {
+      for (const gap of [0, 4, 8]) {
+        lost[`${side} ${gap}px`] = await lostByNeighbour(page.getByRole('switch'), side, gap)
+      }
+    }
+    // Later siblings are drawn over the area. Earlier ones lose what is left of its 4px above and
+    // 7px beside, the same as next to a Checkbox.
+    expect(lost).toEqual({
+      'above 0px': 3,
+      'above 4px': 0,
+      'above 8px': 0,
+      'below 0px': 0,
+      'below 4px': 0,
+      'below 8px': 0,
+      'before 0px': 7,
+      'before 4px': 3,
+      'before 8px': 0,
+      'after 0px': 0,
+      'after 4px': 0,
+      'after 8px': 0,
+    })
   })
 })
 
