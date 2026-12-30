@@ -112,7 +112,9 @@ describe('WeekCalendarView hoverShrinkCreate', () => {
         hoverShrinkCreate
       />,
     )
-    expect(screen.getByRole('button', { name: /^Trip.*, continues all day$/ })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^Trip.*, continues all day ?, \w+day, \w+ \d+$/ }),
+    ).toBeInTheDocument()
     expect(strips()).toHaveLength(1)
   })
 

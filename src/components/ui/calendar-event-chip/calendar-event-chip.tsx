@@ -254,6 +254,8 @@ export interface CalendarEventChipProps {
 
 /** A touch held this long (ms) without moving toggles the chip's selection. */
 const LONG_PRESS_MS = 500
+/** How the chip's name says its day, as the week view's create buttons do. */
+const SPOKEN_DAY: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' }
 /** A middle-day continuation's time text (#381), in the chip's name. */
 const CONTINUES_ALL_DAY = 'continues all day'
 /** The same, as its own line in the popover, over the whole event's range (#427). */
@@ -1047,6 +1049,9 @@ export function CalendarEventChip({
             {(continuesAllDay || !showTimeRange) && (
               <span className="sr-only">{`, ${timeRange}`}</span>
             )}
+            {/* The column says the day only to the eye; the local day of this piece's start. */}
+            <span className="sr-only">{`, ${startDate.toLocaleDateString('en-US', SPOKEN_DAY)}`}</span>
+            {event.completed === true && <span className="sr-only">, completed</span>}
             {isLocked && <span className="sr-only">{`, ${lockedLabel}`}</span>}
             {selected && <span className="sr-only">, selected</span>}
             {!dragBlocked && onResizeStart !== undefined && (
