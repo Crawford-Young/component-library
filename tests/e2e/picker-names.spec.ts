@@ -24,6 +24,8 @@ for (const { theme, background } of THEMES) {
       const results = await new AxeBuilder({ page }).options({ runOnly: [RULE] }).analyze()
       expect(results.passes.map((rule) => rule.id)).toContain(RULE)
       expect(results.violations.flatMap((v) => v.nodes.map((n) => n.html))).toEqual([])
+      const defaults = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+      expect(defaults.violations.map((v) => v.id)).toEqual([])
     })
   }
 }
@@ -33,3 +35,19 @@ test('a locked all-day event says so in its name; an unlocked one does not', asy
   await expect(page.getByRole('button', { name: /^Holiday ?, locked$/ })).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Conference', exact: true })).toHaveCount(1)
 })
+
+for (const story of ['all-day-long-locked', 'all-day-long-locked-clickable']) {
+  for (const width of [390, 1280]) {
+    test(`a long locked title does not scroll the page (${story}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await openStory(page, `data-weekcalendarview--${story}`)
+      await expect(page.getByText(/^Quarterly planning/)).toHaveCount(1)
+      const spill = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(spill).toBe(0)
+    })
+  }
+}
