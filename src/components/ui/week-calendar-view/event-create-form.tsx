@@ -428,7 +428,7 @@ export function EventCreateForm({
               label="End"
               value={draft.endTime}
               onChange={(v) =>
-                // TimeInput also reports a no-op blur; only a real change drops the flag.
+                // TimeInput reports typed text even when it matches; only a real change drops the flag.
                 setDraft((d) => (v === d.endTime ? d : { ...d, endTime: v, endsAtBottom: false }))
               }
               use24h={use24h}

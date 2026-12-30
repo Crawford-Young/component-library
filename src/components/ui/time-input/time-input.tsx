@@ -118,6 +118,14 @@ function readMinute(text: string): number | null {
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 
+const hourText = (hour: number, use24h: boolean): string => (use24h ? pad2(hour) : String(hour))
+
+/**
+ * What a field shows in place of the prop: the user's typing, or (`typed: false`) the text it held
+ * when focused. `null` shows the prop.
+ */
+type Draft = { readonly text: string; readonly typed: boolean } | null
+
 const spinnerBaseCls =
   'flex rounded border border-input bg-background ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2'
 // min-w-6: a stepper is at least 24px wide (WCAG 2.5.8 / axe target-size, #222); the glyph
@@ -200,23 +208,11 @@ export function TimeInput({
   const minute = use24h ? parsedMil.minute : parsed12.minute
   const ampm = parsed12.ampm
 
-  // Local display state — free-type until blur/Enter
-  const [hourStr, setHourStr] = useState<string>(() =>
-    use24h ? String(hour).padStart(2, '0') : String(hour),
-  )
-  const [minuteStr, setMinuteStr] = useState<string>(() => String(minute).padStart(2, '0'))
-  const hourFocused = useRef(false)
-  const minuteFocused = useRef(false)
-
-  // Sync display from props when not focused
-  useEffect(() => {
-    if (!hourFocused.current) {
-      setHourStr(use24h ? String(hour).padStart(2, '0') : String(hour))
-    }
-    if (!minuteFocused.current) {
-      setMinuteStr(String(minute).padStart(2, '0'))
-    }
-  }, [hour, minute, use24h])
+  // Free-type until blur/Enter. A step or commit drops the draft, so the parent decides what shows.
+  const [hourDraft, setHourDraft] = useState<Draft>(null)
+  const [minuteDraft, setMinuteDraft] = useState<Draft>(null)
+  const hourStr = hourDraft?.text ?? hourText(hour, use24h)
+  const minuteStr = minuteDraft?.text ?? pad2(minute)
 
   const stateRef = useRef({ hour, minute, ampm, use24h })
   useEffect(() => {
@@ -230,42 +226,38 @@ export function TimeInput({
     onChangeRef.current(stateRef.current.use24h ? emitMilitary(h, m) : to24h(h, m, period))
   }
 
+  // Only typed text is committed: a step or a focus leaves nothing for blur to send back.
   function commitHour(): void {
+    setHourDraft(null)
+    if (!hourDraft?.typed) return
     const s = stateRef.current
-    const typed = readHour(hourStr, s.ampm, s.use24h)
-    if (typed === null) {
-      setHourStr(s.use24h ? pad2(s.hour) : String(s.hour))
-      return
-    }
-    emit(typed.hour, s.minute, typed.ampm)
+    const typed = readHour(hourDraft.text, s.ampm, s.use24h)
+    if (typed !== null) emit(typed.hour, s.minute, typed.ampm)
   }
 
   function commitMinute(): void {
+    setMinuteDraft(null)
+    if (!minuteDraft?.typed) return
     const s = stateRef.current
-    const typed = readMinute(minuteStr)
-    if (typed === null) {
-      setMinuteStr(pad2(s.minute))
-      return
-    }
-    emit(s.hour, typed, s.ampm)
+    const typed = readMinute(minuteDraft.text)
+    if (typed !== null) emit(s.hour, typed, s.ampm)
   }
 
-  // Keys and wheel step from what the field shows, and a focused field (which the sync above leaves
-  // alone) shows the result, so blur does not put the old value back.
+  // Keys and wheel step from what the field shows.
   function stepHour(step: Step): void {
     const s = stateRef.current
     const from = readHour(hourStr, s.ampm, s.use24h) ?? s
     const next = s.use24h
       ? { hour: wrapStep(from.hour, step, 24), ampm: from.ampm }
       : stepHour12(from.hour, from.ampm, step)
-    if (hourFocused.current) setHourStr(s.use24h ? pad2(next.hour) : String(next.hour))
+    setHourDraft(null)
     emit(next.hour, s.minute, next.ampm)
   }
 
   function stepMinute(step: Step): void {
     const s = stateRef.current
     const next = wrapStep(readMinute(minuteStr) ?? s.minute, step, 60)
-    if (minuteFocused.current) setMinuteStr(pad2(next))
+    setMinuteDraft(null)
     emit(s.hour, next, s.ampm)
   }
 
@@ -347,14 +339,9 @@ export function TimeInput({
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           disabled={disabled}
-          onChange={(e) => setHourStr(e.target.value)}
-          onFocus={() => {
-            hourFocused.current = true
-          }}
-          onBlur={() => {
-            hourFocused.current = false
-            commitHour()
-          }}
+          onChange={(e) => setHourDraft({ text: e.target.value, typed: true })}
+          onFocus={() => setHourDraft({ text: hourText(hour, use24h), typed: false })}
+          onBlur={commitHour}
           onKeyDown={(e) => handleKey(e, stepHour, commitHour)}
           className={numCls}
         />
@@ -410,14 +397,9 @@ export function TimeInput({
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           disabled={disabled}
-          onChange={(e) => setMinuteStr(e.target.value)}
-          onFocus={() => {
-            minuteFocused.current = true
-          }}
-          onBlur={() => {
-            minuteFocused.current = false
-            commitMinute()
-          }}
+          onChange={(e) => setMinuteDraft({ text: e.target.value, typed: true })}
+          onFocus={() => setMinuteDraft({ text: pad2(minute), typed: false })}
+          onBlur={commitMinute}
           onKeyDown={(e) => handleKey(e, stepMinute, commitMinute)}
           className={numCls}
         />
