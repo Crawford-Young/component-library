@@ -191,32 +191,6 @@ test.describe('week grid touch gestures', () => {
     await expect(chip).toHaveAccessibleName(/9:00.10:00/)
   })
 
-  test("a second finger's tap leaves a held drag running", async ({ page }) => {
-    const cdp = await open(page, INTERACTIVE)
-    const chip = movable(page)
-    await midViewport(chip)
-    const hour = (await cell(page, 1, 0).boundingBox())!.height
-    const from = await centreOf(chip)
-    const other = await centreOf(cell(page, 5, 9))
-    await midViewport(chip)
-    const first = { ...from, id: 1 }
-    const moved = { x: from.x, y: from.y + hour, id: 1 }
-
-    await touch(cdp, 'touchStart', first)
-    await page.waitForTimeout(DRAG_HOLD_MS)
-    await touch(cdp, 'touchMove', moved)
-    await touch(cdp, 'touchStart', moved, { ...other, id: 2 })
-    await touch(cdp, 'touchEnd', { ...other, id: 2 })
-    await page.waitForTimeout(SETTLE_MS)
-
-    await expect(chip).toHaveAccessibleName(/9:00.10:00/)
-    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-
-    await touch(cdp, 'touchEnd')
-    await expect(chip).toHaveAccessibleName(/10:00.11:00/)
-  })
-
   test('a long hold then drag moves an event on a chip that cannot be selected', async ({
     page,
   }) => {
@@ -284,35 +258,6 @@ test.describe('week grid touch gestures', () => {
     expect(after[0]).toBeCloseTo(before[0]! + hour, 0)
     expect(after[1]).toBeCloseTo(before[1]! + hour, 0)
     await expect(toolbar).toContainText('2 selected')
-  })
-
-  test("a second finger's long press on another event does not select mid-drag", async ({
-    page,
-  }) => {
-    const cdp = await open(page, SELECTION)
-    await wire(page, SELECTION, ['onEventMove', 'onEventResize'])
-    const first = page.getByRole('button', { name: /^Planning/ })
-    await midViewport(first)
-    const hour = (await cell(page, 0, 0).boundingBox())!.height
-    const from = await centreOf(first)
-    const other = await centreOf(
-      page.locator('[data-chip-layer] button[aria-haspopup]:not(:has-text("Planning"))').first(),
-    )
-    const moved = { x: from.x, y: from.y + hour, id: 1 }
-
-    await touch(cdp, 'touchStart', { ...from, id: 1 })
-    await page.waitForTimeout(DRAG_HOLD_MS)
-    await touch(cdp, 'touchMove', moved)
-    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
-    await touch(cdp, 'touchStart', moved, { ...other, id: 2 })
-    await page.waitForTimeout(LONG_PRESS_MS)
-    await touch(cdp, 'touchEnd', { ...other, id: 2 })
-    await page.waitForTimeout(SETTLE_MS)
-
-    await expect(page.getByRole('toolbar', { name: 'Selected events' })).toHaveCount(0)
-    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
-    await touch(cdp, 'touchEnd')
-    expect((await first.boundingBox())!.y).toBeGreaterThan(from.y)
   })
 
   for (const [where, at] of [
@@ -429,5 +374,115 @@ test.describe('week grid touch gestures', () => {
     await gesture(page, cdp, await centreOf(empty), { x: 0, y: 0 })
     await expect(toolbar).toHaveCount(0)
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+})
+
+test.describe('a second finger cancels a touch gesture', () => {
+  // Tall enough that both fingers land without a scroll in between.
+  test.use({ viewport: { width: 1024, height: 1500 } })
+
+  const planning = (page: Page): Locator => page.getByRole('button', { name: /^Planning/ }).first()
+  const endStrip = (page: Page): Locator =>
+    planning(page).locator('xpath=..').locator('[data-resize=end]')
+  const emptyCell = (page: Page): Locator => cell(page, 0, 7)
+  const otherEvent = (page: Page): Locator =>
+    page.locator('[data-chip-layer] button[aria-haspopup]:not(:has-text("Planning"))').first()
+  const header = (page: Page): Locator =>
+    page.getByRole('button', { name: /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)/ }).first()
+
+  const HANDLERS = ['onEventMove', 'onEventResize', 'onEventCreate', 'onDateChange']
+
+  /** Holds and drags finger 1 down by 60px, then lands finger 2 on `second`. */
+  async function twoFingers(
+    page: Page,
+    first: Locator,
+    second: Locator,
+  ): Promise<{ readonly cdp: CDPSession; readonly one: Point; readonly two: Point }> {
+    const cdp = await open(page, SELECTION)
+    await wire(page, SELECTION, HANDLERS)
+    const from = { ...(await centreOf(first)), id: 1 }
+    const two = { ...(await centreOf(second)), id: 2 }
+    const one = { ...from, y: from.y + 60 }
+    await touch(cdp, 'touchStart', from)
+    await page.waitForTimeout(DRAG_HOLD_MS)
+    await touch(cdp, 'touchMove', one)
+    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
+    await touch(cdp, 'touchStart', one, two)
+    return { cdp, one, two }
+  }
+
+  /** Moves both fingers 160px sideways, far enough for either to swipe the days. */
+  async function swipeBoth(page: Page, cdp: CDPSession, one: Point, two: Point): Promise<void> {
+    for (let i = 1; i <= STEPS; i++) {
+      const dx = (160 * i) / STEPS
+      await touch(cdp, 'touchMove', { ...one, x: one.x + dx }, { ...two, x: two.x + dx })
+      await page.waitForTimeout(16)
+    }
+  }
+
+  async function expectNothingHappened(page: Page): Promise<void> {
+    await page.waitForTimeout(SETTLE_MS)
+    await expect(page.getByTestId('ghost-event')).toHaveCount(0)
+    expect(await log(page)).toEqual([])
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('toolbar', { name: 'Selected events' })).toHaveCount(0)
+  }
+
+  for (const [mode, first] of [
+    ['move', planning],
+    ['resize', endStrip],
+    ['create', emptyCell],
+  ] as const) {
+    for (const [where, second] of [
+      ['another event', otherEvent],
+      ['the empty grid', (page: Page) => cell(page, 3, 2)],
+      ['the header', header],
+    ] as const) {
+      for (const lifted of ['first', 'second'] as const) {
+        test(`${mode}, on ${where}, ${lifted} finger lifted first`, async ({ page }) => {
+          const { cdp, one, two } = await twoFingers(page, first(page), second(page))
+          await expect(page.getByTestId('ghost-event')).toHaveCount(0)
+
+          await swipeBoth(page, cdp, one, two)
+          await touch(cdp, 'touchEnd', {
+            ...(lifted === 'first' ? one : two),
+            x: (lifted === 'first' ? one.x : two.x) + 160,
+          })
+          await expectNothingHappened(page)
+          await touch(cdp, 'touchEnd')
+          await expectNothingHappened(page)
+
+          // All fingers are up: the next hold and drag works.
+          await gesture(page, cdp, await centreOf(planning(page)), { x: 0, y: 60 }, DRAG_HOLD_MS)
+          expect(await log(page)).toEqual(['onEventMove'])
+        })
+      }
+    }
+
+    test(`${mode}, a long press by the second finger selects nothing`, async ({ page }) => {
+      const { cdp, two } = await twoFingers(page, first(page), otherEvent(page))
+      await page.waitForTimeout(LONG_PRESS_MS)
+      await touch(cdp, 'touchEnd', two)
+      await expectNothingHappened(page)
+      await touch(cdp, 'touchEnd')
+      await expectNothingHappened(page)
+    })
+  }
+
+  test('a finger resting on the header first does not stop a drag', async ({ page }) => {
+    const cdp = await open(page, SELECTION)
+    await wire(page, SELECTION, HANDLERS)
+    const from = { ...(await centreOf(planning(page))), id: 2 }
+    const thumb = { ...(await centreOf(header(page))), id: 1 }
+    await touch(cdp, 'touchStart', thumb)
+    await touch(cdp, 'touchStart', thumb, from)
+    await page.waitForTimeout(DRAG_HOLD_MS)
+    await touch(cdp, 'touchMove', thumb, { ...from, y: from.y + 60 })
+    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
+    await touch(cdp, 'touchEnd', thumb)
+    await expect(page.getByTestId('ghost-event')).toHaveCount(1)
+    await touch(cdp, 'touchEnd')
+    await page.waitForTimeout(SETTLE_MS)
+    expect(await log(page)).toEqual(['onEventMove'])
   })
 })

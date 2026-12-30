@@ -4,7 +4,8 @@
 
 - `WeekCalendarView`: on touch, hold an event then drag to move it, or hold an edge then drag to
   resize it; a swipe that starts on an event or its edge scrolls. A short event moves from anywhere
-  on it, the hold shows the drag ghost, and a second finger is ignored.
+  on it, and the hold shows the drag ghost. A second finger landing on the calendar cancels the
+  drag and saves nothing; so does a change of the days shown mid-drag, for a mouse or pen too.
 - `WeekCalendarView`: touch drag-create now works on the 7-day week, after a short hold.
 - `WeekCalendarView`: a swipe may start on an event.
 - `WeekCalendarView`: the selection clears when a tap or create ends, not at the press, so the grid

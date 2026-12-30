@@ -180,12 +180,15 @@ export interface WeekCalendarViewProps {
    * still scrolls the hour grid vertically, and a swipe may start on an event.
    *
    * Unless this is `false`, a touch drag-create needs a 250ms hold first (every `dayCount`). A
-   * touch drag-move or resize of an event always needs it, and shows the drag ghost once held: moving more than 10px before the hold, or lifting
-   * early, cancels it, so the gesture scrolls or swipes. Once the hold arms, a non-passive
+   * touch drag-move or resize of an event always needs it, and shows the drag ghost once held:
+   * moving more than 10px before the hold, or lifting early, cancels it, so the gesture scrolls
+   * or swipes. Once the hold arms, a non-passive
    * `touchmove` listener calls `preventDefault` so the drag keeps drawing or moving, and that
    * gesture is never judged as a swipe. A tap creates on the 7-day week only. Mouse and pen
    * presses still create, move and resize immediately. A chip with under 24px between its resize
-   * strips moves, not resizes, under a finger. While a gesture runs, other pointers are ignored.
+   * strips moves, not resizes, under a finger. A second finger landing anywhere on the calendar
+   * cancels a touch create, move or resize: nothing is saved, and no finger swipes until all are
+   * up. So does a change of the days shown mid-gesture, for a mouse or pen too.
    *
    * `false` turns swipe off; with `onEventCreate` set the cells then become
    * `touch-action: none`, so a touch drag creates immediately (at the cost of grid scrolling
@@ -1489,10 +1492,12 @@ export function WeekCalendarView({
   const touchArmedRef = React.useRef(false)
   const cellPressRef = React.useRef<CellPress | null>(null)
   const pressPointerRef = React.useRef({ pointerId: 0, type: '', x: 0 })
-  // The pointer that began the current gesture (a primary press, or the first while none is held).
-  const activePointerRef = React.useRef<number | null>(null)
-  // The pointer that began the create, move or resize in progress.
-  const gesturePointerRef = React.useRef<number | null>(null)
+  // The pointer that began the latest create, move or resize.
+  const gestureRef = React.useRef({ pointerId: -1, type: '' })
+  // Presses on the calendar still held: pointer id to pointer type.
+  const pointersDownRef = React.useRef(new Map<number, string>())
+  // Set once a gesture is cancelled under held pointers: nothing starts until all are up.
+  const blockedRef = React.useRef(false)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
 
   function cancelTouchHold(): void {
@@ -1532,32 +1537,93 @@ export function WeekCalendarView({
     // A press on a chip released outside the grid never reaches the grid's pointerup (only a
     // create captures the pointer): cancel the pending or engaged move / resize, committing nothing.
     function endPendingDrag(e: PointerEvent): void {
-      // Another finger's release (or cancel) is not the gesture's end (#617). The root's capture
-      // handler has already cleared the owner when the release was inside the calendar.
-      const active = activePointerRef.current
-      if (active !== null && active !== e.pointerId) return
+      endBlockedPress()
+      // Another pointer's release (or cancel) is not the gesture's end (#617).
+      if (gestureRef.current.pointerId !== e.pointerId) return
       pendingDragRef.current = null
       cellPressRef.current = null
       if (touchHoldRef.current !== null) clearTimeout(touchHoldRef.current.timer)
       touchHoldRef.current = null
       touchArmedRef.current = false
       // A pointerup dispatched on `window` itself has no Node target: leave the drag alone.
-      if (e.target instanceof Node && !gridRef.current!.contains(e.target)) dragActions.reset()
+      const releasedOutside = e.target instanceof Node && !gridRef.current!.contains(e.target)
+      if (e.type === 'pointercancel' || releasedOutside) dragActions.reset()
     }
+    // Captured, so every handler below sees the released pointer as already up.
+    function forgetPointer(e: PointerEvent): void {
+      pointersDownRef.current.delete(e.pointerId)
+    }
+    // After every other handler: the last release still belongs to the cancelled gesture.
+    function endBlockedPress(): void {
+      if (!blockedRef.current) return
+      setTimeout(armClickGuard(document), CLICK_GUARD_EXPIRY_MS)
+      blockedRef.current = pointersDownRef.current.size > 0
+    }
+    window.addEventListener('pointerup', forgetPointer, true)
+    window.addEventListener('pointercancel', forgetPointer, true)
     window.addEventListener('pointerup', endPendingDrag)
     window.addEventListener('pointercancel', endPendingDrag)
     return () => {
+      window.removeEventListener('pointerup', forgetPointer, true)
+      window.removeEventListener('pointercancel', forgetPointer, true)
       window.removeEventListener('pointerup', endPendingDrag)
       window.removeEventListener('pointercancel', endPendingDrag)
     }
   }, [dragActions])
 
-  // Another finger neither steers, ends nor replaces the gesture in progress.
-  function isOtherPointer(pointerId: number): boolean {
-    const busy =
-      dragMode.type !== 'idle' || pendingDragRef.current !== null || touchHoldRef.current !== null
-    return busy && gesturePointerRef.current !== pointerId
+  function gestureBusy(): boolean {
+    return (
+      dragMode.type !== 'idle' ||
+      pendingDragRef.current !== null ||
+      touchHoldRef.current !== null ||
+      touchArmedRef.current
+    )
   }
+
+  // Another pointer neither steers, ends nor replaces the gesture in progress.
+  function isIgnoredPointer(pointerId: number): boolean {
+    return blockedRef.current || (gestureBusy() && gestureRef.current.pointerId !== pointerId)
+  }
+
+  // Drops the gesture in progress and saves nothing.
+  function cancelGesture(): void {
+    swipeOriginRef.current = null
+    cancelTouchHold()
+    touchArmedRef.current = false
+    cellPressRef.current = null
+    pendingDragRef.current = null
+    dragActions.reset()
+    blockedRef.current = pointersDownRef.current.size > 0
+  }
+
+  function handleRootPointerDown(e: React.PointerEvent): void {
+    pointerInputRef.current = true
+    // A portalled popover's press reaches here through React, but is not on the calendar.
+    if (!rootRef.current!.contains(e.target as Node)) return
+    const down = pointersDownRef.current
+    const { pointerId, type } = gestureRef.current
+    const secondFinger =
+      type === 'touch' && e.pointerType === 'touch' && pointerId !== e.pointerId && gestureBusy()
+    // A primary press is the only one of its type, so any other was released unseen.
+    if (e.isPrimary) {
+      for (const [id, downType] of down) if (downType === e.pointerType) down.delete(id)
+      if (down.size === 0) blockedRef.current = false
+      if (secondFinger) cancelGesture()
+      down.set(e.pointerId, e.pointerType)
+      return
+    }
+    down.set(e.pointerId, e.pointerType)
+    if (secondFinger) cancelGesture()
+  }
+
+  // Days changed under a held gesture: its drop would save on a day nobody aimed at.
+  const rangeKey = `${formatDateISO(days[0])}/${dayCount}`
+  const gestureRangeRef = React.useRef(rangeKey)
+  React.useLayoutEffect(() => {
+    if (gestureRangeRef.current === rangeKey) return
+    gestureRangeRef.current = rangeKey
+    if (gestureBusy() || swipeOriginRef.current !== null) cancelGesture()
+  })
 
   // A finger waits out the hold, which shows the drag ghost; travel past the threshold then drags.
   function holdThenDrag(press: TouchOrigin, drag: PendingDrag): void {
@@ -1568,7 +1634,7 @@ export function WeekCalendarView({
   }
 
   function startSwipe(e: React.PointerEvent): void {
-    if (swipeActive && e.pointerType === 'touch') {
+    if (swipeActive && e.pointerType === 'touch' && !isIgnoredPointer(e.pointerId)) {
       swipeOriginRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
     }
   }
@@ -1586,21 +1652,14 @@ export function WeekCalendarView({
   }
 
   function handleTouchCancel(e: React.PointerEvent): void {
-    // A cancel from another finger or pen is not the active gesture's cancel.
-    const active = activePointerRef.current
-    if (active !== null && active !== e.pointerId) return
-    activePointerRef.current = null
-    swipeOriginRef.current = null
-    cancelTouchHold()
-    touchArmedRef.current = false
-    cellPressRef.current = null
-    pendingDragRef.current = null
-    dragActions.reset()
+    if (swipeOriginRef.current?.pointerId === e.pointerId) swipeOriginRef.current = null
+    // A cancel of another pointer is not the gesture's cancel.
+    if (gestureBusy() && gestureRef.current.pointerId === e.pointerId) cancelGesture()
   }
 
   function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
-    if (isOtherPointer(e.pointerId)) return
-    gesturePointerRef.current = e.pointerId
+    if (isIgnoredPointer(e.pointerId)) return
+    gestureRef.current = { pointerId: e.pointerId, type: e.pointerType }
     const press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
     cellPressRef.current = { ...press, touch: e.pointerType === 'touch', moved: false }
     startSwipe(e)
@@ -1847,10 +1906,9 @@ export function WeekCalendarView({
     return pieceSource(evt).key
   }
 
-  // A second finger's long press must not select, and shift the grid, under a drag still held.
+  // Another pointer's long press must not select, and shift the grid, under a drag still held.
   function handleSelectToggle(id: string): void {
-    if (dragMode.type !== 'idle' && activePointerRef.current !== null) return
-    toggleSelection(id)
+    if (!blockedRef.current) toggleSelection(id)
   }
 
   // The chip props a grid chip and a listed hidden chip (#371) share: selection, and the popover's
@@ -2217,7 +2275,7 @@ export function WeekCalendarView({
         }
       }
     }
-    if (isOtherPointer(e.pointerId)) return
+    if (isIgnoredPointer(e.pointerId)) return
     const cellPress = cellPressRef.current
     if (
       cellPress !== null &&
@@ -2250,7 +2308,7 @@ export function WeekCalendarView({
   }
 
   function handleGridPointerUp(e: React.PointerEvent): void {
-    if (isOtherPointer(e.pointerId)) return
+    if (isIgnoredPointer(e.pointerId)) return
     setShrunk(null)
     const hold = touchHoldRef.current
     cancelTouchHold()
@@ -2380,13 +2438,7 @@ export function WeekCalendarView({
       onKeyDownCapture={() => {
         pointerInputRef.current = false
       }}
-      onPointerDownCapture={(e) => {
-        pointerInputRef.current = true
-        if (e.isPrimary || activePointerRef.current === null) activePointerRef.current = e.pointerId
-      }}
-      onPointerUpCapture={(e) => {
-        if (activePointerRef.current === e.pointerId) activePointerRef.current = null
-      }}
+      onPointerDownCapture={handleRootPointerDown}
     >
       {!hideNav && (
         <CalendarNavBar
@@ -2617,8 +2669,9 @@ export function WeekCalendarView({
                 <TimeIndicator hourStart={effectiveHourStart} hourCount={effectiveHourCount} />
               )}
               {/* Chips in their own stacking context (#268): their overlap z-indexes order them
-                  among themselves but never paint over the ghosts or time line. It takes no pointer events, so a press between chips still
-                  reaches the hour cells under it; each chip opts back in. */}
+                  among themselves but never paint over the ghosts or time line. It takes no pointer
+                  events, so a press between chips still reaches the hour cells under it; each chip
+                  opts back in. */}
               <div
                 data-chip-layer=""
                 className="pointer-events-none absolute inset-0 isolate"
@@ -2735,8 +2788,8 @@ export function WeekCalendarView({
                           ? undefined
                           : (ev, clientY, clientX, shiftKey) => {
                               const { pointerId, type } = pressPointerRef.current
-                              if (isOtherPointer(pointerId)) return
-                              gesturePointerRef.current = pointerId
+                              if (isIgnoredPointer(pointerId)) return
+                              gestureRef.current = { pointerId, type }
                               setShrunk(null)
                               if (shiftKey && onEventEdit !== undefined) {
                                 const source = isRecur
@@ -2779,8 +2832,8 @@ export function WeekCalendarView({
                           ? undefined
                           : (ev, edge) => {
                               const { pointerId, type, x } = pressPointerRef.current
-                              if (isOtherPointer(pointerId)) return
-                              gesturePointerRef.current = pointerId
+                              if (isIgnoredPointer(pointerId)) return
+                              gestureRef.current = { pointerId, type }
                               setShrunk(null)
                               const baseEvent = isRecur
                                 ? localEvents.find((e) => e.id === originalId)!
