@@ -671,3 +671,107 @@ describe('TimeInput compact size (#249)', () => {
     )
   })
 })
+
+describe('TimeInput spinbutton keys', () => {
+  const field = (name: 'hour' | 'minute'): HTMLInputElement =>
+    screen.getByRole('spinbutton', { name: `Start ${name}` })
+
+  function Held({
+    initial,
+    use24h,
+  }: {
+    readonly initial: string
+    readonly use24h?: boolean
+  }): React.JSX.Element {
+    const [value, setValue] = React.useState(initial)
+    return (
+      <>
+        <TimeInput value={value} onChange={setValue} label="Start" use24h={use24h} />
+        <output>{value}</output>
+      </>
+    )
+  }
+
+  it.each([
+    ['09:30', 'hour', 'ArrowUp', '10:30'],
+    ['09:30', 'hour', 'ArrowDown', '08:30'],
+    ['11:30', 'hour', 'ArrowUp', '12:30'],
+    ['00:30', 'hour', 'ArrowDown', '23:30'],
+    ['09:59', 'minute', 'ArrowUp', '09:00'],
+    ['21:00', 'minute', 'ArrowDown', '21:59'],
+    ['15:30', 'hour', 'Home', '13:30'],
+    ['15:30', 'hour', 'End', '12:30'],
+    ['09:30', 'minute', 'Home', '09:00'],
+    ['09:30', 'minute', 'End', '09:59'],
+  ] as const)('12h %s: %s %s gives %s', (initial, name, key, expected) => {
+    render(<Held initial={initial} />)
+    field(name).focus()
+    // fireEvent returns false when the default (page scroll, caret move) was prevented.
+    expect(fireEvent.keyDown(field(name), { key })).toBe(false)
+    expect(screen.getByRole('status')).toHaveTextContent(expected)
+  })
+
+  it.each([
+    ['23:30', 'ArrowUp', '00:30', '00'],
+    ['00:30', 'ArrowDown', '23:30', '23'],
+    ['15:30', 'Home', '00:30', '00'],
+    ['15:30', 'End', '23:30', '23'],
+  ] as const)('24h %s: hour %s gives %s', (initial, key, expected, shown) => {
+    render(<Held initial={initial} use24h />)
+    field('hour').focus()
+    fireEvent.keyDown(field('hour'), { key })
+    expect(screen.getByRole('status')).toHaveTextContent(expected)
+    expect(field('hour')).toHaveValue(shown)
+  })
+
+  it('shows each step in the focused field and keeps it on blur', () => {
+    render(<Held initial="09:58" />)
+    field('minute').focus()
+    fireEvent.keyDown(field('minute'), { key: 'ArrowUp' })
+    fireEvent.keyDown(field('minute'), { key: 'ArrowUp' })
+    expect(field('minute')).toHaveValue('00')
+    expect(field('minute')).toHaveAttribute('aria-valuenow', '0')
+    fireEvent.blur(field('minute'))
+    expect(screen.getByRole('status')).toHaveTextContent('09:00')
+  })
+
+  it('shows a wheel step in a focused field, so blur does not undo it', () => {
+    render(<Held initial="09:30" />)
+    field('hour').focus()
+    fireEvent.wheel(field('hour'), { deltaY: -1 })
+    expect(field('hour')).toHaveValue('10')
+    fireEvent.blur(field('hour'))
+    expect(screen.getByRole('status')).toHaveTextContent('10:30')
+  })
+
+  it('steps from a typed, not yet committed value', () => {
+    render(<Held initial="09:30" />)
+    field('hour').focus()
+    fireEvent.change(field('hour'), { target: { value: '15' } })
+    fireEvent.keyDown(field('hour'), { key: 'ArrowUp' })
+    expect(screen.getByRole('status')).toHaveTextContent('16:30')
+    fireEvent.change(field('minute'), { target: { value: '45' } })
+    fireEvent.keyDown(field('minute'), { key: 'ArrowDown' })
+    expect(screen.getByRole('status')).toHaveTextContent('16:44')
+  })
+
+  it('steps from the current value when the typed text is out of range', () => {
+    render(<Held initial="09:30" />)
+    field('hour').focus()
+    fireEvent.change(field('hour'), { target: { value: 'x' } })
+    fireEvent.keyDown(field('hour'), { key: 'ArrowUp' })
+    fireEvent.change(field('minute'), { target: { value: '99' } })
+    fireEvent.keyDown(field('minute'), { key: 'ArrowUp' })
+    expect(screen.getByRole('status')).toHaveTextContent('10:31')
+  })
+
+  it('leaves other keys and modified arrows to the browser', () => {
+    const { onChange } = setup('09:30')
+    expect(fireEvent.keyDown(field('hour'), { key: 'ArrowLeft' })).toBe(true)
+    expect(fireEvent.keyDown(field('hour'), { key: 'ArrowUp', ctrlKey: true })).toBe(true)
+    expect(fireEvent.keyDown(field('minute'), { key: 'ArrowUp', altKey: true })).toBe(true)
+    expect(fireEvent.keyDown(field('minute'), { key: 'Home', metaKey: true })).toBe(true)
+    expect(fireEvent.keyDown(field('minute'), { key: 'End', shiftKey: true })).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
