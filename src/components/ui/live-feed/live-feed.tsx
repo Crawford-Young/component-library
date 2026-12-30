@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils'
 
 /** How far (px) above the end the log still counts as "at the end". */
 const END_THRESHOLD_PX = 24
+/** Gap (px) still read as exactly the end: scroll positions can be fractional. */
+const END_SLACK_PX = 1
 
 export type LiveFeedSize = 'default' | 'touch'
 
@@ -16,7 +18,7 @@ export interface LiveFeedProps extends React.HTMLAttributes<HTMLDivElement> {
   readonly backToLiveLabel?: React.ReactNode
   /** `touch` makes the pill a 96px target (`Button size="touch"`). */
   readonly size?: LiveFeedSize
-  /** Distance in px from the end that still counts as at the end. */
+  /** Scrolling back down to within this many px of the end resumes following. */
   readonly threshold?: number
   /** Called when the feed stops (`false`) or resumes (`true`) following new items. */
   readonly onFollowChange?: (following: boolean) => void
@@ -43,7 +45,7 @@ export function isScrolledToEnd(metrics: ScrollMetrics, threshold: number): bool
 
 /**
  * A scrolling log of live items, newest at the bottom. While the viewer is at the end it
- * follows new items, jumping to each; once they scroll up it stops and shows a "Back to live"
+ * follows new items, jumping to each; once they scroll up, however little, it stops and shows a "Back to live"
  * pill that scrolls back to the end (smoothly, or instantly under `prefers-reduced-motion`)
  * and resumes. New items are announced politely (`role="log"`, `aria-relevant="additions"`:
  * changes inside an item, such as a ticking age, are not re-announced). `ref`, `className`
@@ -93,6 +95,8 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
     const scrollToEnd = React.useCallback((behavior: ScrollBehavior): void => {
       const el = viewportRef.current!
       el.scrollTo({ top: el.scrollHeight, behavior })
+      // Our own jump to a shorter end must not later read as the viewer scrolling up.
+      lastScrollTop.current = el.scrollTop
     }, [])
 
     useIsomorphicLayoutEffect(() => {
@@ -113,10 +117,13 @@ export const LiveFeed = React.forwardRef<HTMLDivElement, LiveFeedProps>(
       onViewportScroll?.(event)
       const el = viewportRef.current!
       const top = el.scrollTop
-      // Only an upward scroll stops following: the smooth Back-to-live scroll passes through
-      // not-yet-at-the-end positions on its way down.
-      if (isScrolledToEnd(el, threshold)) updateFollowing(true)
+      // Direction, not distance, decides short of the end: the first frames of an animated wheel
+      // or a slow drag are only a few px up, and the next jump would cancel the gesture. The
+      // smooth Back-to-live scroll passes through not-yet-at-the-end positions on its way down.
+      // At the very end an upward move is shrinking content, not the viewer.
+      if (isScrolledToEnd(el, END_SLACK_PX)) updateFollowing(true)
       else if (top < lastScrollTop.current) updateFollowing(false)
+      else if (top > lastScrollTop.current && isScrolledToEnd(el, threshold)) updateFollowing(true)
       lastScrollTop.current = top
     }
 

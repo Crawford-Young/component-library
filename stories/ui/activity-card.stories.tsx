@@ -139,7 +139,7 @@ export const FullFeatured: Story = {
     nextOccurrence: 'Wednesday 5:00 PM',
     detail: <span className="text-xs text-muted-foreground">Recurs weekly on Wednesdays</span>,
     actions: (
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="sm">Join session</Button>
         <Button size="sm" variant="ghost">
           View details
