@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { FORCED_SERIES } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 /**
@@ -21,7 +22,8 @@ export const TICK_STYLE = { fontSize: 10, fill: 'rgb(var(--muted-foreground))' }
 export const seriesColor = (index: number): string =>
   `rgb(var(--chart-${(index % SWATCH_CLASSES.length) + 1}))`
 
-export const swatchClass = (index: number): string => SWATCH_CLASSES[index % SWATCH_CLASSES.length]
+export const swatchClass = (index: number): string =>
+  `${SWATCH_CLASSES[index % SWATCH_CLASSES.length]} ${FORCED_SERIES}`
 
 /** The 1-based `--chart-n` token for a series index, cycling through the palette. */
 export const tokenOf = (index: number): ChartToken =>
@@ -32,7 +34,7 @@ const isToken = (color: number): color is ChartToken =>
 
 /** Background class for a 1..6 token; anything else (0, 7, NaN, 1.5) gets a neutral fill. */
 export const tokenClass = (color: number): string =>
-  isToken(color) ? swatchClass(color - 1) : 'bg-muted-foreground'
+  isToken(color) ? swatchClass(color - 1) : `bg-muted-foreground ${FORCED_SERIES}`
 
 export const NEUTRAL_COLOR = 'rgb(var(--muted-foreground))'
 

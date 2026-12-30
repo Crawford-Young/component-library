@@ -25,3 +25,12 @@ describe('XpBar', () => {
     expect(indicator).toHaveStyle({ width: '100%' })
   })
 })
+
+describe('XpBar in forced colours', () => {
+  it('draws the track edge and a system fill', () => {
+    render(<XpBar levelName="Seed" currentXp={1} maxXp={2} />)
+    const bar = screen.getByRole('progressbar')
+    expect(bar).toHaveClass('forced-colors:bg-[color:Highlight]')
+    expect(bar.parentElement).toHaveClass('forced-colors:outline-[color:CanvasText]')
+  })
+})

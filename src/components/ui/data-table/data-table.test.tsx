@@ -302,3 +302,20 @@ describe('DataTable coarse-pointer targets', () => {
     expect(select).not.toHaveClass('[@media(pointer:coarse)]:min-w-11')
   })
 })
+
+describe('DataTable pagination row', () => {
+  it('wraps, so it stays on a narrow screen', () => {
+    render(
+      <DataTable
+        columns={[{ accessorKey: 'name', header: 'Name' }]}
+        data={[{ name: 'a' }, { name: 'b' }]}
+        pagination={{ pageSize: 1, pageSizeOptions: [1, 2] }}
+      />,
+    )
+    expect(screen.getByText('Rows per page').parentElement?.parentElement).toHaveClass('flex-wrap')
+    expect(screen.getByRole('navigation', { name: 'Pagination' })).toHaveClass(
+      'flex-wrap',
+      'justify-center',
+    )
+  })
+})

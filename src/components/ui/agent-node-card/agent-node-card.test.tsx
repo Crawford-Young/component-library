@@ -166,3 +166,10 @@ describe('AgentNodeCharge', () => {
     expect(screen.getByText('very-long-key')).toHaveClass('truncate')
   })
 })
+
+describe('AgentNodeCard width', () => {
+  it('never exceeds its parent, so long content truncates', () => {
+    render(<AgentNodeCard name="n" />)
+    expect(screen.getByRole('button')).toHaveClass('max-w-full')
+  })
+})

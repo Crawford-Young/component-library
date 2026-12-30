@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { FORCED_TRACK } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 import { tokenClass, type ChartToken } from '../chart-parts/chart-parts'
 
@@ -68,7 +69,7 @@ export const InlineStackedBar = React.forwardRef<HTMLDivElement, InlineStackedBa
         <div
           role="img"
           aria-label={summary}
-          className="flex h-2 overflow-hidden rounded-full bg-muted"
+          className={cn('flex h-2 overflow-hidden rounded-full bg-muted', FORCED_TRACK)}
         >
           {entries.map((e) => (
             <span
