@@ -140,7 +140,7 @@ export const DayTimeline = React.forwardRef<HTMLDivElement, DayTimelineProps>(
       return { kind: kinds[index], index }
     }
     return (
-      <div ref={ref} className={cn('flex w-full flex-col gap-2', className)} {...props}>
+      <div ref={ref} className={cn('relative flex w-full flex-col gap-2', className)} {...props}>
         <div
           role="img"
           aria-label={`Day timeline: ${plural(days.length, 'day')}, ${plural(spanCount, 'span')}, ${plural(markCount, 'mark')}`}

@@ -80,6 +80,21 @@ function addDaysISO(dateStr: string, days: number): string {
 }
 
 /**
+ * A drawn range whose two wall-clock times are one instant or reversed (the start or end falls in
+ * the hour a spring-forward skips) would save as a zero-length event: end it the drawn duration
+ * after the start instead. The texts are offsetless, so reading them as UTC gives the drawn length.
+ */
+function keepDrawnDuration<T extends { start: string; end: string; allDay?: boolean }>(slot: T): T {
+  const drawn = Date.parse(`${slot.end}Z`) - Date.parse(`${slot.start}Z`)
+  const start = new Date(slot.start).getTime()
+  if (slot.allDay === true || drawn <= 0 || new Date(slot.end).getTime() > start) return slot
+  const end = new Date(start + drawn)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  const date = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`
+  return { ...slot, end: `${date}T${pad(end.getHours())}:${pad(end.getMinutes())}:00` }
+}
+
+/**
  * A Shift+drag create's one copy per covered day (#372), from the form's own payload for the first
  * day. The form writes `start` / `end` as offsetless local wall-clock text (`YYYY-MM-DDTHH:MM:SS`),
  * so each copy steps that text's date with `addDaysISO` and keeps its time. Stepping a parsed
@@ -95,17 +110,17 @@ export function fanOutCreate(
   payload: EventCreateSubmitPayload,
   dayCount: number,
 ): EventCreateSubmitPayload[] {
-  if (dayCount === 1) return [payload]
+  if (dayCount === 1) return [keepDrawnDuration(payload)]
   const [startDate, startTime] = payload.start.split('T')
   const [endDate, endTime] = payload.end.split('T')
   const endOffset = payload.allDay || endDate !== startDate ? 1 : 0
   return Array.from({ length: dayCount }, (_, i) => {
     const day = addDaysISO(startDate, i)
-    return {
+    return keepDrawnDuration({
       ...payload,
       start: `${day}T${startTime}`,
       end: `${addDaysISO(day, endOffset)}T${endTime}`,
-    }
+    })
   })
 }
 
@@ -119,6 +134,26 @@ interface CreateDraft {
   /** The end is the bottom of the day (next 00:00), even when it equals the start. */
   endsAtBottom: boolean
   allDay: boolean
+}
+
+function minutesOfDay(time: string): number {
+  const [h, m] = time.split(':').map(Number)
+  return h * MINUTES_PER_HOUR + m
+}
+
+/** Moves the start and carries the end along, so the length (up to a full day) stays the same. */
+function moveStart(d: CreateDraft, startTime: string): CreateDraft {
+  const wrapped = minutesOfDay(d.endTime) - minutesOfDay(d.startTime)
+  const isNextDay = d.endsAtBottom || wrapped < 0
+  const length = isNextDay ? wrapped + MINUTES_PER_DAY : wrapped
+  return {
+    ...d,
+    startTime,
+    endTime: addMinutesToTimeString(startTime, length),
+    endsAtBottom:
+      length === MINUTES_PER_DAY ||
+      (length > 0 && minutesOfDay(startTime) + length === MINUTES_PER_DAY),
+  }
 }
 
 /**
@@ -269,7 +304,7 @@ export function EventCreateForm({
 
   function handleActivitySelect(value: string): void {
     if (value === NEW_ACTIVITY_VALUE) {
-      onCreateActivityRequest?.(computeSlotIso())
+      onCreateActivityRequest?.(keepDrawnDuration(computeSlotIso()))
       return
     }
     setActivitySelection(value)
@@ -412,7 +447,7 @@ export function EventCreateForm({
               id="create-event-start"
               label="Start"
               value={draft.startTime}
-              onChange={(v) => setDraft((d) => ({ ...d, startTime: v }))}
+              onChange={(v) => setDraft((d) => moveStart(d, v))}
               use24h={use24h}
             />
           </div>

@@ -77,8 +77,8 @@ test.describe('coarse pointer', () => {
     await openStory(page, STORY)
     // A second chip in the first one's cell, as two events on one day draw.
     const [first, second] = await page.evaluate(() => {
-      const chip = [...document.querySelectorAll('button')].find(
-        (b) => b.textContent === 'Conference',
+      const chip = [...document.querySelectorAll('button')].find((b) =>
+        b.textContent!.startsWith('Conference,'),
       )!
       const copy = chip.cloneNode(true) as HTMLElement
       chip.after(copy)

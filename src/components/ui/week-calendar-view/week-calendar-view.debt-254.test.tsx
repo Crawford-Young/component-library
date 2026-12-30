@@ -65,8 +65,10 @@ describe('pointercancel from a second pointer', () => {
   })
 
   it('still drops the gesture when the first finger itself is cancelled', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     render(<WeekCalendarView defaultWeekStart={WED} events={[]} onEventCreate={vi.fn()} />)
     fireEvent.pointerDown(cells()[0], { ...FIRST, clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(250))
     expect(ghostCount()).toBe(1)
     fireEvent.pointerCancel(cells()[0], FIRST)
     expect(ghostCount()).toBe(0)
@@ -204,9 +206,11 @@ describe('a second finger released outside the grid (#617)', () => {
   const SECOND = { pointerType: 'touch', pointerId: 8, isPrimary: false } as const
 
   it('leaves the first finger pending chip drag alone, then ends it on its own release', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     render(<WeekCalendarView defaultWeekStart={WED} events={[EVENT]} onEventMove={vi.fn()} />)
     const chip = screen.getByRole('button', { name: /standup/i })
     fireEvent.pointerDown(chip, { ...FIRST, clientX: 100, clientY: 100 })
+    act(() => vi.advanceTimersByTime(250))
     fireEvent.pointerDown(document.body, { ...SECOND, clientX: 5, clientY: 5 })
     fireEvent.pointerUp(document.body, SECOND)
     fireEvent.pointerMove(cells()[0], { ...FIRST, clientX: 100, clientY: 160 })

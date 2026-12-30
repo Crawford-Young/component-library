@@ -59,7 +59,7 @@ describe('WeekCalendarView all-day chip target', () => {
 
   it('is 44px tall on a coarse pointer when it opens the event', () => {
     render(<WeekCalendarView defaultWeekStart={WEEK} events={[allDay]} onEventClick={vi.fn()} />)
-    const chip = screen.getByRole('button', { name: 'Holiday' })
+    const chip = screen.getByRole('button', { name: /^Holiday ?,/ })
     expect(chip).toHaveClass('[@media(pointer:coarse)]:min-h-11')
     // A phone's day column is narrower than 44px: a minimum width would push it out of line.
     expect(chip.className).not.toContain('min-w-11')

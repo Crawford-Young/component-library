@@ -7,7 +7,7 @@ export interface ReturnFocusHandlers {
 }
 
 /** Whether the viewport shows any of `el`. */
-function onScreen(el: HTMLElement): boolean {
+export function onScreen(el: HTMLElement): boolean {
   const r = el.getBoundingClientRect()
   return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
 }

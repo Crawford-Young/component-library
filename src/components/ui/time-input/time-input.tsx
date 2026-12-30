@@ -16,8 +16,9 @@ export interface TimeInputProps {
   readonly use24h?: boolean
   /**
    * `sm` (h-7, default) for dense calendar contexts; `md` (h-10) to match form controls;
-   * `compact` (h-7, about 40px narrower than `sm`) for a phone column where `sm` overflows. Every
-   * button stays at least 24px wide, and grows to 44px tall on coarse (touch) pointers (#249).
+   * `compact` (h-7, about 40px narrower than `sm`) for a phone column where `sm` doesn't fit on
+   * one row. Every button stays at least 24px wide, and grows to 44px tall on coarse (touch)
+   * pointers (#249). A row with no room wraps: AM/PM first, then the minutes.
    */
   readonly size?: TimeInputSize
   /** Names the hour/minute group from a visible label element. */
@@ -303,121 +304,124 @@ export function TimeInput({
 
   return (
     <div
-      className={cn('flex items-center', sz.gap, className)}
+      // Wraps only when out of room (large text on a phone): AM/PM first, then the minutes.
+      className={cn('flex flex-wrap items-center', sz.gap, className)}
       role={ariaLabelledBy === undefined ? undefined : 'group'}
       aria-labelledby={ariaLabelledBy}
     >
-      {/* Hour */}
-      <div className={spinnerCls}>
-        <button
-          type="button"
-          aria-label="Decrement hour"
-          disabled={disabled}
-          onClick={() => {
-            if (use24h) {
-              onChange(emitMilitary(hour === 0 ? 23 : hour - 1, minute))
-            } else {
-              const next = decrementHour12(hour, ampm)
-              onChange(to24h(next.hour, minute, next.ampm))
-            }
-          }}
-          className={sz.btn}
-        >
-          −
-        </button>
-        <input
-          ref={hourRef}
-          id={id}
-          type="text"
-          inputMode="numeric"
-          role="spinbutton"
-          aria-valuemin={use24h ? 0 : 1}
-          aria-valuemax={use24h ? 23 : 12}
-          aria-valuenow={hour}
-          value={hourStr}
-          aria-label={hourLabel}
-          aria-invalid={ariaInvalid}
-          aria-describedby={ariaDescribedBy}
-          disabled={disabled}
-          onChange={(e) => setHourDraft({ text: e.target.value, typed: true })}
-          onFocus={() => setHourDraft({ text: hourText(hour, use24h), typed: false })}
-          onBlur={commitHour}
-          onKeyDown={(e) => handleKey(e, stepHour, commitHour)}
-          className={numCls}
-        />
-        <button
-          type="button"
-          aria-label="Increment hour"
-          disabled={disabled}
-          onClick={() => {
-            if (use24h) {
-              onChange(emitMilitary(hour === 23 ? 0 : hour + 1, minute))
-            } else {
-              const next = incrementHour12(hour, ampm)
-              onChange(to24h(next.hour, minute, next.ampm))
-            }
-          }}
-          className={sz.btn}
-        >
-          +
-        </button>
-      </div>
+      {/* Hour and minute stay together while they fit. */}
+      <div className={cn('flex flex-wrap items-center', sz.gap)}>
+        <div className={spinnerCls}>
+          <button
+            type="button"
+            aria-label="Decrement hour"
+            disabled={disabled}
+            onClick={() => {
+              if (use24h) {
+                onChange(emitMilitary(hour === 0 ? 23 : hour - 1, minute))
+              } else {
+                const next = decrementHour12(hour, ampm)
+                onChange(to24h(next.hour, minute, next.ampm))
+              }
+            }}
+            className={sz.btn}
+          >
+            −
+          </button>
+          <input
+            ref={hourRef}
+            id={id}
+            type="text"
+            inputMode="numeric"
+            role="spinbutton"
+            aria-valuemin={use24h ? 0 : 1}
+            aria-valuemax={use24h ? 23 : 12}
+            aria-valuenow={hour}
+            value={hourStr}
+            aria-label={hourLabel}
+            aria-invalid={ariaInvalid}
+            aria-describedby={ariaDescribedBy}
+            disabled={disabled}
+            onChange={(e) => setHourDraft({ text: e.target.value, typed: true })}
+            onFocus={() => setHourDraft({ text: hourText(hour, use24h), typed: false })}
+            onBlur={commitHour}
+            onKeyDown={(e) => handleKey(e, stepHour, commitHour)}
+            className={numCls}
+          />
+          <button
+            type="button"
+            aria-label="Increment hour"
+            disabled={disabled}
+            onClick={() => {
+              if (use24h) {
+                onChange(emitMilitary(hour === 23 ? 0 : hour + 1, minute))
+              } else {
+                const next = incrementHour12(hour, ampm)
+                onChange(to24h(next.hour, minute, next.ampm))
+              }
+            }}
+            className={sz.btn}
+          >
+            +
+          </button>
+        </div>
 
-      <span className="text-xs text-muted-foreground" aria-hidden="true">
-        :
-      </span>
+        <span className="text-xs text-muted-foreground" aria-hidden="true">
+          :
+        </span>
 
-      {/* Minute */}
-      <div className={spinnerCls}>
-        <button
-          type="button"
-          aria-label="Decrement minute"
-          disabled={disabled}
-          onClick={() =>
-            onChange(
-              use24h
-                ? emitMilitary(hour, minute === 0 ? 59 : minute - 1)
-                : to24h(hour, minute === 0 ? 59 : minute - 1, ampm),
-            )
-          }
-          className={sz.btn}
-        >
-          −
-        </button>
-        <input
-          ref={minuteRef}
-          type="text"
-          inputMode="numeric"
-          role="spinbutton"
-          aria-valuemin={0}
-          aria-valuemax={59}
-          aria-valuenow={minute}
-          value={minuteStr}
-          aria-label={minuteLabel}
-          aria-invalid={ariaInvalid}
-          aria-describedby={ariaDescribedBy}
-          disabled={disabled}
-          onChange={(e) => setMinuteDraft({ text: e.target.value, typed: true })}
-          onFocus={() => setMinuteDraft({ text: pad2(minute), typed: false })}
-          onBlur={commitMinute}
-          onKeyDown={(e) => handleKey(e, stepMinute, commitMinute)}
-          className={numCls}
-        />
-        <button
-          type="button"
-          aria-label="Increment minute"
-          disabled={disabled}
-          onClick={() =>
-            onChange(
-              use24h
-                ? emitMilitary(hour, minute === 59 ? 0 : minute + 1)
-                : to24h(hour, minute === 59 ? 0 : minute + 1, ampm),
-            )
-          }
-          className={sz.btn}
-        >
-          +
-        </button>
+        {/* Minute */}
+        <div className={spinnerCls}>
+          <button
+            type="button"
+            aria-label="Decrement minute"
+            disabled={disabled}
+            onClick={() =>
+              onChange(
+                use24h
+                  ? emitMilitary(hour, minute === 0 ? 59 : minute - 1)
+                  : to24h(hour, minute === 0 ? 59 : minute - 1, ampm),
+              )
+            }
+            className={sz.btn}
+          >
+            −
+          </button>
+          <input
+            ref={minuteRef}
+            type="text"
+            inputMode="numeric"
+            role="spinbutton"
+            aria-valuemin={0}
+            aria-valuemax={59}
+            aria-valuenow={minute}
+            value={minuteStr}
+            aria-label={minuteLabel}
+            aria-invalid={ariaInvalid}
+            aria-describedby={ariaDescribedBy}
+            disabled={disabled}
+            onChange={(e) => setMinuteDraft({ text: e.target.value, typed: true })}
+            onFocus={() => setMinuteDraft({ text: pad2(minute), typed: false })}
+            onBlur={commitMinute}
+            onKeyDown={(e) => handleKey(e, stepMinute, commitMinute)}
+            className={numCls}
+          />
+          <button
+            type="button"
+            aria-label="Increment minute"
+            disabled={disabled}
+            onClick={() =>
+              onChange(
+                use24h
+                  ? emitMilitary(hour, minute === 59 ? 0 : minute + 1)
+                  : to24h(hour, minute === 59 ? 0 : minute + 1, ampm),
+              )
+            }
+            className={sz.btn}
+          >
+            +
+          </button>
+        </div>
       </div>
 
       {/* AM/PM — 12h mode only */}

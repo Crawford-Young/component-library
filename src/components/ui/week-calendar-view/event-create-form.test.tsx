@@ -355,6 +355,103 @@ async function selectActivityOption(
   await user.click(within(listbox).getByText(label))
 }
 
+describe('EventCreateForm: the end follows the start', () => {
+  async function submitted(onSubmit: ReturnType<typeof vi.fn>): Promise<EventCreateSubmitPayload> {
+    await userEvent.type(screen.getByLabelText('Event title'), 'X')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    return onSubmit.mock.calls[0][0] as EventCreateSubmitPayload
+  }
+
+  function setPart(part: string, value: string): void {
+    fireEvent.change(screen.getByLabelText(part), { target: { value } })
+    fireEvent.blur(screen.getByLabelText(part))
+  }
+
+  it.each([
+    // [case, startSlot, endSlot, new start hour, expected start, expected end]
+    ['later, past the old end', 36, 40, '13', '2026-05-04T13:00:00', '2026-05-04T14:00:00'],
+    ['earlier', 36, 40, '07', '2026-05-04T07:00:00', '2026-05-04T08:00:00'],
+    ['later, across midnight', 36, 44, '23', '2026-05-04T23:00:00', '2026-05-05T01:00:00'],
+    ['off the bottom of the day', 88, 96, '20', '2026-05-04T20:00:00', '2026-05-04T22:00:00'],
+    ['onto the bottom of the day', 80, 88, '22', '2026-05-04T22:00:00', '2026-05-05T00:00:00'],
+    ['of a whole-day range', 0, 96, '05', '2026-05-04T05:00:00', '2026-05-05T05:00:00'],
+  ])(
+    'moving the start %s keeps the length',
+    async (_name, startSlot, endSlot, hour, start, end) => {
+      const onSubmit = vi.fn()
+      render(
+        <EventCreateForm
+          {...baseProps}
+          startSlot={startSlot}
+          endSlot={endSlot}
+          use24h
+          onSubmit={onSubmit}
+        />,
+      )
+      setPart('Start hour', hour)
+      expect(await submitted(onSubmit)).toMatchObject({ start, end })
+    },
+  )
+
+  it('a night event keeps its length when its start changes', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <EventCreateForm {...baseProps} startSlot={92} endSlot={92} use24h onSubmit={onSubmit} />,
+    )
+    setPart('End hour', '07') // 23:00 to 07:00 next day
+    setPart('Start hour', '22')
+    expect(await submitted(onSubmit)).toMatchObject({
+      start: '2026-05-04T22:00:00',
+      end: '2026-05-05T06:00:00',
+    })
+  })
+
+  it('the end stays put while the start is half typed, then moves once', async () => {
+    render(<EventCreateForm {...baseProps} use24h />)
+    const hour = screen.getByLabelText('Start hour')
+    await userEvent.clear(hour)
+    expect(screen.getByLabelText('End hour')).toHaveValue('10')
+    await userEvent.type(hour, '1')
+    expect(screen.getByLabelText('End hour')).toHaveValue('10')
+    await userEvent.type(hour, '4')
+    await userEvent.tab()
+    expect(screen.getByLabelText('End hour')).toHaveValue('15')
+    expect(screen.queryByText('+1 day')).not.toBeInTheDocument()
+  })
+
+  it('leaving the start empty changes neither time', async () => {
+    render(<EventCreateForm {...baseProps} use24h />)
+    await userEvent.clear(screen.getByLabelText('Start hour'))
+    await userEvent.tab()
+    expect(screen.getByLabelText('Start hour')).toHaveValue('09')
+    expect(screen.getByLabelText('End hour')).toHaveValue('10')
+  })
+
+  it('changing the end alone sets the length and leaves the start', async () => {
+    const onSubmit = vi.fn()
+    render(<EventCreateForm {...baseProps} use24h onSubmit={onSubmit} />)
+    setPart('End hour', '12')
+    setPart('Start hour', '10') // the new 3 hours, not the drawn 1
+    expect(await submitted(onSubmit)).toMatchObject({
+      start: '2026-05-04T10:00:00',
+      end: '2026-05-04T13:00:00',
+    })
+  })
+
+  it('moving the start of an event that ends at midnight keeps all-day to one day', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <EventCreateForm {...baseProps} startSlot={80} endSlot={88} use24h onSubmit={onSubmit} />,
+    )
+    setPart('Start hour', '22') // 22:00 to the bottom of the day
+    await userEvent.click(screen.getByLabelText('All day'))
+    expect(await submitted(onSubmit)).toMatchObject({
+      start: '2026-05-04T00:00:00',
+      end: '2026-05-05T00:00:00',
+    })
+  })
+})
+
 describe('EventCreateForm activity picker', () => {
   it('renders no activity picker when createActivityOptions is not provided', () => {
     render(<EventCreateForm {...baseProps} />)

@@ -57,13 +57,13 @@ describe('WeekCalendarView colorHex (#277)', () => {
 
   it('paints the all-day row item with the readable text colour', () => {
     renderView([allDay])
-    const item = screen.getByLabelText('Imported holiday')
+    const item = screen.getByLabelText(/^Imported holiday, /)
     expect(item).toHaveStyle({ backgroundColor: '#616161', color: '#ffffff' })
   })
 
   it('an invalid colorHex leaves the all-day item on its variant', () => {
     renderView([{ ...allDay, colorHex: 'grey' }])
-    const item = screen.getByLabelText('Imported holiday')
+    const item = screen.getByLabelText(/^Imported holiday, /)
     expect(item).toHaveClass('bg-event-blue')
     expect(item.style.backgroundColor).toBe('')
   })

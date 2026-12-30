@@ -212,7 +212,9 @@ describe('WeekCalendarView continuation summary (#430)', () => {
       .getAllByRole('listitem')
       .map((li) => within(li).getByRole('button'))
     expect(buttons.map((b) => b.textContent)).toEqual(
-      BY_START.map((t) => `${t}, continues all day`),
+      BY_START.map((t) =>
+        expect.stringMatching(new RegExp(`^${t}, continues all day, \\w+day, May \\d+$`)),
+      ),
     )
     await waitFor(() => expect(buttons[0]).toHaveFocus())
   })
