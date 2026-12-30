@@ -123,3 +123,15 @@ describe('ScrollArea viewport', () => {
     expect(viewport(container)).not.toHaveAttribute('role')
   })
 })
+
+describe('ScrollArea root with its own role', () => {
+  it('keeps the name on the root, and on the focusable region', () => {
+    const { container } = render(
+      <ScrollArea role="group" aria-label="Releases">
+        x
+      </ScrollArea>,
+    )
+    expect(screen.getByRole('group', { name: 'Releases' })).toBe(container.firstChild)
+    expect(screen.getByRole('region', { name: 'Releases' })).toHaveAttribute('tabindex', '0')
+  })
+})

@@ -25,9 +25,9 @@ const series = [
 const format = (v: number): string => `$${v.toFixed(2)}`
 
 describe('StackedBarChart', () => {
-  it('renders a labelled group summarizing the chart', () => {
+  it('labels the plot with a summary of the chart', () => {
     render(<StackedBarChart data={data} xKey="day" series={series} format={format} />)
-    const chart = screen.getByRole('group')
+    const chart = screen.getByRole('application')
     expect(chart).toHaveAccessibleName('Stacked bar chart: Demo, Other by day, 2 values')
   })
 
@@ -75,7 +75,7 @@ describe('StackedBarChart', () => {
   it('shows the empty state for no data', () => {
     render(<StackedBarChart data={[]} xKey="day" series={series} format={format} />)
     expect(screen.getByText('No data')).toBeInTheDocument()
-    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    expect(screen.queryByRole('application')).not.toBeInTheDocument()
   })
 
   it('shows a custom empty message when every value is zero', () => {
@@ -90,7 +90,7 @@ describe('StackedBarChart', () => {
       />,
     )
     expect(screen.getByText('Nothing logged')).toBeInTheDocument()
-    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    expect(screen.queryByRole('application')).not.toBeInTheDocument()
   })
 
   it('shows the empty state when every value is missing', () => {
@@ -101,7 +101,7 @@ describe('StackedBarChart', () => {
 
   it('names the x dimension from xLabel in the aria-label and table header', () => {
     render(<StackedBarChart data={data} xKey="day" xLabel="Day" series={series} format={format} />)
-    expect(screen.getByRole('group')).toHaveAccessibleName(
+    expect(screen.getByRole('application')).toHaveAccessibleName(
       'Stacked bar chart: Demo, Other by Day, 2 values',
     )
     expect(
@@ -156,7 +156,7 @@ describe('StackedBarChart', () => {
     const { rerender } = render(
       <StackedBarChart data={data} xKey="day" series={series} format={format} />,
     )
-    expect(screen.getByRole('group')).toHaveClass('h-48')
+    expect(screen.getByRole('application').closest('.w-full')).toHaveClass('h-48')
     rerender(
       <StackedBarChart
         data={data}
@@ -166,8 +166,8 @@ describe('StackedBarChart', () => {
         plotClassName="h-80"
       />,
     )
-    expect(screen.getByRole('group')).toHaveClass('h-80')
-    expect(screen.getByRole('group')).not.toHaveClass('h-48')
+    expect(screen.getByRole('application').closest('.w-full')).toHaveClass('h-80')
+    expect(screen.getByRole('application').closest('.w-full')).not.toHaveClass('h-48')
   })
 
   it('keeps the tooltip out of the public barrel', () => {
@@ -256,11 +256,12 @@ describe('StackedBarTooltip', () => {
 })
 
 describe('StackedBarChart keyboard stop', () => {
-  it('names the focusable plot and nests it in no img', () => {
+  it('names only the focusable plot, and nests it in no img', () => {
     render(<StackedBarChart data={data} xKey="day" series={series} format={format} />)
     expect(screen.getByRole('application')).toHaveAccessibleName(
       'Stacked bar chart: Demo, Other by day, 2 values',
     )
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 })

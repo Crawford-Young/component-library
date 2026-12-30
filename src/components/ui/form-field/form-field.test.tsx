@@ -195,3 +195,25 @@ describe('FormControl without an element child', () => {
     expect(container.firstElementChild).toBeEmptyDOMElement()
   })
 })
+
+describe('FormField with more than one description', () => {
+  const field = (counter: boolean): React.JSX.Element => (
+    <FormField>
+      <FormControl>
+        <input />
+      </FormControl>
+      <FormDescription>Hint.</FormDescription>
+      {counter && <FormDescription>Counter.</FormDescription>}
+    </FormField>
+  )
+
+  it('describes the control by every mounted one, as they come and go', () => {
+    const { rerender } = render(field(true))
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveAccessibleDescription('Hint. Counter.')
+    rerender(field(false))
+    expect(input).toHaveAccessibleDescription('Hint.')
+    rerender(field(true))
+    expect(input).toHaveAccessibleDescription('Hint. Counter.')
+  })
+})

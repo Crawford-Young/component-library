@@ -343,3 +343,27 @@ describe('NumberInput left empty', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 })
+
+describe('NumberInput with a parent that does not take what was typed', () => {
+  function Mapped({ map }: { readonly map: (next: number) => number }) {
+    const [value, setValue] = useState(3)
+    return <NumberInput aria-label="n" value={value} onChange={(next) => setValue(map(next))} />
+  }
+
+  it.each([
+    ['ignores it', () => 3, '9'],
+    ['rounds it back to the same value', Math.round, '3.2'],
+  ])('shows the value at once when the parent %s', (_how, map, typed) => {
+    render(<Mapped map={map} />)
+    const input = screen.getByRole('spinbutton')
+    fireEvent.change(input, { target: { value: typed } })
+    expect(input).toHaveDisplayValue('3')
+  })
+
+  it('keeps what was typed when the parent takes it', () => {
+    render(<Mapped map={(next) => next} />)
+    const input = screen.getByRole('spinbutton')
+    fireEvent.change(input, { target: { value: '7.0' } })
+    expect(input).toHaveDisplayValue('7.0')
+  })
+})

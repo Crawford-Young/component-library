@@ -233,8 +233,8 @@ export const TrendChart = React.forwardRef<HTMLDivElement, TrendChartProps>(
     ].join(', ')
     return (
       <div ref={ref} className={cn('flex w-full flex-col gap-2', className)} {...props}>
-        {/* A group, not an img: the plot inside takes keyboard focus. */}
-        <div role="group" aria-label={name} className={cn('w-full', plotClassName)}>
+        {/* No img around it: the plot inside takes keyboard focus, and carries the name. */}
+        <div className={cn('w-full', plotClassName)}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={rows} margin={PLOT_MARGIN} aria-label={name}>
               <CartesianGrid vertical={false} stroke={BORDER} />

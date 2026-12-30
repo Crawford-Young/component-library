@@ -34,16 +34,16 @@ const background = {
 const format = (v: number): string => `$${v.toFixed(2)}`
 
 describe('TrendChart', () => {
-  it('renders a labelled group summarizing the chart', () => {
+  it('labels the plot with a summary of the chart', () => {
     render(<TrendChart data={data} xKey="week" xLabel="Week" series={series} format={format} />)
-    expect(screen.getByRole('group')).toHaveAccessibleName(
+    expect(screen.getByRole('application')).toHaveAccessibleName(
       'Line chart: Per issue, Per PR by Week, 3 values',
     )
   })
 
   it('defaults xLabel to xKey', () => {
     render(<TrendChart data={data} xKey="week" series={series} format={format} />)
-    expect(screen.getByRole('group')).toHaveAccessibleName(
+    expect(screen.getByRole('application')).toHaveAccessibleName(
       'Line chart: Per issue, Per PR by week, 3 values',
     )
   })
@@ -161,7 +161,7 @@ describe('TrendChart', () => {
   it('shows the empty state for no data', () => {
     render(<TrendChart data={[]} xKey="week" series={series} format={format} />)
     expect(screen.getByText('No data')).toBeInTheDocument()
-    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    expect(screen.queryByRole('application')).not.toBeInTheDocument()
   })
 
   it('shows the empty state when no line has a numeric value, even with a background', () => {
@@ -176,19 +176,19 @@ describe('TrendChart', () => {
       />,
     )
     expect(screen.getByText('No closed issues')).toBeInTheDocument()
-    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    expect(screen.queryByRole('application')).not.toBeInTheDocument()
   })
 
   it('sizes the plot with plotClassName, defaulting to h-48', () => {
     const { rerender } = render(
       <TrendChart data={data} xKey="week" series={series} format={format} />,
     )
-    expect(screen.getByRole('group')).toHaveClass('h-48')
+    expect(screen.getByRole('application').closest('.w-full')).toHaveClass('h-48')
     rerender(
       <TrendChart data={data} xKey="week" series={series} format={format} plotClassName="h-80" />,
     )
-    expect(screen.getByRole('group')).toHaveClass('h-80')
-    expect(screen.getByRole('group')).not.toHaveClass('h-48')
+    expect(screen.getByRole('application').closest('.w-full')).toHaveClass('h-80')
+    expect(screen.getByRole('application').closest('.w-full')).not.toHaveClass('h-48')
   })
 
   it('names the background series in the aria-label', () => {
@@ -202,7 +202,7 @@ describe('TrendChart', () => {
         background={background}
       />,
     )
-    expect(screen.getByRole('group')).toHaveAccessibleName(
+    expect(screen.getByRole('application')).toHaveAccessibleName(
       'Line chart: Per issue, Per PR, Total spend by Week, 3 values',
     )
   })
@@ -397,7 +397,7 @@ describe('TrendChart', () => {
 
     it('names each reference in the summary and the table caption', () => {
       render(<TrendChart {...props} references={[target, range]} />)
-      expect(screen.getByRole('group')).toHaveAccessibleName(
+      expect(screen.getByRole('application')).toHaveAccessibleName(
         'Line chart: A by x, 2 values, Target: $6.00, Healthy range: $5.00 to $7.00',
       )
       expect(screen.getByRole('table')).toHaveAccessibleName(
@@ -480,7 +480,7 @@ describe('TrendChart', () => {
         container.querySelector('.recharts-reference-line, .recharts-reference-area'),
       ).toBeNull()
       expect(container).not.toHaveTextContent('Bad')
-      expect(screen.getByRole('group')).toHaveAccessibleName('Line chart: A by x, 2 values')
+      expect(screen.getByRole('application')).toHaveAccessibleName('Line chart: A by x, 2 values')
     })
 
     it('keeps the empty state when no line has a value', () => {
@@ -677,7 +677,7 @@ describe('TrendChartTooltip', () => {
 })
 
 describe('TrendChart keyboard stop', () => {
-  it('names the focusable plot and nests it in no img', () => {
+  it('names only the focusable plot, and nests it in no img', () => {
     render(
       <TrendChart
         data={[{ x: 'a', v: 1 }]}
@@ -688,5 +688,6 @@ describe('TrendChart keyboard stop', () => {
     )
     expect(screen.getByRole('application')).toHaveAccessibleName('Line chart: V by x, 1 values')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 })

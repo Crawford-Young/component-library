@@ -36,13 +36,19 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     const emit = onChange as (value: number | undefined) => void
 
     // What is being typed: a controlled number can't hold an empty or half-typed field.
-    const [draft, setDraft] = React.useState<string | null>(null)
+    // `sent` is the number last emitted from it, until the parent's answer has been checked.
+    const [draft, setDraft] = React.useState<{
+      readonly text: string
+      readonly sent?: { readonly value: number | undefined }
+    } | null>(null)
     const [seenValue, setSeenValue] = React.useState(value)
     if (!Object.is(seenValue, value)) {
       setSeenValue(value)
       // A value other than the typed one came from outside: show it.
-      if (draft !== null && !Object.is(parseDraft(draft), value)) setDraft(null)
+      if (draft !== null && !Object.is(parseDraft(draft.text), value)) setDraft(null)
     }
+    // Rendered with the parent's answer: one that kept its own value shows it at once.
+    if (draft?.sent && !Object.is(draft.sent.value, value)) setDraft(null)
 
     const decrement = () => {
       if (value === undefined) {
@@ -63,13 +69,12 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     }
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      setDraft(e.target.value)
-      if (allowEmpty && e.target.value === '') {
-        emit(undefined)
-        return
-      }
-      const parsed = parseFloat(e.target.value)
-      if (!isNaN(parsed)) emit(parsed)
+      const text = e.target.value
+      const parsed = parseDraft(text)
+      // Empty without allowEmpty, or half typed ("-"): nothing to send, so the text stays.
+      const sends = text === '' ? allowEmpty : !Number.isNaN(parsed)
+      setDraft({ text, sent: sends ? { value: parsed } : undefined })
+      if (sends) emit(parsed)
     }
 
     const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
@@ -111,7 +116,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         <input
           ref={ref}
           type="number"
-          value={draft ?? value ?? ''}
+          value={draft?.text ?? value ?? ''}
           onChange={handleChange}
           onBlur={handleBlur}
           min={min}

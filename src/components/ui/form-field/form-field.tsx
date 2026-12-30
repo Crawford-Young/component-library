@@ -6,8 +6,8 @@ import { useIsomorphicLayoutEffect } from '@/lib/use-isomorphic-layout-effect'
 
 /** The ids of the parts that are showing, which the control points at. */
 interface FieldParts {
-  readonly description?: string
-  readonly message?: string
+  readonly description: ReadonlyArray<string>
+  readonly message: ReadonlyArray<string>
 }
 
 interface FormFieldContextValue {
@@ -31,8 +31,9 @@ function useFieldPart(part: keyof FieldParts, shown: boolean, ownId?: string): s
   const id = ownId ?? generated
   useIsomorphicLayoutEffect(() => {
     if (!setParts || !shown) return
-    setParts((parts) => ({ ...parts, [part]: id }))
-    return () => setParts((parts) => ({ ...parts, [part]: undefined }))
+    setParts((parts) => ({ ...parts, [part]: [...parts[part], id] }))
+    return () =>
+      setParts((parts) => ({ ...parts, [part]: parts[part].filter((other) => other !== id) }))
   }, [setParts, part, shown, id])
   return id
 }
@@ -40,7 +41,7 @@ function useFieldPart(part: keyof FieldParts, shown: boolean, ownId?: string): s
 const FormField = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => {
     const id = React.useId()
-    const [parts, setParts] = React.useState<FieldParts>({})
+    const [parts, setParts] = React.useState<FieldParts>({ description: [], message: [] })
     return (
       <FormFieldContext.Provider value={{ id, parts, setParts }}>
         {/* Tailwind 3's space-y-2, spelled out: Tailwind 4's puts the margin under the inline
@@ -80,10 +81,11 @@ const FormControl = React.forwardRef<
   // Read off the child and written back to it: a child's own props win over the Slot's.
   const own = React.isValidElement<React.AriaAttributes>(children) ? children.props : {}
   const describedBy =
-    [own['aria-describedby'], props['aria-describedby'], parts.description, parts.message]
+    [own['aria-describedby'], props['aria-describedby'], ...parts.description, ...parts.message]
       .filter(Boolean)
       .join(' ') || undefined
-  const invalid = own['aria-invalid'] ?? props['aria-invalid'] ?? (parts.message ? true : undefined)
+  const invalid =
+    own['aria-invalid'] ?? props['aria-invalid'] ?? (parts.message.length > 0 ? true : undefined)
   const aria = { 'aria-describedby': describedBy, 'aria-invalid': invalid }
   return (
     <Slot ref={ref} id={id} {...props} aria-invalid={invalid}>

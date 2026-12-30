@@ -13,6 +13,9 @@ const ScrollArea = React.forwardRef<
     <ScrollAreaPrimitive.Root
       ref={ref}
       className={cn('relative overflow-hidden', className)}
+      // A root with a role of its own stays named too.
+      aria-label={props.role ? ariaLabel : undefined}
+      aria-labelledby={props.role ? ariaLabelledBy : undefined}
       {...props}
     >
       {/* The name goes to the viewport, the element that takes focus and scrolls. The outline is
