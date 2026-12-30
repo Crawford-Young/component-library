@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -148,5 +149,85 @@ describe('Combobox', () => {
   it('sets type="button" on the trigger button', () => {
     render(<Combobox options={options} placeholder="Select framework…" />)
     expect(screen.getByRole('button')).toHaveAttribute('type', 'button')
+  })
+})
+
+describe('Combobox naming', () => {
+  it('forwards id, the ARIA props and a ref to the trigger', () => {
+    const ref = React.createRef<HTMLButtonElement>()
+    render(
+      <Combobox
+        ref={ref}
+        options={options}
+        id="framework"
+        aria-describedby="help"
+        aria-invalid="true"
+      />,
+    )
+    const trigger = screen.getByRole('button')
+    expect(ref.current).toBe(trigger)
+    expect(trigger).toHaveAttribute('id', 'framework')
+    expect(trigger).toHaveAttribute('aria-describedby', 'help')
+    expect(trigger).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('keeps the chosen value in a name from aria-labelledby', () => {
+    render(
+      <>
+        <span id="name">Framework</span>
+        <Combobox options={options} value="vue" aria-labelledby="name" />
+      </>,
+    )
+    expect(screen.getByRole('button', { name: 'Framework Vue' })).toBeInTheDocument()
+  })
+
+  it('keeps the chosen value in a name from aria-label', () => {
+    render(<Combobox options={options} value="vue" aria-label="Framework" />)
+    expect(screen.getByRole('button', { name: 'Framework, Vue' })).toBeInTheDocument()
+  })
+
+  it('describes a trigger named by a <label> with the chosen value', () => {
+    render(
+      <>
+        <label htmlFor="framework">Framework</label>
+        <Combobox options={options} value="vue" id="framework" aria-describedby="help" />
+        <span id="help">Pick one.</span>
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Framework' })
+    expect(trigger).toHaveAccessibleDescription('Pick one. Vue')
+  })
+
+  it('adds no description without a label', () => {
+    render(<Combobox options={options} value="vue" />)
+    expect(screen.getByRole('button', { name: 'Vue' })).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('starts the highlight on the chosen option and names it selected', async () => {
+    const user = userEvent.setup()
+    render(<Combobox options={options} value="svelte" />)
+    await user.click(screen.getByRole('button'))
+    const chosen = screen.getByRole('option', { name: /^Svelte ?, selected$/ })
+    await waitFor(() => expect(chosen).toHaveAttribute('aria-selected', 'true'))
+    expect(screen.getByRole('option', { name: 'React' })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('marks a chosen custom-rendered option too', async () => {
+    const user = userEvent.setup()
+    render(<Combobox options={options} value="vue" renderOption={(o) => <b>{o.label}</b>} />)
+    await user.click(screen.getByRole('button'))
+    expect(screen.getByRole('option', { name: /^Vue ?, selected$/ })).toBeInTheDocument()
+  })
+
+  it('starts on the first option when nothing is chosen', async () => {
+    const user = userEvent.setup()
+    render(<Combobox options={options} />)
+    await user.click(screen.getByRole('button'))
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: 'React' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    )
   })
 })

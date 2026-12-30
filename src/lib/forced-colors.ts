@@ -64,3 +64,10 @@ export const FORCED_SWATCH_SELECTED =
 
 /** An unselected swatch: focus draws the outline alone, not a ring that would read as selected. */
 export const FORCED_SWATCH_REST = 'forced-colors:focus-visible:ring-0'
+
+/**
+ * A chart bar or legend swatch: forced colours would repaint it Canvas, and its colour is what
+ * says which series it is, so the colour stays, with an edge.
+ */
+export const FORCED_SERIES =
+  'forced-colors:forced-color-adjust-none forced-colors:outline-1 forced-colors:outline-[color:CanvasText]'

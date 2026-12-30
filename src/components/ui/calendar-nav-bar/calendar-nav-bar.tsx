@@ -24,6 +24,8 @@ export interface CalendarNavBarProps {
 }
 
 const DAYS_PER_WEEK = 7
+/** At least 24px tall (WCAG 2.5.8), 44px on touch like the buttons beside them. */
+const SELECT_CLS = 'min-h-6 py-0.5 pl-1 pr-5 text-xs [@media(pointer:coarse)]:min-h-11'
 
 function stepNoun(stepDays: number): string {
   if (stepDays === DAYS_PER_WEEK) return 'week'
@@ -147,16 +149,18 @@ export function CalendarNavBar({
         parent. The selects and Next share one flex item whose 16rem basis (256px at 16px text,
         scaling with it) is their natural width: where it fits beside the Previous / Today group
         the selects sit on one row at full width, where it does not the whole item wraps onto its
-        own row, in DOM order. Either way Month keeps its full width (no phone width clips it).
+        own row, in DOM order. Where that row is still too narrow (large text on a phone) the
+        selects wrap among themselves, and Next drops below them once the widest select no longer
+        fits beside it, rather than shrinking and clipping the month.
       */}
-      <div className="flex min-w-0 flex-1 basis-[16rem] items-center gap-1">
-        <div className="mx-auto flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 flex-1 basis-[16rem] flex-wrap items-center gap-1">
+        <div className="flex flex-1 flex-wrap items-center justify-center gap-1">
           <NativeSelect
             aria-label="Day"
             value={day}
             onChange={handleDayChange}
             wrapperClassName="shrink-0"
-            className="py-0.5 pl-1 pr-5 text-xs"
+            className={SELECT_CLS}
           >
             {Array.from({ length: 31 }, (_, i) => (
               <option key={i + 1} value={i + 1}>
@@ -169,7 +173,7 @@ export function CalendarNavBar({
             value={month}
             onChange={handleMonthChange}
             wrapperClassName="min-w-0"
-            className="py-0.5 pl-1 pr-5 text-xs"
+            className={SELECT_CLS}
           >
             {MONTHS.map((m, i) => (
               <option key={i} value={i}>
@@ -182,7 +186,7 @@ export function CalendarNavBar({
             value={year}
             onChange={handleYearChange}
             wrapperClassName="shrink-0"
-            className="py-0.5 pl-1 pr-5 text-xs"
+            className={SELECT_CLS}
           >
             {years.map((y) => (
               <option key={y} value={y}>
@@ -195,7 +199,7 @@ export function CalendarNavBar({
           type="button"
           variant="ghost"
           size="sm"
-          className="shrink-0"
+          className="ml-auto shrink-0"
           aria-label={`Next ${noun}`}
           onClick={handleNext}
         >
