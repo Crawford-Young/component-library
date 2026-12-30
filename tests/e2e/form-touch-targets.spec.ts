@@ -79,6 +79,89 @@ for (const { name, id, find } of controls) {
   })
 }
 
+/** Sets a copy of the control beside a label three ways and reads where each part lands. */
+function besideLabel(el: Locator): Promise<Record<string, number[]>> {
+  return el.evaluate((node) => {
+    const layouts = {
+      inline: '<div><span>Label</span> <i></i></div>',
+      baselineRow: '<div style="display:flex;align-items:baseline"><span>Label</span><i></i></div>',
+      table:
+        '<table><tr style="vertical-align:baseline"><td>Label</td><td><i></i></td></tr></table>',
+    }
+    return Object.fromEntries(
+      Object.entries(layouts).map(([name, html]) => {
+        const host = document.body.appendChild(document.createElement('div'))
+        host.style.width = '300px'
+        host.innerHTML = html
+        const copy = node.cloneNode(true) as HTMLElement
+        copy.style.width ||= node.tagName === 'BUTTON' ? '' : '100px'
+        host.querySelector('i')!.replaceWith(copy)
+        const top = host.getBoundingClientRect().top
+        const label = host.querySelector('span, td')!.getBoundingClientRect()
+        const box = copy.getBoundingClientRect()
+        const at = [host.offsetHeight, label.top - top, box.top - top, box.width, box.height]
+        host.remove()
+        return [name, at]
+      }),
+    )
+  })
+}
+
+for (const { name, id, find } of controls) {
+  test(`${name} leaves the text baseline where it was under a finger`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const layouts: unknown[] = []
+    for (const coarse of [false, true]) {
+      await withPointer(browser, baseURL, coarse, async (page) => {
+        await openStory(page, id)
+        layouts.push(await besideLabel(find(page)))
+      })
+    }
+    expect(layouts[1]).toEqual(layouts[0])
+  })
+}
+
+for (const checked of [false, true]) {
+  test(`Switch reaches as far past both sides when checked is ${checked}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    await withPointer(browser, baseURL, true, async (page) => {
+      await openStory(page, 'inputs-switch--checked')
+      const control = page.getByRole('switch')
+      if (!checked) await control.click()
+      await expect(control).toHaveAttribute('aria-checked', String(checked))
+      const hits = await control.evaluate((node) => {
+        const { left, right, top, height } = node.getBoundingClientRect()
+        const at = [left - 6, left - 9, right + 5, right + 9]
+        return at.map((x) => node.contains(document.elementFromPoint(x, top + height / 2)))
+      })
+      expect(hits).toEqual([true, false, true, false])
+    })
+  })
+}
+
+test('the Slider area does not make a scroll container scroll sideways', async ({
+  browser,
+  baseURL,
+}) => {
+  await withPointer(browser, baseURL, true, async (page) => {
+    await openStory(page, 'inputs-slider--default')
+    const overflow = await page
+      .locator('#storybook-root span[data-orientation]')
+      .first()
+      .evaluate((node) => {
+        const host = document.body.appendChild(document.createElement('div'))
+        host.style.cssText = 'width:300px;overflow:auto'
+        host.append(node.cloneNode(true))
+        return host.scrollWidth - host.clientWidth
+      })
+    expect(overflow).toBe(0)
+  })
+})
+
 /** Presses `offset` px beside the first separator, drags, and reads how far it moved. */
 async function dragBeside(page: Page, offset: number): Promise<number> {
   await openStory(page, 'layout-resizable--horizontal')

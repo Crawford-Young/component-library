@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { Switch } from './switch'
-import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
+import { COARSE_HIT_AREA, COARSE_HIT_AREA_AFTER } from '@/lib/coarse-hit-area'
 
 describe('Switch', () => {
   it('renders with switch role', () => {
@@ -78,6 +78,8 @@ describe('Switch thumb colour (#649)', () => {
 describe('Switch touch target', () => {
   it('has the coarse hit area', () => {
     render(<Switch aria-label="s" />)
-    expect(screen.getByRole('switch')).toHaveClass(...COARSE_HIT_AREA.split(' '))
+    // Its side margins are the control's own; the area follows what is drawn in flow.
+    const shared = COARSE_HIT_AREA.split(' ').filter((c) => !/:before:(-ms-|me-)/.test(c))
+    expect(screen.getByRole('switch')).toHaveClass(...shared, COARSE_HIT_AREA_AFTER)
   })
 })

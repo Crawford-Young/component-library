@@ -1,7 +1,7 @@
 import * as React from 'react'
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
+import { COARSE_HIT_AREA, COARSE_HIT_AREA_AFTER } from '@/lib/coarse-hit-area'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { cn } from '@/lib/utils'
 
@@ -26,6 +26,19 @@ const switchVariants = cva(
     defaultVariants: { size: 'default' },
   },
 )
+
+// The hit area follows the thumb in the row: back by the thumb's width and the 7px of side reach.
+const hitAreaVariants = cva(COARSE_HIT_AREA_AFTER, {
+  variants: {
+    size: {
+      sm: '[@media(pointer:coarse)]:before:-ms-5 [@media(pointer:coarse)]:before:me-[calc(-100%+0.25rem)]',
+      default:
+        '[@media(pointer:coarse)]:before:-ms-6 [@media(pointer:coarse)]:before:me-[calc(-100%+0.5rem)]',
+      lg: '[@media(pointer:coarse)]:before:-ms-7 [@media(pointer:coarse)]:before:me-[calc(-100%+0.75rem)]',
+    },
+  },
+  defaultVariants: { size: 'default' },
+})
 
 const thumbVariants = cva(
   [
@@ -53,7 +66,12 @@ export const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.R
   ({ className, size, ...props }, ref) => (
     <SwitchPrimitive.Root
       ref={ref}
-      className={cn(switchVariants({ size }), COARSE_HIT_AREA, className)}
+      className={cn(
+        switchVariants({ size }),
+        COARSE_HIT_AREA,
+        hitAreaVariants({ size }),
+        className,
+      )}
       {...props}
     >
       <SwitchPrimitive.Thumb className={cn(thumbVariants({ size }))} />

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import * as SliderPrimitive from '@radix-ui/react-slider'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
+import { COARSE_HIT_AREA, COARSE_HIT_AREA_AFTER } from '@/lib/coarse-hit-area'
 import { FOCUS_OUTLINE } from '@/lib/focus'
 import { FORCED_TRACK, FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,10 @@ const sliderVariants = cva(
     defaultVariants: { size: 'default' },
   },
 )
+
+// After the full-width track, so back by all of it. No reach past the ends, which would make a
+// scroll container around the slider scroll sideways.
+const HIT_AREA = `${COARSE_HIT_AREA} ${COARSE_HIT_AREA_AFTER} [@media(pointer:coarse)]:before:w-full [@media(pointer:coarse)]:before:-ms-[100%] [@media(pointer:coarse)]:before:me-0`
 
 const sliderThumbVariants = cva(
   [
@@ -52,7 +56,7 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
     return (
       <SliderPrimitive.Root
         ref={ref}
-        className={cn(sliderVariants({ size }), COARSE_HIT_AREA, className)}
+        className={cn(sliderVariants({ size }), HIT_AREA, className)}
         {...props}
       >
         <SliderPrimitive.Track

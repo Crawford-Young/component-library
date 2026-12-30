@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { Slider } from './slider'
-import { COARSE_HIT_AREA } from '@/lib/coarse-hit-area'
+import { COARSE_HIT_AREA, COARSE_HIT_AREA_AFTER } from '@/lib/coarse-hit-area'
 
 describe('Slider', () => {
   it('renders a slider element', () => {
@@ -129,6 +129,8 @@ describe('Slider', () => {
 describe('Slider touch target', () => {
   it('has the coarse hit area', () => {
     const { container } = render(<Slider />)
-    expect(container.firstChild).toHaveClass(...COARSE_HIT_AREA.split(' '))
+    // Its side margins are the control's own; the area follows what is drawn in flow.
+    const shared = COARSE_HIT_AREA.split(' ').filter((c) => !/:before:(-m[se]-|me-|w-)/.test(c))
+    expect(container.firstChild).toHaveClass(...shared, COARSE_HIT_AREA_AFTER)
   })
 })
