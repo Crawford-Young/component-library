@@ -420,6 +420,30 @@ describe('MonthCalendarView selection', () => {
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['Enter', { ctrlKey: true }],
+    ['Enter', { metaKey: true }],
+    [' ', { ctrlKey: true }],
+  ] as const)('%j with a modifier toggles selection, as on a week chip', (key, modifier) => {
+    const onSelectedEventIdsChange = vi.fn()
+    const onEventClick = vi.fn()
+    setup({ onSelectedEventIdsChange, onEventClick })
+    const pill = screen.getByRole('button', { name: '9am Standup' })
+    // fireEvent returns false when prevented, so no click follows to undo the toggle.
+    expect(fireEvent.keyDown(pill, { key, ...modifier })).toBe(false)
+    expect(onSelectedEventIdsChange).toHaveBeenCalledTimes(1)
+    expect(onEventClick).not.toHaveBeenCalled()
+  })
+
+  it('leaves a plain Enter and other modified keys to the browser', () => {
+    const onSelectedEventIdsChange = vi.fn()
+    setup({ onSelectedEventIdsChange })
+    const pill = screen.getByRole('button', { name: '9am Standup' })
+    expect(fireEvent.keyDown(pill, { key: 'Enter' })).toBe(true)
+    expect(fireEvent.keyDown(pill, { key: 'a', ctrlKey: true })).toBe(true)
+    expect(onSelectedEventIdsChange).not.toHaveBeenCalled()
+  })
+
   describe('long press', () => {
     beforeEach(() => {
       vi.useFakeTimers({
