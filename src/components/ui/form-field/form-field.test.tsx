@@ -107,3 +107,91 @@ describe('FormField', () => {
     }).toThrow('useFormField must be used within <FormField>')
   })
 })
+
+describe('FormField errors reach the control', () => {
+  const field = (message: string, extra: { described?: string; invalid?: boolean } = {}) => (
+    <>
+      <p id="own">own note</p>
+      <FormField>
+        <FormLabel>Email</FormLabel>
+        <FormControl>
+          <input aria-describedby={extra.described} aria-invalid={extra.invalid} />
+        </FormControl>
+        <FormDescription>Work address</FormDescription>
+        <FormMessage>{message}</FormMessage>
+      </FormField>
+    </>
+  )
+
+  it('describes the control with the description and message, and marks it invalid', () => {
+    render(field('Required'))
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveAccessibleDescription('Work address Required')
+    expect(input).toBeInvalid()
+  })
+
+  it('drops the message and the invalid mark when the error goes', () => {
+    const { rerender } = render(field('Required'))
+    rerender(field(''))
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveAccessibleDescription('Work address')
+    expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('announces the message as it appears', () => {
+    const { rerender } = render(field(''))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    rerender(field('Required'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Required')
+  })
+
+  it("keeps the caller's own description and invalid state", () => {
+    render(field('Required', { described: 'own', invalid: false }))
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveAccessibleDescription('own note Work address Required')
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+  })
+
+  it('merges what is set on FormControl itself and follows a custom message id', () => {
+    render(
+      <FormField>
+        <FormControl aria-describedby="own" aria-invalid="grammar">
+          <input />
+        </FormControl>
+        <FormMessage id="custom">Required</FormMessage>
+      </FormField>,
+    )
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveAttribute('aria-describedby', 'own custom')
+    expect(input).toHaveAttribute('aria-invalid', 'grammar')
+  })
+
+  it('leaves a control with nothing to describe it unmarked', () => {
+    render(
+      <FormField>
+        <FormControl>
+          <input />
+        </FormControl>
+      </FormField>,
+    )
+    const input = screen.getByRole('textbox')
+    expect(input).not.toHaveAttribute('aria-describedby')
+    expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('lets FormMessage work outside a field', () => {
+    render(<FormMessage>Alone</FormMessage>)
+    expect(screen.getByRole('alert')).toHaveTextContent('Alone')
+  })
+})
+
+describe('FormControl without an element child', () => {
+  it('renders nothing', () => {
+    const { container } = render(
+      <FormField>
+        <FormControl />
+      </FormField>,
+    )
+    expect(container.firstElementChild).toBeEmptyDOMElement()
+  })
+})

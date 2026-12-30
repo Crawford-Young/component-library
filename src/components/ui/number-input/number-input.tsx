@@ -20,14 +20,29 @@ export type NumberInputProps = NumberInputBaseProps &
     | { allowEmpty: true; value: number | undefined; onChange: (value: number | undefined) => void }
   )
 
+const parseDraft = (draft: string): number | undefined =>
+  draft === '' ? undefined : parseFloat(draft)
+
 // The wrapper rings on any focus within; the inset ring says which stepper has it.
-const stepperCls = `px-3 ${COARSE_TARGET} text-muted-foreground hover:text-foreground disabled:pointer-events-none ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`
+const stepperCls = `px-3 ${COARSE_TARGET} text-muted-foreground hover:text-foreground disabled:pointer-events-none aria-disabled:pointer-events-none forced-colors:aria-disabled:text-[color:GrayText] ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`
 
 export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
-  ({ value, onChange, min, max, step = 1, disabled, allowEmpty, className, ...props }, ref) => {
+  (
+    { value, onChange, min, max, step = 1, disabled, allowEmpty, className, onBlur, ...props },
+    ref,
+  ) => {
     // `undefined` is only emitted on the allowEmpty arm (guarded at each call);
     // the cast reconciles the union's two onChange signatures for internal calls.
     const emit = onChange as (value: number | undefined) => void
+
+    // What is being typed: a controlled number can't hold an empty or half-typed field.
+    const [draft, setDraft] = React.useState<string | null>(null)
+    const [seenValue, setSeenValue] = React.useState(value)
+    if (!Object.is(seenValue, value)) {
+      setSeenValue(value)
+      // A value other than the typed one came from outside: show it.
+      if (draft !== null && !Object.is(parseDraft(draft), value)) setDraft(null)
+    }
 
     const decrement = () => {
       if (value === undefined) {
@@ -48,12 +63,25 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     }
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      setDraft(e.target.value)
       if (allowEmpty && e.target.value === '') {
         emit(undefined)
         return
       }
       const parsed = parseFloat(e.target.value)
       if (!isNaN(parsed)) emit(parsed)
+    }
+
+    const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+      if (draft !== null) {
+        setDraft(null)
+        // Clamped only now: on the way to 25, a minimum of 10 must let 2 through.
+        if (value !== undefined) {
+          const clamped = Math.min(Math.max(value, min ?? -Infinity), max ?? Infinity)
+          if (clamped !== value) emit(clamped)
+        }
+      }
+      onBlur?.(e)
     }
 
     const atMin = min !== undefined && value !== undefined && value <= min
@@ -72,8 +100,10 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         <button
           type="button"
           aria-label="Decrement"
-          onClick={decrement}
-          disabled={disabled || atMin}
+          onClick={atMin ? undefined : decrement}
+          disabled={disabled}
+          // Not `disabled` at a limit, which would drop the focus of whoever just pressed it.
+          aria-disabled={atMin || undefined}
           className={cn(stepperCls, 'rounded-l')}
         >
           −
@@ -81,8 +111,9 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         <input
           ref={ref}
           type="number"
-          value={value ?? ''}
+          value={draft ?? value ?? ''}
           onChange={handleChange}
+          onBlur={handleBlur}
           min={min}
           max={max}
           step={step}
@@ -93,8 +124,9 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         <button
           type="button"
           aria-label="Increment"
-          onClick={increment}
-          disabled={disabled || atMax}
+          onClick={atMax ? undefined : increment}
+          disabled={disabled}
+          aria-disabled={atMax || undefined}
           className={cn(stepperCls, 'rounded-r')}
         >
           +
