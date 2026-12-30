@@ -1,0 +1,142 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openStory } from './story'
+
+// Overlays on a short or narrow screen, and at 200% text: layout only exists in a browser.
+const SHORT_PHONE = { width: 320, height: 480 }
+const POPOVER_PHONE = { width: 390, height: 400 }
+const DESKTOP = { width: 1280, height: 720 }
+/** Sub-pixel rounding. */
+const TOLERANCE = 1
+const LONG_TEXT = 'This description goes on for a long while. '.repeat(30)
+
+const largeText = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%'
+  })
+
+/**
+ * Scrolls `target` into view as a user could (only `auto` / `scroll` boxes move, never `hidden`
+ * ones), then expects all of it to be inside the screen and every box that clips it.
+ */
+async function expectReachable(target: Locator): Promise<void> {
+  await expect(target).toBeVisible()
+  const cut = (): Promise<number> =>
+    target.evaluate((element) => {
+      const ancestors: HTMLElement[] = []
+      for (let node = element.parentElement; node; node = node.parentElement) ancestors.push(node)
+      for (const node of ancestors) {
+        if (!['auto', 'scroll'].includes(getComputedStyle(node).overflowY)) continue
+        const box = node.getBoundingClientRect()
+        const own = element.getBoundingClientRect()
+        if (own.bottom > box.bottom) node.scrollTop += own.bottom - box.bottom
+        if (element.getBoundingClientRect().top < box.top)
+          node.scrollTop -= box.top - element.getBoundingClientRect().top
+      }
+      const own = element.getBoundingClientRect()
+      let [left, top, right, bottom] = [0, 0, innerWidth, innerHeight]
+      for (const node of ancestors) {
+        if (node === document.body || node === document.documentElement) continue
+        if (getComputedStyle(node).overflowY === 'visible') continue
+        const box = node.getBoundingClientRect()
+        left = Math.max(left, box.left)
+        top = Math.max(top, box.top)
+        right = Math.min(right, box.right)
+        bottom = Math.min(bottom, box.bottom)
+      }
+      return Math.max(left - own.left, top - own.top, own.right - right, own.bottom - bottom)
+    })
+  // Polled: the opening animation and a late font size both move the box.
+  await expect.poll(cut).toBeLessThanOrEqual(TOLERANCE)
+}
+
+/** How many elements inside `root` (itself included) scroll vertically. */
+const scrollerCount = (root: Locator): Promise<number> =>
+  root.evaluate(
+    (el) =>
+      [el, ...el.querySelectorAll('*')].filter(
+        (node) =>
+          node.scrollHeight > node.clientHeight + 1 &&
+          ['auto', 'scroll'].includes(getComputedStyle(node).overflowY),
+      ).length,
+  )
+
+for (const side of ['bottom', 'top', 'left', 'default'] as const) {
+  test(`Sheet ${side}: every button can be reached at 320x480 and 200% text`, async ({ page }) => {
+    await page.setViewportSize(SHORT_PHONE)
+    await openStory(page, `overlays-sheet--${side}`)
+    await page.getByRole('button', { name: /^Open .* sheet$/ }).click()
+    for (const big of [false, true]) {
+      if (big) await largeText(page)
+      const sheet = page.getByRole('dialog')
+      for (const name of ['Save changes', 'Cancel', 'Close']) {
+        await expectReachable(sheet.getByRole('button', { name, exact: true }))
+      }
+    }
+  })
+}
+
+test('Sheet: a bottom sheet with room keeps its third of the screen', async ({ page }) => {
+  await page.setViewportSize(DESKTOP)
+  await openStory(page, 'overlays-sheet--bottom')
+  await page.getByRole('button', { name: 'Open bottom sheet' }).click()
+  const box = (await page.getByRole('dialog').boundingBox())!
+  expect(box.height).toBeCloseTo(DESKTOP.height / 3, 0)
+})
+
+for (const { story, open, role } of [
+  { story: 'overlays-dialog--default', open: 'Open default dialog', role: 'dialog' },
+  { story: 'overlays-alertdialog--default', open: 'Delete account', role: 'alertdialog' },
+] as const) {
+  test(`${role}: a long description scrolls instead of running off screen`, async ({ page }) => {
+    await page.setViewportSize(SHORT_PHONE)
+    await openStory(page, story)
+    await page.getByRole('button', { name: open }).click()
+    const dialog = page.getByRole(role)
+    await dialog.evaluate((el, text) => {
+      document.getElementById(el.getAttribute('aria-describedby')!)!.textContent = text
+    }, LONG_TEXT)
+    await expectReachable(dialog.getByRole('heading'))
+    await expectReachable(dialog.getByRole('button', { name: 'Cancel' }))
+  })
+}
+
+test('CommandDialog: on a short screen only the list scrolls, and it stays on screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 300 })
+  await openStory(page, 'menus-command--in-dialog')
+  const dialog = page.getByRole('dialog')
+  await expectReachable(dialog.getByRole('combobox'))
+  await expectReachable(dialog.getByRole('listbox'))
+  await expectReachable(dialog.getByRole('option', { name: 'Command 12' }))
+  expect(await scrollerCount(dialog)).toBe(1)
+})
+
+test('FormDialog: header, fields and footer can all be reached at 320x480 and 200% text', async ({
+  page,
+}) => {
+  await page.setViewportSize(SHORT_PHONE)
+  await openStory(page, 'dialogs-formdialog--default')
+  await largeText(page)
+  const dialog = page.getByRole('dialog')
+  await expectReachable(dialog.getByRole('button', { name: 'Save' }))
+  await expectReachable(dialog.getByRole('button', { name: 'Cancel' }))
+  await expectReachable(dialog.getByRole('textbox', { name: 'Notes' }))
+  await expectReachable(dialog.getByRole('heading'))
+  expect(await scrollerCount(dialog)).toBe(1)
+})
+
+test('Popover: fits the screen and scrolls at 200% text', async ({ page }) => {
+  await page.setViewportSize(POPOVER_PHONE)
+  await openStory(page, 'overlays-popover--default')
+  await largeText(page)
+  await page.getByRole('button', { name: 'Open popover' }).click()
+  const popover = page.getByRole('dialog')
+  await expect
+    .poll(async () => {
+      const box = (await popover.boundingBox())!
+      return box.x >= 0 && box.x + box.width <= POPOVER_PHONE.width
+    })
+    .toBe(true)
+  await expectReachable(popover.getByText('This is the popover body content.'))
+})

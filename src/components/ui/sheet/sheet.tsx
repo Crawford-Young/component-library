@@ -35,18 +35,20 @@ const sheetContentVariants = cva(
     'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out',
     '[animation-duration:300ms]',
     'motion-reduce:transition-none',
-    'flex flex-col gap-4 p-6',
+    'flex flex-col gap-4 overflow-y-auto p-6',
   ],
   {
     variants: {
       side: {
         top: [
-          'inset-x-0 top-0 h-1/3 border-b',
+          // A third of the screen, taller when the content needs it, then it scrolls.
+          'inset-x-0 top-0 min-h-1/3 max-h-dvh border-b',
           'data-[state=open]:slide-in-from-top',
           'data-[state=closed]:slide-out-to-top',
         ],
         bottom: [
-          'inset-x-0 bottom-0 h-1/3 border-t',
+          // A third of the screen, taller when the content needs it, then it scrolls.
+          'inset-x-0 bottom-0 min-h-1/3 max-h-dvh border-t',
           'data-[state=open]:slide-in-from-bottom',
           'data-[state=closed]:slide-out-to-bottom',
         ],

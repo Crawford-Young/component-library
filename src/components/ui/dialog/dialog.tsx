@@ -35,6 +35,7 @@ const dialogContentVariants = cva(
     'motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
     '[animation-duration:250ms] data-[state=closed]:[animation-duration:150ms]',
     'motion-reduce:transition-none',
+    'max-h-[calc(100dvh-2rem)] overflow-y-auto',
   ],
   {
     variants: {

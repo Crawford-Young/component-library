@@ -53,6 +53,7 @@ const stories = [
   { name: 'ToggleGroup', id: 'inputs-togglegroup--default' },
   { name: 'ToggleGroup Multiple', id: 'inputs-togglegroup--multiple' },
   { name: 'Command', id: 'menus-command--default' },
+  { name: 'CommandDialog', id: 'menus-command--in-dialog' },
   { name: 'Combobox', id: 'menus-combobox--default' },
   { name: 'Toaster', id: 'overlays-toast--default' },
   { name: 'Toaster actions', id: 'overlays-toast--with-actions' },

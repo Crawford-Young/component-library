@@ -89,7 +89,7 @@ describe('Sheet', () => {
           expect(dialog.className).toContain('h-full')
         } else {
           expect(dialog.className).toContain('inset-x-0')
-          expect(dialog.className).toContain('h-1/3')
+          expect(dialog.className).toContain('min-h-1/3')
         }
       })
     },

@@ -43,6 +43,7 @@ const AlertDialogContent = React.forwardRef<
         'data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-bottom-2',
         '[animation-duration:200ms] data-[state=closed]:[animation-duration:150ms]',
         'motion-reduce:transition-none',
+        'max-h-[calc(100dvh-2rem)] overflow-y-auto',
         className,
       )}
       {...props}
