@@ -228,7 +228,7 @@ export const TrendChart = React.forwardRef<HTMLDivElement, TrendChartProps>(
     const targets = resolveReferences(references, format)
     const targetTexts = targets.map((t) => t.text)
     return (
-      <div ref={ref} className={cn('flex w-full flex-col gap-2', className)} {...props}>
+      <div ref={ref} className={cn('relative flex w-full flex-col gap-2', className)} {...props}>
         <div
           role="img"
           aria-label={[
