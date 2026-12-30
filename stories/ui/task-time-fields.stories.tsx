@@ -23,7 +23,7 @@ function ControlledTaskTimeFields({
   const [endTime, setEndTime] = useState(initialEnd)
 
   return (
-    <div className="w-80">
+    <div className="w-[min(20rem,calc(100vw-2rem))]">
       <TaskTimeFields
         date={date}
         onDateChange={setDate}

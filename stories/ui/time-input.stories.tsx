@@ -96,7 +96,7 @@ export const Disabled: Story = {
 }
 
 /**
- * `size="compact"` for a phone column where `sm` and `md` overflow (#249): the steppers and number
+ * `size="compact"` for a phone column where `sm` and `md` don't fit on one row (#249): the steppers and number
  * fields are narrower and AM/PM tighter, about 40px less than `sm`. Every button stays at least
  * 24px wide; on coarse (touch) pointers they are 44px tall (a 44px width would not fit a phone).
  * Shown here in a 390px-wide phone layout (16px page gutters, a `Card`, an inset section and a 40px icon rail leave 234px). Set `size`

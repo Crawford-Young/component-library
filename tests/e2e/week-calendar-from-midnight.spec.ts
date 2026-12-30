@@ -19,7 +19,9 @@ test.use({ timezoneId: 'America/New_York' })
 
 test('the first day from midnight is a strip, the rest of the column free', async ({ page }) => {
   await openStory(page, STORY, { background: '09090b' })
-  const trigger = page.getByRole('button', { name: /^Hike ?, continues all day$/ })
+  const trigger = page.getByRole('button', {
+    name: /^Hike ?, continues all day ?, \w+day, \w+ \d+$/,
+  })
   await expect(trigger).toBeVisible()
   const read = await trigger.evaluate((el, share) => {
     const strip = el.parentElement!.getBoundingClientRect()

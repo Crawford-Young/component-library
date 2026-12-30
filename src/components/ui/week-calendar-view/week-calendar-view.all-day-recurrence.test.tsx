@@ -35,7 +35,7 @@ describe('WeekCalendarView all-day recurrence (#407)', () => {
   it('shows a weekly all-day event on each of its weekdays in the shown week', () => {
     renderWeek([allDay({ recurrenceDays: ['Mon', 'Wed', 'Fri'] })])
     expect(pillsPerDay()).toEqual([0, 1, 0, 1, 0, 1, 0])
-    expect(screen.getAllByLabelText('Gym')).toHaveLength(3)
+    expect(screen.getAllByLabelText(/^Gym, /)).toHaveLength(3)
   })
 
   it('shows a series that started in an earlier week on its weekdays in this one', () => {

@@ -110,8 +110,12 @@ describe('WeekCalendarView consumer id equal to a generated piece id (#466)', ()
         end: '2026-05-05T09:00:00',
       },
     ])
-    expect(screen.getByRole('button', { name: /^Trip.*continues all day$/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Retreat.*continues all day$/ })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^Trip.*continues all day ?, \w+day, May \d+$/ }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^Retreat.*continues all day ?, \w+day, May \d+$/ }),
+    ).toBeInTheDocument()
     expect(duplicateKeyErrors()).toEqual([])
   })
 
@@ -172,8 +176,8 @@ describe('WeekCalendarView consumer id equal to a generated piece id (#466)', ()
         allDay: true,
       },
     ])
-    expect(screen.getAllByLabelText('Holiday')).toHaveLength(2)
-    expect(screen.getByLabelText('Offsite')).toBeInTheDocument()
+    expect(screen.getAllByLabelText(/^Holiday, /)).toHaveLength(2)
+    expect(screen.getByLabelText(/^Offsite, /)).toBeInTheDocument()
     expect(duplicateKeyErrors()).toEqual([])
   })
 })

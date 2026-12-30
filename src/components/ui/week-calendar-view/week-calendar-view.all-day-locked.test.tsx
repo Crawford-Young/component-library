@@ -31,15 +31,19 @@ describe('WeekCalendarView all-day locked name (#677)', () => {
         onEventClick={() => undefined}
       />,
     )
-    expect(screen.getByRole('button', { name: /^Offsite ?, locked$/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Holiday' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^Offsite ?, Monday, May 4 ?, locked$/ }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Holiday ?, Tuesday, May 5$/ })).toBeInTheDocument()
   })
 
   it('takes lockedLabel, on an inert event too', () => {
     render(
       <WeekCalendarView defaultWeekStart="2026-05-04" events={events} lockedLabel="protected" />,
     )
-    expect(screen.getByLabelText('Offsite, protected')).toHaveTextContent('Offsite, protected')
-    expect(screen.getByLabelText('Holiday')).toHaveTextContent(/^Holiday$/)
+    expect(screen.getByLabelText('Offsite, Monday, May 4, protected')).toHaveTextContent(
+      'Offsite, Monday, May 4, protected',
+    )
+    expect(screen.getByLabelText(/^Holiday,/)).toHaveTextContent(/^Holiday, Tuesday, May 5$/)
   })
 })
