@@ -1,6 +1,7 @@
 'use client'
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
+import { FORCED_TRACK } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ChartLegend } from '@/components/ui/chart-parts'
@@ -14,6 +15,10 @@ import {
 } from '@/lib/minutes'
 
 const AXIS_HOURS = [0, 6, 12, 18, 24] as const
+
+// Forced colours would repaint a bar as Canvas; its colour is its kind, so it stays, with an edge.
+const FORCED_BAR =
+  'forced-colors:forced-color-adjust-none forced-colors:outline-1 forced-colors:outline-[color:CanvasText]'
 
 /** A span category: its legend label, colour (by position, cycling `--chart-1…6`) and lane. */
 export interface DayTimelineKind {
@@ -72,7 +77,7 @@ const CHART_BG = {
  * Main-lane spans take the top half of the row, sub-lane spans a bottom strip.
  * `color` is the 1-based `--chart-n`.
  */
-export const dayTimelineSpanVariants = cva('absolute rounded-sm', {
+export const dayTimelineSpanVariants = cva(`absolute rounded-sm ${FORCED_BAR}`, {
   variants: {
     lane: {
       main: 'top-0 h-3',
@@ -150,7 +155,7 @@ export const DayTimeline = React.forwardRef<HTMLDivElement, DayTimelineProps>(
               <span className={cn(DAY_LABEL_COLUMN, 'text-xs text-foreground')}>
                 {dayFormat(d.day)}
               </span>
-              <div className="relative h-6 flex-1 rounded-sm bg-muted">
+              <div className={`relative h-6 flex-1 rounded-sm bg-muted ${FORCED_TRACK}`}>
                 {d.spans.map((s, i) => {
                   const { kind, index } = kindOf(s.kind)
                   const lane = kind.lane ?? 'main'
@@ -177,7 +182,11 @@ export const DayTimeline = React.forwardRef<HTMLDivElement, DayTimelineProps>(
                     className="absolute inset-y-0 flex w-3 -translate-x-1/2 justify-center"
                     style={{ left: pct(m.atMs) }}
                   >
-                    <span data-mark-line="" aria-hidden="true" className="w-0.5 bg-foreground" />
+                    <span
+                      data-mark-line=""
+                      aria-hidden="true"
+                      className="w-0.5 bg-foreground forced-colors:bg-[color:CanvasText]"
+                    />
                   </div>
                 ))}
               </div>
