@@ -367,3 +367,31 @@ describe('NumberInput with a parent that does not take what was typed', () => {
     expect(input).toHaveDisplayValue('7.0')
   })
 })
+
+describe('NumberInput cleared to blank', () => {
+  it('stays blank on blur and sends nothing more', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    function Blankable() {
+      const [value, setValue] = useState<number | undefined>(5)
+      return (
+        <NumberInput
+          allowEmpty
+          aria-label="n"
+          min={2}
+          value={value}
+          onChange={(next) => {
+            onChange(next)
+            setValue(next)
+          }}
+        />
+      )
+    }
+    render(<Blankable />)
+    const input = screen.getByRole('spinbutton')
+    await user.clear(input)
+    await user.tab()
+    expect(input).toHaveValue(null)
+    expect(onChange.mock.calls).toEqual([[undefined]])
+  })
+})
