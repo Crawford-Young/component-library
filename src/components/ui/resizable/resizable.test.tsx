@@ -94,3 +94,19 @@ describe('Resizable', () => {
     expect(typeof handle!.isCollapsed()).toBe('boolean')
   })
 })
+
+describe('ResizableHandle under a finger', () => {
+  it('widens its line on a coarse pointer only', () => {
+    render(
+      <ResizablePanelGroup orientation="horizontal">
+        <ResizablePanel id="a">a</ResizablePanel>
+        <ResizableHandle id="a-b" aria-label="Resize" />
+        <ResizablePanel id="b">b</ResizablePanel>
+      </ResizablePanelGroup>,
+    )
+    expect(screen.getByRole('separator')).toHaveClass(
+      '[@media(pointer:coarse)]:aria-[orientation=vertical]:after:-inset-x-3',
+      '[@media(pointer:coarse)]:aria-[orientation=horizontal]:after:-inset-y-3',
+    )
+  })
+})

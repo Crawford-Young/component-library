@@ -16,7 +16,7 @@ const DEFAULT_LABEL: Record<AgentNodeState, string> = {
 }
 
 const cardVariants = cva(
-  `flex flex-col gap-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-item-hover ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
+  `flex max-w-full flex-col gap-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-item-hover ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
   {
     variants: {
       // Forced colours drop the ring: a 3px border there, taking its extra 2px from the padding.

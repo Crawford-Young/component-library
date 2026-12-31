@@ -9,6 +9,7 @@ const STORIES = [
   'display-trendchart--default',
   'display-stackedbarchart--default',
   'display-daytimeline--default',
+  'gamification-leaderboard--history',
 ] as const
 
 test.use({ viewport: { width: WIDTH, height: HEIGHT } })

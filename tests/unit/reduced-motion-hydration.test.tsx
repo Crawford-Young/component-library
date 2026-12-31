@@ -101,7 +101,7 @@ describe('reduced motion across hydration', () => {
 })
 
 describe('STATIC_REVEAL', () => {
-  it('outranks inline styles under reduced motion and without scripting', async () => {
+  it('outranks inline styles under reduced motion, without scripting and in print', async () => {
     const classes = STATIC_REVEAL.split(' ')
     const css = await compileTailwind(
       `@import 'tailwindcss' source(none);\n@source inline("${STATIC_REVEAL}");`,
@@ -120,6 +120,8 @@ describe('STATIC_REVEAL', () => {
       }
     })
     expect(important).toBe(classes.length)
-    expect(medias).toEqual(new Set(['(prefers-reduced-motion:reduce)', '(scripting:none)']))
+    expect(medias).toEqual(
+      new Set(['(prefers-reduced-motion:reduce)', '(scripting:none)', 'print']),
+    )
   })
 })

@@ -134,15 +134,13 @@ export const StackedBarChart = React.forwardRef<HTMLDivElement, StackedBarChartP
       )
     }
     const seriesLabels = series.map((s) => s.label).join(', ')
+    const name = `Stacked bar chart: ${seriesLabels} by ${xLabel}, ${rows.length} values`
     return (
       <div ref={ref} className={cn('relative flex w-full flex-col gap-2', className)} {...props}>
-        <div
-          role="img"
-          aria-label={`Stacked bar chart: ${seriesLabels} by ${xLabel}, ${rows.length} values`}
-          className={cn('w-full', plotClassName)}
-        >
+        {/* No img around it: the plot inside takes keyboard focus, and carries the name. */}
+        <div className={cn('w-full', plotClassName)}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} margin={PLOT_MARGIN}>
+            <BarChart data={rows} margin={PLOT_MARGIN} aria-label={name}>
               <XAxis
                 dataKey={xKey}
                 tickFormatter={xFormat}

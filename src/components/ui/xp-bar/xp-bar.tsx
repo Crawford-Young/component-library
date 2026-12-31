@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { FORCED_TRACK, FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 interface XpBarProps {
@@ -19,10 +20,18 @@ export function XpBar({ levelName, currentXp, maxXp, className }: XpBarProps): R
           {currentXp} / {maxXp} pts
         </span>
       </div>
-      <div className="h-3 w-full overflow-hidden rounded-full bg-muted shadow-inner">
+      <div
+        className={cn(
+          'h-3 w-full overflow-hidden rounded-full bg-muted shadow-inner',
+          FORCED_TRACK,
+        )}
+      >
         <div
           data-testid="xp-indicator"
-          className="h-full rounded-full bg-accent shadow-xs transition-all duration-500 ease-out motion-reduce:transition-none"
+          className={cn(
+            'h-full rounded-full bg-accent shadow-xs transition-all duration-500 ease-out motion-reduce:transition-none',
+            FORCED_TRACK_FILL,
+          )}
           style={{ width: `${pct}%` }}
           role="progressbar"
           aria-valuenow={currentXp}
