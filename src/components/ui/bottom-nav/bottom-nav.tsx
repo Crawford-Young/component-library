@@ -55,7 +55,7 @@ export type BottomNavItemProps = BottomNavItemBaseProps &
     | { readonly asChild?: false; readonly children?: never }
   )
 
-/** One tab: icon over label, at least 44px, filling its share of the bar. */
+/** One tab: icon over label, at least 44px tall, filling its share of the bar. */
 export const BottomNavItem = React.forwardRef<HTMLElement, BottomNavItemProps>(
   ({ icon, label, isActive = false, asChild = false, className, children, ...props }, ref) => {
     const Comp = asChild ? Slot : 'a'
@@ -64,7 +64,7 @@ export const BottomNavItem = React.forwardRef<HTMLElement, BottomNavItemProps>(
         ref={ref as React.Ref<HTMLAnchorElement>}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'group flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium motion-safe:transition-colors',
+          'group flex min-h-11 min-w-[44px] flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium motion-safe:transition-colors',
           'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
           className,
@@ -75,7 +75,7 @@ export const BottomNavItem = React.forwardRef<HTMLElement, BottomNavItemProps>(
         <span
           aria-hidden="true"
           className={cn(
-            'flex h-8 w-14 shrink-0 items-center justify-center rounded-full motion-safe:transition-colors [&_svg]:size-5',
+            'flex h-8 w-14 max-w-full shrink-0 items-center justify-center rounded-full motion-safe:transition-colors [&_svg]:size-5',
             isActive ? `bg-accent text-accent-foreground ${FORCED_FILL}` : 'group-hover:bg-muted',
           )}
         >

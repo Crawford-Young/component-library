@@ -27,4 +27,29 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /*
+   * Sheet, Dialog and AlertDialog content scrolls and is the containing block of what is inside.
+   * Visually hidden elements (`sr-only`, the native inputs behind Checkbox, Switch, Select) are
+   * absolute, so one inside an inner scrolling area escapes that area and lengthens the layer with
+   * blank space. The inner area has to contain them. Zero specificity: any `position` a consumer
+   * sets on the area wins.
+   */
+  :where([data-scroll-layer])
+    :where(
+      [class*='overflow-auto'],
+      [class*='overflow-x-auto'],
+      [class*='overflow-y-auto'],
+      [class*='overflow-scroll'],
+      [class*='overflow-x-scroll'],
+      [class*='overflow-y-scroll'],
+      [style*='overflow: auto'],
+      [style*='overflow-x: auto'],
+      [style*='overflow-y: auto'],
+      [style*='overflow: scroll'],
+      [style*='overflow-x: scroll'],
+      [style*='overflow-y: scroll']
+    ) {
+    position: relative;
+  }
 }

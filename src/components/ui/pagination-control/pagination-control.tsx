@@ -14,6 +14,9 @@ export interface PaginationControlProps {
   className?: string
 }
 
+const END_BUTTON_OFF =
+  'disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 forced-colors:aria-disabled:text-[color:GrayText]'
+
 type PageItem = number | 'ellipsis-left' | 'ellipsis-right'
 
 function getPages(page: number, totalPages: number): PageItem[] {
@@ -38,6 +41,11 @@ export function PaginationControl({
   totalItems,
   className,
 }: PaginationControlProps) {
+  // A focused end button must not turn `disabled` under the user: that drops focus to the body.
+  // While it has focus it is only `aria-disabled`, and its click does nothing.
+  const [focused, setFocused] = React.useState<'previous' | 'next' | null>(null)
+  const atStart = page <= 1
+  const atEnd = page >= totalPages
   const pages = getPages(page, totalPages)
   const showInfo = pageSize !== undefined && totalItems !== undefined
   const rangeStart = showInfo ? (page - 1) * pageSize! + 1 : 0
@@ -47,18 +55,23 @@ export function PaginationControl({
     <nav
       role="navigation"
       aria-label="Pagination"
-      className={cn('flex items-center gap-1 [@media(pointer:coarse)]:flex-wrap', className)}
+      className={cn('flex flex-wrap items-center gap-1', className)}
     >
       <button
         type="button"
-        onClick={() => onPageChange(page - 1)}
-        disabled={page <= 1}
+        onClick={() => {
+          if (!atStart) onPageChange(page - 1)
+        }}
+        onFocus={() => setFocused('previous')}
+        onBlur={() => setFocused(null)}
+        disabled={atStart && focused !== 'previous'}
+        aria-disabled={(atStart && focused === 'previous') || undefined}
         aria-label="Go to previous page"
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded transition-colors',
           COARSE_TARGET,
           'text-muted-foreground hover:bg-item-hover hover:text-foreground',
-          'disabled:pointer-events-none disabled:opacity-50',
+          END_BUTTON_OFF,
           `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         )}
       >
@@ -93,14 +106,19 @@ export function PaginationControl({
 
       <button
         type="button"
-        onClick={() => onPageChange(page + 1)}
-        disabled={page >= totalPages}
+        onClick={() => {
+          if (!atEnd) onPageChange(page + 1)
+        }}
+        onFocus={() => setFocused('next')}
+        onBlur={() => setFocused(null)}
+        disabled={atEnd && focused !== 'next'}
+        aria-disabled={(atEnd && focused === 'next') || undefined}
         aria-label="Go to next page"
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded transition-colors',
           COARSE_TARGET,
           'text-muted-foreground hover:bg-item-hover hover:text-foreground',
-          'disabled:pointer-events-none disabled:opacity-50',
+          END_BUTTON_OFF,
           `${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring`,
         )}
       >

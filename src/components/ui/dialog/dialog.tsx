@@ -35,6 +35,7 @@ const dialogContentVariants = cva(
     'motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95',
     '[animation-duration:250ms] data-[state=closed]:[animation-duration:150ms]',
     'motion-reduce:transition-none',
+    'max-h-[calc(100dvh-2rem)] overflow-y-auto',
   ],
   {
     variants: {
@@ -60,6 +61,7 @@ const DialogContent = React.forwardRef<
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      data-scroll-layer=""
       className={cn(dialogContentVariants({ size }), className)}
       {...props}
     >
