@@ -183,6 +183,18 @@ export interface EventCreateSubmitPayload {
   readonly activityId?: string | null
 }
 
+/**
+ * What the create form's "More options" button hands to the app: the form as it stands. The same
+ * fields as a submit, except that `title` may still be empty.
+ */
+export interface EventCreateMoreOptionsPayload extends EventCreateSubmitPayload {
+  /**
+   * Days the drawn slot covers: 1, or more after a Shift+drag across days. `start` / `end` are the
+   * first day's; submitting the form instead would create one event on each of these days.
+   */
+  readonly dayCount: number
+}
+
 /** One selectable activity in the create form's activity picker. */
 export interface CreateActivityOption {
   readonly id: string
@@ -241,6 +253,9 @@ export interface EventCreateFormProps {
   readonly initialDraft?: EventCreateDraftSeed
   readonly onSubmit: (draft: EventCreateSubmitPayload) => void
   readonly onCancel: () => void
+  /** Renders the "More options" button; called with the draft as it stands, never validated. */
+  readonly onMoreOptions?: (draft: EventCreateSubmitPayload) => void
+  readonly moreOptionsLabel?: string
 }
 
 export function EventCreateForm({
@@ -258,6 +273,8 @@ export function EventCreateForm({
   initialDraft,
   onSubmit,
   onCancel,
+  onMoreOptions,
+  moreOptionsLabel = 'More options',
 }: EventCreateFormProps): React.JSX.Element {
   const minDayIdx = Math.min(startDayIdx, currentDayIdx)
   const maxDayIdx = Math.max(startDayIdx, currentDayIdx)
@@ -331,10 +348,9 @@ export function EventCreateForm({
     }))
   }
 
-  function handleSubmit(e: React.FormEvent): void {
-    e.preventDefault()
+  function buildPayload(): EventCreateSubmitPayload {
     const { start, end } = draft.allDay ? computeAllDayIso() : computeSlotIso()
-    const payload: EventCreateSubmitPayload = {
+    return {
       title: draft.title,
       start,
       end,
@@ -348,7 +364,11 @@ export function EventCreateForm({
           }
         : {}),
     }
-    onSubmit(payload)
+  }
+
+  function handleSubmit(e: React.FormEvent): void {
+    e.preventDefault()
+    onSubmit(buildPayload())
   }
 
   return (
@@ -509,13 +529,24 @@ export function EventCreateForm({
         </p>
       )}
 
-      <div className="flex gap-2 pt-1">
+      <div className="flex flex-wrap gap-2 pt-1">
         <Button type="submit" size="sm">
           Create
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Cancel
         </Button>
+        {onMoreOptions !== undefined && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="ml-auto h-auto min-h-8 max-w-full whitespace-normal px-1.5"
+            onClick={() => onMoreOptions(buildPayload())}
+          >
+            {moreOptionsLabel}
+          </Button>
+        )}
       </div>
     </form>
   )

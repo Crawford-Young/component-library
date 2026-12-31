@@ -63,6 +63,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import {
   EventCreateForm,
   fanOutCreate,
+  type EventCreateMoreOptionsPayload,
   type EventCreateSubmitPayload,
   type CreateActivityOption,
   type EventCreateDraftSeed,
@@ -375,6 +376,16 @@ export interface WeekCalendarViewProps {
     readonly start: string
     readonly end: string
   }) => void
+  /**
+   * Adds a "More options" button to the create popover. Pressing it closes the popover, creates
+   * nothing, and passes on the slot and everything typed so far, so the app can open its own form
+   * filled in. `start` / `end` are offset-less LOCAL wall-clock text, as in `onEventCreate`.
+   * Focus does not return to the grid: the app's form takes it, at once or after loading. After a
+   * `createRequest` open, `onCreateRequestDismiss` does not fire; clear `createRequest` here.
+   */
+  readonly onCreateMoreOptions?: (draft: EventCreateMoreOptionsPayload) => void
+  /** Text of the `onCreateMoreOptions` button. Default "More options". */
+  readonly createMoreOptionsLabel?: string
   /**
    * Fires with the moved event. Every move (a lone drag-move, a group move of several selected
    * events, and the selection toolbar's move) emits `start` / `end` as `toISOString()` instants
@@ -1127,6 +1138,22 @@ function movedStartSlot(currentSlot: number, slotOffset: number): number {
   return Math.max(0, currentSlot - slotOffset)
 }
 
+// A move that only changes the day keeps the minutes its 15-minute slot cannot hold (9:10, not
+// 9:00); one that changes the time snaps to the slot.
+function minutesKept(event: CalendarEvent, movedSlot: number): number {
+  return movedSlot === timeToSlot(event.start) ? new Date(event.start).getMinutes() % SLOT_MINS : 0
+}
+
+/** Where the move ghost starts: exactly where the drop lands. */
+function movedGhostStart(mode: {
+  readonly event: CalendarEvent
+  readonly currentSlot: number
+  readonly slotOffset: number
+}): number {
+  const slot = movedStartSlot(mode.currentSlot, mode.slotOffset)
+  return slot + minutesKept(mode.event, slot) / SLOT_MINS
+}
+
 // The instant (`toISOString()`, #399) of a slot on local day `datePart`. Slot 96 (the bottom of
 // the day) rolls over to the next day's 00:00 via setHours — never the `T24:00:00` spelling (#360).
 function slotToTime(slot: number, datePart: string): string {
@@ -1340,6 +1367,8 @@ export function WeekCalendarView({
   onCreateRequestDismiss,
   createActivityOptions,
   onCreateActivityRequest,
+  onCreateMoreOptions,
+  createMoreOptionsLabel,
   onEventMove,
   onEventResize,
   onEventRestore,
@@ -2382,8 +2411,10 @@ export function WeekCalendarView({
         ? formatDateISO(new Date(dragMode.event.start))
         : formatDateISO(days[dragMode.dayIdx])
       const newStart = new Date(slotToTime(slotStart, dateStr))
-      const newEnd = new Date(newStart.getTime() + durationMs)
       const dragged = dragMode.event
+      const from = new Date(dragged.start)
+      newStart.setMinutes(newStart.getMinutes() + minutesKept(dragged, slotStart))
+      const newEnd = new Date(newStart.getTime() + durationMs)
       // Group drag: the rest of the selection follows the dragged event's delta.
       const group =
         selectedIds.length > 1 && selectedIds.includes(dragged.id)
@@ -2395,7 +2426,6 @@ export function WeekCalendarView({
         start: newStart.toISOString(),
         end: newEnd.toISOString(),
       }
-      const from = new Date(dragged.start)
       const dayDelta = localDayDiff(from, newStart)
       const minuteDelta = minutesOfDay(newStart) - minutesOfDay(from)
       gateLockedChange(confirmLockedChange, 'move', [dragged, ...group], (allowed) => {
@@ -2930,11 +2960,8 @@ export function WeekCalendarView({
                 (dragMode.dayIdx === dayIdx ||
                   getRecurDayIndices(dragMode.event, days).includes(dayIdx)) && (
                   <GhostEvent
-                    startSlot={movedStartSlot(dragMode.currentSlot, dragMode.slotOffset)}
-                    endSlot={
-                      movedStartSlot(dragMode.currentSlot, dragMode.slotOffset) +
-                      eventDurationSlots(dragMode.event)
-                    }
+                    startSlot={movedGhostStart(dragMode)}
+                    endSlot={movedGhostStart(dragMode) + eventDurationSlots(dragMode.event)}
                     hourStart={effectiveHourStart}
                     hourCount={effectiveHourCount}
                     clip={fixedWindow}
@@ -3033,6 +3060,19 @@ export function WeekCalendarView({
                         closePendingCreate(false)
                       }}
                       onCancel={() => closePendingCreate(true)}
+                      moreOptionsLabel={createMoreOptionsLabel}
+                      onMoreOptions={
+                        onCreateMoreOptions !== undefined
+                          ? (draft) => {
+                              const dayCount =
+                                pendingCreate.currentDayIdx - pendingCreate.startDayIdx + 1
+                              // The app's form takes focus next, however late it opens.
+                              createReturnRef.current = null
+                              closePendingCreate(false)
+                              onCreateMoreOptions({ ...fanOutCreate(draft, dayCount)[0], dayCount })
+                            }
+                          : undefined
+                      }
                     />
                   </PopoverContent>
                 </Popover>

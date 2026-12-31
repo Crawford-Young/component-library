@@ -729,3 +729,39 @@ describe('EventCreateForm initial seeding (controlled createRequest reopen)', ()
     expect(screen.getByRole('combobox', { name: 'Activity' })).toHaveTextContent('No activity')
   })
 })
+
+describe('EventCreateForm more options', () => {
+  it('has no button without onMoreOptions', () => {
+    render(<EventCreateForm {...baseProps} />)
+    expect(screen.queryByRole('button', { name: 'More options' })).not.toBeInTheDocument()
+  })
+
+  it('hands over the draft without submitting, even with an empty title', async () => {
+    const onMoreOptions = vi.fn()
+    const onSubmit = vi.fn()
+    render(<EventCreateForm {...baseProps} onSubmit={onSubmit} onMoreOptions={onMoreOptions} />)
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
+    expect(onMoreOptions).toHaveBeenCalledWith({
+      title: '',
+      start: '2026-05-04T09:00:00',
+      end: '2026-05-04T10:00:00',
+    })
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('hands over an all-day draft as whole days and takes another label', async () => {
+    const onMoreOptions = vi.fn()
+    render(
+      <EventCreateForm {...baseProps} onMoreOptions={onMoreOptions} moreOptionsLabel="Details" />,
+    )
+    await userEvent.click(screen.getByRole('checkbox', { name: /all day/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(onMoreOptions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allDay: true,
+        start: '2026-05-04T00:00:00',
+        end: '2026-05-05T00:00:00',
+      }),
+    )
+  })
+})
