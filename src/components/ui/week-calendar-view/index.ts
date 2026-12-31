@@ -9,6 +9,7 @@ export type {
 export type { DayWindow } from './sleep-band'
 export type {
   EventCreateSubmitPayload,
+  EventCreateMoreOptionsPayload,
   CreateActivityOption,
   EventCreateDraftSeed,
 } from './event-create-form'

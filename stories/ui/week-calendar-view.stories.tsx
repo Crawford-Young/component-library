@@ -5,6 +5,7 @@ import {
   type DayWindow,
   type CreateActivityOption,
   type CreateRequest,
+  type EventCreateMoreOptionsPayload,
 } from '@/components/ui/week-calendar-view'
 import type { CalendarEvent } from '@/components/ui/calendar-event-chip'
 import { EventCreateForm } from '@/components/ui/week-calendar-view/event-create-form'
@@ -12,6 +13,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
+import { FormDialog } from '@/components/ui/form-dialog'
+import { Input } from '@/components/ui/input'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -459,6 +462,64 @@ export const CreateRequestReopen: Story = {
     },
   },
   render: () => <CreateRequestReopenDemo />,
+}
+
+function CreateMoreOptionsDemo(): React.JSX.Element {
+  const [events, setEvents] = React.useState<CalendarEvent[]>([])
+  const [draft, setDraft] = React.useState<EventCreateMoreOptionsPayload | null>(null)
+  return (
+    <>
+      <WeekCalendarView
+        defaultWeekStart={WEEK}
+        events={events}
+        resyncToken={events.length}
+        hourStart={8}
+        hourCount={14}
+        hourHeight={56}
+        onEventCreate={(event) => setEvents((all) => [...all, { ...event, id: `e${all.length}` }])}
+        onCreateMoreOptions={setDraft}
+      />
+      <FormDialog
+        open={draft !== null}
+        onOpenChange={() => setDraft(null)}
+        title="New event"
+        description={`${draft?.start.replace('T', ' ')} to ${draft?.end.replace('T', ' ')}`}
+        submitLabel="Save"
+        onSubmit={(e) => {
+          const data = new FormData(e.currentTarget)
+          setEvents((all) => [
+            ...all,
+            {
+              ...draft!,
+              id: `e${all.length}`,
+              title: String(data.get('title')),
+              location: String(data.get('location')),
+            },
+          ])
+          setDraft(null)
+        }}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="more-title">Title</Label>
+          <Input id="more-title" name="title" defaultValue={draft?.title} />
+          <Label htmlFor="more-location">Location</Label>
+          <Input id="more-location" name="location" defaultValue={draft?.location} />
+        </div>
+      </FormDialog>
+    </>
+  )
+}
+
+export const CreateMoreOptions: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'With `onCreateMoreOptions`, the create popover gets a **More options** button (`createMoreOptionsLabel` renames it). Pressing it closes the popover, creates nothing, and passes on the slot and everything typed so far (plus `dayCount`, more than 1 after a Shift+drag across days), so the app can open its own form filled in. Focus goes to that form, not back to the grid.',
+      },
+    },
+  },
+  render: () => <CreateMoreOptionsDemo />,
 }
 
 export const DuplicateAction: Story = {
