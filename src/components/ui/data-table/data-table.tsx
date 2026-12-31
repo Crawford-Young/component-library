@@ -334,7 +334,7 @@ export function DataTable<TData>({
       </Table>
 
       {hasPagination && (
-        <div className="flex items-center justify-center gap-4">
+        <div className="flex flex-wrap items-center justify-center gap-4">
           {pageSizeOptions && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <label htmlFor={pageSizeId}>Rows per page</label>
@@ -363,6 +363,8 @@ export function DataTable<TData>({
               onPageChange={(p) => table.setPageIndex(p - 1)}
               pageSize={pageSize}
               totalItems={table.getPrePaginationRowModel().rows.length}
+              // Its own wrapping is for coarse pointers only; large text needs it on any.
+              className="flex-wrap justify-center"
             />
           )}
         </div>

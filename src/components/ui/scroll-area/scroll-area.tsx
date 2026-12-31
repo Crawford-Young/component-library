@@ -5,19 +5,35 @@ import { cn } from '@/lib/utils'
 const ScrollArea = React.forwardRef<
   React.ElementRef<typeof ScrollAreaPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root>
->(({ className, children, ...props }, ref) => (
-  <ScrollAreaPrimitive.Root
-    ref={ref}
-    className={cn('relative overflow-hidden', className)}
-    {...props}
-  >
-    <ScrollAreaPrimitive.Viewport tabIndex={0} className="h-full w-full rounded-[inherit]">
-      {children}
-    </ScrollAreaPrimitive.Viewport>
-    <ScrollBar />
-    <ScrollAreaPrimitive.Corner />
-  </ScrollAreaPrimitive.Root>
-))
+>(
+  (
+    { className, children, 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy, ...props },
+    ref,
+  ) => (
+    <ScrollAreaPrimitive.Root
+      ref={ref}
+      className={cn('relative overflow-hidden', className)}
+      // A root with a role of its own stays named too.
+      aria-label={props.role ? ariaLabel : undefined}
+      aria-labelledby={props.role ? ariaLabelledBy : undefined}
+      {...props}
+    >
+      {/* The name goes to the viewport, the element that takes focus and scrolls. The outline is
+          inside its edge: the root clips anything outside, and content paints over a shadow. */}
+      <ScrollAreaPrimitive.Viewport
+        tabIndex={0}
+        role={ariaLabel || ariaLabelledBy ? 'region' : undefined}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        className="h-full w-full rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        {children}
+      </ScrollAreaPrimitive.Viewport>
+      <ScrollBar />
+      <ScrollAreaPrimitive.Corner />
+    </ScrollAreaPrimitive.Root>
+  ),
+)
 ScrollArea.displayName = 'ScrollArea'
 
 const ScrollBar = React.forwardRef<

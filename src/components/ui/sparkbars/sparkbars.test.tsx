@@ -117,3 +117,12 @@ describe('Sparkbars', () => {
     expect(barrel.Sparkbars).toBe(Sparkbars)
   })
 })
+
+describe('Sparkbars in forced colours', () => {
+  it('fills bars and stubs with system colours', () => {
+    const { container } = render(<Sparkbars values={[0, 2]} />)
+    const [stub, bar] = container.querySelectorAll('[data-spark]')
+    expect(stub).toHaveClass('forced-colors:bg-[color:GrayText]')
+    expect(bar).toHaveClass('forced-colors:bg-[color:Highlight]')
+  })
+})

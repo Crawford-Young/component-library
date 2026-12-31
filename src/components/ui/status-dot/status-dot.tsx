@@ -1,10 +1,11 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { FORCED_SERIES } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 export type StatusDotState = 'working' | 'needs-you' | 'idle' | 'done'
 
-const statusDotVariants = cva('inline-block size-2 shrink-0 rounded-full', {
+const statusDotVariants = cva(`inline-block size-2 shrink-0 rounded-full ${FORCED_SERIES}`, {
   variants: {
     state: {
       working: 'bg-success',

@@ -44,3 +44,13 @@ describe('StatusDot', () => {
     expect(StatusDot.displayName).toBe('StatusDot')
   })
 })
+
+describe('StatusDot in forced colours', () => {
+  it('keeps its state colour, with a system edge', () => {
+    const { container } = render(<StatusDot state="needs-you" />)
+    expect(container.firstChild).toHaveClass(
+      'forced-colors:forced-color-adjust-none',
+      'forced-colors:outline-[color:CanvasText]',
+    )
+  })
+})

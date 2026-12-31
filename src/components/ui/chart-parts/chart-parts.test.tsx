@@ -2,7 +2,14 @@ import * as React from 'react'
 import { render, screen } from '@testing-library/react'
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it } from 'vitest'
-import { ChartLegend, ChartLegendList, ChartSrTable, type ChartLegendItem } from './chart-parts'
+import {
+  ChartLegend,
+  ChartLegendList,
+  ChartSrTable,
+  swatchClass,
+  tokenClass,
+  type ChartLegendItem,
+} from './chart-parts'
 
 expect.extend(toHaveNoViolations)
 
@@ -99,5 +106,14 @@ describe('ChartSrTable (internal)', () => {
     expect(table).not.toHaveClass('sr-only')
     expect(table.parentElement).toHaveClass('sr-only')
     expect(screen.getByRole('cell', { name: 'Oct 5' })).toBeInTheDocument()
+  })
+})
+
+describe('swatches in forced colours', () => {
+  it('keeps the series colour, with a system edge', () => {
+    for (const cls of [swatchClass(0), tokenClass(2), tokenClass(9)]) {
+      expect(cls).toContain('forced-colors:forced-color-adjust-none')
+      expect(cls).toContain('forced-colors:outline-[color:CanvasText]')
+    }
   })
 })

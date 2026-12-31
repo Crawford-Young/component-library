@@ -50,6 +50,9 @@ export const FORCED_TRACK = 'forced-colors:outline-1 forced-colors:outline-[colo
 /** The filled part of a {@link FORCED_TRACK}. */
 export const FORCED_TRACK_FILL = 'forced-colors:bg-[color:Highlight]'
 
+/** A mark whose colour names its series or state: the colour kept, with a system edge. */
+export const FORCED_SERIES = `forced-colors:forced-color-adjust-none ${FORCED_TRACK}`
+
 /**
  * A colour swatch: keeps its colour, and `none` keeps box-shadows too. Focus is a Highlight
  * outline outside the selected ring's outer edge (3px out), so the two read apart. Pair with
@@ -64,10 +67,3 @@ export const FORCED_SWATCH_SELECTED =
 
 /** An unselected swatch: focus draws the outline alone, not a ring that would read as selected. */
 export const FORCED_SWATCH_REST = 'forced-colors:focus-visible:ring-0'
-
-/**
- * A chart bar or legend swatch: forced colours would repaint it Canvas, and its colour is what
- * says which series it is, so the colour stays, with an edge.
- */
-export const FORCED_SERIES =
-  'forced-colors:forced-color-adjust-none forced-colors:outline-1 forced-colors:outline-[color:CanvasText]'

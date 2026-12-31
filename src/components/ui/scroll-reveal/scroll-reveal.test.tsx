@@ -101,3 +101,14 @@ describe('ScrollReveal', () => {
     expect(el.style.transform === '' || el.style.transform === 'none').toBe(true)
   })
 })
+
+describe('STATIC_REVEAL in print', () => {
+  it('shows content that was never scrolled to', () => {
+    expect(STATIC_REVEAL).toContain('print:!opacity-100')
+    expect(STATIC_REVEAL).toContain('print:!transform-none')
+  })
+
+  it('spells every important class so Tailwind 3 and 4 both read it', () => {
+    for (const cls of STATIC_REVEAL.split(' ')) expect(cls).toMatch(/:![a-z]/)
+  })
+})
