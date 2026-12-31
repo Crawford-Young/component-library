@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as React from 'react'
 import { axe, toHaveNoViolations } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
 import { ChatPanel } from './chat-panel'
@@ -278,5 +279,179 @@ describe('ChatPanel element per role', () => {
     )
     await user.keyboard('{Escape}')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('ChatPanel focus', () => {
+  function Demo({ modal }: { readonly modal?: boolean }): React.JSX.Element {
+    const [open, setOpen] = React.useState(false)
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open chat</button>
+        <button onClick={() => setOpen(false)}>Page button</button>
+        <ChatPanel open={open} onOpenChange={setOpen} title="Panel" modal={modal}>
+          <input aria-label="Message" />
+          <button>Send</button>
+        </ChatPanel>
+      </>
+    )
+  }
+
+  const opener = (): HTMLElement => screen.getByRole('button', { name: 'Open chat' })
+  const panel = (): HTMLElement => screen.getByRole('complementary', { name: 'Panel' })
+  const close = (): HTMLElement => screen.getByRole('button', { name: 'Close panel' })
+
+  it('moves focus to the panel on open and back to the opener on close', async () => {
+    const user = userEvent.setup()
+    render(<Demo />)
+    await user.click(opener())
+    expect(panel()).toHaveFocus()
+    await user.click(close())
+    expect(opener()).toHaveFocus()
+  })
+
+  it('returns focus from a panel mounted open whose child took it', async () => {
+    function Mounted(): React.JSX.Element {
+      const [show, setShow] = React.useState(false)
+      return (
+        <>
+          <button onClick={() => setShow(true)}>Open chat</button>
+          {show && (
+            <ChatPanel open onOpenChange={() => setShow(false)} title="Panel">
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- a consumer doing this is the case under test */}
+              <input aria-label="Message" autoFocus />
+            </ChatPanel>
+          )}
+        </>
+      )
+    }
+    const user = userEvent.setup()
+    render(<Mounted />)
+    await user.click(opener())
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(opener()).toHaveFocus()
+  })
+
+  it('keeps Tab and Shift+Tab inside a modal panel', async () => {
+    const user = userEvent.setup()
+    render(<Demo />)
+    await user.click(opener())
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveFocus()
+    await user.tab()
+    expect(close()).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveFocus()
+  })
+
+  it('skips controls that are not rendered or not visible', async () => {
+    const user = userEvent.setup()
+    render(
+      <ChatPanel open onOpenChange={vi.fn()} title="Panel">
+        <input aria-label="Attachment" type="file" style={{ display: 'none' }} />
+        <button>Send</button>
+        <div style={{ display: 'none' }}>
+          <button>In a hidden parent</button>
+        </div>
+        <button style={{ visibility: 'hidden' }}>Invisible</button>
+      </ChatPanel>,
+    )
+    await user.tab()
+    expect(close()).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveFocus()
+    await user.tab()
+    expect(close()).toHaveFocus()
+  })
+
+  it('counts every control where checkVisibility is missing', async () => {
+    const user = userEvent.setup()
+    render(<Demo />)
+    await user.click(opener())
+    const send = screen.getByRole('button', { name: 'Send' })
+    Object.defineProperty(send, 'checkVisibility', { value: undefined })
+    await user.tab({ shift: true })
+    expect(send).toHaveFocus()
+  })
+
+  it('brings Tab back into a modal panel after focus fell to the body', async () => {
+    const user = userEvent.setup()
+    render(<Demo />)
+    await user.click(opener())
+    ;(document.activeElement as HTMLElement).blur()
+    await user.tab()
+    expect(close()).toHaveFocus()
+  })
+
+  it('leaves Tab alone when focus is outside the panel', async () => {
+    const user = userEvent.setup()
+    render(<Demo />)
+    await user.click(opener())
+    opener().focus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Page button' })).toHaveFocus()
+  })
+
+  it('does not trap Tab when non-modal', async () => {
+    const user = userEvent.setup()
+    render(<Demo modal={false} />)
+    await user.click(opener())
+    screen.getByRole('button', { name: 'Send' }).focus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Send' })).not.toHaveFocus()
+    expect(close()).not.toHaveFocus()
+  })
+
+  it('leaves focus where the user put it when it closes from outside', async () => {
+    const user = userEvent.setup()
+    render(<Demo modal={false} />)
+    await user.click(opener())
+    const outside = screen.getByRole('button', { name: 'Page button' })
+    await user.click(outside)
+    expect(outside).toHaveFocus()
+  })
+
+  it('takes focus when mounted open and modal', () => {
+    render(
+      <ChatPanel open onOpenChange={vi.fn()} title="Panel">
+        body
+      </ChatPanel>,
+    )
+    expect(panel()).toHaveFocus()
+  })
+
+  it('does not steal focus when mounted open and non-modal', () => {
+    render(
+      <ChatPanel open onOpenChange={vi.fn()} title="Panel" modal={false}>
+        body
+      </ChatPanel>,
+    )
+    expect(document.body).toHaveFocus()
+  })
+
+  it('restores focus when unmounted while open', async () => {
+    const user = userEvent.setup()
+    function Conditional(): React.JSX.Element {
+      const [open, setOpen] = React.useState(false)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open chat</button>
+          {open && (
+            <ChatPanel open onOpenChange={setOpen} title="Panel">
+              body
+            </ChatPanel>
+          )}
+        </>
+      )
+    }
+    render(<Conditional />)
+    await user.click(opener())
+    await user.click(close())
+    expect(opener()).toHaveFocus()
   })
 })

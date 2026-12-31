@@ -63,7 +63,12 @@ export function FormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size={size}
-        className={cn('flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0', className)}
+        // On a short screen the header and footer would leave the fields no room, so the whole
+        // dialog scrolls there instead of the form. The query's rem follows the user's font size.
+        className={cn(
+          'flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 [@media(max-height:32rem)]:overflow-y-auto',
+          className,
+        )}
       >
         <DialogHeader className="border-b border-border px-6 py-4">
           <DialogTitle>{title}</DialogTitle>
@@ -74,7 +79,7 @@ export function FormDialog({
           id={formId}
           onSubmit={onSubmit}
           noValidate
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4"
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4 [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:overflow-y-visible"
         >
           {children}
         </form>

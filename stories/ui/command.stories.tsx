@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { Calendar, Smile, Calculator } from 'lucide-react'
 import {
   Command,
+  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -48,5 +49,26 @@ export const Default: Story = {
         </CommandGroup>
       </CommandList>
     </Command>
+  ),
+}
+
+/** The palette in a dialog; on a short screen the list takes what height is left and scrolls. */
+export const InDialog: Story = {
+  render: () => (
+    // The dialog is a portal: the line gives the story something to render in place.
+    <>
+      <p className="text-sm text-muted-foreground">Command dialog, open.</p>
+      <CommandDialog open>
+        <CommandInput placeholder="Type a command or search..." />
+        <CommandList>
+          <CommandEmpty>No results found.</CommandEmpty>
+          <CommandGroup heading="Commands">
+            {Array.from({ length: 12 }, (_, i) => (
+              <CommandItem key={i}>Command {i + 1}</CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </>
   ),
 }

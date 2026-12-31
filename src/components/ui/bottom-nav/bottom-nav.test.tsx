@@ -61,7 +61,7 @@ describe('BottomNavItem', () => {
 
   it('is at least a 44px target', () => {
     render(<BottomNavItem icon={<svg />} label="Goals" href="/goals" />)
-    expect(screen.getByRole('link')).toHaveClass('min-h-11', 'min-w-11')
+    expect(screen.getByRole('link')).toHaveClass('min-h-11', 'min-w-[44px]')
   })
 
   it('marks the current item with aria-current="page"', () => {

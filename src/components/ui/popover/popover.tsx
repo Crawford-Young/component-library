@@ -28,6 +28,13 @@ const PopoverContent = React.forwardRef<
         'motion-safe:data-[state=open]:data-[side=right]:slide-in-from-left-2',
         '[animation-duration:150ms] data-[state=closed]:[animation-duration:100ms]',
         'motion-reduce:animate-none',
+        // Capped to the room beside the trigger; the floors keep it usable where there is little
+        // (px ones, so large text does not grow them). The half-screen height floor lets content on
+        // the cramped side overflow, so Radix flips it back to the roomier one. A consumer's own
+        // max-w / max-h replaces these.
+        'overflow-auto',
+        'max-w-[max(var(--radix-popover-content-available-width),min(192px,100vw))]',
+        'max-h-[max(var(--radix-popover-content-available-height),min(96px,100dvh),calc(50dvh-2rem))]',
         className,
       )}
       {...props}

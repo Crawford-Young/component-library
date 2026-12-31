@@ -91,7 +91,7 @@ describe('BrandSplash', () => {
   it('applies glow treatment to the right word during signal phase', () => {
     render(<BrandSplash wordmark="Cybond" splitIndex={2} signal="glow" onComplete={vi.fn()} />)
     advance(400 + 600)
-    expect(screen.getByText('bond').className).toContain('text-accent')
+    expect(screen.getByText('bond').className).toContain('text-accent-text')
   })
 
   it('applies dim treatment when signal="dim"', () => {
@@ -147,7 +147,7 @@ describe('BrandSplash', () => {
     advance(400)
     expect(screen.getByText('bond').className).not.toContain('text-accent') // not glowing yet (split, pre-signal)
     advance(600)
-    expect(screen.getByText('bond').className).toContain('text-accent') // signal
+    expect(screen.getByText('bond').className).toContain('text-accent-text') // signal
   })
 
   it('applies a deliberate entrance to the wordmark', () => {
@@ -236,7 +236,7 @@ describe('BrandSplash', () => {
       expect(possessive.style.opacity).toBe('1')
       expect(possessive).toHaveAttribute('aria-hidden', 'false')
       expect(container.querySelector<HTMLElement>('[data-quote]')!.style.opacity).toBe('1')
-      expect(screen.getByText('bond')).toHaveClass('text-accent')
+      expect(screen.getByText('bond')).toHaveClass('text-accent-text')
     })
 
     it('completes once and unmounts without a fade', () => {
