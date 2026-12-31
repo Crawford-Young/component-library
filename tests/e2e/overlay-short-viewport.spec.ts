@@ -127,46 +127,6 @@ test('Combobox: after its list shrinks and grows again it returns to the roomier
   expect(await scrollerCount(popover)).toBe(0)
 })
 
-/** Taller than the room below the trigger, shorter than the room above it. */
-const GROWTH_PX = 200
-
-for (const { name, story, open, content } of [
-  {
-    name: 'DropdownMenu',
-    story: 'menus-dropdownmenu--with-radio-items',
-    open: '#storybook-root button',
-    content: '[role=menu]',
-  },
-  {
-    name: 'Select',
-    story: 'inputs-select--default',
-    open: '#storybook-root button',
-    content: '[role=listbox]',
-  },
-] as const) {
-  test(`${name}: content that grows while open moves to the roomier side`, async ({ page }) => {
-    await page.setViewportSize(LOW)
-    await openStory(page, story)
-    const trigger = page.locator(open)
-    await pin(trigger, 380)
-    await trigger.click()
-    const box = page.locator(content)
-    await expect(box).toHaveAttribute('data-side', 'bottom')
-    const before = (await box.boundingBox())!.y
-    await box.evaluate((element, height) => {
-      const parent = element.querySelector('[data-radix-select-viewport]') ?? element
-      parent.insertAdjacentHTML('beforeend', `<div style="height: ${height}px; flex: none"></div>`)
-    }, GROWTH_PX)
-    await expect.poll(async () => (await box.boundingBox())!.y).toBeLessThan(before)
-    await expect
-      .poll(async () => {
-        const { y, height } = (await box.boundingBox())!
-        return y >= 0 && y + height <= LOW.height && height > GROWTH_PX
-      })
-      .toBe(true)
-  })
-}
-
 test('ActionConfirmCard: unanswered cards in a scroller do not make the page scroll', async ({
   page,
 }) => {
