@@ -931,7 +931,7 @@ export function CalendarEventChip({
             }}
             onPointerDown={(e) => {
               startLongPress(e)
-              if (dragBlocked) return
+              if (dragBlocked || e.button > 0) return
               const target = e.target as HTMLElement
               const resize = target.dataset.resize
               const isTouch = e.pointerType === 'touch'

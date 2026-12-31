@@ -79,19 +79,24 @@ function addDaysISO(dateStr: string, days: number): string {
   ].join('-')
 }
 
+/** `date` as offsetless local wall-clock text, the form the drawn slots use. */
+function localText(date: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`
+}
+
 /**
- * A drawn range whose two wall-clock times are one instant or reversed (the start or end falls in
- * the hour a spring-forward skips) would save as a zero-length event: end it the drawn duration
- * after the start instead. The texts are offsetless, so reading them as UTC gives the drawn length.
+ * A drawn time in the hour a spring-forward skips does not exist and resolves an hour later, so the
+ * range would save longer, shorter or empty: end it the drawn duration after its start instead. A
+ * range whose two times both exist keeps them. The texts are offsetless, so reading them as UTC
+ * gives the drawn length.
  */
 function keepDrawnDuration<T extends { start: string; end: string; allDay?: boolean }>(slot: T): T {
+  const exists = (text: string): boolean => localText(new Date(text)) === text
+  if (slot.allDay === true || (exists(slot.start) && exists(slot.end))) return slot
   const drawn = Date.parse(`${slot.end}Z`) - Date.parse(`${slot.start}Z`)
-  const start = new Date(slot.start).getTime()
-  if (slot.allDay === true || drawn <= 0 || new Date(slot.end).getTime() > start) return slot
-  const end = new Date(start + drawn)
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  const date = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`
-  return { ...slot, end: `${date}T${pad(end.getHours())}:${pad(end.getMinutes())}:00` }
+  return { ...slot, end: localText(new Date(new Date(slot.start).getTime() + drawn)) }
 }
 
 /**

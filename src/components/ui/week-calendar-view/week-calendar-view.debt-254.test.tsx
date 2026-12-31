@@ -254,3 +254,48 @@ describe('Escape / Ctrl+Z scope (#617)', () => {
     expect(onChange).toHaveBeenCalledWith([])
   })
 })
+
+describe('a right-click whose release the menu swallowed', () => {
+  const RIGHT = { pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 2 } as const
+  const FINGER = { pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0 } as const
+  const FAKE: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ['setTimeout', 'clearTimeout'] }
+
+  it.each(['a cell', 'an event'])('on %s leaves touch drags working', (where) => {
+    vi.useFakeTimers(FAKE)
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[EVENT]}
+        dayCount={4}
+        onEventCreate={vi.fn()}
+        onEventMove={vi.fn()}
+      />,
+    )
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(where === 'a cell' ? cells()[0]! : chip, RIGHT)
+    expect(ghostCount()).toBe(0)
+    fireEvent.pointerDown(cells()[0]!, { ...FINGER, clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(250))
+    expect(ghostCount()).toBe(1)
+  })
+
+  it('starts neither a create nor a move of its own', () => {
+    const onEventMove = vi.fn()
+    render(
+      <WeekCalendarView
+        defaultWeekStart={WED}
+        events={[EVENT]}
+        onEventCreate={vi.fn()}
+        onEventMove={onEventMove}
+      />,
+    )
+    fireEvent.pointerDown(cells()[0]!, RIGHT)
+    fireEvent.pointerMove(cells()[0]!, { ...RIGHT, clientX: 10, clientY: 90 })
+    expect(ghostCount()).toBe(0)
+    const chip = screen.getByRole('button', { name: /standup/i })
+    fireEvent.pointerDown(chip, { ...RIGHT, clientY: 10 })
+    fireEvent.pointerMove(chip, { ...RIGHT, clientY: 200 })
+    fireEvent.pointerUp(chip, { ...RIGHT, clientY: 200 })
+    expect(onEventMove).not.toHaveBeenCalled()
+  })
+})
