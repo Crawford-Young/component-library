@@ -169,8 +169,8 @@ describe('WeekCalendarView timed Shift+drag create across a DST change (#372)', 
     setTime('End', 2, 0)
     await submit('Swim', false)
     expect(created(onEventCreate)).toEqual([
-      // 00:30 does not exist on Sunday: it resolves to 01:30, as any local time in the gap does.
-      { start: sep(6, 0, 30), end: sep(6, 2) },
+      // 00:30 does not exist on Sunday: it resolves to 01:30 and keeps its drawn 1h30.
+      { start: sep(6, 0, 30), end: sep(6, 3) },
       { start: sep(7, 0, 30), end: sep(7, 2) },
       { start: sep(8, 0, 30), end: sep(8, 2) },
     ])
@@ -189,5 +189,26 @@ describe('WeekCalendarView timed Shift+drag create across a DST change (#372)', 
       { start: sep(6, 23), end: sep(7, 0, 30) },
       { start: sep(7, 23), end: sep(8, 0, 30) },
     ])
+  })
+})
+
+describe('WeekCalendarView create on a spring-forward night', () => {
+  /** Local wall-clock on 2026-03-08, the day New York skips 02:00 to 03:00. */
+  const mar = (hour: number, minute = 0): number => new Date(2026, 2, 8, hour, minute).getTime()
+
+  it.each([
+    ['starts in the skipped hour', [2, 0], [3, 30], mar(3), mar(4, 30)],
+    ['ends in the skipped hour', [1, 30], [2, 30], mar(1, 30), mar(3, 30)],
+    ['starts in it and ends well after', [2, 30], [5, 0], mar(3, 30), mar(6)],
+    ['spans it with two times that exist', [1, 0], [4, 0], mar(1), mar(4)],
+  ] as const)('a range that %s', async (_, from, to, start, end) => {
+    process.env['TZ'] = 'America/New_York'
+    const onEventCreate = vi.fn()
+    renderDays('2026-03-08', onEventCreate)
+    dragCreate(0, 0, 9)
+    setTime('Start', from[0], from[1])
+    setTime('End', to[0], to[1])
+    await submit('Night', false)
+    expect(created(onEventCreate)).toEqual([{ start, end }])
   })
 })

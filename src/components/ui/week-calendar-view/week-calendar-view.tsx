@@ -1628,7 +1628,8 @@ export function WeekCalendarView({
       for (const [id, downType] of down) if (downType === e.pointerType) down.delete(id)
       if (down.size === 0) blockedRef.current = false
       if (secondFinger) cancelGesture()
-      down.set(e.pointerId, e.pointerType)
+      // The menu a right-click opens can swallow its release, leaving the button down for good.
+      if (!(e.button > 0)) down.set(e.pointerId, e.pointerType)
       return
     }
     down.set(e.pointerId, e.pointerType)
@@ -1677,7 +1678,7 @@ export function WeekCalendarView({
   }
 
   function handleCellPointerDown(e: React.PointerEvent, dayIdx: number, hourIdx: number): void {
-    if (isIgnoredPointer(e.pointerId)) return
+    if (e.button > 0 || isIgnoredPointer(e.pointerId)) return
     gestureRef.current = { pointerId: e.pointerId, type: e.pointerType }
     const press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
     cellPressRef.current = { ...press, touch: e.pointerType === 'touch', moved: false }

@@ -112,6 +112,31 @@ function cell(page: Page, day: number, hour: number): Locator {
 }
 
 test.describe('week grid touch gestures', () => {
+  for (const where of ['an event', 'an empty hour']) {
+    test(`a right-click on ${where} leaves touch moves and creates working`, async ({ page }) => {
+      const cdp = await open(page, INTERACTIVE)
+      const chip = movable(page)
+      await midViewport(chip)
+      const hour = (await cell(page, 1, 0).boundingBox())!.height
+      // Pressed and never released: the context menu keeps the release from the page.
+      const at = await centreOf(where === 'an event' ? chip : cell(page, 3, 9))
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        ...at,
+        button: 'right',
+        buttons: 2,
+        clickCount: 1,
+      })
+      await expect(page.getByTestId('ghost-event')).toHaveCount(0)
+
+      await gesture(page, cdp, await centreOf(chip), { x: 0, y: hour * 2 }, DRAG_HOLD_MS)
+      await expect(chip).toHaveAccessibleName(/11:00/)
+
+      await gesture(page, cdp, await centreOf(cell(page, 4, 9)), { x: 0, y: hour }, DRAG_HOLD_MS)
+      await expect(page.getByRole('dialog', { name: 'New event' })).toBeVisible()
+    })
+  }
+
   test('hold then drag moves an event', async ({ page }) => {
     const cdp = await open(page, INTERACTIVE)
     const chip = movable(page)
