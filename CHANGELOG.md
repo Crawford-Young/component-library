@@ -1,5 +1,39 @@
 # @cy/ui
 
+## 0.63.1
+
+### Patch Changes
+
+- 55e6350: `WeekCalendarView` faults, and a correction to the 0.63.0 notes:
+
+  - Spring-forward night: a new event whose start or end falls in the skipped hour keeps the length you dragged. 0.63.0 said every create across the skipped hour keeps its length; that was wrong. A range whose start and end both exist keeps those two clock times, so where clocks jump from 2:00 to 3:00, 1:00 AM to 4:00 AM is two real hours that night. A range moved out of the skipped hour late in the day can end after midnight.
+  - Touch holds (move, resize, create) keep working after a right-click on a laptop with a touch screen. Before, they could stop until the next ordinary mouse click.
+  - A press of any button but the main one (right, middle, a pen's side button) no longer starts a create, a move or a resize.
+
+- 76b8c44: Accessibility fixes for form, data and display components.
+
+  - `NumberInput`: the field can be cleared and retyped. A value outside `min`/`max` is clamped on blur. A stepper at its limit is `aria-disabled` instead of `disabled`, so it keeps focus and stays in the Tab order. A test that expects `toBeDisabled()` there needs to check `aria-disabled` instead.
+  - `FormField`: the control gets `aria-describedby` and `aria-invalid` from the description and message. Every description shown is included. The message is announced with `role="alert"`.
+  - `DataTable`: the pagination row wraps on narrow screens and with large text.
+  - `ScrollReveal`, `StaggerReveal`, `SplitText`: content not yet revealed is printed.
+  - Forced colours: legend swatches, `XpBar`, `ContextGauge`, `Sparkbars`, `InlineStackedBar` and `StatusDot` stay visible.
+  - `AgentNodeCard`: long content truncates to the parent width.
+  - `Switch`, `ResizableHandle`: larger hit areas on touch screens. They look the same. A `ResizableHandle` answers about 12px to each side. A `Switch` answers up to 7px beside it, 4px above and 14px below, like a `Checkbox`, so leave 8px between it and a control before it.
+  - `ScrollArea`: the focus outline is visible. `aria-label` or `aria-labelledby` now names the scrolling viewport, which becomes a `region`; a root with its own `role` keeps the name too.
+  - `StackedBarChart`, `TrendChart`: the wrapper is no longer `role="img"`; the name is on the focusable chart inside it (`role="application"`). Tests that query these charts by the `img` role need `application`.
+  - `ScoreHistory`: the chart is named and has a screen reader data table.
+
+- d51e25e: Overlays and narrow screens at large text:
+
+  - `CommandDialog` stays within the screen height and scrolls only its list.
+  - `FormDialog` scrolls as a whole on screens 32rem high or less, so the footer is not clipped.
+  - `ChatPanel` moves focus into the panel on open, keeps Tab inside it when `modal`, and returns focus on close.
+  - `BottomNavItem` shrinks so every item stays on screen. Long labels truncate.
+  - `ActionConfirmCard` announces the result with `role="status"` and keeps focus on it.
+  - `PopoverContent` is capped to the room beside the trigger, or half the screen less 2rem if that is more, and scrolls.
+  - `PaginationControl` wraps with any pointer. Beside other content in a tight row it can now take two lines; add `shrink-0` to keep it on one. A focused Previous or Next that reaches the end is `aria-disabled`, not `disabled`, until it loses focus.
+  - `BrandSplash` wordmark shrinks and wraps on narrow screens (a name of about ten letters can still run a few pixels past the edge), and its accent half uses `--accent-text` for light theme contrast.
+
 ## 0.63.0
 
 ### Minor Changes
