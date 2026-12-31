@@ -161,3 +161,12 @@ describe('InlineStackedBar', () => {
     expect(barrel.InlineStackedBar).toBe(InlineStackedBar)
   })
 })
+
+describe('InlineStackedBar in forced colours', () => {
+  it('edges the track and keeps segment colours', () => {
+    render(<InlineStackedBar segments={SEGMENTS} />)
+    const bar = screen.getByRole('img')
+    expect(bar).toHaveClass('forced-colors:outline-[color:CanvasText]')
+    expect(bar.firstChild).toHaveClass('forced-colors:forced-color-adjust-none')
+  })
+})

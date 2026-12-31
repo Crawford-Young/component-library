@@ -16,12 +16,14 @@ interface Shown {
 async function readServerMarkup(
   browser: Browser,
   options: { reducedMotion: 'reduce' | 'no-preference'; javaScriptEnabled: boolean },
+  media: 'screen' | 'print' = 'screen',
 ): Promise<Shown> {
   const css = await compileTailwind(
     `@import 'tailwindcss' source(none);\n@source inline("${STATIC_REVEAL}");`,
   )
   const context = await browser.newContext(options)
   const page = await context.newPage()
+  await page.emulateMedia({ media })
   await page.setContent(
     `<style>${css.toString()}</style><p class="${STATIC_REVEAL}" style="opacity:0;transform:translateY(16px)">text</p>`,
   )
@@ -42,6 +44,16 @@ test('server markup is shown before hydration under reduced motion', async ({ br
 test('server markup is shown where scripting is off', async ({ browser }) => {
   expect(
     await readServerMarkup(browser, { reducedMotion: 'no-preference', javaScriptEnabled: false }),
+  ).toEqual({ opacity: '1', transform: 'none' })
+})
+
+test('content not yet revealed is shown in print', async ({ browser }) => {
+  expect(
+    await readServerMarkup(
+      browser,
+      { reducedMotion: 'no-preference', javaScriptEnabled: true },
+      'print',
+    ),
   ).toEqual({ opacity: '1', transform: 'none' })
 })
 

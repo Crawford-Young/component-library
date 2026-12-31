@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
+import { FORCED_TRACK, FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 export type ContextGaugeTone = 'ok' | 'warn' | 'danger'
@@ -71,9 +72,12 @@ export const ContextGauge = React.forwardRef<HTMLSpanElement, ContextGaugeProps>
           aria-valuenow={clamped}
           aria-valuemin={0}
           aria-valuemax={100}
-          className={trackVariants({ size })}
+          className={cn(trackVariants({ size }), FORCED_TRACK)}
         >
-          <span className={fillVariants({ tone })} style={{ width: `${clamped}%` }} />
+          <span
+            className={cn(fillVariants({ tone }), FORCED_TRACK_FILL)}
+            style={{ width: `${clamped}%` }}
+          />
         </span>
         {label}
       </span>

@@ -84,3 +84,12 @@ describe('ContextGauge', () => {
     expect(ContextGauge.displayName).toBe('ContextGauge')
   })
 })
+
+describe('ContextGauge in forced colours', () => {
+  it('draws the track edge and a system fill', () => {
+    render(<ContextGauge value={40} />)
+    const meter = screen.getByRole('meter')
+    expect(meter).toHaveClass('forced-colors:outline-[color:CanvasText]')
+    expect(meter.firstChild).toHaveClass('forced-colors:bg-[color:Highlight]')
+  })
+})

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { FORCED_TRACK_FILL } from '@/lib/forced-colors'
 import { cn } from '@/lib/utils'
 
 export interface SparkbarsProps extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'children'> {
@@ -52,14 +53,14 @@ export const Sparkbars = React.forwardRef<HTMLSpanElement, SparkbarsProps>(funct
             data-spark=""
             data-zero="true"
             aria-hidden="true"
-            className="h-0.5 w-1.5 rounded-[1px] bg-muted-foreground/30"
+            className="h-0.5 w-1.5 rounded-[1px] bg-muted-foreground/30 forced-colors:bg-[color:GrayText]"
           />
         ) : (
           <span
             key={i}
             data-spark=""
             aria-hidden="true"
-            className="w-1.5 min-h-[3px] rounded-[1px] bg-chart-1"
+            className={cn('w-1.5 min-h-[3px] rounded-[1px] bg-chart-1', FORCED_TRACK_FILL)}
             style={{ height: `${(usable(value) / max) * 100}%` }}
           />
         ),
