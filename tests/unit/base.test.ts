@@ -25,7 +25,11 @@ describe('base.css — cascade layer', () => {
   // specificity. `html *` (0,0,1) beats it whichever file a consumer imports first, while the
   // layer keeps it below `utilities`.
   it('scopes the universal reset under `html` so it outranks preflight in either import order', () => {
-    expect(rules.map((r) => r.selector.replace(/\s+/g, ' '))).toEqual([RESET, 'body'])
+    expect(rules.map((r) => r.selector.replace(/\s+/g, ' '))).toEqual([
+      RESET,
+      'body',
+      expect.stringMatching(/^:where\(\[data-scroll-layer\]\) :where\(/),
+    ])
   })
 
   // Unlayered CSS beats every cascade layer, so an unlayered `* { border-color }` overrides a

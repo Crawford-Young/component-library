@@ -61,6 +61,7 @@ const DialogContent = React.forwardRef<
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      data-scroll-layer=""
       className={cn(dialogContentVariants({ size }), className)}
       {...props}
     >

@@ -41,16 +41,16 @@ const sheetContentVariants = cva(
     variants: {
       side: {
         top: [
-          // A third of the screen, taller when the content needs it, then it scrolls. `h-full`
-          // cannot resolve against a min height, so such a child grows into it instead.
-          'inset-x-0 top-0 min-h-1/3 max-h-dvh border-b [&>.h-full]:flex-1',
+          // A third of the screen, at least 12rem where that is too little, never past the screen.
+          // A definite height, so percentage heights inside resolve; longer content scrolls.
+          'inset-x-0 top-0 h-[max(33.333%,min(12rem,100dvh))] border-b',
           'motion-safe:data-[state=open]:slide-in-from-top-full',
           'motion-safe:data-[state=closed]:slide-out-to-top-full',
         ],
         bottom: [
-          // A third of the screen, taller when the content needs it, then it scrolls. `h-full`
-          // cannot resolve against a min height, so such a child grows into it instead.
-          'inset-x-0 bottom-0 min-h-1/3 max-h-dvh border-t [&>.h-full]:flex-1',
+          // A third of the screen, at least 12rem where that is too little, never past the screen.
+          // A definite height, so percentage heights inside resolve; longer content scrolls.
+          'inset-x-0 bottom-0 h-[max(33.333%,min(12rem,100dvh))] border-t',
           'motion-safe:data-[state=open]:slide-in-from-bottom-full',
           'motion-safe:data-[state=closed]:slide-out-to-bottom-full',
         ],
@@ -81,6 +81,7 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      data-scroll-layer=""
       className={cn(sheetContentVariants({ side }), className)}
       {...props}
     >

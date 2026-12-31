@@ -217,7 +217,6 @@ describe('ActionConfirmCard result announcement', () => {
     render(card())
     const status = screen.getByRole('status')
     expect(status).toBeEmptyDOMElement()
-    expect(status).toHaveClass('sr-only')
     click('Confirm')
     expect(screen.getByRole('status')).toBe(status)
     expect(status).toHaveTextContent('Confirmed')

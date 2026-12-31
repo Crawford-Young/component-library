@@ -34,6 +34,7 @@ const AlertDialogContent = React.forwardRef<
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
       ref={ref}
+      data-scroll-layer=""
       className={cn(
         'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%]',
         'gap-4 bg-surface border border-border p-6 shadow-lg rounded-lg [--panel-surface:var(--surface)]',

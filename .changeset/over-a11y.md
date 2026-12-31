@@ -4,8 +4,9 @@
 
 Overlays and narrow screens at large text:
 
-- `Sheet` scrolls. Top and bottom sheets are at least a third of the screen and grow with their content. A sheet meant to be shorter than a third needs `min-h-0`. In top and bottom sheets a direct `h-full` child grows to fill the sheet.
+- `Sheet` scrolls. Top and bottom sheets stay a third of the screen, but at least 12rem where the screen has room; longer content scrolls. A `h-*` class still sets another height.
 - `Dialog` and `AlertDialog` are capped to the screen height and scroll. `CommandDialog` scrolls only its list. A full-screen `DialogContent` (`h-dvh w-screen max-w-none`) is now inset by 1rem above and below; add `max-h-none` for the old full height. This is not handled for you.
+- An area that scrolls inside a `Sheet`, `Dialog` or `AlertDialog` (a Tailwind `overflow-*` class or an inline style) is now `position: relative`, so hidden inputs inside it do not lengthen the layer. A sticky header beside it in a layer that also scrolls needs a `z-index`. A `static` class on the area opts out. An area that scrolls through your own stylesheet needs `position: relative` there.
 - `FormDialog` scrolls as a whole on screens 32rem high or less, so the footer is not clipped.
 - `ChatPanel` moves focus into the panel on open, keeps Tab inside it when `modal`, and returns focus on close.
 - `BottomNavItem` shrinks so every item stays on screen. Long labels truncate.

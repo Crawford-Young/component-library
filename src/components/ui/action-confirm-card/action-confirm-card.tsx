@@ -76,8 +76,7 @@ export function ActionConfirmCard({
   const dateTime = [date, time].filter(Boolean).join(' · ')
 
   return (
-    // `relative`: the sr-only status is absolute and must not lengthen the page from inside a scroller.
-    <div ref={cardRef} className="relative rounded-lg border border-border bg-card p-4 shadow-xs">
+    <div ref={cardRef} className="rounded-lg border border-border bg-card p-4 shadow-xs">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-card-foreground">{action}</p>
@@ -99,41 +98,43 @@ export function ActionConfirmCard({
           {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
         </div>
 
-        {!answered && (
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              aria-label="Confirm"
-              onClick={handleConfirm}
-              className={`flex h-8 w-8 ${COARSE_TARGET} items-center justify-center rounded-full bg-success/10 text-success-text transition-colors hover:bg-success/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
-            >
-              <Check className="h-4 w-4" />
-            </button>
-            <button
-              ref={denyRef}
-              type="button"
-              aria-label="Deny"
-              onClick={handleDenyClick}
-              className={`flex h-8 w-8 ${COARSE_TARGET} items-center justify-center rounded-full bg-destructive/10 text-destructive-text transition-colors hover:bg-destructive/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-        {/* Always rendered: a live region added with its text already in it may not be read. */}
-        <span
-          ref={statusRef}
-          role="status"
-          tabIndex={-1}
-          className={cn(
-            !answered && 'sr-only',
-            answered && `shrink-0 rounded-full px-2 py-1 text-xs font-medium ${STATUS_FOCUS}`,
-            state === 'confirmed' && 'bg-success/5 dark:bg-success/10 text-success-text',
-            state === 'denied' && 'bg-destructive/10 text-destructive-text',
+        <div className="flex shrink-0">
+          {!answered && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Confirm"
+                onClick={handleConfirm}
+                className={`flex h-8 w-8 ${COARSE_TARGET} items-center justify-center rounded-full bg-success/10 text-success-text transition-colors hover:bg-success/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+              >
+                <Check className="h-4 w-4" />
+              </button>
+              <button
+                ref={denyRef}
+                type="button"
+                aria-label="Deny"
+                onClick={handleDenyClick}
+                className={`flex h-8 w-8 ${COARSE_TARGET} items-center justify-center rounded-full bg-destructive/10 text-destructive-text transition-colors hover:bg-destructive/20 ${FOCUS_OUTLINE} focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           )}
-        >
-          {state === 'confirmed' ? 'Confirmed' : state === 'denied' ? 'Declined' : null}
-        </span>
+          {/* Always rendered: a live region added with its text already in it may not be read. Empty, it
+            takes no room beside the buttons. */}
+          <span
+            ref={statusRef}
+            role="status"
+            tabIndex={-1}
+            className={cn(
+              answered && `rounded-full px-2 py-1 text-xs font-medium ${STATUS_FOCUS}`,
+              state === 'confirmed' && 'bg-success/5 dark:bg-success/10 text-success-text',
+              state === 'denied' && 'bg-destructive/10 text-destructive-text',
+            )}
+          >
+            {state === 'confirmed' ? 'Confirmed' : state === 'denied' ? 'Declined' : null}
+          </span>
+        </div>
       </div>
 
       {state === 'denying' && (

@@ -245,3 +245,126 @@ test('ActionConfirmCard: unanswered cards in a scroller do not make the page scr
   })
   expect(extra).toBe(0)
 })
+
+/** Phone at 400% zoom, phone, desktop. */
+const WIDTHS = [320, 390, 1280]
+const HEIGHT = 720
+/** Far more rows than any layer here can show. */
+const ROWS = 60
+
+const LAYERS = [
+  { story: 'overlays-sheet--default', open: 'Open right sheet' },
+  { story: 'overlays-sheet--bottom', open: 'Open bottom sheet' },
+  { story: 'overlays-dialog--default', open: 'Open default dialog' },
+  { story: 'overlays-alertdialog--default', open: 'Delete account' },
+] as const
+
+for (const width of WIDTHS) {
+  for (const { story, open } of LAYERS) {
+    test(`${story} at ${width}px: hidden inputs in an inner list do not lengthen it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: HEIGHT })
+      await openStory(page, story)
+      await page.getByRole('button', { name: open }).click()
+      const layer = page.locator('[data-scroll-layer]')
+      await expect(layer).toBeVisible()
+      const add = (hidden: boolean): Promise<number> =>
+        layer.evaluate(
+          (el, { rows, hidden }) => {
+            el.querySelector('[data-test-list]')?.remove()
+            const list = document.createElement('div')
+            list.dataset.testList = ''
+            list.className = 'overflow-y-auto shrink-0'
+            list.style.height = '80px'
+            for (let i = 0; i < rows; i++) {
+              const row = document.createElement('div')
+              row.textContent = `Row ${i}`
+              const input = document.createElement('input')
+              input.type = 'checkbox'
+              input.className = 'sr-only'
+              if (hidden) row.append(input)
+              list.append(row)
+            }
+            el.append(list)
+            return el.scrollHeight
+          },
+          { rows: ROWS, hidden },
+        )
+      const without = await add(false)
+      expect(await add(true)).toBe(without)
+    })
+  }
+
+  for (const side of ['top', 'bottom'] as const) {
+    test(`Sheet ${side} at ${width}px: a percentage height inside a wrapper resolves`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: HEIGHT })
+      await openStory(page, `overlays-sheet--${side}`)
+      await page.getByRole('button', { name: `Open ${side} sheet` }).click()
+      const heights = await page.getByRole('dialog').evaluate((el) => {
+        const wrapper = document.createElement('div')
+        wrapper.className = 'h-full shrink-0'
+        const inner = document.createElement('div')
+        inner.className = 'h-full'
+        wrapper.append(inner)
+        el.replaceChildren(wrapper)
+        const style = getComputedStyle(el)
+        const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+        return { inner: inner.offsetHeight, room: el.clientHeight - padding }
+      })
+      expect(heights.room).toBeGreaterThan(0)
+      expect(Math.abs(heights.inner - heights.room)).toBeLessThanOrEqual(TOLERANCE)
+    })
+  }
+
+  for (const state of ['pending', 'answered']) {
+    test(`ActionConfirmCard ${state} at ${width}px: stays under a sticky header, adds no page height`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: HEIGHT })
+      await openStory(page, 'ui-actionconfirmcard--pending')
+      const card = page.locator('.bg-card').filter({ has: page.getByRole('status') })
+      if (state === 'answered') await page.getByRole('button', { name: 'Confirm' }).click()
+      // The card far down an inner list, on a page that scrolls a little under a sticky header
+      // that has no z-index.
+      const size = await page.evaluate(() => {
+        const root = document.createElement('div')
+        root.style.width = '100%'
+        const header = document.createElement('header')
+        header.dataset.testHeader = ''
+        header.style.cssText = 'position: sticky; top: 0; height: 200px; background: black'
+        const list = document.createElement('div')
+        list.dataset.testList = ''
+        list.style.cssText = 'height: 300px; overflow-y: auto'
+        const above = document.createElement('div')
+        above.style.height = '3000px'
+        const rest = document.createElement('div')
+        rest.style.height = '900px'
+        const story = document.getElementById('storybook-root')!
+        document.body.style.display = 'block'
+        root.append(header, list, rest)
+        story.before(root)
+        list.append(above, story)
+        const { scrollHeight } = document.documentElement
+        list.scrollTop = list.scrollHeight
+        return { scrollHeight, own: root.offsetHeight }
+      })
+      expect(size.scrollHeight - size.own).toBeLessThan(HEIGHT / 4)
+
+      // Slide the card under the header; the header must be what is painted, and hit, on top.
+      const covered = await card.evaluate((el) => {
+        const header = document.querySelector('[data-test-header]')!
+        window.scrollBy(0, el.getBoundingClientRect().top - 20)
+        const box = el.getBoundingClientRect()
+        const under = box.bottom < header.getBoundingClientRect().bottom
+        const points = [0.1, 0.5, 0.9].map((part) =>
+          document.elementFromPoint(box.left + box.width * part, box.top + box.height / 2),
+        )
+        return { under, points: points.map((hit) => hit === header) }
+      })
+      expect(covered).toEqual({ under: true, points: [true, true, true] })
+    })
+  }
+}
